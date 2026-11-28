@@ -184,31 +184,52 @@
      never needs to steer across oncoming traffic. */
   function buildBusPath(legs, stops) {
     const points = [];
-    legs.forEach(function (leg) {
+    legs.forEach(function (leg, legIndex) {
       const road = CC.roadDefs[leg.road];
       if (!road || !road._length) return;
-      const span = Math.abs(leg.to - leg.from);
-      const endS = Math.min(leg.to, road._length - 0.02);
+      // sampleRoad wraps an out-of-range s back to the other end of the road.
+      // Clamp BOTH ends: a leg that starts at road._length used to jump to the
+      // road's first point, so the bus drove across town facing backwards.
+      const maxS = road._length - 0.02;
+      const from = U.clamp(leg.from, 0, maxS);
+      const endS = U.clamp(leg.to, 0, maxS);
+      const span = Math.abs(endS - from);
       const steps = Math.max(2, Math.ceil(span / 4));
       for (let i = 0; i <= steps; i++) {
-        const s = leg.from + (endS - leg.from) * (i / steps);
+        const s = from + (endS - from) * (i / steps);
         const p = CC.sampleRoad(road, s);
         const tx = p.dx * leg.dir, tz = p.dz * leg.dir;
         const nx = -tz, nz = tx;
         const lane = road.width * 0.5 - 1.2;
         points.push({
           x: p.x + nx * lane, z: p.z + nz * lane,
-          dx: tx, dz: tz, s: s, roadIndex: leg.road, stopIndex: -1
+          dx: tx, dz: tz, s: s, roadIndex: leg.road, stopIndex: -1,
+          turnaround: legIndex > 0 && i === 0
         });
       }
     });
     if (points.length < 3) return null;
+    // Face the direction the bus actually travels between sampled points.
+    // At junction hops this differs from the old road tangent and used to
+    // leave the bus pointing the opposite way while it moved.
+    points.forEach(function (p, i) {
+      // Turnarounds add two points at the same spot; look ahead for the next
+      // moving point so the bus faces the way it is about to leave.
+      for (let j = 1; j <= 4; j++) {
+        const next = points[(i + j) % points.length];
+        const sx = next.x - p.x, sz = next.z - p.z;
+        const l = Math.hypot(sx, sz);
+        if (l > 0.2) { p.dx = sx / l; p.dz = sz / l; break; }
+      }
+    });
     let length = 0;
     points.forEach(function (p, i) {
       p.pathS = length;
       const next = points[(i + 1) % points.length];
       length += Math.hypot(next.x - p.x, next.z - p.z);
     });
+    const turnarounds = points.filter(function (p) { return p.turnaround; })
+      .map(function (p) { return p.pathS; });
     (stops || []).forEach(function (stop, stopIndex) {
       let best = Infinity, bestPoint = null;
       points.forEach(function (p) {
@@ -223,7 +244,7 @@
         stop.pathS = 0;
       }
     });
-    return { points: points, length: length };
+    return { points: points, length: length, turnarounds: turnarounds };
   }
   function forwardDistance(from, to, length) {
     let d = to - from;
@@ -250,6 +271,7 @@
       this.busIndex = busIndex;
       this.exhaustTimer = Math.random() * 0.25;
       this.heavySmoker = false;
+      this.turnaroundCooldown = 0;
       this.update(0, { pos: { x: 0, z: 0 }, forward: function () { return { x: 0, z: 0 }; } }, null, null);
     }
 
@@ -316,9 +338,26 @@
         if (d < nextDist) { nextDist = d; nextStop = i; }
       }
       this.dwell = Math.max(0, this.dwell - dt);
+      this.turnaroundCooldown = Math.max(0, this.turnaroundCooldown - dt);
       let target = this.baseSpeed;
       if (nextDist < 45 && nextStop >= 0) {
         target = Math.min(target, U.clamp((nextDist - 5) / 40, 0, 1) * this.baseSpeed);
+      }
+      // Ease to a stop at each end of an out-and-back leg so the U-turn does
+      // not happen while the bus is still travelling at full speed facing the
+      // old direction.
+      let turnDist = Infinity;
+      const turnarounds = this.route.turnarounds || [];
+      for (let i = 0; i < turnarounds.length; i++) {
+        const d = forwardDistance(this.pathPos, turnarounds[i], this.route.length);
+        if (d < turnDist) turnDist = d;
+      }
+      if (turnDist < 20) {
+        target = Math.min(target, U.clamp((turnDist - 3) / 17, 0, 1) * this.baseSpeed);
+      }
+      if (turnDist < 3.5 && this.turnaroundCooldown <= 0) {
+        this.turnaroundCooldown = 4;
+        this.dwell = Math.max(this.dwell, 1.1);
       }
       if (this.dwell > 0) target = 0;
       this.target = target;
@@ -339,7 +378,13 @@
 
       const p = this.sampleRoute();
       this.group.position.set(p.x, CC.heightAt(p.x, p.z) + this.visual.spec.wheelRadius, p.z);
-      this.group.rotation.y = U.angleLerp(this.group.rotation.y, Math.atan2(p.dx, p.dz), 1 - Math.exp(-7 * dt));
+      const desiredHeading = Math.atan2(p.dx, p.dz);
+      let headingDelta = ((desiredHeading - this.group.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (headingDelta < -Math.PI) headingDelta += Math.PI * 2;
+      // At a U-turn the route direction reverses in one point. Snap instead of
+      // easing through 180 degrees while the bus is already moving again.
+      if (Math.abs(headingDelta) > Math.PI * 0.55) this.group.rotation.y = desiredHeading;
+      else this.group.rotation.y = U.angleLerp(this.group.rotation.y, desiredHeading, 1 - Math.exp(-7 * dt));
       const spin = (this.speed / this.visual.spec.wheelRadius) * dt;
       for (let i = 0; i < this.visual.wheels.length; i++) this.visual.wheels[i].rotation.y += spin;
       const braking = this.target < this.speed - 1.2;
@@ -1486,10 +1531,7 @@
         const fl = Math.hypot(this.fleeX, this.fleeZ) || 1;
         this.fleeX = this.fleeX / fl * 8;
         this.fleeZ = this.fleeZ / fl * 8;
-        this.vy = 5;
-        if (world && world.particles) {
-          world.particles.spawn(this.position.x, this.position.y + 0.5, this.position.z, 5, 0xe8d4a2, 0.5);
-        }
+        if (this.role !== 'dog') this.vy = 5;
         if (CC.NPCSystem && CC.NPCSystem.reportCrime) {
           CC.NPCSystem.reportCrime(this.role === 'cop' ? 'Hit a police officer' : 'Hit a pedestrian');
         }
@@ -1504,8 +1546,7 @@
         const fl = Math.hypot(this.fleeX, this.fleeZ) || 1;
         this.fleeX = this.fleeX / fl * 7.5;
         this.fleeZ = this.fleeZ / fl * 7.5;
-        this.vy = 4.2;
-        if (world && world.particles) world.particles.spawn(this.position.x, this.position.y + 0.4, this.position.z, 4, 0xe8d4a2, 0.45);
+        if (this.role !== 'dog') this.vy = 4.2;
       }
 
       let moving = false;
@@ -1514,10 +1555,13 @@
         this.fleeTimer -= dt;
         this.position.x += this.fleeX * dt;
         this.position.z += this.fleeZ * dt;
-        this.vy -= C.GRAVITY * dt;
-        this.position.y += this.vy * dt;
-        const ground = CC.heightAt(this.position.x, this.position.z);
-        if (this.position.y <= ground) { this.position.y = ground; this.vy = 0; }
+        // Dogs stay on four legs while fleeing; people keep the old hop.
+        if (this.role !== 'dog') {
+          this.vy -= C.GRAVITY * dt;
+          this.position.y += this.vy * dt;
+          const ground = CC.heightAt(this.position.x, this.position.z);
+          if (this.position.y <= ground) { this.position.y = ground; this.vy = 0; }
+        }
         this.heading = Math.atan2(this.fleeX, this.fleeZ);
         moving = true;
         this.walkPhase += dt * 18;
@@ -1816,6 +1860,9 @@
         CC.heightAt(this.position.x, this.position.z) + this.deckOffset;
       if (roachFlying) {
         // The flight arc above owns altitude until the roach lands.
+      } else if (this.role === 'dog') {
+        // Leashed/owned dogs are pedestrians too: they sprint, never leap.
+        this.position.y = groundY;
       } else if (this.fleeTimer <= 0) this.position.y = groundY;
       else this.position.y = Math.max(this.position.y, groundY);
       this.group.position.copy(this.position);
@@ -1968,7 +2015,6 @@
       if (flee) {
         this.fleeTimer = U.randRange(rng, 1.2, 2.4);
         this.fleeX = flee.x; this.fleeZ = flee.z;
-        this.vy = 3.4;
       }
 
       let moving = false, sprint = false;
@@ -1978,10 +2024,6 @@
         this.position.x += this.fleeX * sp * dt;
         this.position.z += this.fleeZ * sp * dt;
         this.heading = U.angleLerp(this.heading, Math.atan2(this.fleeX, this.fleeZ), 1 - Math.exp(-12 * dt));
-        this.vy -= C.GRAVITY * dt;
-        this.position.y += this.vy * dt;
-        const ground = CC.heightAt(this.position.x, this.position.z);
-        if (this.position.y <= ground) { this.position.y = ground; this.vy = 0; }
         moving = true; sprint = true;
         this.phase += dt * 20;
       } else {
@@ -2015,7 +2057,8 @@
       } else if (wd > 2) {
         this.lastSafe.copy(this.position);
       }
-      this.position.y = Math.max(this.position.y, CC.heightAt(this.position.x, this.position.z));
+      // Dogs stay planted on the ground, including while sprinting away.
+      this.position.y = CC.heightAt(this.position.x, this.position.z);
       this.group.position.copy(this.position);
       this.group.rotation.y = this.heading;
       for (let i = 0; i < this.legs.length; i++) {
@@ -3646,7 +3689,7 @@
       ped.fleeTimer = U.randRange(recklessRng, 2.2, 3.4);
       ped.fleeX = awayX / len * 8 * push;
       ped.fleeZ = awayZ / len * 8 * push;
-      ped.vy = 3.4;
+      if (ped.role !== 'dog') ped.vy = 3.4;
       this.pedestriansRunOff++;
       if (this.recklessMessageCooldown <= 0 && CC.Game && CC.Game.showMessage) {
         this.recklessMessageCooldown = 14;
@@ -3663,7 +3706,7 @@
         victim.fleeTimer = U.randRange(rng, 3, 5);
         victim.fleeX = dx / d * 7.5;
         victim.fleeZ = dz / d * 7.5;
-        victim.vy = 2.5;
+        if (victim.role !== 'dog') victim.vy = 2.5;
       }
       if (this.gangMessageCooldown <= 0 && CC.Game && CC.Game.showMessage) {
         this.gangMessageCooldown = 7;
@@ -4458,7 +4501,9 @@
       // roadside lots. They opt in to the baked animated "giant cockroach" GLB
       // so the town feels alive without touching ordinary townsfolk.
       NPCSystem.roaches = [];
-      const roachCount = DL && DL.creatureKeys && DL.creatureKeys.indexOf('roach') >= 0 ? 4 : 0;
+      // Twice the old population. Flight and landing behavior stay unchanged:
+      // a roach flies straight to a new spot, then patrols around that spot.
+      const roachCount = DL && DL.creatureKeys && DL.creatureKeys.indexOf('roach') >= 0 ? 8 : 0;
       // Giant, easy-to-spot pests. The old 0.9 scale at 80+ units away made
       // them effectively invisible to a player just starting on the road.
       const ROACH_SCALE = 2;

@@ -805,27 +805,42 @@
     const r = CC.roadDefs;
     // Blank standalone maps have no baked bus loop.
     if (!r || r.length < 5) return [];
+    // The baked roads do not form a closed transit loop: Main Street stopped
+    // 200 units short of Palm Boulevard. Run each connected stretch out and
+    // back instead, so buses turn around at real junctions instead of driving
+    // across town in a straight line or facing backwards after a wrap.
+    const mainW = roadStation(r[3], -168, -40);
+    const mainE = roadStation(r[3], 100, -40);
+    const harborJunction = roadStation(r[0], -168, -40);
+    const harborNorth = roadStation(r[0], -160, 180);
+    const crossE = roadStation(r[4], 300, 190);
+    const palmNorth = roadStation(r[1], 300, 190);
+    const palmSouth = roadStation(r[1], 305, -25);
     return [
-      { road: 3, from: 0, to: roadStation(r[3], 318, -35), dir: 1 },
-      { road: 1, from: roadStation(r[1], 318, -35), to: roadStation(r[1], 330, 150), dir: 1 },
-      { road: 4, from: roadStation(r[4], 330, 150), to: roadStation(r[4], -198, 130), dir: -1 },
-      { road: 0, from: roadStation(r[0], -198, 130), to: roadStation(r[0], -188, -60), dir: -1 }
+      { road: 3, from: mainW, to: mainE, dir: 1 },
+      { road: 3, from: mainE, to: mainW, dir: -1 },
+      { road: 0, from: harborJunction, to: harborNorth, dir: 1 },
+      { road: 4, from: 0, to: crossE, dir: 1 },
+      { road: 1, from: palmNorth, to: palmSouth, dir: -1 },
+      { road: 1, from: palmSouth, to: palmNorth, dir: 1 },
+      { road: 4, from: crossE, to: 0, dir: -1 },
+      { road: 0, from: harborNorth, to: harborJunction, dir: -1 }
     ];
   };
   CC.busStopDefs = function () {
     return [
       { name: 'Harbor Gate', road: 3, s: 90, leg: 0 },
       { name: 'Main Street', road: 3, s: 240, leg: 0 },
-      { name: 'Civic Center', road: 3, s: 420, leg: 0 },
-      { name: 'Palm & Main', road: 1, s: 335, leg: 1 },
-      { name: 'Palm Gardens', road: 1, s: 400, leg: 1 },
-      { name: 'North Shops', road: 1, s: 465, leg: 1 },
-      { name: 'Palm Junction', road: 4, s: 430, leg: 2 },
-      { name: 'South Cross', road: 4, s: 320, leg: 2 },
-      { name: 'Chapel Road', road: 4, s: 90, leg: 2 },
-      { name: 'Hillcrest', road: 0, s: 455, leg: 3 },
-      { name: 'Motel Row', road: 0, s: 395, leg: 3 },
-      { name: 'Old Pier Road', road: 0, s: 330, leg: 3 }
+      { name: 'Civic Center', road: 3, s: 180, leg: 1 },
+      { name: 'Palm & Main', road: 1, s: 335, leg: 4 },
+      { name: 'Palm Gardens', road: 1, s: 400, leg: 4 },
+      { name: 'North Shops', road: 1, s: 465, leg: 4 },
+      { name: 'Palm Junction', road: 4, s: 430, leg: 3 },
+      { name: 'South Cross', road: 4, s: 320, leg: 3 },
+      { name: 'Chapel Road', road: 4, s: 90, leg: 3 },
+      { name: 'Hillcrest', road: 0, s: 455, leg: 7 },
+      { name: 'Motel Row', road: 0, s: 395, leg: 7 },
+      { name: 'Old Pier Road', road: 0, s: 330, leg: 7 }
     ];
   };
   // Shared by the builder and the vegetation passes so trees are never planted
