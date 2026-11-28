@@ -575,6 +575,9 @@
     },
 
     inWater(x, z) {
+      // The gridded extension is deliberately flat, dry ground. It is outside
+      // the original shoreline/river data, so override those water rules there.
+      if (CC.inGridExtension && CC.inGridExtension(x, z)) return false;
       if (!this.zones || !this.zones.shore) return false;
       if (x < this.shoreLine(z)) return true;
       if (!this.inRiverFill(x, z) && CC.coast && CC.coast.riverDepth && CC.coast.riverDepth(x, z) < 0) return true;
@@ -596,20 +599,28 @@
       const ponds = (zones && zones.ponds) || [];
       const woods = (zones && zones.forest) || [];
       const fills = (zones && zones.riverFill) || [];
+      const gridGap = function (v, spacing) {
+        const r = ((v % spacing) + spacing) % spacing;
+        return Math.min(r, spacing - r);
+      };
       for (let y = 0; y < H; y++) {
         const wz = C.WORLD.minZ + (y + 0.5) / sy;
         const shore = zones && zones.shore ? this.shoreLine(wz) : C.WORLD.minX - 1000;
         for (let x = 0; x < W; x++) {
           const wx = C.WORLD.minX + (x + 0.5) / sx;
           const i = y * W + x;
-          let filled = false;
-          for (let f = 0; f < fills.length && !filled; f++) {
-            const zf = fills[f];
-            if (wx >= zf.minX && wx <= zf.maxX && wz >= zf.minZ && wz <= zf.maxZ) filled = true;
+          const grid = CC.inGridExtension && CC.inGridExtension(wx, wz);
+          let water = false;
+          if (!grid) {
+            let filled = false;
+            for (let f = 0; f < fills.length && !filled; f++) {
+              const zf = fills[f];
+              if (wx >= zf.minX && wx <= zf.maxX && wz >= zf.minZ && wz <= zf.maxZ) filled = true;
+            }
+            water = wx < shore ||
+              (!filled && !!(CC.coast && CC.coast.riverDepth && CC.coast.riverDepth(wx, wz) < 0));
           }
-          let water = wx < shore ||
-            (!filled && !!(CC.coast && CC.coast.riverDepth && CC.coast.riverDepth(wx, wz) < 0));
-          for (let k = 0; k < ponds.length && !water; k++) {
+          for (let k = 0; k < ponds.length && !water && !grid; k++) {
             const dx = wx - ponds[k].x, dz = wz - ponds[k].z;
             if (dx * dx + dz * dz < ponds[k].r * ponds[k].r) water = true;
           }
@@ -628,9 +639,14 @@
         for (let x = 0; x < W; x++) {
           const i = y * W + x, p = i * 4;
           const wx = C.WORLD.minX + (x + 0.5) / sx;
+          const grid = CC.inGridExtension && CC.inGridExtension(wx, wz);
           const jitter = ((i * 7 + y * 13) % 11) - 5;
           let c = classes[i];
-          if (c === CLS.WATER) {
+          if (grid) {
+            // Flat concrete-ish survey ground. The anchor grid is painted over
+            // this base at the end so both the 3D terrain and planner show it.
+            rgba[p] = 74; rgba[p + 1] = 88; rgba[p + 2] = 92;
+          } else if (c === CLS.WATER) {
             const shallow = U.clamp(1 - distLand[i] / (beachPx * 2.5), 0, 1);
             rgba[p] = 30 + shallow * 44 + jitter * 0.4;
             rgba[p + 1] = 88 + shallow * 60 + jitter * 0.4;
@@ -793,6 +809,35 @@
           }
         });
       });
+
+      // Anchor grid over the asset-free extension. Baking it into the same
+      // canvas keeps the 3D ground and the full planner in sync with no extra
+      // draw calls: 25-unit minor lines, 100-unit major lines, orange axes and
+      // a brighter seam where the original town stops.
+      if (CC.inGridExtension) {
+        for (let y = 0; y < H; y++) {
+          const wz = C.WORLD.minZ + (y + 0.5) / sy;
+          for (let x = 0; x < W; x++) {
+            const wx = C.WORLD.minX + (x + 0.5) / sx;
+            if (!CC.inGridExtension(wx, wz)) continue;
+            const i = y * W + x, p = i * 4;
+            classes[i] = CLS.GRASS;
+            let r = 74, g = 88, b = 92;
+            if (gridGap(wx, 25) * sx < 0.65 || gridGap(wz, 25) * sy < 0.65) {
+              r = 98; g = 126; b = 138;
+            }
+            if (gridGap(wx, 100) * sx < 1.1 || gridGap(wz, 100) * sy < 1.1 ||
+                Math.abs(wx - C.ASSET_WORLD.maxX) * sx < 1.2 ||
+                Math.abs(wz - C.ASSET_WORLD.minZ) * sy < 1.2) {
+              r = 142; g = 184; b = 202;
+            }
+            if (Math.abs(wx) * sx < 1.1 || Math.abs(wz) * sy < 1.1) {
+              r = 196; g = 138; b = 72;
+            }
+            rgba[p] = r; rgba[p + 1] = g; rgba[p + 2] = b; rgba[p + 3] = 255;
+          }
+        }
+      }
       return { rgba: rgba, mask: mask, classes: classes, distWater: distWater, distLand: distLand };
     },
 
@@ -922,7 +967,10 @@
       return CLS.GRASS;
     },
 
-    classify(x, z) { return this.at(this.toPixelX(x), this.toPixelZ(z)); },
+    classify(x, z) {
+      if (CC.inGridExtension && CC.inGridExtension(x, z)) return CLS.GRASS;
+      return this.at(this.toPixelX(x), this.toPixelZ(z));
+    },
 
     inZone(x, z, name) {
       const q = this.zones && this.zones[name];
@@ -972,7 +1020,8 @@
       if (this.hills) return this.hills;
       const hills = [];
       const rand = CC.rng(713377);
-      const W = C.WORLD;
+      // Hills belong to the original town only; the gridded extension is flat.
+      const W = C.ASSET_WORLD;
       const self = this;
       function nearZone(name, x, z, r) {
         const q = self.zones && self.zones[name];
@@ -1299,9 +1348,11 @@
         },
         onBridge: bridgeFn,
         isWater: function (x, z) {
+          if (CC.inGridExtension && CC.inGridExtension(x, z)) return false;
           return x < map.shoreLine(z) || z > C.WORLD.maxZ || riverFillDepth(x, z) < 0;
         },
         distanceToWater: function (x, z) {
+          if (CC.inGridExtension && CC.inGridExtension(x, z)) return 1000;
           return Math.min(x - map.shoreLine(z), C.WORLD.maxZ - z, riverFillDepth(x, z));
         }
       };

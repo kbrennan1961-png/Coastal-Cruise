@@ -916,7 +916,7 @@
     }
 
     isSafe(x, z) {
-      const W = C.WORLD;
+      const W = C.ASSET_WORLD;
       if (x < W.minX + 6 || x > W.maxX - 6 || z < W.minZ + 6 || z > W.maxZ - 6) return false;
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 3) return false;
       let safe = true;
@@ -1901,8 +1901,8 @@
   function findLandSpot(margin) {
     margin = margin || 3;
     for (let i = 0; i < 50; i++) {
-      const x = U.randRange(rng, C.WORLD.minX + 16, C.WORLD.maxX - 16);
-      const z = U.randRange(rng, C.WORLD.minZ + 16, C.WORLD.maxZ - 16);
+      const x = U.randRange(rng, C.ASSET_WORLD.minX + 16, C.ASSET_WORLD.maxX - 16);
+      const z = U.randRange(rng, C.ASSET_WORLD.minZ + 16, C.ASSET_WORLD.maxZ - 16);
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < margin) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 1.5) continue;
@@ -2575,7 +2575,7 @@
   // the map; when the timer runs out one picks a building, landmark or car and
   // dives into it. The resulting blast uses the shared world explosion/fire.
   function droneFlightPoint() {
-    const W = C.WORLD;
+    const W = C.ASSET_WORLD;
     for (let i = 0; i < 80; i++) {
       const x = U.randRange(rng, W.minX + 45, W.maxX - 45);
       const z = U.randRange(rng, W.minZ + 45, W.maxZ - 45);
@@ -4433,7 +4433,7 @@
       }
       // Gulls over the water, songbirds over the town and the trees.
       for (let i = 0; i < 30; i++) {
-        const z = U.randRange(rng, C.WORLD.minZ + 20, C.WORLD.maxZ - 20);
+        const z = U.randRange(rng, C.ASSET_WORLD.minZ + 20, C.ASSET_WORLD.maxZ - 20);
         const x = CC.coast.westLine(z) + U.randRange(rng, 12, 150);
         NPCSystem.birds.push(new Bird(scene, 'gull', x, z));
       }

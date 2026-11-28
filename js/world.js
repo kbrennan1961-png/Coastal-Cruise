@@ -134,18 +134,11 @@
   /* ---------- terrain ---------- */
   function buildTerrain(scene) {
     if (World.imageMode && World.imageTexture) {
-      // The picture is the ground texture, but a subdivided mesh lets the
-      // rolling hills from ImageMap.heightAt show up as real 3D elevation.
+      // The baked canvas covers the full playable world, but the mesh is split:
+      // the original town keeps its dense mesh so its hills look unchanged,
+      // while the flat gridded extension uses cheap low-poly strips. Every
+      // strip samples the same UV sub-rectangle of the shared ground texture.
       const W = C.WORLD;
-      const cx = (W.minX + W.maxX) / 2, cz = (W.minZ + W.maxZ) / 2;
-      const geo = new THREE.PlaneGeometry(W.maxX - W.minX, W.maxZ - W.minZ, 190, 166);
-      geo.rotateX(-Math.PI / 2);
-      const pos = geo.attributes.position;
-      for (let i = 0; i < pos.count; i++) {
-        pos.setY(i, (CC.groundHeightAt || CC.heightAt)(pos.getX(i) + cx, pos.getZ(i) + cz));
-      }
-      pos.needsUpdate = true;
-      geo.computeVertexNormals();
       // A low-alpha grit pass keeps the baked map readable while adding the
       // mottled grass/dirt grain of a PS2-era street-level surface.
       const source = World.imageTexture && World.imageTexture.image;
@@ -155,13 +148,46 @@
         ? new THREE.CanvasTexture(groundCanvas) : World.imageTexture;
       if (groundTex && CC.TextureGenerator) groundTex.anisotropy = CC.TextureGenerator.anisotropy();
       if (groundTex && THREE.SRGBColorSpace) groundTex.colorSpace = THREE.SRGBColorSpace;
-      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+      const groundMat = new THREE.MeshStandardMaterial({
         map: groundTex, roughness: 1, metalness: 0
-      }));
-      mesh.position.set(cx, 0, cz);
-      mesh.receiveShadow = true;
-      scene.add(mesh);
-      World.terrain = mesh;
+      });
+      function remapUV(geo, rect) {
+        const uv = geo.attributes.uv;
+        const u0 = (rect.minX - W.minX) / (W.maxX - W.minX);
+        const u1 = (rect.maxX - W.minX) / (W.maxX - W.minX);
+        const vSouth = (W.maxZ - rect.maxZ) / (W.maxZ - W.minZ);
+        const vNorth = (W.maxZ - rect.minZ) / (W.maxZ - W.minZ);
+        for (let i = 0; i < uv.count; i++) {
+          uv.setXY(i, u0 + (u1 - u0) * uv.getX(i),
+            vSouth + (vNorth - vSouth) * uv.getY(i));
+        }
+        uv.needsUpdate = true;
+      }
+      function groundStrip(rect, segX, segZ) {
+        const cx = (rect.minX + rect.maxX) * 0.5;
+        const cz = (rect.minZ + rect.maxZ) * 0.5;
+        const geo = new THREE.PlaneGeometry(rect.maxX - rect.minX,
+          rect.maxZ - rect.minZ, segX, segZ);
+        geo.rotateX(-Math.PI / 2);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          pos.setY(i, (CC.groundHeightAt || CC.heightAt)(pos.getX(i) + cx, pos.getZ(i) + cz));
+        }
+        pos.needsUpdate = true;
+        geo.computeVertexNormals();
+        remapUV(geo, rect);
+        const mesh = new THREE.Mesh(geo, groundMat);
+        mesh.position.set(cx, 0, cz);
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        return mesh;
+      }
+      const A = C.ASSET_WORLD;
+      World.terrain = groundStrip(A, 190, 166);
+      World.terrainExtension = [
+        groundStrip({ minX: A.minX, maxX: W.maxX, minZ: W.minZ, maxZ: A.minZ }, 24, 60),
+        groundStrip({ minX: A.maxX, maxX: W.maxX, minZ: A.minZ, maxZ: A.maxZ }, 24, 16)
+      ];
       return;
     }
     const geo = new THREE.PlaneGeometry(900, 800, 130, 116);
@@ -670,8 +696,8 @@
     let attempts = 0;
     while (trees < 115 && attempts < 1800) {
       attempts++;
-      const x = U.randRange(rng, C.WORLD.minX + 25, C.WORLD.maxX - 25);
-      const z = U.randRange(rng, C.WORLD.minZ + 25, C.WORLD.maxZ - 25);
+      const x = U.randRange(rng, C.ASSET_WORLD.minX + 25, C.ASSET_WORLD.maxX - 25);
+      const z = U.randRange(rng, C.ASSET_WORLD.minZ + 25, C.ASSET_WORLD.maxZ - 25);
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 10) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 4) continue;
@@ -882,8 +908,8 @@
     let umbrellas = 0, uAttempts = 0;
     while (umbrellas < 18 && uAttempts < 6000) {
       uAttempts++;
-      const x = U.randRange(rng, C.WORLD.minX + 18, C.WORLD.minX + 180);
-      const z = U.randRange(rng, C.WORLD.minZ + 18, C.WORLD.maxZ - 18);
+      const x = U.randRange(rng, C.ASSET_WORLD.minX + 18, C.ASSET_WORLD.minX + 180);
+      const z = U.randRange(rng, C.ASSET_WORLD.minZ + 18, C.ASSET_WORLD.maxZ - 18);
       if (!IM || IM.classify(x, z) !== IM.CLS.SAND) continue;
       if (CC.coast.distanceToWater(x, z) > 10) continue;
       if (!farFromObstacles(x, z, 5)) continue;
@@ -909,8 +935,8 @@
     // margin so the larger broadleaf canopies never hang over the shoulder.
     while (placed < SCENERY.trees && attempts < 55000) {
       attempts++;
-      const x = U.randRange(rng, C.WORLD.minX + 12, C.WORLD.maxX - 12);
-      const z = U.randRange(rng, C.WORLD.minZ + 12, C.WORLD.maxZ - 12);
+      const x = U.randRange(rng, C.ASSET_WORLD.minX + 12, C.ASSET_WORLD.maxX - 12);
+      const z = U.randRange(rng, C.ASSET_WORLD.minZ + 12, C.ASSET_WORLD.maxZ - 12);
       const c = IM ? IM.classify(x, z) : IM.CLS.ROAD;
       if (c === IM.CLS.ROAD || c === IM.CLS.BUILDING || c === IM.CLS.WATER) continue;
       if (IM && reservedZones().some(function (name) {
@@ -944,8 +970,8 @@
     let beachPalms = 0, beachAttempts = 0;
     while (beachPalms < SCENERY.beachPalms && beachAttempts < 32000) {
       beachAttempts++;
-      const x = U.randRange(rng, C.WORLD.minX + 8, C.WORLD.maxX - 8);
-      const z = U.randRange(rng, C.WORLD.minZ + 8, C.WORLD.maxZ - 8);
+      const x = U.randRange(rng, C.ASSET_WORLD.minX + 8, C.ASSET_WORLD.maxX - 8);
+      const z = U.randRange(rng, C.ASSET_WORLD.minZ + 8, C.ASSET_WORLD.maxZ - 8);
       if (!IM || !IM.classify || IM.classify(x, z) !== IM.CLS.SAND) continue;
       const dw = CC.coast.distanceToWater(x, z);
       if (CC.coast.isWater(x, z) || dw < 5 || dw > 38) continue;
@@ -971,8 +997,8 @@
       // Denser baked shrubbery from the same CC0 Nature_Terrain pack.
       while (cover < SCENERY.groundCover && coverAttempts < 60000) {
         coverAttempts++;
-        const x = U.randRange(rng, C.WORLD.minX + 14, C.WORLD.maxX - 14);
-        const z = U.randRange(rng, C.WORLD.minZ + 14, C.WORLD.maxZ - 14);
+        const x = U.randRange(rng, C.ASSET_WORLD.minX + 14, C.ASSET_WORLD.maxX - 14);
+        const z = U.randRange(rng, C.ASSET_WORLD.minZ + 14, C.ASSET_WORLD.maxZ - 14);
         const c = IM ? IM.classify(x, z) : IM.CLS.GRASS;
         if (c === IM.CLS.ROAD || c === IM.CLS.BUILDING || c === IM.CLS.WATER) continue;
         if (c === IM.CLS.SAND && rng() > 0.18) continue;
@@ -1013,8 +1039,8 @@
       let rocks = 0, attempts = 0;
       while (rocks < 95 && attempts < 14000) {
         attempts++;
-        const x = U.randRange(rng, C.WORLD.minX + 10, C.WORLD.maxX - 10);
-        const z = U.randRange(rng, C.WORLD.minZ + 10, C.WORLD.maxZ - 10);
+        const x = U.randRange(rng, C.ASSET_WORLD.minX + 10, C.ASSET_WORLD.maxX - 10);
+        const z = U.randRange(rng, C.ASSET_WORLD.minZ + 10, C.ASSET_WORLD.maxZ - 10);
         const c = IM ? IM.classify(x, z) : IM.CLS.GRASS;
         if (c === IM.CLS.ROAD || c === IM.CLS.BUILDING || c === IM.CLS.WATER) continue;
         if (c === IM.CLS.SAND && rng() > 0.32) continue;

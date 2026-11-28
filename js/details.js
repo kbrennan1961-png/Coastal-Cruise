@@ -6546,7 +6546,7 @@
 
   /* ---------- beach plants, dunes, dense forest and trails ---------- */
   function buildBeachPlants(scene) {
-    const IM = CC.ImageMap, W = C.WORLD;
+    const IM = CC.ImageMap, W = C.ASSET_WORLD;
     const dunes = [], seaGrass = [], weeds = [];
     let attempts = 0;
     while (dunes.length < 340 && attempts < 40000) {
@@ -7572,7 +7572,7 @@
 
   function buildExtraVegetation(scene) {
     const IM = CC.ImageMap;
-    const W = C.WORLD;
+    const W = C.ASSET_WORLD;
     const pines = [], broads = [], bushes = [];
     let attempts = 0;
     while (pines.length + broads.length < 1500 && attempts < 60000) {
@@ -7664,7 +7664,7 @@
   }
 
   function buildGroundCover(scene) {
-    const W = C.WORLD;
+    const W = C.ASSET_WORLD;
     const grass = [], weeds = [], flowers = [];
     let attempts = 0;
     while (weeds.length < 1600 && attempts < 50000) {

@@ -65,7 +65,7 @@
   }
 
   function randomWaterPoint(rng) {
-    const W = C.WORLD;
+    const W = C.ASSET_WORLD;
     for (let i = 0; i < 220; i++) {
       const x = U.randRange(rng, W.minX + 12, W.maxX - 12);
       const z = U.randRange(rng, W.minZ + 12, W.maxZ - 12);

@@ -18,7 +18,7 @@
 
   function safeSpot(x, z, margin) {
     margin = margin || 2.5;
-    const W = C.WORLD;
+    const W = C.ASSET_WORLD;
     if (x < W.minX + 8 || x > W.maxX - 8 || z < W.minZ + 8 || z > W.maxZ - 8) return false;
     if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < margin) return false;
     let blocked = false;

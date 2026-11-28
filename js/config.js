@@ -6,7 +6,11 @@
 
   const C = (CC.C = {
     SEA_LEVEL: 0,
-    WORLD: { minX: -430, maxX: 430, minZ: -360, maxZ: 380 },
+    // Playable bounds. North is -Z and east is +X. The original town stays in
+    // ASSET_WORLD; the extra 2 km north and 1 km east is an empty, gridded
+    // ground plane that is fully drivable but carries no generated scenery.
+    WORLD: { minX: -430, maxX: 1430, minZ: -2360, maxZ: 380 },
+    ASSET_WORLD: { minX: -430, maxX: 430, minZ: -360, maxZ: 380 },
     GRAVITY: 22,
     COLORS: {
       skyTop: 0x6fb7e8,
@@ -30,6 +34,22 @@
       rust: 0xa4613f
     }
   });
+
+  C.inAssetWorld = function (x, z) {
+    const A = C.ASSET_WORLD;
+    return x >= A.minX && x <= A.maxX && z >= A.minZ && z <= A.maxZ;
+  };
+  C.inPlayableWorld = function (x, z) {
+    const W = C.WORLD;
+    return x >= W.minX && x <= W.maxX && z >= W.minZ && z <= W.maxZ;
+  };
+  C.inGridExtension = function (x, z) {
+    return C.inPlayableWorld(x, z) && !C.inAssetWorld(x, z);
+  };
+  // Short aliases for callers that already reach shared helpers through CC.
+  CC.inAssetWorld = C.inAssetWorld;
+  CC.inPlayableWorld = C.inPlayableWorld;
+  CC.inGridExtension = C.inGridExtension;
 
   // All river crossings share one opening schedule: down for 15 minutes,
   // up for 5 minutes. Every span is a drawbridge now; the whole leaf lifts

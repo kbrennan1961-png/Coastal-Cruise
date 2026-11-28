@@ -968,6 +968,10 @@
         this.applyWaterBuoyancy(dt, time, true);
         this.airborne = false;
       } else {
+        // Ground vehicles stop at the edge of the expanded playable plane.
+        const PW = C.WORLD, edge = 2;
+        this.pos.x = U.clamp(this.pos.x, PW.minX + edge, PW.maxX - edge);
+        this.pos.z = U.clamp(this.pos.z, PW.minZ + edge, PW.maxZ - edge);
         // Ground, suspension and jumps.
         const ground = CC.underpassVehicleHeightAt
           ? CC.underpassVehicleHeightAt(this.pos.x, this.pos.z, this.heading, spec.wheelRadius)
@@ -1851,6 +1855,9 @@
       const oldX = this.pos.x, oldZ = this.pos.z;
       this.pos.x += fwd.x * this.speed * dt;
       this.pos.z += fwd.z * this.speed * dt;
+      const PW = C.WORLD, edge = 2;
+      this.pos.x = U.clamp(this.pos.x, PW.minX + edge, PW.maxX - edge);
+      this.pos.z = U.clamp(this.pos.z, PW.minZ + edge, PW.maxZ - edge);
 
       // A bridge deck is solid ground even though the river is below it. A
       // pedestrian who is already diving can still pass underneath.

@@ -13,12 +13,12 @@
   "mapName": "Coastal Cruise",
   "world": {
     "minX": -430,
-    "maxX": 430,
-    "minZ": -360,
+    "maxX": 1430,
+    "minZ": -2360,
     "maxZ": 380
   },
-  "mapWidth": 860,
-  "mapHeight": 740,
+  "mapWidth": 1860,
+  "mapHeight": 2740,
   "elevation": {
     "hills": [],
     "points": [],
