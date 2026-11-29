@@ -309,8 +309,10 @@ A glowing **NEON CITY** gate stands in the middle of the empty northern grid at
 **x=750, z=-1200**. Drive or walk into its ring and press `E` when the prompt
 appears. The full standalone Neon City game opens in a same-origin overlay and
 **starts immediately** — there is no **Jack In** title screen when you arrive
-through the portal. Coastal Cruise pauses while it is open. Use the **BACK TO
-COASTAL CRUISE** button or `Esc` to return. The game is served from
+through the portal. Coastal Cruise pauses while it is open. While the overlay
+is open, a four-drone Shahed swarm launches from the gate into Coastal Cruise
+every five minutes. Use the **BACK TO COASTAL CRUISE** button or `Esc` to
+return. The game is served from
 `neon-city.html`, is fully self-contained, and keeps its save in the browser's
 localStorage. Opening `neon-city.html` directly still shows the title screen.
 

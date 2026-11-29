@@ -2575,11 +2575,18 @@ if(/[?&]autostart=1(?:&|$)/.test(location.search) && !S.started){
   try{ startGame(false); }catch(e){ console.warn('Neon City autostart failed', e); }
 }
 
-/* Embedded in Coastal Cruise: let the parent overlay close on Escape. */
+/* Embedded in Coastal Cruise: let the parent overlay close on Escape, and
+   show notices when Coastal Cruise launches a Shahed swarm. */
 if(window.parent && window.parent !== window){
   window.addEventListener('keydown', e=>{
     if((e.key||'').toLowerCase()==='escape'){
       try{ window.parent.postMessage({type:'neon-city-escape'}, '*'); }catch(_){}
+    }
+  });
+  window.addEventListener('message', e=>{
+    if(e.source !== window.parent) return;
+    if(e.data && e.data.type === 'neon-city-notice' && e.data.text){
+      try{ toast(e.data.text, false, true); }catch(_){}
     }
   });
 }

@@ -5,12 +5,14 @@
   var CC = window.CC = window.CC || {};
 
   var PORTAL = { x: 750, z: -1200, radius: 24 };
-  var ICON = 'neon-city.html?v=2&autostart=1';
+  var ICON = 'neon-city.html?v=3&autostart=1';
+  var SWARM_MS = 5 * 60 * 1000;
 
   var overlay = null, frame = null, prompt = null, group = null;
   var open = false;
   var savedManualFrame = false;
   var lastPromptCheck = 0;
+  var swarmTimer = null;
 
   function el(id) { return document.getElementById(id); }
 
@@ -174,6 +176,66 @@
     prompt.classList.toggle('hidden', !near);
   }
 
+  // Relaunch Coastal Cruise's existing Shahed drones from the Neon City gate.
+  // They are ordinary ShahedDrone instances, so they keep their normal dive,
+  // explosion and shoot-down behaviour after crossing into the town.
+  function launchShahedSwarm() {
+    var drones = CC.NPCSystem && CC.NPCSystem.drones;
+    if (!drones || !drones.length || !window.THREE) return false;
+
+    var targets = [
+      { x: 0, z: 0 },
+      { x: 110, z: -70 },
+      { x: -120, z: -30 },
+      { x: 40, z: 130 }
+    ];
+    var launched = 0;
+    for (var i = 0; i < drones.length; i++) {
+      var d = drones[i];
+      if (!d || typeof d.reset !== 'function') continue;
+      d.reset(false);
+      var ground = typeof CC.heightAt === 'function' ? CC.heightAt(PORTAL.x, PORTAL.z) : 0;
+      d.pos.set(PORTAL.x + (i - (drones.length - 1) / 2) * 9, ground + 30 + i * 3, PORTAL.z);
+      d.heading = Math.atan2(-PORTAL.x, -PORTAL.z) + (i - (drones.length - 1) / 2) * 0.18;
+      d.cruiseAlt = 30 + i * 2;
+      d.speed = 23 + i * 1.5;
+      d.waypoint = targets[i % targets.length];
+      d.state = 'cruise';
+      d.target = null;
+      d.crashTimer = 60 + i * 8;
+      d.respawnTimer = 0;
+      d.disabled = false;
+      d.group.visible = true;
+      if (typeof d.sync === 'function') d.sync(0, 0);
+      launched++;
+    }
+    if (!launched) return false;
+
+    if (CC.Game && CC.Game.showMessage) {
+      CC.Game.showMessage('SHAHED SWARM LAUNCHED FROM NEON CITY', 3.2);
+    }
+    if (frame && frame.contentWindow) {
+      try {
+        frame.contentWindow.postMessage({
+          type: 'neon-city-notice',
+          text: 'SHAHED SWARM LAUNCHED → COASTAL CRUISE'
+        }, '*');
+      } catch (e) {}
+    }
+    return true;
+  }
+
+  function startSwarmSchedule() {
+    if (swarmTimer) return;
+    swarmTimer = setInterval(launchShahedSwarm, SWARM_MS);
+  }
+
+  function stopSwarmSchedule() {
+    if (!swarmTimer) return;
+    clearInterval(swarmTimer);
+    swarmTimer = null;
+  }
+
   function openPortal() {
     if (open) return;
     ensureUi();
@@ -186,6 +248,7 @@
     frame.src = ICON;
     overlay.classList.remove('hidden');
     prompt.classList.add('hidden');
+    startSwarmSchedule();
     setTimeout(function () { try { el('neonClose').focus(); } catch (e) {} }, 0);
   }
 
@@ -194,6 +257,7 @@
     open = false;
     overlay.classList.add('hidden');
     frame.src = 'about:blank';
+    stopSwarmSchedule();
     if (CC.Game) CC.Game.manualFrame = savedManualFrame;
   }
 
@@ -234,7 +298,10 @@
     position: PORTAL,
     open: openPortal,
     close: closePortal,
-    isOpen: function () { return open; }
+    isOpen: function () { return open; },
+    launchSwarm: launchShahedSwarm,
+    swarmIntervalMs: SWARM_MS,
+    swarmActive: function () { return !!swarmTimer; }
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
