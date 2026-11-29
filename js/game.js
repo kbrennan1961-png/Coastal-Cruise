@@ -3209,9 +3209,12 @@
       };
     const flying = !!(v && (v.isAircraft || v.isFpv));
     const span = compact ? (flying ? 540 : 250) : fullSpanX;
-    const scaleX = compact ? w / span : (w - 18) / fullSpanX;
-    const scaleY = compact ? w / span : (h - 18) / fullSpanZ;
-    const scale = Math.min(scaleX, scaleY);
+    // The full map is square. Fit the whole world with the map editor's exact
+    // uniform formula instead of stretching X and Y independently.
+    const fit = Math.min(w / fullSpanX, h / fullSpanZ) * 0.94;
+    const scaleX = compact ? w / span : fit;
+    const scaleY = scaleX;
+    const scale = scaleX;
     const cx = w * 0.5, cy = h * 0.5;
     const cos = Math.cos(theta), sin = Math.sin(theta);
 
@@ -3765,11 +3768,12 @@
     const rect = c.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const pw = Math.max(640, Math.round(rect.width * dpr));
-    const ph = Math.max(420, Math.round(rect.height * dpr));
-    if (c.width !== pw || c.height !== ph) {
-      c.width = pw;
-      c.height = ph;
+    // Keep the backing store square so the 1:1 CSS map is not resampled with
+    // a different X and Y scale before it reaches the screen.
+    const size = Math.max(640, Math.round(Math.max(rect.width, rect.height) * dpr));
+    if (c.width !== size || c.height !== size) {
+      c.width = size;
+      c.height = size;
     }
   }
 
