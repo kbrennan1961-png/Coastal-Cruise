@@ -2570,6 +2570,11 @@ setInterval(()=>{ if(S.started && !S.paused) saveGame(); }, 45000);
 
 console.log('Neon City — Beyond the Future ready.');
 
+/* Embedded in Coastal Cruise: skip the title screen when opened via portal. */
+if(/[?&]autostart=1(?:&|$)/.test(location.search) && !S.started){
+  try{ startGame(false); }catch(e){ console.warn('Neon City autostart failed', e); }
+}
+
 /* Embedded in Coastal Cruise: let the parent overlay close on Escape. */
 if(window.parent && window.parent !== window){
   window.addEventListener('keydown', e=>{

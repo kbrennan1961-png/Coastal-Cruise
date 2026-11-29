@@ -5,7 +5,7 @@
   var CC = window.CC = window.CC || {};
 
   var PORTAL = { x: 750, z: -1200, radius: 24 };
-  var ICON = 'neon-city.html?v=1';
+  var ICON = 'neon-city.html?v=2&autostart=1';
 
   var overlay = null, frame = null, prompt = null, group = null;
   var open = false;

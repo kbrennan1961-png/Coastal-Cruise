@@ -307,11 +307,38 @@ The game opens with a **“The Harbor” intro splash screen**. Choose **Start C
 
 A glowing **NEON CITY** gate stands in the middle of the empty northern grid at
 **x=750, z=-1200**. Drive or walk into its ring and press `E` when the prompt
-appears. The full standalone Neon City game opens in a same-origin overlay;
-Coastal Cruise pauses while it is open. Click **Jack In** to play, and use the
-**BACK TO COASTAL CRUISE** button or `Esc` to return. The game is served from
+appears. The full standalone Neon City game opens in a same-origin overlay and
+**starts immediately** — there is no **Jack In** title screen when you arrive
+through the portal. Coastal Cruise pauses while it is open. Use the **BACK TO
+COASTAL CRUISE** button or `Esc` to return. The game is served from
 `neon-city.html`, is fully self-contained, and keeps its save in the browser's
-localStorage.
+localStorage. Opening `neon-city.html` directly still shows the title screen.
+
+## Editing Neon City
+
+The live, embedded game is one self-contained file:
+`coastal-cruise/neon-city.html`. Open it in any text editor — there is **no
+build step** and no bundler. It contains the HTML, CSS, game JavaScript, and an
+inlined copy of Three.js r160. The game code begins just after the
+`/* ==== THREE.JS ... */` block; the config block near the top defines the city
+size, districts, driving speeds, colors, and save key.
+
+The portal only adds two small hooks at the bottom of that file: an
+`autostart=1` query-string check that skips the title screen, and an `Escape`
+message back to Coastal Cruise. Everything else is the standalone Neon City
+game. The portal location is in `js/NeonCityPortal.js` (`PORTAL = { x, z,
+radius }`).
+
+Workflow:
+
+1. Edit `coastal-cruise/neon-city.html`.
+2. Reload Coastal Cruise with a cache-busting query, enter the portal, and test.
+3. Commit and push; GitHub pushes trigger the live deploy.
+
+A separate original copy may also exist at `/home/kb/neon-city/index.html` on
+the mini PC. If you edit that one for standalone play, copy it over
+`coastal-cruise/neon-city.html` **and re-add the two embedded hooks**, or simply
+edit the Coastal Cruise copy so the live game and standalone stay in sync.
 
 ## Controls
 
