@@ -27,8 +27,9 @@ automatic rebuild and redeploy. The site is fully static; nginx serves the
 files from a Docker image that pulls the Git LFS media at build time. Netlify
 is no longer the active host. The Dockerfile uses GitHub's commit API as a
 cache buster so the source clone is rebuilt on every push. `nginx.conf` serves
-`index.html`, `map-editor.html`, `style.css`, `js/MapEditor.js`, `js/MapEdits.js`
-and `js/CommunityAssets.js` with `no-store`. **Apply to game** also rewrites the
+`index.html`, `map-editor.html`, `neon-city.html`, `style.css`, `js/MapEditor.js`,
+`js/MapEdits.js`, `js/NeonCityPortal.js` and `js/CommunityAssets.js` with
+`no-store`. **Apply to game** also rewrites the
 versioned page asset URLs with a fresh `?v=` timestamp, so a road edit, editor
 fix or HUD layout change cannot be hidden by a cached copy.
 
@@ -301,6 +302,16 @@ A shot looks like this:
 ```
 
 The game opens with a **“The Harbor” intro splash screen**. Choose **Start Cruising** (or press `Enter`, or gamepad `A`) for the gate challenges, or **Free Roam** (or press `F`) to hide the rings and drive with no timer. That first gesture also enables audio and starts the radio; browsers block autoplay until you interact with the page. While the town loads you can choose a **local music or video file** with the 🎵/🎬 buttons on the splash; it loops in the background and stops the moment you start driving. Nothing is uploaded — the file stays on your computer.
+
+## Neon City portal
+
+A glowing **NEON CITY** gate stands in the middle of the empty northern grid at
+**x=750, z=-1200**. Drive or walk into its ring and press `E` when the prompt
+appears. The full standalone Neon City game opens in a same-origin overlay;
+Coastal Cruise pauses while it is open. Click **Jack In** to play, and use the
+**BACK TO COASTAL CRUISE** button or `Esc` to return. The game is served from
+`neon-city.html`, is fully self-contained, and keeps its save in the browser's
+localStorage.
 
 ## Controls
 

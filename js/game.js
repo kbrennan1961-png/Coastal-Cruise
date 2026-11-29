@@ -3533,6 +3533,14 @@
         const q = proj.pt(b.x, b.z);
         g.fillStyle = '#ff8ad2'; g.fillRect(q.x - 3, q.y - 3, 6, 6);
       });
+      if (CC.NeonCityPortal) {
+        const n = CC.NeonCityPortal.position;
+        const q = proj.pt(n.x, n.z);
+        g.fillStyle = '#ff4fd8';
+        g.beginPath(); g.arc(q.x, q.y, 5.5, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#2ce8ff'; g.lineWidth = 2;
+        g.beginPath(); g.arc(q.x, q.y, 8, 0, Math.PI * 2); g.stroke();
+      }
 
       // Named places for waypoint navigation. Everything comes from the live
       // world data, so renames and relocated sites show up here automatically.
@@ -3564,6 +3572,10 @@
       (CC.Details && CC.Details.busStops || []).forEach(function (b) {
         addPoi(b.name, b.x, b.z, '#ff9ed8', 32);
       });
+      if (CC.NeonCityPortal) {
+        const n = CC.NeonCityPortal.position;
+        addPoi('Neon City', n.x, n.z, '#ff4fd8', 100);
+      }
     }
 
     if (!Game.freeRoam) (CC.World.challengeGates || []).forEach(function (gate) {
