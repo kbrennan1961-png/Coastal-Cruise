@@ -6291,12 +6291,19 @@
   // same wave equation used by buoyancy.
   function buildAnimatedWater(scene) {
     if (!CC.World.imageMode || !CC.RetroWater) return;
+    // Water-textured sea spans the ENTIRE map (including the extra north +
+    // east gridded extension and offshore islands) with a margin, so no bare
+    // grid ever shows; swells + occasional waves come from RetroWater.
+    const pad = 400;
+    const width = (C.WORLD.maxX - C.WORLD.minX) + pad * 2;
+    const height = (C.WORLD.maxZ - C.WORLD.minZ) + pad * 2;
+    const span = Math.max(width, height);
     CC.RetroWater.createRetroWater(scene, {
-      width: C.WORLD.maxX - C.WORLD.minX,
-      height: C.WORLD.maxZ - C.WORLD.minZ,
+      width: width,
+      height: height,
       cx: (C.WORLD.minX + C.WORLD.maxX) * 0.5,
       cz: (C.WORLD.minZ + C.WORLD.maxZ) * 0.5,
-      segments: 48
+      segments: Math.max(48, Math.round(span / 32))
     });
     Details.waterWaves = true;
   }

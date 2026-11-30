@@ -21,6 +21,9 @@
   // Global wave scale. 1 = the classic gentle coastal swell used by the game.
   const WAVE_AMPLITUDE = 1;
 
+  // Height of the rare, slow global swell added on top of the gentle waves.
+  const OCCASIONAL_WAVE_AMPLITUDE = 0.6;
+
   function seaLevel() { return Number(C.SEA_LEVEL) || 0; }
 
   // The river is a calm, flat channel. Fade swells out across the last few
@@ -46,6 +49,12 @@
     h += Math.cos(z * 0.095 - t * 0.85) * 0.34;
     h += Math.sin((x + z) * 0.045 + t * 0.60) * 0.25;
     h += Math.cos((x - z) * 0.130 + t * 1.65) * 0.08;
+    // Occasional larger swell: a slow, rare global burst on top of the
+    // continuous gentle swell. `pow` keeps it mostly at rest, then a soft
+    // peak passes every ~90 s. Shared by mesh + buoyancy, so it stays
+    // physically consistent ("what you see is what things float on").
+    const burst = Math.pow(Math.max(0, Math.sin(t * (Math.PI * 2 / 90) + 1.0)), 14);
+    h += burst * OCCASIONAL_WAVE_AMPLITUDE;
     return h * WAVE_AMPLITUDE;
   }
 
@@ -137,12 +146,22 @@
     const n = IM.W * IM.H;
     const calm = new Uint8Array(n), river = new Uint8Array(n);
     const hasRiver = !!(CC.coast && typeof CC.coast.riverDepth === 'function');
+    const A = (CC.C && CC.C.ASSET_WORLD) || null;
+    const islandOn = (CC.NeonCityIsland && CC.NeonCityIsland.onIsland) || null;
     for (let y = 0; y < IM.H; y++) {
       const wz = IM.toWorldZ(y + 0.5);
       for (let x = 0; x < IM.W; x++) {
         const i = y * IM.W + x;
-        if (IM.classes[i] !== IM.CLS.WATER) continue;
-        if (hasRiver && inCalmRiver(IM.toWorldX(x + 0.5), wz)) river[i] = 1;
+        const wx = IM.toWorldX(x + 0.5);
+        // Sea cells: explicitly water-classed, OR outside the baked town
+        // (the gridded north/east extension is open sea), unless an offshore
+        // island covers the point.
+        let isSea = IM.classes[i] === IM.CLS.WATER;
+        if (!isSea && A && (wx < A.minX || wx > A.maxX || wz < A.minZ || wz > A.maxZ)) isSea = true;
+        if (!isSea && CC.coast && typeof CC.coast.isWater === 'function' && CC.coast.isWater(wx, wz)) isSea = true;
+        if (isSea && islandOn && islandOn(wx, wz)) isSea = false;
+        if (!isSea) continue;
+        if (hasRiver && inCalmRiver(wx, wz)) river[i] = 1;
         else calm[i] = 1;
       }
     }

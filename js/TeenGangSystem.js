@@ -41,7 +41,7 @@
   function roadPose(attempts) {
     attempts = attempts || 0;
     const roads = (CC.roadDefs || []).filter(function (r) {
-      return r.type === 'paved' && r._length > 60;
+      return r.type === 'paved' && r._length > 60 && !r.noNpcCars && !r.militaryOnly;
     });
     if (!roads.length || attempts > 12) return { x: 0, z: 0, h: 0 };
     const road = U.pick(rng, roads);

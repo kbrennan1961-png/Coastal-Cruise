@@ -123,10 +123,23 @@
   /* ---------- ocean ---------- */
   // The old scrolling-noise shader is gone. Both the baked-map overlay and the
   // procedural-map ocean now come from the shared retro-water module.
+  // The water-textured sea covers the ENTIRE map (including the extra north +
+  // east gridded extension and any offshore islands), not just the original
+  // town bounds, with a margin so no bare grid ever shows at the map edge.
   function buildOcean(scene) {
     if (CC.RetroWater) {
+      const W = C.WORLD;
+      const pad = 400;
+      const width = (W.maxX - W.minX) + pad * 2;
+      const height = (W.maxZ - W.minZ) + pad * 2;
+      const span = Math.max(width, height);
       CC.RetroWater.createRetroWater(scene, {
-        width: 1500, height: 1300, cx: 0, cz: 10, segments: 32
+        width: width,
+        height: height,
+        cx: (W.minX + W.maxX) * 0.5,
+        cz: (W.minZ + W.maxZ) * 0.5,
+        // keep wave facets roughly the same size on the larger sheet
+        segments: Math.max(32, Math.round(span / 32))
       });
     }
   }
@@ -184,10 +197,11 @@
       }
       const A = C.ASSET_WORLD;
       World.terrain = groundStrip(A, 190, 166);
-      World.terrainExtension = [
-        groundStrip({ minX: A.minX, maxX: W.maxX, minZ: W.minZ, maxZ: A.minZ }, 24, 60),
-        groundStrip({ minX: A.maxX, maxX: W.maxX, minZ: A.minZ, maxZ: A.maxZ }, 24, 16)
-      ];
+      // The extra north + east extension is open sea now (CC.coast.isWater),
+      // so we do NOT render a bare gridded land strip there; the full-map
+      // water-textured RetroWater sea covers it. (Offshore islands render
+      // their own terrain on top.)
+      World.terrainExtension = [];
       return;
     }
     const geo = new THREE.PlaneGeometry(900, 800, 130, 116);

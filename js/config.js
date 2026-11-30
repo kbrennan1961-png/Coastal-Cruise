@@ -195,7 +195,14 @@
     riverDepth,
     inMarsh,
     onBridge,
-    isWater(x, z) { return x < westLine(z) || z > southLine(x) || riverDepth(x, z) < 0; },
+    isWater(x, z) {
+      if (x < westLine(z) || z > southLine(x) || riverDepth(x, z) < 0) return true;
+      // The extra north + east map extension (and anything beyond the baked
+      // town) is open sea, not an empty gridded land strip.
+      const A = C.ASSET_WORLD;
+      if (x < A.minX || x > A.maxX || z < A.minZ || z > A.maxZ) return true;
+      return false;
+    },
     distanceToWater(x, z) {
       return Math.min(x - westLine(z), southLine(x) - z, riverDepth(x, z));
     }

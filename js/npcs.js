@@ -1915,7 +1915,7 @@
   // other stealable car. These are deliberately separate from the decorative
   // parked cars in business lots so the interactable ones are easy to spot.
   function findParkSpot(parked) {
-    const roads = CC.roadDefs.filter(function (r) { return r.type === 'paved' && r._length > 80; });
+    const roads = CC.roadDefs.filter(function (r) { return r.type === 'paved' && r._length > 80 && !r.noNpcCars && !r.noParkedCars && !r.militaryOnly; });
     for (let i = 0; i < 400 && roads.length; i++) {
       const road = U.pick(rng, roads);
       const s = U.randRange(rng, 24, road._length - 24);
@@ -2699,14 +2699,22 @@
       this.reset(true);
     }
 
-    reset(initial) {
-      const p = harborLaunchPoint();
-      this.pos = new THREE.Vector3(p.x, CC.heightAt(p.x, p.z) + U.randRange(rng, 26, 40), p.z);
-      const inland = Math.atan2(-p.x, -p.z) + U.randRange(rng, -0.45, 0.45);
-      this.heading = inland;
+    reset(initial, launchPoint, targetPoint) {
+      const p = launchPoint || harborLaunchPoint();
+      const baseY = typeof p.y === 'number' ? p.y :
+        (CC.heightAt ? CC.heightAt(p.x, p.z) : 0);
+      this.pos = new THREE.Vector3(p.x, baseY + U.randRange(rng, 26, 40), p.z);
+      const aim = targetPoint || null;
+      if (aim && typeof aim.x === 'number' && typeof aim.z === 'number') {
+        this.heading = Math.atan2(aim.x - p.x, aim.z - p.z);
+      } else {
+        this.heading = Math.atan2(-p.x, -p.z) + U.randRange(rng, -0.45, 0.45);
+      }
       this.cruiseAlt = U.randRange(rng, 26, 40);
       this.speed = U.randRange(rng, 20, 29);
-      this.waypoint = droneFlightPoint();
+      this.waypoint = aim && typeof aim.x === 'number' && typeof aim.z === 'number'
+        ? { x: aim.x, z: aim.z }
+        : droneFlightPoint();
       this.state = 'cruise';
       this.target = null;
       this.crashTimer = initial ? U.randRange(rng, 22, 75) : U.randRange(rng, 45, 110);
@@ -3332,6 +3340,43 @@
     droneCrashes: 0,
     dronesShotDown: 0,
     airDefense: null,
+
+    // Cross-world / player bridge: launch real Coastal Cruise Shahed-136
+    // drones from an arbitrary origin (Neon City bridge, airbase island, ...).
+    launchShahed(options) {
+      const o = options || {};
+      const scene = this.scene || (CC.Game && CC.Game.scene);
+      if (!scene) return [];
+      const count = U.clamp(Math.round(o.count == null ? 1 : o.count), 1, 24);
+      const origin = o.origin || o.launchPoint ||
+        (CC.NeonCityIsland && CC.NeonCityIsland.SHAHED_ORIGIN) || { x: 850, z: -1245 };
+      const target = o.target || o.destination || o.waypoint || null;
+      const created = [];
+      for (let i = 0; i < count; i++) {
+        const index = this.drones.length;
+        const d = new ShahedDrone(scene, index);
+        const p = {
+          x: (origin.x || 0) + (i - (count - 1) / 2) * 3.2,
+          z: (origin.z || 0) + (i % 2) * 2.4,
+          y: typeof origin.y === 'number' ? origin.y : null
+        };
+        if (p.y == null) delete p.y;
+        const aim = target ? {
+          x: (target.x || 0) + (i - (count - 1) / 2) * 5,
+          z: target.z || 0
+        } : null;
+        d.reset(true, p, aim);
+        d.crashTimer = U.clamp(o.lifetime == null ? 45 + i * 2 : o.lifetime, 8, 240);
+        d.speed = U.clamp(o.speed == null ? d.speed : o.speed, 8, 55);
+        d.cruiseAlt = U.clamp(o.cruiseAlt == null ? d.cruiseAlt : o.cruiseAlt, 10, 120);
+        this.drones.push(d);
+        created.push(d);
+      }
+      if (CC.Game && CC.Game.showMessage) {
+        CC.Game.showMessage('SHAHED-136 SQUADRON — ' + count + ' LAUNCHED', 3.0);
+      }
+      return created;
+    },
     escortPickups: 0,
     privateMoments: 0,
     companion: null,
@@ -4111,7 +4156,8 @@
       scene.add(this.effects);
       // Keep traffic on the paved streets; gravel launch/parking roads stay quiet.
       const npcTrafficRoads = CC.roadDefs.filter(function (r) {
-        return r.type === 'paved' && r.name !== 'Harbor Avenue' && !r.noTraffic && !r.noNpcCars;
+        return r.type === 'paved' && r.name !== 'Harbor Avenue' && !r.noTraffic && !r.noNpcCars &&
+          !r.militaryOnly; // military-only roads (e.g. airbase island) carry no civilian traffic
       });
       const roads = npcTrafficRoads
         .slice().sort((a, b) => b._length - a._length).slice(0, 14);
@@ -4151,7 +4197,7 @@
       // Patrol cruisers share the same street network, but only patrol the
       // longer open roads so none of them get stuck at a wooded dead end.
       const patrolRoads = roads.filter(function (r) {
-        return r._length > 180 && !r._hiddenStart && !r._hiddenEnd;
+        return r._length > 180 && !r._hiddenStart && !r._hiddenEnd && !r.noPolice && !r.militaryOnly;
       });
       if (!patrolRoads.length) patrolRoads.push.apply(patrolRoads, roads);
       for (let i = 0; i < 4 && patrolRoads.length; i++) {
@@ -4172,6 +4218,9 @@
       };
       const homes = CC.World.obstacles.filter(o => o.type === 'home');
       // Roadside cars that can be stolen by walking up and pressing E.
+      // `paved` drives pedestrian strollers + beat cops; it must NOT exclude
+      // military-only roads. Civilian *car* spawning is filtered separately
+      // (findParkSpot + traffic + patrol checks honour noNpcCars/noParkedCars).
       const paved = CC.roadDefs.filter(r => r.type === 'paved' && r._length > 4);
       const carColors = [0xb9b6aa, 0x6d889f, 0xb56d5e, 0x8ca178, 0xc7a755, 0x707b84, 0xd9dde0];
       const parkedKinds = ['car', 'car', 'truck', 'coupe', 'muscleCar', 'taxi', 'limo', 'offroad', 'compact'];
@@ -4677,7 +4726,7 @@
       // Cached once instead of filtering every road on every gang pickup tick.
       if (!NPCSystem._pickupRoads) {
         NPCSystem._pickupRoads = CC.roadDefs.filter(function (r) {
-          return r.type === 'paved' && r._length > 60 && !r.noNpcCars;
+          return r.type === 'paved' && r._length > 60 && !r.noNpcCars && !r.militaryOnly;
         });
       }
       const roads = NPCSystem._pickupRoads;
