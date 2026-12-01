@@ -946,6 +946,7 @@
   }
 
   let loadingMediaUrl = null;
+  let splashVideoEnded = false;
   function loadingVolume() { return U.clamp(Audio.volumes.master * 0.9, 0, 1); }
 
   function stopLoadingMedia() {
@@ -960,6 +961,9 @@
     const video = $('loadingVideo'), splash = $('splash');
     if (video) video.classList.add('hidden');
     if (splash) splash.classList.remove('splashVideoOn');
+    splashVideoEnded = true;
+    if (splash) splash.classList.add('splashVideoEnded');
+    updateSplashStartControls();
     if (loadingMediaUrl && loadingMediaUrl.indexOf('blob:') === 0) {
       URL.revokeObjectURL(loadingMediaUrl);
     }
@@ -1002,28 +1006,38 @@
     const el = $(isVideo ? 'loadingVideo' : 'loadingAudio');
     const other = $(isVideo ? 'loadingAudio' : 'loadingVideo');
     if (other) other.pause();
-    if (!el) return;
+    if (!el) { markSplashVideoEnded(); return; }
+    splashVideoEnded = false;
+    const splash = $('splash');
+    if (splash) splash.classList.remove('splashVideoEnded');
+    updateSplashStartControls();
     el.src = url;
     el.loop = false;
     el.volume = isVideo ? 0 : loadingVolume();
     el.muted = isVideo; // browsers require muted autoplay for a startup video
     if (isVideo) {
       el.classList.remove('hidden');
-      const splash = $('splash');
       if (splash) splash.classList.add('splashVideoOn');
     }
     const label = $('loadingMediaName');
     if (label) label.textContent = 'Playing: ' + Game.loadingMedia.name + ' — stops when the game starts';
+    el.removeEventListener('ended', markSplashVideoEnded);
+    el.removeEventListener('error', markSplashVideoEnded);
+    el.addEventListener('ended', markSplashVideoEnded);
+    el.addEventListener('error', markSplashVideoEnded);
     const attempt = el.play();
     if (attempt && attempt.catch) attempt.catch(function () {
       if (isVideo) {
         el.muted = true;
         const retry = el.play();
-        if (retry && retry.catch) retry.catch(function () {});
+        if (retry && retry.catch) retry.catch(function () { markSplashVideoEnded(); });
+      } else {
+        markSplashVideoEnded();
       }
       const hint = $('loadingMediaName');
       if (hint) hint.textContent = 'Tap the splash card to allow playback';
     });
+    else if (!attempt) markSplashVideoEnded();
   }
   Game.playLoadingMedia = playLoadingMedia;
   Game.stopLoadingMedia = stopLoadingMedia;
@@ -1034,6 +1048,9 @@
     'file:///Users/kb/Desktop/coastal%20cruise%20trailers/coastal-cruise-harbor-fpv-intro-v2.mp4';
   function applySplashMedia() {
     const splash = $('splash');
+    splashVideoEnded = false;
+    if (splash) splash.classList.remove('splashVideoEnded');
+    updateSplashStartControls();
     primeIntroMusicOnLoad();
     if (splash) splash.addEventListener('pointerdown', function () {
       startIntroMusic();
@@ -1062,21 +1079,36 @@
       status.style.display = '';
     }
     const statusText = $('splashStatusText');
-    if (statusText && !Game.started) statusText.textContent = ready ? 'Play' : 'loading';
+    if (statusText && !Game.started) statusText.textContent = ready ? '' : 'loading';
+    Game.splashReady = ready;
+    updateSplashStartControls();
+  }
+
+  function updateSplashStartControls() {
+    const splash = $('splash');
+    const ready = !!(Game.splashReady && splash && splash.classList.contains('townReady'));
+    const show = ready && splashVideoEnded && !Game.started;
     const startBtn = $('startBtn');
     if (startBtn) {
-      startBtn.disabled = !ready;
-      startBtn.hidden = !ready;
-      startBtn.classList.toggle('hidden', !ready);
-      startBtn.style.display = ready ? '' : 'none';
+      startBtn.disabled = !show;
+      startBtn.hidden = !show;
+      startBtn.classList.toggle('hidden', !show);
+      startBtn.style.display = show ? '' : 'none';
     }
     const startArea = $('splashStartArea');
     if (startArea) {
-      startArea.hidden = !ready;
-      startArea.classList.toggle('hidden', !ready);
-      startArea.style.display = ready ? 'flex' : 'none';
+      startArea.hidden = !show;
+      startArea.classList.toggle('hidden', !show);
+      startArea.style.display = show ? 'flex' : 'none';
     }
-    Game.splashReady = ready;
+  }
+
+  function markSplashVideoEnded() {
+    if (splashVideoEnded) return;
+    splashVideoEnded = true;
+    const splash = $('splash');
+    if (splash) splash.classList.add('splashVideoEnded');
+    updateSplashStartControls();
   }
 
   let autoStartTimer = null;
@@ -1086,7 +1118,7 @@
 
   function startOrSkip() {
     const splash = $('splash');
-    if (Game.started || Game.townReadyScreen || !splash || !splash.classList.contains('townReady')) return;
+    if (Game.started || Game.townReadyScreen || !splash || !splash.classList.contains('townReady') || !splashVideoEnded) return;
     startIntroMusic();
     startGame();
   }
@@ -1094,7 +1126,7 @@
   function startGame() {
     if (Game.started || Game.townReadyScreen) return;
     const splash = $('splash');
-    if (!splash || !splash.classList.contains('townReady')) return;
+    if (!splash || !splash.classList.contains('townReady') || !splashVideoEnded) return;
     Game.townReadyScreen = true;
     Game.pendingFreeRoam = true;
     Game.activeKey = 'coupe';
@@ -4353,6 +4385,8 @@
   };
 
   /* ---------- boot ---------- */
+  // Kick off the silent intro before DOMContentLoaded/map/scene work.
+  applySplashMedia();
   window.addEventListener('DOMContentLoaded', async function () {
     const stage = function (name) {
       CC.bootStage = name;
@@ -4379,8 +4413,6 @@
       if (!CC.Game || !CC.Game.started) fail(e.reason || e);
     });
     try {
-      // Start the silent intro video before waiting for map/scene construction.
-      applySplashMedia();
       stage('input');
       bindInput();
       CC.Gamepad.init();
