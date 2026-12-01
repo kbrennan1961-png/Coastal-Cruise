@@ -212,7 +212,7 @@
       windSrc.start();
 
       this.ready = true;
-      this.setVehicle(CC.vehicleSpecs.motorcycle);
+      this.setVehicle(this.spec || CC.vehicleSpecs.motorcycle);
       this.applyRadioVolume();
     },
 
@@ -235,7 +235,7 @@
     },
     setSfxVolume(value) {
       this.volumes.sfx = U.clamp(Number(value) || 0, 0, 1);
-      if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.volumes.sfx, this.ctx.currentTime, 0.05);
+      if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.spec && this.spec.pedestrian ? 0 : this.volumes.sfx, this.ctx.currentTime, 0.05);
       this.saveVolumes();
       updateVolumeUI();
     },
@@ -262,8 +262,14 @@
         this.engineGain.gain.setValueAtTime(0, now);
         this.roughGain.gain.cancelScheduledValues(now);
         this.roughGain.gain.setValueAtTime(0, now);
+        this.sfxGain.gain.cancelScheduledValues(now);
+        this.sfxGain.gain.setValueAtTime(0, now);
         this.musicGain.gain.cancelScheduledValues(now);
         this.musicGain.gain.setValueAtTime(0, now);
+        this.rainGain.gain.cancelScheduledValues(now);
+        this.rainGain.gain.setValueAtTime(0, now);
+        this.windGain.gain.cancelScheduledValues(now);
+        this.windGain.gain.setValueAtTime(0, now);
         this._lastWalkPhase = null;
         this._footSide = false;
         if (this.musicOn && !this.radio.suspendedForPedestrian) {
@@ -278,6 +284,10 @@
         this.radio.suspendedForPedestrian = false;
         if (this.musicOn) this.tryRadioStation(this.radio.index, false);
       }
+      if (wasPedestrian) {
+        this.sfxGain.gain.cancelScheduledValues(now);
+        this.sfxGain.gain.setValueAtTime(this.volumes.sfx, now);
+      }
       const a = spec.audio;
       this.osc.type = a.wave;
       this.base = a.base;
@@ -289,8 +299,12 @@
       if (!this.ready) return;
       const now = this.ctx.currentTime;
       if (this.spec && this.spec.pedestrian) {
-        this.engineGain.gain.setTargetAtTime(0, now, 0.08);
-        this.roughGain.gain.setTargetAtTime(0, now, 0.08);
+        this.engineGain.gain.cancelScheduledValues(now);
+        this.engineGain.gain.setValueAtTime(0, now);
+        this.roughGain.gain.cancelScheduledValues(now);
+        this.roughGain.gain.setValueAtTime(0, now);
+        this.sfxGain.gain.cancelScheduledValues(now);
+        this.sfxGain.gain.setValueAtTime(0, now);
         return;
       }
       const abs = Math.abs(speed);
@@ -339,6 +353,8 @@
     // when the pedestrian stops, swims, or enters a vehicle.
     updateFootsteps(dt, walker, surface) {
       if (!this.ready || !this.spec || !this.spec.pedestrian) return;
+      // Pedestrian mode is intentionally silent; no footsteps or locomotion noise.
+      return;
       if (!walker || !walker.isPedestrian || walker.isSwimming ||
           surface === 'swimming' || surface === 'diving') return;
       const speed = Math.abs(walker.speed || 0);
@@ -431,6 +447,7 @@
     honk(vol) { /* beeps removed per request */ },
     radioStatic(duration) {
       if (!this.ready || !this.noiseBuffer) return;
+      if (this.spec && this.spec.pedestrian) return;
       const ctx = this.ctx, now = ctx.currentTime;
       // Short tuning burst on station changes only. It rides the music volume,
       // not the SFX bus, so lowering effects cannot erase the radio handoff.
@@ -987,9 +1004,9 @@
     if (other) other.pause();
     if (!el) return;
     el.src = url;
-    el.loop = true;
-    el.volume = loadingVolume();
-    el.muted = false;
+    el.loop = false;
+    el.volume = isVideo ? 0 : loadingVolume();
+    el.muted = isVideo; // browsers require muted autoplay for a startup video
     if (isVideo) {
       el.classList.remove('hidden');
       const splash = $('splash');
@@ -1013,20 +1030,53 @@
 
   // Optional presentation media. Every path is local, so this still works from
   // file://. Missing images/videos quietly fall back to the built-in splash.
+  const DEFAULT_LOADING_VIDEO =
+    'file:///Users/kb/Desktop/coastal%20cruise%20trailers/coastal-cruise-harbor-fpv-intro-v2.mp4';
   function applySplashMedia() {
     const splash = $('splash');
     primeIntroMusicOnLoad();
     if (splash) splash.addEventListener('pointerdown', function () {
       startIntroMusic();
     });
+    // Startup splash video. Replace DEFAULT_LOADING_VIDEO with a good trailer.
+    if (playLoadingMedia) playLoadingMedia('video', DEFAULT_LOADING_VIDEO);
   }
 
   function setSplashReady(on) {
+    const ready = !!on;
     const splash = $('splash');
     if (splash) {
-      splash.classList.toggle('splashReady', !!on);
-      splash.classList.toggle('townReady', !!on);
+      splash.classList.toggle('splashReady', ready);
+      splash.classList.toggle('townReady', ready);
     }
+    const spinner = $('splashSpinner');
+    if (spinner) {
+      spinner.hidden = ready;
+      spinner.classList.toggle('hidden', ready);
+      spinner.style.display = ready ? 'none' : '';
+    }
+    const status = $('splashStatus');
+    if (status) {
+      status.hidden = false;
+      status.classList.remove('hidden');
+      status.style.display = '';
+    }
+    const statusText = $('splashStatusText');
+    if (statusText && !Game.started) statusText.textContent = ready ? 'Play' : 'loading';
+    const startBtn = $('startBtn');
+    if (startBtn) {
+      startBtn.disabled = !ready;
+      startBtn.hidden = !ready;
+      startBtn.classList.toggle('hidden', !ready);
+      startBtn.style.display = ready ? '' : 'none';
+    }
+    const startArea = $('splashStartArea');
+    if (startArea) {
+      startArea.hidden = !ready;
+      startArea.classList.toggle('hidden', !ready);
+      startArea.style.display = ready ? 'flex' : 'none';
+    }
+    Game.splashReady = ready;
   }
 
   let autoStartTimer = null;
@@ -1035,20 +1085,20 @@
   }
 
   function startOrSkip() {
+    const splash = $('splash');
+    if (Game.started || Game.townReadyScreen || !splash || !splash.classList.contains('townReady')) return;
     startIntroMusic();
     startGame();
   }
 
   function startGame() {
     if (Game.started || Game.townReadyScreen) return;
+    const splash = $('splash');
+    if (!splash || !splash.classList.contains('townReady')) return;
     Game.townReadyScreen = true;
     Game.pendingFreeRoam = true;
     Game.activeKey = 'coupe';
-    const startBtn = $('startBtn');
-    if (startBtn) { startBtn.disabled = true; startBtn.style.display = 'none'; }
-    const startArea = $('splashStartArea');
-    if (startArea) startArea.style.display = 'none';
-    // Brief loaded-town beat before free roam. Five seconds felt like a hang.
+    // Keep the ready controls visible during the brief loaded-town beat.
     setSplashReady(true);
     clearAutoStart();
     autoStartTimer = setTimeout(function () { finishStart(); }, 1500);
@@ -1525,15 +1575,9 @@
     startIntroMusic();
     Game.townReadyScreen = false;
     Game.activeKey = 'coupe';
-    setSplashReady(false);
     const splash = $('splash');
     if (splash) splash.classList.remove('splashGone');
-    const startBtn = $('startBtn');
-    if (startBtn) { startBtn.disabled = false; startBtn.style.display = ''; }
-    const startArea = $('splashStartArea');
-    if (startArea) startArea.style.display = '';
-    const status = $('splashStatusText');
-    if (status) status.textContent = 'Town loaded — press START';
+    setSplashReady(true);
     updateSplashFocus();
     toast('Returned to menu', 1.6);
   }
@@ -3313,6 +3357,33 @@
     drawMapLabel(g, text, x, y, color, w, null, w > 400 ? 12 : 9);
   }
 
+  function drawNeonCityIslandMap(g, proj) {
+    const neon = CC.NeonCityIsland;
+    if (!neon || !neon.ISLAND) return;
+    const island = neon.ISLAND;
+    const p = proj.pt(island.x, island.z);
+    const rx = island.rx * proj.scaleX;
+    const ry = island.rz * proj.scaleY;
+    if (!isFinite(rx) || !isFinite(ry) || rx <= 0 || ry <= 0) return;
+    g.save();
+    // The 3D offshore island is procedural, so paint the same landmass onto
+    // the 2D map instead of leaving only roads/assets floating over water/grid.
+    g.beginPath();
+    g.ellipse(p.x, p.y, rx * 1.08, ry * 1.08, 0, 0, Math.PI * 2);
+    g.fillStyle = '#d7b978';
+    g.fill();
+    g.beginPath();
+    g.ellipse(p.x, p.y, rx * 1.08, ry * 1.08, 0, 0, Math.PI * 2);
+    g.strokeStyle = '#e8d4a2';
+    g.lineWidth = Math.max(1, Math.min(rx, ry) * 0.04);
+    g.stroke();
+    g.beginPath();
+    g.ellipse(p.x, p.y, rx * 0.985, ry * 0.985, 0, 0, Math.PI * 2);
+    g.fillStyle = '#6f9f4e';
+    g.fill();
+    g.restore();
+  }
+
   // Internal zone keys and baked uppercase sign text are both converted to
   // readable map names. The aliases keep the planner in step with the signs
   // the player actually sees in the 3D world.
@@ -3441,6 +3512,8 @@
       g.lineTo(end.x, end.y);
       g.closePath(); g.fill();
     }
+
+    drawNeonCityIslandMap(g, proj);
 
     // Both maps trace the same road definitions that drive traffic and GPS.
     // The enlarged map keeps them visible over the painted ground texture.
@@ -4136,7 +4209,7 @@
       updateCamera(dt, v, pad);
       updateChallenges(dt, v);
       Audio.update(v.speed, input.throttle, input.boost, surface);
-      if (v.isPedestrian) Audio.updateFootsteps(dt, v, surface);
+      // Pedestrian mode is intentionally silent.
       if (Game.waypoint) {
         Game.routeTimer -= dt;
         if (Game.routeTimer <= 0 || Game.route.length < 2) rebuildRoute();
@@ -4284,15 +4357,19 @@
     const stage = function (name) {
       CC.bootStage = name;
       document.documentElement.setAttribute('data-boot-stage', name);
-      const status = $('splashStatus');
-      if (status && !Game.started) status.textContent = 'Loading the town… (' + name + ')';
+      const status = $('splashStatusText');
+      const splash = $('splash');
+      if (status && !Game.started && !(splash && splash.classList.contains('townReady'))) status.textContent = 'loading';
     };
     const fail = function (err) {
       console.error('[Coastal Cruise] Startup failed at ' + (CC.bootStage || 'boot') + ':', err);
       document.documentElement.setAttribute('data-boot-error', String((err && err.stack) || err));
       const loading = $('loading');
       if (loading) loading.classList.add('hidden');
-      const status = $('splashStatus');
+      setSplashReady(false);
+      const spinner = $('splashSpinner');
+      if (spinner) { spinner.hidden = true; spinner.classList.add('hidden'); spinner.style.display = 'none'; }
+      const status = $('splashStatusText');
       if (status) status.textContent = 'Startup failed: ' + ((err && err.message) || err);
     };
     window.addEventListener('error', function (e) {
@@ -4302,6 +4379,8 @@
       if (!CC.Game || !CC.Game.started) fail(e.reason || e);
     });
     try {
+      // Start the silent intro video before waiting for map/scene construction.
+      applySplashMedia();
       stage('input');
       bindInput();
       CC.Gamepad.init();
@@ -4313,7 +4392,6 @@
       stage('scene');
       initScene();
       stage('hud');
-      applySplashMedia();
       updateVehicleHud();
       let bootMessage;
       if (usingImage) {
@@ -4324,12 +4402,7 @@
         bootMessage = 'Welcome to Coastal Cruise — press 6 to explore on foot, H for controls';
       }
       Game.bootMessage = bootMessage;
-      const statusText = $('splashStatusText');
-      if (statusText) statusText.textContent = 'Town loaded — press START';
-      const startBtn = $('startBtn');
-      if (startBtn) { startBtn.disabled = false; startBtn.style.display = ''; }
-      const startArea = $('splashStartArea');
-      if (startArea) startArea.style.display = '';
+      setSplashReady(true);
       updateSplashFocus();
       stage('ready');
       splashFramePending = true;

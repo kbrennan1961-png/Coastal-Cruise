@@ -10,17 +10,14 @@
 <body>
   <div id="game"></div>
   <div id="loading" class="loading">Loading map…</div>
-  <video id="loadingVideo" class="loadingVideo hidden" playsinline loop preload="auto"></video>
+  <video id="loadingVideo" class="loadingVideo hidden" playsinline preload="auto" muted autoplay></video>
   <audio id="loadingAudio" preload="auto"></audio>
 
   <div id="splash" class="splash">
-    <div class="splashKicker splashTitleTop">A COASTAL DRIVING PLAYGROUND</div>
-    <h1 class="splashTitle">The <span>Harbor</span></h1>
     <div id="splashStartArea" class="splashStartArea splashStartOverlay">
-      <button id="startBtn" class="startBtn" disabled>START</button>
-      <div class="splashKeys"><b>Enter</b> / <b>Gamepad X</b> / click START</div>
+      <button id="startBtn" class="startBtn" disabled aria-label="Play — press Enter"><span class="psX" aria-hidden="true">X</span><span class="startLabel">Enter</span></button>
     </div>
-    <div id="splashStatus" class="splashStatus splashLoading splashStatusBottom"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">Loading</span></div>
+    <div id="splashStatus" class="splashStatus splashLoading splashStatusBottom"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">loading</span></div>
   </div>
 
   <audio id="introMusic" preload="auto" loop></audio>
