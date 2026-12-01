@@ -24,6 +24,10 @@
     { x: -170, z: 265 },
     { x: -350, z: 60 }
   ];
+  // Triangle UFOs originate from the procedural Neon City airbase island.
+  if (CC.NeonCityIsland && CC.NeonCityIsland.UFO_ORIGIN) {
+    PATROL[0] = CC.NeonCityIsland.UFO_ORIGIN;
+  }
 
   let scene = null;
   let effects = null;
@@ -444,6 +448,12 @@
           b.acquire -= dt;
           if (b.acquire <= 0) {
             b.acquire = 0.26;
+            // Triangle UFO light beams can also abduct the player. The bridge
+            // opens Neon City; NPC abduction below remains separate.
+            if (CC.NeonCityBridge && CC.NeonCityBridge.isPlayerUnderBeam(this, b.dest, 15)) {
+              CC.NeonCityBridge.abductPlayer({ source: 'ufo', ufo: this.index });
+              return;
+            }
             const found = UFOSystem.pickAbductionTarget(this, b.dest, 15);
             if (found) {
               this.armAbduction(b, found);
@@ -483,11 +493,21 @@
         entity.abducted = true;
         b.finished = true;
         UFOSystem.abductions++;
-        UFOSystem.abducted.push({
-          entity: entity, pos: b.restore.clone(), timer: rand(70, 110)
-        });
+        // Triangle UFOs bring abducted NPCs to Neon City through the bridge
+        // instead of leaving them to respawn at their original Coastal Cruise
+        // location. If no bridge is present, preserve the original respawn.
+        let transferred = false;
+        if (CC.NeonCityBridge && CC.NeonCityBridge.transferNpc) {
+          transferred = CC.NeonCityBridge.transferNpc(entity, b.restore);
+        }
+        entity.transferredToNeon = transferred;
+        if (!transferred) {
+          UFOSystem.abducted.push({
+            entity: entity, pos: b.restore.clone(), timer: rand(70, 110)
+          });
+        }
         if (CC.Game && CC.Game.showMessage) {
-          CC.Game.showMessage('A UFO Took Someone', 3.2);
+          CC.Game.showMessage(transferred ? 'A UFO Took Someone To Neon City' : 'A UFO Took Someone', 3.2);
         }
       } else if (b.mode === 'strike') {
         if (CC.World && CC.World.createExplosion) {
@@ -605,16 +625,19 @@
       this.ready = true;
     },
 
-    activate: function () {
+    activate: function (options) {
       if (!this.ready) return false;
+      const opts = options || {};
       const leader = this.ufos[0];
-      const start = PATROL[0];
+      const start = opts.origin || opts.start || PATROL[0];
+      const next = opts.next || PATROL[1] || PATROL[0];
       leader.pathIndex = 1;
-      leader.setPose(start.x, 108, start.z,
-        Math.atan2(PATROL[1].x - start.x, PATROL[1].z - start.z));
+      leader.setPose(start.x, opts.y == null ? 108 : opts.y, start.z,
+        Math.atan2(next.x - start.x, next.z - start.z));
       leader.state = 'cruise';
       leader.group.visible = true;
       leader.actionTimer = rand(7, 13);
+      leader._target = { x: next.x, z: next.z, y: opts.y == null ? 106 : opts.y };
       for (let i = 1; i < this.ufos.length; i++) {
         const u = this.ufos[i];
         const o = FORMATION[i];
@@ -626,8 +649,11 @@
       }
       this.active = true;
       this.activeTimer = rand(95, 145);
+      this.lastSource = opts.source || 'coastal-cruise';
       if (CC.Game && CC.Game.showMessage) {
-        CC.Game.showMessage('RADAR CONTACT — THREE UNIDENTIFIED CRAFT', 3.4);
+        CC.Game.showMessage(this.lastSource === 'neon-city'
+          ? 'NEON CITY — THREE TRIANGLE CRAFT INBOUND'
+          : 'RADAR CONTACT — THREE UNIDENTIFIED CRAFT', 3.4);
       }
       return true;
     },
@@ -686,7 +712,7 @@
         const list = lists[g];
         for (let i = 0; i < list.length; i++) {
           const e = list[i];
-          if (!e || e.abducted || e.disabled || e.dead || !e.position) continue;
+          if (!e || e.abducted || e.disabled || e.dead || e.transferredToNeon || !e.position) continue;
           if (!e.group || !e.group.visible) continue;
           if (e.position.y > ufo.pos.y - 18) continue;
           const d = U.distance2D(cx, cz, e.position.x, e.position.z);

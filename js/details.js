@@ -6303,7 +6303,7 @@
       height: height,
       cx: (C.WORLD.minX + C.WORLD.maxX) * 0.5,
       cz: (C.WORLD.minZ + C.WORLD.maxZ) * 0.5,
-      segments: Math.max(48, Math.round(span / 32))
+      segments: 48
     });
     Details.waterWaves = true;
   }

@@ -158,7 +158,8 @@
         // island covers the point.
         let isSea = IM.classes[i] === IM.CLS.WATER;
         if (!isSea && A && (wx < A.minX || wx > A.maxX || wz < A.minZ || wz > A.maxZ)) isSea = true;
-        if (!isSea && CC.coast && typeof CC.coast.isWater === 'function' && CC.coast.isWater(wx, wz)) isSea = true;
+        // (kept cheap: explicit water class + off-town bounds + island check
+        //  are enough; we do NOT call CC.coast.isWater per cell on load)
         if (isSea && islandOn && islandOn(wx, wz)) isSea = false;
         if (!isSea) continue;
         if (hasRiver && inCalmRiver(wx, wz)) river[i] = 1;

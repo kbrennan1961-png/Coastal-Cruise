@@ -28,7 +28,7 @@ files from a Docker image that pulls the Git LFS media at build time. Netlify
 is no longer the active host. The Dockerfile uses GitHub's commit API as a
 cache buster so the source clone is rebuilt on every push. `nginx.conf` serves
 `index.html`, `map-editor.html`, `neon-city.html`, `style.css`, `js/MapEditor.js`,
-`js/MapEdits.js`, `js/NeonCityPortal.js` and `js/CommunityAssets.js` with
+`js/MapEdits.js`, `js/NeonCityPortal.js`, `js/NeonCityIsland.js` and `js/CommunityAssets.js` with
 `no-store`. **Apply to game** also rewrites the
 versioned page asset URLs with a fresh `?v=` timestamp, so a road edit, editor
 fix or HUD layout change cannot be hidden by a cached copy.
@@ -305,8 +305,13 @@ The game opens with a **“The Harbor” intro splash screen**. Choose **Start C
 
 ## Neon City portal
 
-A glowing **NEON CITY** gate stands in the middle of the empty northern grid at
-**x=750, z=-1200**. Drive or walk into its ring and press `E` when the prompt
+A procedural **NEON CITY AIRBASE ISLAND** is generated **1.5 km north of the
+Coastal Cruise mainland and 0.5 km from the western edge of the map** (currently
+**x=70, z=-1860**, with shoreline padding). It has shoreline, ring roads,
+runway, Shahed-136 and triangle-UFO launch areas, fuel depot, barracks, Russian
+jets, massive data centers, docks, marine terminal, north-side nature preserve,
+Arabic signs and Iranian flags. A glowing **NEON CITY** gate stands on the
+island. Drive or walk into its ring and press `E` when the prompt
 appears. The full standalone Neon City game opens in a same-origin overlay and
 **starts immediately** — there is no **Jack In** title screen when you arrive
 through the portal. Coastal Cruise pauses while it is open. While the overlay
@@ -325,11 +330,12 @@ inlined copy of Three.js r160. The game code begins just after the
 `/* ==== THREE.JS ... */` block; the config block near the top defines the city
 size, districts, driving speeds, colors, and save key.
 
-The portal only adds two small hooks at the bottom of that file: an
-`autostart=1` query-string check that skips the title screen, and an `Escape`
-message back to Coastal Cruise. Everything else is the standalone Neon City
-game. The portal location is in `js/NeonCityPortal.js` (`PORTAL = { x, z,
-radius }`).
+The portal adds `autostart=1`, `Escape` return, and the **Coastal Cruise ↔
+Neon City bridge**. The parent API is `CC.NeonCityBridge` in
+`js/NeonCityPortal.js`; the Neon City iframe API is `window.NeonCity`. The
+portal location is `PORTAL` in `js/NeonCityPortal.js`; the generated island
+geometry and placement are in `js/NeonCityIsland.js`. Neon City itself has
+massive generated data centers. Everything else remains standalone Neon City.
 
 Workflow:
 
@@ -339,7 +345,7 @@ Workflow:
 
 A separate original copy may also exist at `/home/kb/neon-city/index.html` on
 the mini PC. If you edit that one for standalone play, copy it over
-`coastal-cruise/neon-city.html` **and re-add the two embedded hooks**, or simply
+`coastal-cruise/neon-city.html` **and re-add the portal/autostart and bridge hooks**, or simply
 edit the Coastal Cruise copy so the live game and standalone stay in sync.
 
 ## Controls

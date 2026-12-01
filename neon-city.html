@@ -187,11 +187,8 @@ button.warnbtn{background:linear-gradient(180deg,#ff6a78,#c02234);color:#fff;box
     <div id="msteps"></div>
   </div>
 
-  <div id="bl" class="panel">
-    <div><b>W A S D</b> move / drive &nbsp; <b>SHIFT</b> sprint / boost &nbsp; <b>SPACE</b> jump</div>
-    <div><b>E</b> enter car / use terminal &nbsp; <b>F</b> phase cloak &nbsp; <b>M</b> contracts</div>
-    <div><b>K</b> save &nbsp; <b>L</b> load &nbsp; <b>H</b> help &nbsp; <b>ESC</b> pause &nbsp; <b>MOUSE</b> look</div>
-  </div>
+  <button id="neonSettingsBtn" class="panel" type="button"
+    style="left:16px;bottom:16px;padding:10px 16px;color:#d7f4ff;background:linear-gradient(180deg,rgba(7,22,33,.86),rgba(3,9,15,.74));border:1px solid rgba(44,232,255,.32);box-shadow:0 6px 26px rgba(0,0,0,.65);clip-path:polygon(0 12px,12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);backdrop-filter:blur(3px);cursor:pointer;font-family:var(--mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;">Settings</button>
 
   <div id="br" class="panel">
     <div>SPEED <b id="spd">0</b> km/h &nbsp; • &nbsp; BOOST <b id="bst">100</b>%</div>
@@ -215,7 +212,7 @@ button.warnbtn{background:linear-gradient(180deg,#ff6a78,#c02234);color:#fff;box
     Take contracts, steal data cores, and stay out of the cone of vision.<br>
     Press <span style="color:#2ce8ff">SETTINGS</span> for keyboard and controller commands.</p>
     <div class="btnrow" style="justify-content:center;margin-top:18px">
-      <button id="btnstart">Jack In</button>
+      <button id="btnstart">Start</button>
       <button class="ghost" id="btnloadstart">Load Save</button>
       <button class="ghost" id="btnhelpstart">Settings</button>
     </div>
@@ -228,6 +225,9 @@ button.warnbtn{background:linear-gradient(180deg,#ff6a78,#c02234);color:#fff;box
   <div class="sheet">
     <h1 style="font-size:22px">SETTINGS</h1>
     <p>Keyboard commands and their gamepad equivalents. Press <b style="color:#2ce8ff">I</b> if the right stick left/right feels reversed.</p>
+
+    <h3>Game synopsis</h3>
+    <p><b>Neon City — Beyond the Future</b> is a compact cyberpunk open-world mini-game. Explore a five-district megacity on foot or in vehicles, evade patrol drones, retrieve data shards, hack relays, steal data cores, complete contracts, upgrade abilities, and find the <b>DEPARTURES</b> portal to return to Coastal Cruise.</p>
 
     <h3>Movement &amp; Camera</h3>
     <table class="keymap">
@@ -991,6 +991,54 @@ function buildCity(){
 }
 buildCity();
 
+/* ---------- massive data centers ---------- */
+const dataCenters=[];
+function buildDataCenters(){
+  const dcMat=new THREE.MeshStandardMaterial({
+    color:0x071018, roughness:.58, metalness:.82, map:winTex,
+    emissiveMap:winTex, emissive:0xb46cff, emissiveIntensity:.12
+  });
+  const shellMat=new THREE.MeshStandardMaterial({color:0x03080d,roughness:.72,metalness:.65});
+  const glowMat=new THREE.MeshBasicMaterial({color:0xb46cff,transparent:true,opacity:.40,blending:THREE.AdditiveBlending,depthWrite:false});
+  const amberMat=new THREE.MeshBasicMaterial({color:0xffab3d,transparent:true,opacity:.42,blending:THREE.AdditiveBlending,depthWrite:false});
+  const spots=[[-112,112],[112,112],[-112,-112],[112,-112],[0,0]];
+  const body=new THREE.BoxGeometry(1,1,1);
+  const tower=new THREE.CylinderGeometry(.55,.85,1,16);
+  spots.forEach(([x,z],idx)=>{
+    const w=idx===4?58:50, dp=idx===4?46:40, h=idx===4?160:132;
+    const mesh=new THREE.Mesh(body,dcMat);
+    mesh.position.set(x,h/2,z); mesh.scale.set(w,h,dp); mesh.name='MASSIVE_DATA_CENTER_'+(idx+1); scene.add(mesh);
+    colliders.push({x,z,hx:w/2,hz:dp/2,top:h});
+    buildings.push({x,z,w,d:dp,h,district:districtAt(x,z),dataCenter:true});
+
+    // dark service podium + roof rack rows
+    const podium=new THREE.Mesh(body,shellMat);
+    podium.position.set(x,1.2,z); podium.scale.set(w+8,2.4,dp+8); scene.add(podium);
+    for(let r=0;r<5;r++){
+      const rack=new THREE.Mesh(body,shellMat);
+      rack.position.set(x,h+1.2,z-dp/2+2+r*(dp-4)/4);
+      rack.scale.set(w*.72,1.8,.8); scene.add(rack);
+    }
+
+    // cooling towers + glowing data rings
+    for(let k=0;k<3;k++){
+      const t=new THREE.Mesh(tower,shellMat);
+      const tx=x+(k-1)*(w*.22), tz=z+dp/2+5;
+      t.position.set(tx,h*.42,tz); t.scale.set(3.2,h*.84,3.2); scene.add(t);
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(4.2,.18,8,32),glowMat);
+      ring.position.set(tx,h*.42,tz); ring.rotation.x=Math.PI/2; scene.add(ring);
+    }
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(w*.78,.35,dp*.55),glowMat);
+    roof.position.set(x,h+.25,z); scene.add(roof);
+    const amber=new THREE.Mesh(new THREE.BoxGeometry(w*.55,.18,.45),amberMat);
+    amber.position.set(x,h+1.0,z+dp/2+.15); scene.add(amber);
+
+    dataCenters.push({id:'DATA_CENTER_'+(idx+1),name:'MASSIVE DATA CENTER',x,z,w,d:dp,h,mesh});
+  });
+  window.__dataCenters=dataCenters;
+}
+buildDataCenters();
+
 /* ---------- landmark hologram in Magenta Spire (ref-style wireframe) ---------- */
 function buildHologram(){
   const g=new THREE.Group();
@@ -1007,6 +1055,89 @@ function buildHologram(){
   return g;
 }
 buildHologram();
+
+/* ---------- DEPARTURES portal back to Coastal Cruise mainland ---------- */
+let departuresPortal=null;
+function buildDeparturesPortal(){
+  const g=new THREE.Group();
+  g.name='DEPARTURES';
+  g.userData.departures=true;
+  g.userData.destination='coastal-cruise-amusement-park';
+  // Place it on the north-west side, reachable on foot or in a vehicle.
+  g.position.set(-178,1.2,-178);
+
+  const ringMat=new THREE.MeshBasicMaterial({color:0xff3ec8,transparent:true,opacity:.85,side:THREE.DoubleSide});
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(4.8,.22,10,48),ringMat); ring.rotation.x=Math.PI/2; ring.position.y=.15; g.add(ring);
+  const ring2=new THREE.Mesh(new THREE.TorusGeometry(3.6,.12,8,48),new THREE.MeshBasicMaterial({color:0x2ce8ff,transparent:true,opacity:.85,side:THREE.DoubleSide}));
+  ring2.rotation.x=Math.PI/2; ring2.position.y=.28; g.add(ring2);
+  const pad=new THREE.Mesh(new THREE.CylinderGeometry(5.4,5.4,.22,48),new THREE.MeshStandardMaterial({color:0x090014,emissive:0xb46cff,emissiveIntensity:.22,roughness:.55,metalness:.45}));
+  pad.position.y=.05; g.add(pad);
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(1.25,4.6,24,32,1,true),new THREE.MeshBasicMaterial({color:0x9a5cff,transparent:true,opacity:.18,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  beam.position.y=12; g.add(beam);
+
+  // Label: DEPARTURES
+  const c=document.createElement('canvas'); c.width=512; c.height=128;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#050014'; ctx.fillRect(0,0,512,128);
+  ctx.strokeStyle='#ff3ec8'; ctx.lineWidth=8; ctx.strokeRect(8,8,496,112);
+  ctx.fillStyle='#ffffff'; ctx.font='700 58px system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowColor='#ff3ec8'; ctx.shadowBlur=18; ctx.fillText('DEPARTURES',256,66);
+  const tex=new THREE.CanvasTexture(c); tex.colorSpace=THREE.SRGBColorSpace;
+  const sign=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false}));
+  sign.position.set(0,6.2,0); sign.scale.set(13,3.25,1); g.add(sign);
+
+  scene.add(g);
+  departuresPortal=g;
+  window.__departuresPortal=g;
+  return g;
+}
+buildDeparturesPortal();
+
+function nearDeparturesPortal(){
+  if(!departuresPortal||!P||!P.pos) return false;
+  return Math.hypot(P.pos.x-departuresPortal.position.x,P.pos.z-departuresPortal.position.z)<6.2;
+}
+
+function departToCoastalCruise(){
+  const parentWin=window.parent;
+  const payload={
+    namespace:'coastal-neon', version:1, source:'neon-city', type:'neon-city-escape',
+    payload:{reason:'departures', destination:'harbor-amusement-park', teleportTo:'coastal-cruise-amusement-park'},
+    time:Date.now()
+  };
+  // Exit Neon City vehicle state before returning.
+  if(S.inCar){ S.inCar.inUse=false; S.inCar.speed=0; S.inCar=null; playerGroup.visible=true; }
+  S.paused=true;
+  if(document.exitPointerLock){ try{ document.exitPointerLock(); }catch(_){} }
+  try{ if(parentWin && parentWin!==window) parentWin.postMessage(payload,'*'); }catch(_){}
+  // The portal closes synchronously on message; teleport after it restores
+  // Coastal Cruise. Since this file must not modify parent code, use the
+  // parent's public CC.Game API from this same-origin iframe.
+  setTimeout(function(){
+    try{
+      const CC=parentWin && parentWin.CC;
+      const G=CC && CC.Game;
+      if(!G || !G.spawnAtWaypoint) return;
+      let x=-260, z=-250;
+      const IM=CC.ImageMap;
+      const zone=IM && IM.zones && IM.zones.amusement;
+      if(zone){
+        x=zone.x + (zone.w==null?50:zone.w/2);
+        z=zone.z + (zone.h==null?55:zone.h/2);
+      }
+      // Harbor Amusement Park. spawnAtWaypoint returns the player to
+      // Coastal Cruise mainland, on foot, at the park.
+      G.spawnAtWaypoint({x:x,z:z});
+    }catch(_){}
+  },0);
+}
+
+function updateDeparturesPortal(t){
+  if(!departuresPortal) return;
+  departuresPortal.rotation.y=t*.55;
+  const pulse=1+.04*Math.sin(t*3.2);
+  departuresPortal.children[0].scale.setScalar(pulse);
+}
 
 /* ---------- distant floating megastructures (merged) ---------- */
 (function distantCity(){
@@ -1089,8 +1220,41 @@ const carGeoCab =new THREE.BoxGeometry(1.85,0.62,2.3);
 const carGeoWheel=new THREE.CylinderGeometry(0.42,0.42,0.3,12);
 const carGeoGlass=new THREE.BoxGeometry(1.7,0.5,2.0);
 
-function makeCar(x,z,yaw,color){
+function isEmbeddedCoastalCruise(){
+  try{
+    return !!(window.parent && window.parent!==window && window.parent.CC &&
+      window.parent.CC.VehicleFactory && window.parent.CC.vehicleSpecs);
+  }catch(_){ return false; }
+}
+function makeCar(x,z,yaw,color,key){
   const g=new THREE.Group();
+
+  // Embedded Neon City uses Coastal Cruise's actual vehicle factory and baked
+  // assets. No procedural car bodies are spawned in the embedded game.
+  const parentCC = isEmbeddedCoastalCruise() ? window.parent.CC : null;
+  const vehicleKey = key || 'muscleCar';
+  if(parentCC && parentCC.VehicleFactory && parentCC.vehicleSpecs && parentCC.vehicleSpecs[vehicleKey]){
+    const spec=parentCC.vehicleSpecs[vehicleKey];
+    const visual=parentCC.VehicleFactory.build(vehicleKey, color==null?spec.color:color, null);
+    const body=visual.group || visual.tilt;
+    if(body){
+      // Keep Neon City's own neon underglow, but replace the car mesh itself.
+      g.add(body);
+    }
+    const wheels=visual.wheels || [];
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(color==null?spec.color:color),transparent:true,
+      opacity:.45,depthWrite:false,blending:THREE.AdditiveBlending}));
+    glow.scale.set(7,7,1); glow.position.set(0,0.9,0); g.add(glow);
+    g.position.set(x,0,z); g.rotation.y=yaw; scene.add(g);
+    const car={ group:g, pos:g.position, yaw, speed:0, steer:0,
+                color:color==null?spec.color:color, wheels, glow,
+                inUse:false, radius:spec.radius||1.5, key:vehicleKey,
+                visual:visual };
+    cars.push(car);
+    return car;
+  }
+
+  // Standalone fallback. Embedded Coastal Cruise above does not use this path.
   const body=new THREE.Mesh(carGeoBody,new THREE.MeshStandardMaterial({color:0x0e1a22,roughness:.42,metalness:.75}));
   body.position.y=0.78; g.add(body);
   const cab=new THREE.Mesh(carGeoCab,new THREE.MeshStandardMaterial({color:0x16252e,roughness:.35,metalness:.8}));
@@ -1130,9 +1294,15 @@ function makeCar(x,z,yaw,color){
     [150,-150,0],[150,150,0],[-150,150,0],[-150,-150,0],
     [50,-50,0],[-50,50,0],[100,0,0],[-100,0,0]
   ];
-  for(const [x,z,y] of spots){
-    const col=[0x2ce8ff,0xff3ec8,0xffab3d,0x2fffb0,0xb46cff][Math.random()*5|0];
-    makeCar(x,z,y,col);
+  const colors=[0x2ce8ff,0xff3ec8,0xffab3d,0x2fffb0,0xb46cff];
+  const embedded=isEmbeddedCoastalCruise();
+  // Embedded Neon City: only real Coastal Cruise vehicles; no procedural cars.
+  const keys=['muscleCar','coupe','motorcycle'];
+  for(let i=0;i<spots.length;i++){
+    const [x,z,y]=spots[i];
+    const col=colors[Math.random()*colors.length|0];
+    if(embedded) makeCar(x,z,y,null,keys[i%keys.length]);
+    else makeCar(x,z,y,col);
   }
 })();
 
@@ -1827,6 +1997,8 @@ let relayHold=0;
 function interact(opts){
   const hold = !!(opts && opts.hold);
   if(!S.started||S.paused||S.dead) return;
+  // DEPARTURES portal works on foot or in a vehicle.
+  if(!hold && nearDeparturesPortal()){ departToCoastalCruise(); return; }
   if(!hold && S.inCar){ exitCar(); return; }
   const px=P.pos.x, pz=P.pos.z;
 
@@ -2165,7 +2337,8 @@ function updateHUD(dt){
 
   // prompt
   let prompt='';
-  if(S.inCar) prompt='Press <kbd>E</kbd> to exit vehicle';
+  if(nearDeparturesPortal()) prompt='Press <kbd>E</kbd> for DEPARTURES — return to Coastal Cruise';
+  else if(S.inCar) prompt='Press <kbd>E</kbd> to exit vehicle';
   else {
     let bd=4.2, bt=null;
     for(const c of cars){ if(c.inUse) continue; const d=Math.hypot(P.pos.x-c.pos.x,P.pos.z-c.pos.z); if(d<bd){bd=d;bt=c;} }
@@ -2390,6 +2563,7 @@ el('btnloadstart').onclick=()=>{ startGame(false); loadGame(); };
 el('btnhelpstart').onclick=()=>{ el('start').classList.add('hidden'); el('help').classList.remove('hidden'); };
 el('btnhelpclose').onclick=()=>{ el('help').classList.add('hidden'); if(!S.started) el('start').classList.remove('hidden'); };
 el('btnhelp').onclick=()=>{ el('pause').classList.add('hidden'); el('help').classList.remove('hidden'); };
+el('neonSettingsBtn').onclick=()=>toggleHelp();
 el('btnsave').onclick=()=>saveGame();
 el('btnload').onclick=()=>loadGame();
 el('btnreset').onclick=()=>{ if(confirm('Delete the saved profile and reset all progress?')) deleteSave(); };
@@ -2412,7 +2586,6 @@ function startGame(useLoad){
   P.pos.set(0,0,0); mouseYaw=0; mousePitch=-0.18;
   S.lastCheckpoint={x:0,z:0};
   refreshMissionHUD(); syncObjectiveMarker(); updateUpgradeChips(); buildContractList();
-  toast('Jack in complete. Find a Job Network terminal, or press M for contracts.');
   if(canvas.requestPointerLock){ try{ const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(()=>{}); }catch(_){} }
 }
 (function initSaveNotice(){
@@ -2525,6 +2698,58 @@ function updatePickups(dt){
 /* =====================================================================
    MAIN LOOP
    ===================================================================== */
+/* Cross-world incoming attacks from Coastal Cruise. */
+const incomingAttacks=[];
+const incomingAttackMat=new THREE.MeshBasicMaterial({color:0xff4d5e,transparent:true,opacity:.9,blending:THREE.AdditiveBlending,depthWrite:false});
+const incomingDroneMat=new THREE.MeshStandardMaterial({color:0x3f484a,metalness:.6,roughness:.4,emissive:0xff3ec8,emissiveIntensity:.25});
+function playerTarget(){ return S.inCar && S.inCar.pos ? S.inCar.pos : P.pos; }
+function damagePlayer(amount,label){
+  if(!S.started) { try{ startGame(false); }catch(e){} }
+  const dmg=Math.max(0,Number(amount)||0);
+  S.hp=Math.max(0,S.hp-dmg);
+  S.lastHit=S.playtime||0;
+  S.hitshake=Math.min(1,(S.hitshake||0)+0.65);
+  S.detection=Math.min(1,(S.detection||0)+0.35);
+  flashDamage(Math.min(0.9,dmg/35));
+  toast(label||'Incoming attack!',true);
+  if(S.hp<=0) die();
+}
+function spawnIncomingAttack(kind,payload){
+  const k=kind==='missile'?'missile':'drone';
+  const target=playerTarget();
+  const angle=Math.random()*Math.PI*2;
+  const dist=k==='missile'?70:45;
+  const origin=new THREE.Vector3(target.x+Math.cos(angle)*dist,k==='missile'?38+Math.random()*25:24+Math.random()*12,target.z+Math.sin(angle)*dist);
+  const mesh=k==='missile'?new THREE.Mesh(new THREE.ConeGeometry(.42,1.8,8),incomingAttackMat):new THREE.Group();
+  if(k==='drone'){
+    const body=new THREE.Mesh(new THREE.OctahedronGeometry(.75,0),incomingDroneMat); mesh.add(body);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(1.1,.07,6,20),incomingAttackMat); ring.rotation.x=Math.PI/2; mesh.add(ring);
+    const wing=new THREE.BoxGeometry(2.4,.12,.35); const wm=new THREE.MeshBasicMaterial({color:0x242b2d});
+    const w1=new THREE.Mesh(wing,wm); const w2=new THREE.Mesh(wing,wm); w2.rotation.y=Math.PI/2; mesh.add(w1,w2);
+  }
+  mesh.position.copy(origin); mesh.name='INCOMING_'+k.toUpperCase(); scene.add(mesh);
+  incomingAttacks.push({mesh,kind:k,pos:origin.clone(),life:k==='missile'?8:18,speed:k==='missile'?105:34,hit:false,payload:payload||{}});
+  toast(k==='missile'?'INCOMING MISSILE!':'INCOMING DRONE!',true);
+}
+function applyIncomingAttack(kind,payload){
+  const k=kind==='missile'?'missile':'drone';
+  const count=Math.max(1,Math.min(12,Math.round(Number((payload&&payload.count)||1))));
+  if(k==='missile') damagePlayer(Number((payload&&payload.damage)||45),'MISSILE IMPACT!');
+  for(let i=0;i<count;i++) spawnIncomingAttack(k,payload);
+}
+function disposeIncomingAttack(a){ scene.remove(a.mesh); a.mesh.traverse(o=>{ if(o.geometry) o.geometry.dispose(); }); }
+function updateIncomingAttacks(dt){
+  for(let i=incomingAttacks.length-1;i>=0;i--){
+    const a=incomingAttacks[i]; a.life-=dt;
+    const target=playerTarget(); const dx=target.x-a.pos.x, dy=(target.y+1.2)-a.pos.y, dz=target.z-a.pos.z;
+    const dist=Math.max(.001,Math.hypot(dx,dy,dz)); const step=Math.min(dist,a.speed*dt);
+    a.pos.x+=dx/dist*step; a.pos.y+=dy/dist*step; a.pos.z+=dz/dist*step; a.mesh.position.copy(a.pos);
+    a.mesh.rotation.y+=dt*8; if(a.kind==='missile') a.mesh.rotation.x=Math.atan2(dy,Math.hypot(dx,dz));
+    if(dist<3.2 && !a.hit){ a.hit=true; damagePlayer(a.kind==='missile'?55:18,a.kind==='missile'?'MISSILE IMPACT!':'DRONE IMPACT!'); disposeIncomingAttack(a); incomingAttacks.splice(i,1); continue; }
+    if(a.life<=0){ disposeIncomingAttack(a); incomingAttacks.splice(i,1); }
+  }
+}
+
 let acc=0;
 function frame(){
   requestAnimationFrame(frame);
@@ -2532,6 +2757,7 @@ function frame(){
   const t=clock.elapsedTime;
 
   updateGamepad(dt);
+  updateIncomingAttacks(dt);
 
   if(S.started && !S.paused && !S.dead){
     S.playtime+=dt;
@@ -2551,6 +2777,7 @@ function frame(){
 
   autoQuality(dt);
   updateAmbient(dt,t);
+  updateDeparturesPortal(t);
   updateCamera(dt);
   updateHUD(dt);
   drawMinimap();
@@ -2575,20 +2802,90 @@ if(/[?&]autostart=1(?:&|$)/.test(location.search) && !S.started){
   try{ startGame(false); }catch(e){ console.warn('Neon City autostart failed', e); }
 }
 
-/* Embedded in Coastal Cruise: let the parent overlay close on Escape, and
-   show notices when Coastal Cruise launches a Shahed swarm. */
+/* Embedded in Coastal Cruise: show notices when Coastal Cruise launches a Shahed swarm. */
 if(window.parent && window.parent !== window){
-  window.addEventListener('keydown', e=>{
-    if((e.key||'').toLowerCase()==='escape'){
-      try{ window.parent.postMessage({type:'neon-city-escape'}, '*'); }catch(_){}
-    }
-  });
   window.addEventListener('message', e=>{
     if(e.source !== window.parent) return;
     if(e.data && e.data.type === 'neon-city-notice' && e.data.text){
       try{ toast(e.data.text, false, true); }catch(_){}
     }
   });
+}
+
+/* =====================================================================
+   COASTAL CRUISE ↔ NEON CITY BRIDGE
+   Same-origin iframe + postMessage. Parent API: CC.NeonCityBridge.
+   Child API below: window.NeonCity.
+===================================================================== */
+const BRIDGE_NAMESPACE='coastal-neon';
+const BRIDGE_VERSION=1;
+const abductedNpcs=[];
+let bridgeSeq=0;
+function postToParent(type,payload){
+  if(!window.parent || window.parent===window) return false;
+  try{
+    window.parent.postMessage({
+      namespace:BRIDGE_NAMESPACE, version:BRIDGE_VERSION, source:'neon-city',
+      type, id:'neon-'+(++bridgeSeq), time:Date.now(), payload:payload||{}
+    },'*');
+    return true;
+  }catch(_){ return false; }
+}
+function addAbductedNpc(payload){
+  const p=payload||{};
+  const name=p.name||p.kind||'NPC';
+  const g=new THREE.Group(); g.name='ABDUCTED_'+String(name).toUpperCase().replace(/[^A-Z0-9_]/g,'_');
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(.42,.62,1.75,10),new THREE.MeshStandardMaterial({color:0x2fffb0,roughness:.55,metalness:.15,emissive:0x0b3d2c,emissiveIntensity:.35}));
+  body.position.y=.9; g.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.36,12,8),new THREE.MeshStandardMaterial({color:0xffe0bd,roughness:.7})); head.position.y=1.95; g.add(head);
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.18,.8,2.2,16,1,true),new THREE.MeshBasicMaterial({color:0x9a5cff,transparent:true,opacity:.22,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  beam.position.y=.9; g.add(beam);
+  const slot=abductedNpcs.length;
+  const angle=slot*1.618; const radius=4+Math.floor(slot/8)*3;
+  const spawn=p.spawn||p.position||{};
+  g.position.set((spawn.x||0)+Math.cos(angle)*radius,0,(spawn.z||0)+Math.sin(angle)*radius);
+  scene.add(g);
+  const rec={payload:p,mesh:g,name,kind:p.kind||'npc',source:p.source||'coastal-cruise',slot};
+  abductedNpcs.push(rec);
+  toast('Abducted '+name+' brought to Neon City.',false,true);
+  postToParent('npc-added',{name,kind:rec.kind,slot,source:rec.source});
+  return g;
+}
+const NeonCityAPI={
+  namespace:BRIDGE_NAMESPACE,
+  version:BRIDGE_VERSION,
+  getState(){ return {started:S.started,paused:S.paused,dead:S.dead,inCar:!!S.inCar,hp:S.hp,maxHp:S.maxHp,x:P.pos.x,y:P.pos.y,z:P.pos.z,district:DISTRICTS[districtAt(P.pos.x,P.pos.z)].name,dataCenters:dataCenters.length,abductedNpcs:abductedNpcs.length}; },
+  start(){ try{ startGame(false); }catch(e){ console.warn(e); } return this.getState(); },
+  returnToCoastalCruise(){ postToParent('neon-city-escape',{reason:'api'}); },
+  postToParent,
+  launchShahedAtCoastalCruise(options){ return postToParent('shahed-launch',options||{}); },
+  launchShahed(options){ return this.launchShahedAtCoastalCruise(options); },
+  launchTriangleUfo(options){ return postToParent('triangle-ufo',options||{}); },
+  spawnTriangleUfo(options){ return this.launchTriangleUfo(options); },
+  applyIncomingAttack(kind,payload){ applyIncomingAttack(kind,payload||{}); },
+  addAbductedNpc,
+  getAbductedNpcs(){ return abductedNpcs.slice(); },
+  getDataCenters(){ return dataCenters.slice(); }
+};
+window.NeonCity=NeonCityAPI;
+
+window.addEventListener('message', e=>{
+  if(e.source!==window.parent) return;
+  const d=e.data||{};
+  if(d.namespace && d.namespace!==BRIDGE_NAMESPACE) return;
+  const p=d.payload||{};
+  const type=d.type||'';
+  if(type==='launch-attack'){ applyIncomingAttack(p.kind||d.kind||'drone',p); }
+  else if(type==='npc-abducted'){ addAbductedNpc(p); }
+  else if(type==='player-abducted'){ toast('Coastal Cruise player abducted.',false,true); }
+  else if(type==='bridge-hello'){ postToParent('neon-city-ready',{started:S.started,dataCenters:dataCenters.length}); }
+});
+window.addEventListener('keydown', e=>{
+  if((e.key||'').toLowerCase()==='escape') postToParent('neon-city-escape',{reason:'escape'});
+});
+if(window.parent && window.parent!==window){
+  postToParent('neon-city-ready',{started:S.started,dataCenters:dataCenters.length});
+  window.parent.postMessage({type:'neon-city-escape-ready'},'*');
 }
 
 </script>

@@ -132,14 +132,12 @@
       const pad = 400;
       const width = (W.maxX - W.minX) + pad * 2;
       const height = (W.maxZ - W.minZ) + pad * 2;
-      const span = Math.max(width, height);
       CC.RetroWater.createRetroWater(scene, {
         width: width,
         height: height,
         cx: (W.minX + W.maxX) * 0.5,
         cz: (W.minZ + W.maxZ) * 0.5,
-        // keep wave facets roughly the same size on the larger sheet
-        segments: Math.max(32, Math.round(span / 32))
+        segments: 32
       });
     }
   }
