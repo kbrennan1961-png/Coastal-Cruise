@@ -4,6 +4,8 @@
 
   const CC = window.CC;
   const C = CC.C, U = CC.util;
+
+  // Cached materials for consistent vehicle rendering across all instances
   const tyreMat = new THREE.MeshLambertMaterial({ color: 0x24282b, flatShading: true });
   const hubMat = new THREE.MeshLambertMaterial({ color: 0xc6ccd0, flatShading: true });
   const glassMat = new THREE.MeshStandardMaterial({
@@ -16,6 +18,17 @@
     color: 0xffb347, emissive: 0xff8c1a, emissiveIntensity: 0.7, flatShading: true
   });
 
+  /**
+   * Creates a rectangular box mesh with optional position offset.
+   * @param {number} w - Width of the box.
+   * @param {number} h - Height of the box.
+   * @param {number} d - Depth of the box.
+   * @param {THREE.Material} m - Material to apply to the box.
+   * @param {number} [x=0] - X position offset.
+   * @param {number} [y=0] - Y position offset.
+   * @param {number} [z=0] - Z position offset.
+   * @returns {THREE.Mesh} The created box mesh with shadow properties enabled.
+   */
   function box(w, h, d, m, x, y, z) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     mesh.position.set(x || 0, y || 0, z || 0);
@@ -23,7 +36,16 @@
     return mesh;
   }
 
+  // Cache for wheel geometry objects to avoid recreating identical geometries
   const wheelGeoCache = new Map();
+
+  /**
+   * Gets or creates cached wheel geometry pair (tyre and hub) for the given dimensions.
+   * Caches geometries to avoid GPU memory churn from creating identical meshes.
+   * @param {number} radius - Radius of the wheel.
+   * @param {number} width - Width (thickness) of the wheel.
+   * @returns {{tyre: THREE.CylinderGeometry, hub: THREE.CylinderGeometry}} Geometry pair for wheel construction.
+   */
   function wheelGeometries(radius, width) {
     const key = radius.toFixed(3) + '|' + width.toFixed(3);
     let pair = wheelGeoCache.get(key);
@@ -37,6 +59,17 @@
     return pair;
   }
 
+  /**
+   * Creates and adds a wheel (tyre + hub) as a child of the parent object.
+   * The wheel is oriented correctly for vehicle models with Z-forward convention.
+   * @param {THREE.Group} parent - Parent object to add the wheel to.
+   * @param {number} x - X position of the wheel.
+   * @param {number} y - Y position of the wheel.
+   * @param {number} z - Z position of the wheel.
+   * @param {number} radius - Radius of the wheel.
+   * @param {number} width - Width (thickness) of the wheel.
+   * @returns {THREE.Mesh} The tyre mesh for later manipulation (e.g., rotation for spinning).
+   */
   function addWheel(parent, x, y, z, radius, width) {
     const pivot = new THREE.Group();
     pivot.position.set(x, y, z);
@@ -51,7 +84,16 @@
     return tyre;
   }
 
+  // Cache for vehicle paint materials by color hex value
   const paintCache = {};
+
+  /**
+   * Gets or creates a paint material for the given color, with environmental reflections.
+   * Materials are cached to avoid creating duplicate materials for the same color.
+   * Includes a shared PMREM sky reflection for realistic clearcoat glint on low-poly models.
+   * @param {number|THREE.Color} hex - Color as hex number or Color object.
+   * @returns {THREE.MeshStandardMaterial} Material with metallic, rough finish and optional envMap.
+   */
   function paint(hex) {
     const key = Number(hex) >>> 0;
     if (paintCache[key]) return paintCache[key];
@@ -70,7 +112,12 @@
     return paintCache[key];
   }
 
-  // Local smoke and flame puffs ride with the vehicle as its damage climbs.
+  /**
+   * Builds damage effect particles (smoke and flames) attached to a vehicle group.
+   * These render when damage accumulates and are initially invisible.
+   * @param {THREE.Group} group - The vehicle group to attach damage FX to.
+   * @returns {{group: THREE.Group, smoke: THREE.Mesh[], flames: THREE.Mesh[]}} Object containing the FX group and arrays of smoke/flame meshes.
+   */
   function buildDamageFx(group) {
     const fx = new THREE.Group();
     const smoke = [], flames = [];
@@ -116,8 +163,13 @@
     return { group: fx, smoke: smoke, flames: flames };
   }
 
-  // Combines many small boxes into one mesh, so extra trim does not add a
-  // draw call per part on every NPC vehicle.
+  /**
+   * Merges multiple box geometries into a single mesh to reduce draw calls.
+   * Used for vehicle trim pieces (mirrors, door handles, lights, etc.) that share a material.
+   * @param {Array<Array<number>>} parts - Array of box definitions [w, h, d, x, y, z, rx, ry, rz].
+   * @param {THREE.Material} material - Material to apply to the merged mesh.
+   * @returns {THREE.Mesh} Single merged mesh containing all box parts.
+   */
   function mergedBoxes(parts, material) {
     const src = new THREE.BoxGeometry(1, 1, 1);
     const sp = src.attributes.position.array, sn = src.attributes.normal.array, si = src.index.array;
@@ -152,7 +204,15 @@
   // Every character used to allocate its own six or seven materials. Hundreds
   // of townsfolk and ride riders meant thousands of unique materials, which
   // shows up as shader/uniform churn in the renderer. Share by colour instead.
+  // Cache for character materials keyed by color hex — shared across all characters.
   const characterMatCache = Object.create(null);
+
+  /**
+   * Gets or creates a Lambert material for a character color, cached by hex value.
+   * Sharing materials by color avoids thousands of unique materials when many NPCs are present.
+   * @param {number|THREE.Color} color - Color of the material.
+   * @returns {THREE.MeshLambertMaterial} Material shared across characters of the same color.
+   */
   function sharedCharacterMat(color) {
     const hex = (color && color.isColor ? color.getHex() : Number(color)) >>> 0;
     let material = characterMatCache[hex];
@@ -163,10 +223,12 @@
     return material;
   }
 
-  // Static riders (ferris wheel, coaster, carousel) never animate their arms
-  // or legs. Collapse their parts by material so each rider costs a handful of
-  // draw calls instead of twenty-something, while keeping the group transform
-  // that the ride animates.
+  /**
+   * Merges static character meshes that share a material into a single mesh.
+   * Used for non-animated ride riders (ferris wheel, coaster, carousel) to reduce draw calls
+   * while preserving the group transform that the ride animates.
+   * @param {THREE.Group} group - Group containing character meshes to merge.
+   */
   function mergeStaticCharacter(group) {
     if (!group || !group.children.length) return;
     group.updateMatrixWorld(true);
@@ -233,6 +295,22 @@
     });
   }
 
+  /**
+   * Builds a character (NPC pedestrian) with procedural geometry and shared materials.
+   * Collapses static body parts (torso, head, limbs) by material into merged meshes,
+   * drastically reducing draw calls when hundreds of townsfolk are on screen.
+   * The character group includes both procedural and downloadable character variants.
+   * @param {Object} [opts] - Optional configuration.
+   * @param {number} [opts.skin=0xe8bd96] - Skin color hex.
+   * @param {number} [opts.shirt=0xf2b84b] - Shirt color hex.
+   * @param {number} [opts.pants=0x405466] - Pants color hex.
+   * @param {number} [opts.hair=0x3b2c24] - Hair color hex.
+   * @param {number} [opts.hat] - Hat color hex or object.
+   * @param {number} [opts.bag] - Bag color hex or object.
+   * @returns {{group: THREE.Group, head: THREE.Mesh, legL: THREE.Group, legR: THREE.Group,
+   *   armL: THREE.Group, armR: THREE.Group, blob: THREE.Group|null}} Character object with
+   *   all parts, including head reference for aiming and limb groups for walking animation.
+   */
   CC.CharacterFactory = {
     build(opts) {
       const o = opts || {};
@@ -311,6 +389,16 @@
 
   const carAssetModels = ['sedan', 'hatchback', 'muscle', 'sports', 'roadster'];
   const truckAssetModels = ['pickup', 'pickup', 'boxTruck', 'suv', 'van'];
+
+  /**
+   * Determines the asset model name to use for a vehicle based on key, color, and variant.
+   * Checks if a custom asset model is specified in vehicle specs and available,
+   * otherwise falls back to color-based model selection for cars and trucks.
+   * @param {string} key - Vehicle type key (e.g., 'car', 'truck', 'motorcycle').
+   * @param {number} [colorOverride] - Override color value to influence model selection.
+   * @param {string} [variant] - Vehicle variant (e.g., 'police') which may force specific models.
+   * @returns {string|null} Asset model name (e.g., 'sedan', 'police') or null if not applicable.
+   */
   function chooseAssetVehicle(key, colorOverride, variant) {
     const spec = CC.vehicleSpecs[key];
     if (spec && spec.assetModel && CC.AssetLoader && CC.AssetLoader.models[spec.assetModel]) {
@@ -326,9 +414,30 @@
   }
 
   const Factory = (CC.VehicleFactory = {
+    /** @type {number} Count of built vehicle assets. */
     builtAssets: 0,
+    /** @type {Object.<string, number>} Map of asset names to usage count. */
     assetNames: {},
 
+    /**
+     * Constructs a vehicle's visual components (mesh group, wheels, materials, etc.)
+     * based on the vehicle type, color, and optional variant.
+     * @param {string} key - Vehicle type key (e.g., 'car', 'truck', 'motorcycle', 'boat', 'plane', 'helicopter', 'fpv', 'jetpack').
+     * @param {number} [colorOverride] - RGB color value to override the spec's default color.
+     * @param {string} [variant] - Vehicle variant (e.g., 'police') which may select specific models.
+     * @returns {Object} Vehicle visual components:
+     *   - {@code group} {THREE.Group} Main vehicle group node
+     *   - {@code tilt} {THREE.Group} Body/tilt group for lean and pitch animations
+     *   - {@code wheels} {Array<THREE.Mesh>} Array of wheel meshes
+     *   - {@code brakeMat} {THREE.MeshStandardMaterial} Brake light material
+     *   - {@code headMat} {THREE.MeshStandardMaterial} Headlight material
+     *   - {@code beams} {Array<THREE.Mesh>} Headlight beam meshes
+     *   - {@code blob} {THREE.Mesh|null} Shadow blob for ground contact
+     *   - {@code spec} {Object} Vehicle specification from vehicleSpecs
+     *   - {@code key} {string} Vehicle type key
+     *   - {@code spin} {Object} Animation spinners (propellers, wheels, flames)
+     *   - {@code assetModel} {string|null} Asset model name if loaded from external source
+     */
     build(key, colorOverride, variant) {
       const spec = CC.vehicleSpecs[key];
       const color = colorOverride == null ? spec.color : colorOverride;
@@ -695,7 +804,19 @@
   });
 
   /* ---------- player vehicle ---------- */
+
+  /**
+   * Represents a drivable or controllable vehicle in the game world.
+   * Handles physics simulation, damage, visual updates, and interactions.
+   * Supports ground vehicles (car, truck, motorcycle), flying vehicles (plane, helicopter, boat),
+   * and special units like the jetpack and FpvDrone.
+   */
   class Vehicle {
+    /**
+     * Creates a new vehicle instance.
+     * @param {string} key - Vehicle type key matching a specification in CC.vehicleSpecs.
+     * @param {THREE.Scene} scene - The Three.js scene to add the vehicle's mesh to.
+     */
     constructor(key, scene) {
       this.key = key;
       this.spec = CC.vehicleSpecs[key];
@@ -732,8 +853,16 @@
       this.setVisible(false);
     }
 
+    /**
+     * Sets the visibility of the vehicle's visual mesh.
+     * @param {boolean} v - Whether the vehicle should be visible.
+     */
     setVisible(v) { this.group.visible = v; }
 
+    /**
+     * Resets all damage-related state to clean values.
+     * Hides the damage effect group and clears damage, crash count, fuse, and exploded state.
+     */
     clearDamage() {
       this.damage = 0;
       this.damageStage = 0;
@@ -746,6 +875,11 @@
       this.damageFx.group.visible = false;
     }
 
+    /**
+     * Registers a collision impact and updates damage state.
+     * Vehicles accumulate crash count; at threshold, engine fire begins with a fuse timer.
+     * @param {number} impact - Impact severity value (higher = harder collision).
+     */
     registerCrash(impact) {
       if (this.exploded || this.spec.water || this.crashCooldown > 0) return;
       const amount = U.clamp((impact - 8) / 45, 0.04, 0.18);
@@ -763,6 +897,11 @@
       }
     }
 
+    /**
+     * Detonates the vehicle's engine fire, destroying it visually.
+     * Spawns particle effects, plays explosion audio, and triggers game over if active.
+     * @param {Object} [world] - World object containing particle system for effects.
+     */
     explode(world) {
       if (this.exploded) return;
       this.exploded = true;
@@ -777,6 +916,14 @@
       if (active && CC.Game && CC.Game.wasted) CC.Game.wasted('crash fire explosion');
     }
 
+    /**
+     * Updates the vehicle's damage state over time.
+     * Manages damage progression from dents to smoke to fire, and triggers the fuse timer
+     * when damage thresholds are reached.
+     * @param {number} dt - Time delta in seconds since last update.
+     * @param {Object} [world] - World object for spawning damage particles.
+     * @param {number} time - Global game time for animation cycles.
+     */
     updateDamage(dt, world, time) {
       if (this.exploded) return;
       this.crashCooldown = Math.max(0, this.crashCooldown - dt);
@@ -843,6 +990,14 @@
       }
     }
 
+    /**
+     * Sets the vehicle's position, orientation, and velocity.
+     * Positions the vehicle at the appropriate height based on terrain or water surface.
+     * @param {number} x - X coordinate position.
+     * @param {number} z - Z coordinate position.
+     * @param {number} [heading=0] - Vehicle heading in radians (0 = positive Z direction).
+     * @param {number} [speed=0] - Initial speed value.
+     */
     setPose(x, z, heading, speed) {
       const y = this.spec.water
         ? (CC.RetroWater ? CC.RetroWater.waterYFor(x, z, 0, 0.25) : C.SEA_LEVEL + 0.25)
@@ -855,12 +1010,22 @@
       this.syncMesh(0);
     }
 
+    /**
+     * Gets the forward direction vector based on the vehicle's heading.
+     * @returns {Object} Forward direction with x and z components.
+     */
     forward() {
       const f = this._fwd || (this._fwd = { x: 0, z: 0 });
       f.x = Math.sin(this.heading); f.z = Math.cos(this.heading);
       return f;
     }
 
+    /**
+     * Resets the vehicle to a safe spawn location.
+     * For water vehicles, finds the nearest spawn (marina or river).
+     * For land vehicles, finds the nearest road or defaults to world origin.
+     * @param {Object} [world] - World object for spawning particles.
+     */
     reset(world) {
       this.clearDamage();
       if (this.spec.water) {
@@ -889,6 +1054,16 @@
       this.crashFlash = 0.8;
     }
 
+    /**
+     * Main update loop for vehicle physics and animation.
+     * Handles input processing, physics simulation, collision detection,
+     * water interactions, and damage updates.
+     * @param {number} dt - Time delta in seconds since last update.
+     * @param {Object} input - Input state object with throttle, steer, boost, handbrake properties.
+     * @param {Object} [world] - World object for collision data and particle effects.
+     * @param {number} time - Global game time for animations.
+     * @returns {string|null} Current surface type (e.g., 'sand', 'water'), or null if exploded.
+     */
     update(dt, input, world, time) {
       const spec = this.spec;
       const boat = !!spec.water;
@@ -899,7 +1074,7 @@
         if (surface === 'sand') offFactor = spec.sandFactor;
         else if (surface === 'grass') offFactor = spec.grassFactor;
         else if (surface === 'marsh') offFactor = Math.min(1, spec.grassFactor * 0.75);
-        else if (surface === 'water') offFactor = 0.35;
+        else if (surface === 'water') offFactor = 0;
         else if (surface === 'boardwalk') offFactor = Math.min(1, spec.grassFactor + 0.1);
       }
 
@@ -945,6 +1120,21 @@
       const prevX = this.pos.x, prevZ = this.pos.z;
       this.pos.x += (fwd.x * this.speed + right.x * this.latVel) * dt;
       this.pos.z += (fwd.z * this.speed + right.z * this.latVel) * dt;
+
+      // Water is impassable for wheeled vehicles. Refuse any step that would
+      // take a car off dry land (ramps and bridges are still drivable), so it
+      // cannot creep or coast across the sea even at high speed. Boats and
+      // pedestrians handle water separately below.
+      if (!boat) {
+        const nextSurface = CC.surfaceAt(this.pos.x, this.pos.z);
+        const nextBridge = CC.coast.onBridge && CC.coast.onBridge(this.pos.x, this.pos.z, 1);
+        if (nextSurface === 'water' && !nextBridge) {
+          this.pos.x = prevX;
+          this.pos.z = prevZ;
+          this.speed = 0;
+          this.latVel = 0;
+        }
+      }
 
       if (boat) {
         // Boats stay on the waterline and bounce off the shore instead of
@@ -1056,6 +1246,14 @@
       return surface;
     }
 
+    /**
+     * Handles collision detection and response with world obstacles and destructibles.
+     * Slides along scenery surfaces to prevent clipping through buildings, rocks, signs, trees.
+     * Knock-down effects on destructible props and speed reduction on impact.
+     * @param {Object} [world] - World object containing destructibles array and particle system.
+     * @param {number} impact - Impact severity value affecting crash registration.
+     * @param {string} surface - Current surface type for collision response tuning.
+     */
     handleCollisions(world, impact, surface) {
       if (!world) return;
       const r = this.spec.radius;
@@ -1097,9 +1295,15 @@
       }
     }
 
-    // 4-point pontoon buoyancy. Boats float on the exact visual wave surface;
-    // cars use a lower buoyancyFactor so they wallow and sink before the deep
-    // water safety reset pulls them back to dry land.
+    /**
+     * Applies water buoyancy physics to the vehicle.
+     * Uses 4-point pontoon simulation for boats; vehicles use lower buoyancy factor
+     * so they wallow and sink before the deep-water safety reset pulls them back.
+     * @param {number} dt - Time delta in seconds.
+     * @param {number} time - Global game time for wave animations.
+     * @param {boolean} [boat] - True if this is a water vehicle (boat).
+     */
+
     applyWaterBuoyancy(dt, time, boat) {
       if (!CC.RetroWater) {
         this.pos.y = C.SEA_LEVEL + 0.25 + Math.sin(time * 2.1 + this.pos.x * 0.08) * 0.09;
@@ -1142,6 +1346,14 @@
       this.inWater = true;
     }
 
+    /**
+     * Synchronizes the vehicle's 3D mesh with its current physics state.
+     * Updates position, heading, tilt (lean/pitch), wheel rotations, brake lights, and exhaust particles.
+     * @param {number} dt - Time delta in seconds.
+     * @param {Object} [input] - Current input state for brake light and pitch effects.
+     * @param {number} speedAbs - Absolute speed value for wheel spin animation.
+     * @param {string} surface - Current surface type for bounce and lean calculations.
+     */
     syncMesh(dt, input, speedAbs, surface) {
       const spec = this.spec;
       this.bob += dt * (7 + (speedAbs || 0) * 0.5);
@@ -1169,6 +1381,13 @@
       this.emitExhaust(dt, speedAbs, input);
     }
 
+    /**
+     * Spawns exhaust particle effects from the vehicle's tailpipe.
+     * Called when the vehicle is exploding or has a heavy smoker state.
+     * @param {number} dt - Time delta in seconds.
+     * @param {number} speedAbs - Absolute speed for particle velocity.
+     * @param {Object} [input] - Input state for throttle detection.
+     */
     emitExhaust(dt, speedAbs, input) {
       const world = CC.World;
       if (!world || !world.particles || this.exploded || this.spec.water) return;
@@ -1199,10 +1418,17 @@
 
   CC.Vehicle = Vehicle;
 
-  /* ---------- player aircraft ----------
-     Same public API as Vehicle, with altitude controlled by boost/handbrake.
-     Planes need airspeed to stay up; helicopters can hover in place. */
+  /**
+   * Aircraft vehicle class supporting planes, helicopters, and jetpacks.
+   * Same public API as Vehicle, with altitude controlled by boost/handbrake.
+   * Planes need airspeed to stay up; helicopters can hover in place.
+   */
   class FlyingVehicle {
+    /**
+     * Creates a new flying vehicle instance.
+     * @param {string} key - Vehicle type key matching a specification in CC.vehicleSpecs.
+     * @param {THREE.Scene} scene - The Three.js scene to add the vehicle's mesh to.
+     */
     constructor(key, scene) {
       this.key = key;
       this.spec = CC.vehicleSpecs[key];
@@ -1229,8 +1455,20 @@
       this.setVisible(false);
     }
 
+    /**
+     * Sets the visibility of the vehicle's visual mesh.
+     * @param {boolean} v - Whether the vehicle should be visible.
+     */
     setVisible(v) { this.group.visible = v; }
 
+    /**
+     * Sets the vehicle's position, orientation, speed, and altitude.
+     * @param {number} x - X coordinate position.
+     * @param {number} z - Z coordinate position.
+     * @param {number} [heading=0] - Vehicle heading in radians.
+     * @param {number} [speed=0] - Velocity magnitude.
+     * @param {number} [altitude] - Target altitude above ground.
+     */
     setPose(x, z, heading, speed, altitude) {
       const alt = altitude == null ? (this.spec.defaultAltitude || 3) : altitude;
       this.pos.set(x, CC.heightAt(x, z) + alt, z);
@@ -1246,12 +1484,21 @@
       this.syncMesh(0, 0, 0);
     }
 
+    /**
+     * Gets the forward direction vector based on the vehicle's heading.
+     * @returns {Object} Forward direction with x and z components.
+     */
     forward() {
       const f = this._fwd || (this._fwd = { x: 0, z: 0 });
       f.x = Math.sin(this.heading); f.z = Math.cos(this.heading);
       return f;
     }
 
+    /**
+     * Resets the aircraft to its spawn position.
+     * Uses CC.aircraftSpawn to find the appropriate spawn point for this vehicle type.
+     * @param {Object} [world] - World object for spawning particles.
+     */
     reset(world) {
       const spawn = CC.aircraftSpawn ? CC.aircraftSpawn(this.key, this.spawnIndex) : null;
       if (spawn) this.setPose(spawn.x, spawn.z, spawn.heading, 0, spawn.altitude);
@@ -1260,6 +1507,15 @@
       }
     }
 
+    /**
+     * Main update loop for aircraft physics and animation.
+     * Handles helicopter collective control, plane airspeed, jetpack thrust, and position wrapping.
+     * @param {number} dt - Time delta in seconds.
+     * @param {Object} input - Input state for pitch, roll, yaw, throttle.
+     * @param {Object} [world] - World object for floor collision and particles.
+     * @param {number} time - Global game time.
+     * @returns {string} Always returns 'air' to indicate airborne status.
+     */
     update(dt, input, world, time) {
       const spec = this.spec;
       const heli = !!spec.hover;
@@ -1350,6 +1606,12 @@
       return 'air';
     }
 
+    /**
+     * Spawns exhaust particle effects from the aircraft's tailpipe or jetpack nozzles.
+     * Disabled for jetpack vehicles which handle their flames in syncMesh.
+     * @param {number} dt - Time delta in seconds.
+     * @param {number} speed - Current speed value.
+     */
     emitExhaust(dt, speed) {
       const world = CC.World;
       if (!world || !world.particles || this.spec.jetpack) return;
@@ -1371,6 +1633,14 @@
       if (heavy && moving && Math.random() < 0.5) world.particles.spawn(bx - f.x * 0.12, by + 0.04, bz - f.z * 0.12, 1, 0xd2d8dc, strength * 0.6, opts);
     }
 
+    /**
+     * Synchronizes the aircraft's 3D mesh with its current physics state.
+     * Updates position, heading, tilt (bank/pitch), and propeller/rotor rotations.
+     * Handles jetpack flames, helicopter lean, and plane banking appropriately.
+     * @param {number} dt - Time delta in seconds.
+     * @param {number} climb - Climb input value (-1 to 1).
+     * @param {number} speed - Current speed value.
+     */
     syncMesh(dt, climb, speed) {
       this.group.position.copy(this.pos);
       this.group.rotation.y = this.heading;
@@ -1413,17 +1683,29 @@
 
   CC.FlyingVehicle = FlyingVehicle;
 
-  /* ---------- player FPV kamikaze quad ----------
-     Deliberately separate from FlyingVehicle: an acro quad is controlled by
-     pitch/roll/yaw axes instead of a throttle + steering heading, and it has a
-     15-minute sortie battery that is swapped after a safe airport landing. */
+  /**
+   * Call signs for FPV drone names.
+   * @type {string[]}
+   */
   const FPV_NAMES = [
     'NIGHT WASP', 'SAND DEVIL', 'IRON HORNET', 'GHOST LANCER', 'REAPER 7',
     'STORM VULTURE', 'SUNSET STRIKE', 'THUNDER MOTH', 'SCORPION 9',
     'RED KITE', 'DUNE FALCON', 'HELLCAT 12', 'SILENT ARROW', 'EMBER WRAITH'
   ];
 
+  /**
+   * FPV (First Person View) drone vehicle class.
+   * Deliberately separate from FlyingVehicle: an acro quad is controlled by
+   * pitch/roll/yaw axes instead of a throttle + steering heading, and it has a
+   * 15-minute sortie battery that is swapped after a safe airport landing.
+   * Features kamikaze mode with explosive payloads.
+   */
   class FpvDrone {
+    /**
+     * Creates a new FPV drone instance.
+     * @param {string} key - Vehicle type key matching a specification in CC.vehicleSpecs.
+     * @param {THREE.Scene} scene - The Three.js scene to add the vehicle's mesh to.
+     */
     constructor(key, scene) {
       this.key = key;
       this.spec = CC.vehicleSpecs[key];
@@ -1461,8 +1743,20 @@
       this.setVisible(false);
     }
 
+    /**
+     * Sets the visibility of the drone's 3D mesh.
+     * @param {boolean} v - Whether the drone should be visible.
+     */
     setVisible(v) { this.group.visible = !!v; }
 
+    /**
+     * Sets the drone's position, heading, and initial state.
+     * @param {number} x - X coordinate.
+     * @param {number} z - Z coordinate.
+     * @param {number} heading - Heading angle in radians.
+     * @param {number} speed - Initial speed.
+     * @param {number} [altitude] - Altitude above ground.
+     */
     setPose(x, z, heading, speed, altitude) {
       const alt = altitude == null ? (this.spec.defaultAltitude || 1.4) : altitude;
       this.pos.set(x, CC.heightAt(x, z) + alt, z);
@@ -1483,6 +1777,16 @@
     // The launch point is the on-foot pedestrian or car the player was using,
     // never an airport pad. Keeping it on the drone also gives HUD home arrow
     // and post-explosion respawn a single source of truth.
+
+    /**
+     * Captures and stores the current position as the pilot spawn point.
+     * Called when FPV is chosen from the pedestrian or vehicle.
+     * Sets home position, heading, and marks the pilot as locked to this location.
+     * @param {number} x - X coordinate of spawn position.
+     * @param {number} z - Z coordinate of spawn position.
+     * @param {number} heading - Heading angle in radians.
+     * @param {number} altitude - Altitude above ground.
+     */
     claimPilotPose(x, z, heading, altitude) {
       const alt = altitude == null ? (this.spec.defaultAltitude || 2.2) : altitude;
       this.setPose(x, z, heading, 0, alt);
@@ -1491,28 +1795,43 @@
       this.beginSpawnFlash();
     }
 
-    // Show the airframe for a moment at the pilot's position before the
-    // goggles take over. The game loop hides it when the flash expires.
+    /**
+     * Begins the spawn flash effect when a new drone is created or respawned.
+     * Shows the airframe briefly before the goggles take over.
+     * Sets a bright white flash that fades out over time.
+     */
     beginSpawnFlash() {
       this.spawnFlash = 0.42;
       this.setVisible(true);
     }
 
+    /**
+     * Ends the spawn flash effect when the timer reaches zero.
+     * Called exactly once when the launch flash timer expires.
+     * Hides the airframe if goggles are active, otherwise leaves it visible.
+     */
     endSpawnFlash() {
-      // Called exactly once when the launch flash timer reaches zero.
       this.spawnFlash = 0;
       const active = CC.Game && CC.Game.activeKey === this.key && CC.Game.fpvActive;
-      // Goggles are on: hide the airframe so it never sits in the camera.
-      // Otherwise (a parked/patrol respawn) leave it visible.
       this.setVisible(!active);
     }
 
+    /**
+     * Returns a normalized forward direction vector based on the drone's heading.
+     * @returns {Object} Forward direction with x and z components.
+     */
     forward() {
       const f = this._fwd || (this._fwd = { x: 0, z: 0 });
       f.x = Math.sin(this.heading); f.z = Math.cos(this.heading);
       return f;
     }
 
+    /**
+     * Resets the drone to a spawn position for respawn after destruction.
+     * If pilot is locked, respawns at the captured home position.
+     * Otherwise uses a spawn point from CC.aircraftSpawn if available.
+     * @param {Object} world - World object for spawning particle effects.
+     */
     reset(world) {
       if (this.pilotLocked) {
         const alt = this.home.y - CC.heightAt(this.home.x, this.home.z);
@@ -1532,6 +1851,10 @@
       }
     }
 
+    /**
+     * Starts a new sortie, incrementing the sortie counter and resetting battery.
+     * Called when landing at home or respawning after destruction.
+     */
     newSortie() {
       this.sortie++;
       this.battery = 100;
@@ -1542,6 +1865,15 @@
       this.name = FPV_NAMES[Math.floor(Math.random() * FPV_NAMES.length)];
     }
 
+    /**
+     * Main update loop for FPV drone physics and animation.
+     * Handles input processing, physics simulation, battery drain, and sync.
+     * @param {number} dt - Time delta in seconds since last update.
+     * @param {Object} input - Input state object with pitch, roll, yaw, lift properties.
+     * @param {Object} world - World object for physics and particle effects.
+     * @param {number} time - Global game time for animations.
+     * @returns {string} Always returns 'air' as the drone is always in the air.
+     */
     update(dt, input, world, time) {
       if (this.spawnFlash > 0) {
         this.spawnFlash = Math.max(0, this.spawnFlash - dt);
@@ -1624,6 +1956,12 @@
       return 'air';
     }
 
+    /**
+     * Synchronizes the drone's 3D mesh with its current physics state.
+     * Updates position, heading, tilt (bank/pitch), and rotor rotation.
+     * @param {number} dt - Time delta in seconds.
+     * @param {number} time - Global game time for animations.
+     */
     syncMesh(dt, time) {
       this.group.position.copy(this.pos);
       this.group.rotation.y = this.heading;
@@ -1637,14 +1975,24 @@
       }
     }
 
+    /**
+     * Returns a camera-relative Euler orientation for the FPV view.
+     * Kept for callers that still ask for drone orientation; the gameplay
+     * camera is now a forward windshield view with roll shown on the HUD.
+     * @param {THREE.Euler} [out] - Output Euler object to populate.
+     * @returns {THREE.Euler} The camera's orientation.
+     */
     cameraEuler(out) {
-      // Kept for callers that still ask for a drone orientation. The gameplay
-      // camera is now a forward windshield view; roll is shown on the HUD.
       const e = out || new THREE.Euler(0, 0, 0, 'YXZ');
       e.set(-this.pitch, this.heading + Math.PI, 0, 'YXZ');
       return e;
     }
 
+    /**
+     * Attempts to land the drone at the home base and swap the battery.
+     * @param {Object} world - World object for spawning particle effects.
+     * @returns {boolean} True if landing was successful, false otherwise.
+     */
     landAtHome(world) {
       if (this.state !== 'ready' || this.landCooldown > 0) return false;
       const d = U.distance2D(this.pos.x, this.pos.z, this.home.x, this.home.z);
@@ -1663,6 +2011,14 @@
       return true;
     }
 
+    /**
+     * Destroys the drone with an explosion effect.
+     * If kamikaze mode is enabled, creates multiple explosion effects.
+     * @param {Object} world - World object for creating explosions.
+     * @param {string} [reason] - Optional reason for the explosion message.
+     * @param {Object} [opts] - Optional explosion options.
+     * @param {boolean} [opts.kamikaze] - If true, creates larger explosion with secondary effects.
+     */
     explode(world, reason, opts) {
       if (this.state === 'destroyed') return;
       const kamikaze = !!(opts && opts.kamikaze);
@@ -1692,10 +2048,13 @@
       }
     }
 
+    /**
+     * Respawns the drone after destruction.
+     * A replacement quad appears at the pilot's captured home position,
+     * not the airport.
+     * @param {Object} world - World object for spawning particle effects.
+     */
     respawn(world) {
-      // A replacement quad appears at the pilot, not the airport. home is
-      // captured when FPV is chosen from the pedestrian or car, so this is the
-      // exact spot the first drone launched from.
       if (this.pilotLocked) {
         const alt = this.home.y - CC.heightAt(this.home.x, this.home.z);
         this.setPose(this.home.x, this.home.z, this.homeHeading, 0, alt);
@@ -1725,7 +2084,17 @@
   /* ---------- player pedestrian ----------
      Exposes the same API as Vehicle, so the game can swap between driving and
      walking without special-casing the main loop. */
+  /**
+   * Player pedestrian class for on-foot movement.
+   * Provides walking, swimming, and sprinting mechanics with stamina management.
+   * Can be rendered with procedural meshes or downloaded GLB character models.
+   */
   class PlayerPed {
+    /**
+     * Creates a new player pedestrian instance.
+     * @param {string} key - Vehicle type key matching a specification in CC.vehicleSpecs.
+     * @param {THREE.Scene} scene - The Three.js scene to add the character's mesh to.
+     */
     constructor(key, scene) {
       this.key = key;
       this.spec = CC.vehicleSpecs[key];
@@ -1762,10 +2131,18 @@
       this.setVisible(false);
     }
 
+    /**
+     * Sets the visibility of the pedestrian's 3D mesh.
+     * @param {boolean} v - Whether the pedestrian should be visible.
+     */
     setVisible(v) { this.group.visible = v; }
 
-    // Swap the on-foot body for one of the baked animated GLB characters.
-    // Passing null/'default' restores the original procedural pedestrian.
+    /**
+     * Swaps the on-foot body for a baked animated GLB character model.
+     * Passing null or 'default' restores the original procedural pedestrian.
+     * @param {string|null} key - Character model key to load, or null/'default' for procedural.
+     * @returns {Promise<Object|null>} Promise resolving to the loaded rig or null.
+     */
     setSkin(key) {
       const wanted = key && key !== 'default' ? key : 'default';
       if (this.downloaded) {
@@ -1792,6 +2169,13 @@
       });
     }
 
+    /**
+     * Sets the pedestrian's position, heading, and initial state.
+     * @param {number} x - X coordinate.
+     * @param {number} z - Z coordinate.
+     * @param {number} heading - Heading angle in radians.
+     * @param {number} speed - Initial speed.
+     */
     setPose(x, z, heading, speed) {
       this.pos.set(x, CC.heightAt(x, z), z);
       this.heading = heading || 0;
@@ -1803,12 +2187,21 @@
       this.syncMesh(0, false);
     }
 
+    /**
+     * Returns a normalized forward direction vector based on the pedestrian's heading.
+     * @returns {Object} Forward direction with x and z components.
+     */
     forward() {
       const f = this._fwd || (this._fwd = { x: 0, z: 0 });
       f.x = Math.sin(this.heading); f.z = Math.cos(this.heading);
       return f;
     }
 
+    /**
+     * Resets the pedestrian to the nearest paved road or origin position.
+     * Spawns a particle effect at the new position.
+     * @param {Object} world - World object for spawning particle effects.
+     */
     reset(world) {
       const nr = CC.nearestRoad(this.pos.x, this.pos.z, 'paved') || CC.nearestRoad(this.pos.x, this.pos.z);
       if (nr) this.setPose(nr.x, nr.z, Math.atan2(nr.dx, nr.dz), 0);
@@ -1816,6 +2209,15 @@
       if (world && world.particles) world.particles.spawn(this.pos.x, this.pos.y + 0.5, this.pos.z, 10, 0xf2e2bd, 0.7);
     }
 
+    /**
+     * Main update loop for pedestrian physics and animation.
+     * Handles input processing, movement, swimming, obstacle collision, and stamina.
+     * @param {number} dt - Time delta in seconds since last update.
+     * @param {Object} input - Input state object with throttle, boost, dive, handbrake, steer properties.
+     * @param {Object} world - World object for collision data and particle effects.
+     * @param {number} time - Global game time for animations.
+     * @returns {string} Current surface type ('diving', 'swimming', 'paved') or ground surface.
+     */
     update(dt, input, world, time) {
       const spec = this.spec;
       const onBridge = !!(CC.coast.onBridge && CC.coast.onBridge(this.pos.x, this.pos.z, 1.5));
@@ -1904,11 +2306,23 @@
       return bridgeNow ? 'paved' : surface;
     }
 
+    /**
+     * Updates the pedestrian's 3D mesh animations for walking, swimming, and sprinting.
+     * Applies stride-based leg/arm swings and handles swimming-specific pose adjustments.
+     * @param {number} dt - Time delta in seconds since last update.
+     * @param {boolean} running - Whether the pedestrian is sprinting.
+     */
     syncMesh(dt, running) {
       const moving = U.clamp(Math.abs(this.speed) / 2.5, 0, 1);
-      this.walkPhase += dt * (this.isSwimming ? 8 :
-        (running ? 8.5 : 5) + Math.abs(this.speed) * (running ? 1.8 : 1.5));
-      const swing = Math.sin(this.walkPhase) * (0.18 + moving * 0.5) * (running ? 1.3 : 1);
+      const stride = this.isSwimming ? 8 :
+        (running ? 8.5 : 5) + Math.abs(this.speed) * (running ? 1.8 : 1.5);
+      this.walkPhase += dt * stride;
+      // Fade the arm/leg swing out with speed. Previously the stride had a
+      // constant 0.18 amplitude, so the arms and legs kept swinging in place
+      // whenever the pedestrian stood still. `gait` reaches a full stride at
+      // walking pace and drops to zero when stopped, so idle limbs rest.
+      const gait = Math.min(1, moving * 3);
+      const swing = Math.sin(this.walkPhase) * (0.18 + moving * 0.5) * gait * (running ? 1.3 : 1);
       this.legL.rotation.x = swing;
       this.legR.rotation.x = -swing;
       this.armL.rotation.x = -swing * 0.85;

@@ -971,7 +971,7 @@
     Game.loadingMedia = null;
   }
 
-  // media/base_211.m4a is no longer used as intro music.
+  // audio/neon-pulse.mp3 used as intro music.
   function startIntroMusic() {
     const el = $('introMusic');
     if (!el) return;
@@ -990,8 +990,8 @@
     const el = $('introMusic');
     if (el) {
       try {
-        // Use one of the bundled radio tracks as intro music
-        el.src = 'audio/coastal-fm.mp3';
+        // Use the intro music track
+        el.src = 'audio/neon-pulse.mp3';
         el.volume = 0.3;
         el.loop = true;
       } catch (err) { /* ignore */ }

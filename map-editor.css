@@ -76,6 +76,18 @@ button, input, select { font: inherit; color: inherit; }
 }
 .menuItem:hover { background: #2c3944; }
 .menuItem .shortcut { margin-left: 24px; color: var(--muted); font-size: 11px; }
+
+/* Layer visibility items keep a real checkbox on the left edge of the menu. */
+.menuItem.layerItem { justify-content: flex-start; gap: 9px; cursor: pointer; }
+.menuItem.layerItem input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.menuItem.layerItem span { flex: 1 1 auto; }
 .menuSep { height: 1px; background: var(--line); margin: 5px 4px; }
 
 #toolbar {

@@ -1257,6 +1257,29 @@ var elapsed = 0;
 var finished = false;
 var replayRequested = false;
 var captureMode = false;
+var overlayShown = false;
+var startOverlay = document.createElement('div');
+startOverlay.style.cssText = 'position:fixed;bottom:48px;right:24px;display:none;align-items:center;gap:12px;pointer-events:auto;z-index:1000;';
+
+// X button - white X in blue circle
+var xSpan = document.createElement('span');
+xSpan.style.cssText = 'width:48px;height:48px;border-radius:50%;background:#003791;border:2px solid #000000;color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;cursor:pointer;';
+xSpan.textContent = 'X';
+xSpan.tabIndex = -1;
+xSpan.addEventListener('click', startGame);
+startOverlay.appendChild(xSpan);
+
+// Enter button - italic text
+var enterLabel = document.createElement('button');
+enterLabel.style.cssText = 'padding:8px 16px;font-size:16px;font-family:"Courier New",monospace;font-weight:700;color:#ffffff;background:transparent;border:2px solid #ffffff;cursor:pointer;display:flex;align-items:center;gap:6px;';
+enterLabel.innerHTML = '<span style="font-style:italic">Enter</span>';
+enterLabel.tabIndex = 0;
+enterLabel.addEventListener('click', startGame);
+startOverlay.appendChild(enterLabel);
+
+document.body.appendChild(startOverlay);
+
+var gamepadCheckInterval = null;
 
 function updateWater(t) {
   // Scroll the pixel texture and displace vertices with two crossing waves.
@@ -1384,7 +1407,15 @@ function frame() {
 
   if (!finished) {
     elapsed += dt;
-    if (elapsed >= CLIP_DURATION) { elapsed = CLIP_DURATION; finished = true; }
+    if (elapsed >= CLIP_DURATION) {
+      elapsed = CLIP_DURATION;
+      finished = true;
+      // Show overlay when cutscene finishes
+      if (!overlayShown && startOverlay) {
+        overlayShown = true;
+        startOverlay.style.display = 'flex';
+      }
+    }
     var tn = elapsed / CLIP_DURATION;
     updateCamera(tn);
     updateTitle(elapsed);
@@ -1412,7 +1443,23 @@ function frame() {
   drawFpvHud(elapsed, dt);
 }
 
-/* Replay on any input. */
+/* Simple DOM query helper. */
+function $(id) { return document.getElementById(id); }
+
+/* Start the game (navigate to main game page). */
+function startGame() {
+  // Hide the overlay and clean up event listeners
+  hideStartOverlay();
+
+  if (window.parent !== window) {
+    window.parent.postMessage({ type: 'cutsceneFinished' }, '*');
+    window.parent.location.href = 'index.html?start=1&autostart=1';
+  } else {
+    window.location.href = 'index.html?start=1&autostart=1';
+  }
+}
+
+/* Replay the cutscene (but not after finished when X is pressed). */
 function replay() {
   replayRequested = true;
   batteryLowShown = false;
@@ -1420,8 +1467,37 @@ function replay() {
   hudSpeed = 0;
   hudPrevPos.copy(camera.position);
 }
-window.addEventListener('keydown', replay);
-window.addEventListener('pointerdown', replay);
+
+/* Handle keyboard input. */
+window.addEventListener('keydown', function(e) {
+  if (finished) {
+    startGame();
+  } else {
+    replay();
+  }
+});
+
+/* Handle pointer/click input. */
+window.addEventListener('pointerdown', function(e) {
+  if (finished) {
+    startGame();
+  } else {
+    replay();
+  }
+});
+
+function hideStartOverlay() {
+  if (startOverlay) {
+    startOverlay.style.display = 'none';
+    if (startOverlay.keyHandler) {
+      window.removeEventListener('keydown', startOverlay.keyHandler);
+    }
+    if (startOverlay.gamepadCheck) {
+      clearInterval(startOverlay.gamepadCheck);
+      startOverlay.gamepadCheck = null;
+    }
+  }
+}
 
 // Tiny read-only hook for smoke tests / debugging; harmless at runtime.
 window.__harborIntro = {
@@ -1438,7 +1514,7 @@ window.__harborIntro = {
   renderAt: renderAt
 };
 
-// Prime the camera at the first frame and start.
+// Start the animation loop
 updateCamera(0);
 frame();
 
