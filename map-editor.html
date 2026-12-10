@@ -43,14 +43,13 @@
         <button class="menuItem" data-key="Escape">Clear selection <span class="shortcut">Esc</span></button>
         <div class="menuSep"></div>
         <button class="menuItem" data-menu-tool="roadErase">Erase road <span class="shortcut">E</span></button>
-        <button class="menuItem" data-menu-tool="land">Draw land/island <span class="shortcut">L</span></button>
         <button class="menuItem" data-menu-tool="assetErase">Erase asset <span class="shortcut">X</span></button>
       </div>
     </div>
     <div class="menu">
       <button class="menuTitle" aria-haspopup="true" aria-expanded="false">View</button>
       <div class="menuPopup">
-        <button class="menuItem" data-action="toggle-preview">2D / 3D <span class="shortcut">P</span></button>
+        <button class="menuItem" data-target="#view2DBtn">2D / 3D <span class="shortcut">P</span></button>
         <div class="menuSep"></div>
         <button class="menuItem" data-target="#zoomInBtn">Zoom in <span class="shortcut">+</span></button>
         <button class="menuItem" data-target="#zoomOutBtn">Zoom out <span class="shortcut">−</span></button>
@@ -68,17 +67,6 @@
       </div>
     </div>
     <div class="menu">
-      <button class="menuTitle" aria-haspopup="true" aria-expanded="false">Layers</button>
-      <div class="menuPopup" id="layerMenuPopup">
-        <label class="menuItem layerItem"><input type="checkbox" data-layer="roads" checked /> <span>Roads</span></label>
-        <label class="menuItem layerItem"><input type="checkbox" data-layer="buildings" checked /> <span>Buildings</span></label>
-        <label class="menuItem layerItem"><input type="checkbox" data-layer="landmarks" checked /> <span>Landmarks</span></label>
-        <label class="menuItem layerItem"><input type="checkbox" data-layer="land" checked /> <span>Land</span></label>
-        <label class="menuItem layerItem"><input type="checkbox" data-layer="custom" checked /> <span>Custom assets</span></label>
-        <label class="menuItem layerItem"><input type="checkbox" data-layer="elevation" checked /> <span>Elevation</span></label>
-      </div>
-    </div>
-    <div class="menu">
       <button class="menuTitle" aria-haspopup="true" aria-expanded="false">Tools</button>
       <div class="menuPopup">
         <button class="menuItem" data-menu-tool="select">Select / move <span class="shortcut">V</span></button>
@@ -86,7 +74,6 @@
         <button class="menuItem" data-menu-tool="roadErase">Erase road <span class="shortcut">E</span></button>
         <button class="menuItem" data-menu-tool="building">Place building <span class="shortcut">R</span></button>
         <button class="menuItem" data-menu-tool="bridge">Draw bridge <span class="shortcut">G</span></button>
-        <button class="menuItem" data-menu-tool="land">Draw land/island <span class="shortcut">L</span></button>
         <button class="menuItem" data-menu-tool="tree">Place tree <span class="shortcut">T</span></button>
         <button class="menuItem" data-menu-tool="paint">Paint brush <span class="shortcut">W</span></button>
         <button class="menuItem" data-menu-tool="model">Place baked model <span class="shortcut">M</span></button>
@@ -119,7 +106,6 @@
       <button class="tool" data-tool="roadErase" title="Erase / split road (E)">⌫ <span>Erase road</span></button>
       <button class="tool" data-tool="building" title="Drag to place a building (R)">▭ <span>Building</span></button>
       <button class="tool" data-tool="bridge" title="Drag to place a bridge + road (G)">≋ <span>Bridge</span></button>
-      <button class="tool" data-tool="land" title="Draw land/island (L)">🏝 <span>Land</span></button>
       <button class="tool" data-tool="tree" title="Place a tree (T)">♣ <span>Tree</span></button>
       <button class="tool" data-tool="paint" title="Paint brush: drag to stamp trees or models (W)">🖌 <span>Paint</span></button>
       <button class="tool" data-tool="model" title="Place a baked Blender/baked model (M)">◈ <span>Model</span></button>
@@ -137,6 +123,7 @@
       <button id="panBtn" class="tool" data-tool="pan" title="Pan the map (H)">✥ <span>Pan</span></button>
     </div>
     <div class="toolgroup" id="viewTools">
+      <button id="preview3DBtn" class="toggle" title="3D preview (P)">◱ <span>3D preview</span></button>
       <button id="previewFitBtn" title="Fit 3D view" hidden>⤢ <span>Fit 3D</span></button>
       <div id="renderTools" class="toolgroup" hidden>
         <button class="style active" data-style="game" title="Game-style preview materials">◈ <span>Game</span></button>
@@ -161,12 +148,17 @@
       <input type="file" id="loadInput" accept=".js,.json,.txt" hidden />
       <input type="file" id="importInput" accept=".osm,.xml,.kml,.json,.geojson,.txt" hidden />
       <input type="file" id="gtaImportInput" accept=".json,.glb,.png,.jpg,.jpeg,.webp,.bmp,.dff,.txd,.img" multiple hidden />
-      <button id="applyBtn" hidden>Apply to game</button>
       <input type="file" id="sourceFolderInput" webkitdirectory directory multiple hidden />
     </div>
   </header>
 
-
+  <!-- Pinned outside the scrollable toolbar so the view switch and export
+       button are always visible in the upper-right corner, even on narrow
+       windows. -->
+  <div id="viewToggleDock">
+    <button id="view2DBtn" class="toggle on" title="Toggle 2D editor / 3D preview (P)">▦ <span>2D / 3D</span></button>
+    <button id="applyBtn" class="primary" title="Write the patch directly to js/MapEdits.js in the game folder">✔ <span>Apply to game</span></button>
+  </div>
 
   <main>
     <div id="canvasWrap">
@@ -218,16 +210,6 @@
           </select>
         </label>
         <label>Road width <input id="roadWidth" type="range" min="4" max="30" step="1" value="12" /><output id="roadWidthOut">12</output></label>
-        <label>Land type
-          <select id="landType">
-            <option value="grass">Grass</option>
-            <option value="sand">Sand</option>
-            <option value="beach">Beach</option>
-            <option value="mud">Mud</option>
-          </select>
-        </label>
-        <label>Land scale <input id="landScale" type="range" min="0.2" max="3" step="0.1" value="1" /><output id="landScaleOut">1.0</output></label>
-        <label>Land strength <input id="landStrength" type="range" min="10" max="100" step="5" value="75" /><output id="landStrengthOut">75%</output></label>
         <label>Tree scale <input id="treeScale" type="range" min="0.6" max="2.2" step="0.1" value="1" /><output id="treeScaleOut">1.0</output></label>
         <label>Model <select id="modelKey"></select></label>
         <label>Model scale <input id="modelScale" type="range" min="0.25" max="4" step="0.05" value="1" /><output id="modelScaleOut">1.00</output></label>
@@ -276,7 +258,6 @@
         <label class="check"><input id="showRoads" type="checkbox" checked /> Roads</label>
         <label class="check"><input id="showBuildings" type="checkbox" checked /> Buildings</label>
         <label class="check"><input id="showLandmarks" type="checkbox" checked /> Landmarks</label>
-        <label class="check"><input id="showLand" type="checkbox" checked /> Land</label>
         <label class="check"><input id="showCustom" type="checkbox" checked /> Custom assets</label>
         <label class="check"><input id="showElevation" type="checkbox" checked /> Elevation</label>
       </section>
@@ -285,7 +266,7 @@
         <h2>HOW TO APPLY</h2>
         <p>The editor fills the browser window and has a native-style menu bar across the top. Every menu item runs the same command as its toolbar button; <b>Map Editor → Full screen</b> (or <b>F11</b>) enters true browser full screen. The 2D backdrop is the exact ground canvas used in-game, and roads, buildings, landmarks and coast rules come from the same runtime map data. <b>Reset</b> discards the current edit patch and reloads that game map.</p>
         <p><b>Apply to game</b> writes <code>js/MapEdits.js</code> straight into the game folder. When the session has imported GLB models or images, it also writes <code>js/CommunityAssets.js</code> so placed assets survive the reload. The first time, choose the game folder; after that the editor remembers it. Use <b>File → Change game folder</b> to reconnect. Hard-refresh <code>index.html</code> to play the map. If your browser does not support direct write access, the editor falls back to downloading <code>MapEdits.js</code> and imported assets must be baked with <code>tools/import-gta-assets.js</code>. For a separate project, use <b>New game</b> and <b>Create game folder</b> — it writes a complete standalone copy of the engine with the new map baked in.</p>
-        <p><b>Road</b> and <b>Land</b> tools: drag on the map to draw freehand, so the line or island follows the cursor curve; you can also click points one at a time. Double-click or press <b>Enter</b> to finish, <b>Esc</b> to cancel. Land fills the drawn outline as a polygon. Bridge tool: drag across the water — it adds a drivable road and a bridge deck. <b>Paint</b> (<b>W</b>) works like a Photoshop brush: drag to stamp trees or baked models; the Brush panel controls size, spacing, scatter and scale.</p>
+        <p>Road tool: click to add points, double-click or press <b>Enter</b> to finish, <b>Esc</b> to cancel. Bridge tool: drag across the water — it adds a drivable road and a bridge deck. <b>Paint</b> (<b>W</b>) works like a Photoshop brush: drag to stamp trees or baked models; the Brush panel controls size, spacing, scatter and scale.</p>
         <p><b>2D / 3D</b> (or <b>P</b>) toggles the editor view. Use the <b>Pan</b> button beside the zoom controls (or <b>H</b> / middle-drag) to drag the map around when it is enlarged. The 3D preview renders the current map with the same baked models the game uses. Drag to orbit, right/middle/Shift+drag to pan, wheel to zoom, double-click to fit. Use <b>Game / Realistic</b> to switch between the in-game PS2 look and softer Blender/Unreal-style lighting, shadows and building facades. Use <b>View / Move / Rotate / Scale</b> (keys <b>1–4</b>) for Blender-like gizmo editing of the selected building, landmark or model. For exact Blender geometry, place a baked <b>Model</b> asset; plain <b>Building</b> entries are detailed facades generated from their map dimensions.</p>
         <p><b>Trailer</b> (<b>K</b>): click a start point, then a finish point. Ground vehicles are routed along roads when rendered; aircraft and jetpacks fly straight to the finish. Export the shot JSON and render one clip per shot with <code>npm run trailer -- --shots trailer-shots.json</code>.</p>
         <p><b>Mission</b> (<b>J</b>) plans an INAV-style FPV flight. Click the map to add waypoints, drag them to move, and use the <b>INAV MISSIONS</b> panel to edit actions (WAYPOINT, POSHOLD_TIME, JUMP, SET_POI, LAND), cm altitudes and cm/s speeds. Altitudes are relative to mission home (the FPV spawn point if left blank); the last action is always RTH. Missions are exported through <b>Apply to game</b>; start one from the game console with <code>CC.MissionPlanner.start(0)</code> and stop it with <code>CC.MissionPlanner.stop()</code>. <b>Import KML…</b> reads Placemark coordinates, name and description; KML altitude becomes cm above the first point.</p>
@@ -551,9 +532,9 @@
   <script src="js/vendor/three.min.js"></script>
   <script src="js/config.js?v=5"></script>
   <script src="js/mapdata.js"></script>
-  <script src="js/MapEdits.js?v=1796629070173"></script>
+  <script src="js/MapEdits.js?v=2"></script>
   <script src="js/GeneratedAssets.js"></script>
-  <script src="js/CommunityAssets.js?v=1796629070173"></script>
+  <script src="js/CommunityAssets.js?v=1"></script>
   <script src="js/DownloadedAssets.js"></script>
   <script src="js/CustomModels.js"></script>
   <script src="js/AssetLoader.js"></script>
@@ -561,6 +542,6 @@
   <script src="js/MapPreview3D.js"></script>
   <script src="js/MissionShots.js"></script>
   <script src="js/BrowserGtaImport.js"></script>
-  <script src="js/MapEditor.js?v=1796629070173"></script>
+  <script src="js/MapEditor.js?v=4"></script>
 </body>
 </html>

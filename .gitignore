@@ -7,4 +7,5 @@ tools/__pycache__/
 assets/gta/work/
 assets/gta/asset-index.generated.json
 .DS_Store
+._*
 .tmp-*
