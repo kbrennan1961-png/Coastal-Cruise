@@ -1143,6 +1143,12 @@
     Game.keys = {};
     setFreeRoam(true);
     const splash = $('splash');
+    const startArea = $('splashStartArea');
+    const startBtn = $('startBtn');
+    // Immediately hide X-Enter to prevent any flash before splash fades out
+    if (startArea) startArea.style.display = 'none';
+    if (startBtn) startBtn.style.display = 'none';
+    // Then fade out splash
     if (splash) splash.classList.add('splashGone');
     stopLoadingMedia();
     stopIntroMusic();
@@ -4434,13 +4440,56 @@
         bootMessage = 'Welcome to Coastal Cruise — press 6 to explore on foot, H for controls';
       }
       Game.bootMessage = bootMessage;
-      setSplashReady(true);
-      updateSplashFocus();
-      stage('ready');
-      splashFramePending = true;
-      requestAnimationFrame(frame);
+
+      // Check for autostart from cutscene - show loading spinner, then start
+      var urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.has('autostart')) {
+        stage('autostart');
+        splashFramePending = true;
+        requestAnimationFrame(frame);
+        // Show loading spinner (skip X-Enter when coming from cutscene)
+        const splash = $('splash');
+        const startArea = $('splashStartArea');
+        const startBtn = $('startBtn');
+        const splashStatus = $('splashStatus');
+        // Hide X-Enter button and area
+        if (startArea) {
+          startArea.hidden = true;
+        }
+        if (startBtn) {
+          startBtn.hidden = true;
+        }
+        // Show loading spinner by adding splashLoading class and removing hidden
+        if (splash) {
+          splash.classList.add('splashLoading');
+        }
+        if (splashStatus) {
+          splashStatus.classList.remove('hidden');
+          // Clear inline style if set
+          splashStatus.style.display = '';
+        }
+        // Brief delay before starting
+        setTimeout(function() {
+          startIntroMusic();
+          finishStart();
+        }, 500);
+      } else {
+        // Normal flow: set splash ready and show X-Enter
+        // Mark video as ended so the start button can show (no loading video available)
+        if (!splashVideoEnded) {
+          markSplashVideoEnded();
+        }
+        setSplashReady(true);
+        updateSplashFocus();
+        stage('ready');
+        splashFramePending = true;
+        requestAnimationFrame(frame);
+      }
     } catch (err) {
       fail(err);
     }
+    // Signal that the game is loaded and ready
+    const evt = new CustomEvent('gameLoaded');
+    window.dispatchEvent(evt);
   });
 })();

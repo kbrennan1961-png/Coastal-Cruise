@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Coastal Cruise — Trailer Park Arcade Driving</title>
+  <title>Coastal Cruise — The Harbor</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="style.css?v=4" />
 </head>
@@ -13,14 +13,62 @@
   <video id="loadingVideo" class="loadingVideo hidden" playsinline preload="auto" muted autoplay></video>
   <audio id="loadingAudio" preload="auto"></audio>
 
-  <div id="splash" class="splash">
-    <div id="splashStartArea" class="splashStartArea splashStartOverlay">
-      <button id="startBtn" class="startBtn" disabled aria-label="Start game — press Enter"><span class="psX" aria-hidden="true">X</span><span class="startLabel">Enter</span></button>
+  <!-- Intro cutscene displayed via iframe -->
+  <iframe id="introIframe" src="intro-cutscene.html" class="introIframe hidden"></iframe>
+
+  <div id="splash" class="splash splashLoading">
+    <span id="splashStatus" class="splashStatus"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">loading</span></span>
+    <div id="splashStartArea" class="splashStartArea hidden" style="display: none; position: absolute; bottom: 7vh; left: 50%; transform: translateX(-50%); align-items: center; gap: 18px;">
+      <button id="startBtn" class="startBtn" disabled style="display: none;" aria-label="Start game — press Enter"><span class="psX" aria-hidden="true">X</span><span class="startLabel">Enter</span></button>
     </div>
-    <div id="splashStatus" class="splashStatus splashLoading splashStatusBottom"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">loading</span></div>
   </div>
 
   <audio id="introMusic" preload="auto" loop></audio>
+
+  <script>
+    // Handle intro cutscene iframe and start flow
+    (function() {
+      var introIframe = document.getElementById('introIframe');
+      var urlParams = new URLSearchParams(window.location.search);
+      var fromCutscene = urlParams.has('start');
+      var autostart = urlParams.has('autostart');
+      var splash = document.getElementById('splash');
+
+      // Function to show the cutscene iframe
+      function showIntroCutscene() {
+        if (splash && introIframe) {
+          splash.classList.add('splashGone');
+          setTimeout(function() {
+            splash.style.display = 'none';
+            introIframe.classList.remove('hidden');
+          }, 500); // Match the splash transition duration
+        } else if (introIframe) {
+          introIframe.classList.remove('hidden');
+        }
+      }
+
+      // Coming from cutscene: hide iframe, game.js will handle loading spinner and autostart
+      if (fromCutscene && introIframe) {
+        introIframe.remove();
+        // The loading spinner is already visible (not hidden in HTML)
+        // game.js will handle the rest
+      } else if (!autostart) {
+        // Fresh load: wait for game to load, then show cutscene
+        window.addEventListener('gameLoaded', function() {
+          showIntroCutscene();
+        });
+      }
+      // Note: if autostart is true (but not fromCutscene, which shouldn't happen normally),
+      // the loading spinner is already visible
+
+      // Handle postMessage from cutscene
+      window.addEventListener('message', function(e) {
+        if (e.data && e.data.type === 'cutsceneFinished') {
+          // Cutscene finished, ensure game starts
+        }
+      });
+    })();
+  </script>
 
 
   <div id="hud">

@@ -899,6 +899,8 @@ html, body {
   background: linear-gradient(180deg, rgba(5,14,20,0.18), rgba(5,14,20,0.34));
 }
 .splash.splashGone { opacity: 0; visibility: hidden; pointer-events: none; }
+.splash.splashGone .splashStartArea,
+.splash.splashGone #startBtn { display: none !important; }
 .splashTitleTop {
   position: absolute;
   top: 10vh;
@@ -1017,7 +1019,7 @@ html, body {
   vertical-align: bottom;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
 }
-.startLabel { color: #ffffff; text-transform: none; line-height: 1; font-style: italic; display: inline-flex; align-items: flex-end; margin-bottom: 0; font-size: clamp(20px, 3.2vw, 40px); }
+.startLabel { color: #ffffff; text-transform: none; line-height: 1; font-style: italic; display: inline-flex; align-items: flex-end; margin-bottom: 0; font-size: clamp(12px, 2vw, 22px); }
 .startBtn:hover:not(:disabled),
 .startBtn.focused:not(:disabled),
 .startBtn:focus-visible:not(:disabled) { transform: translateY(-2px); box-shadow: 0 14px 36px rgba(98, 224, 255, 0.4); outline: 2px solid rgba(255, 209, 102, 0.95); outline-offset: 2px; }
@@ -1036,43 +1038,89 @@ html, body {
 .startBtn.secondary.focused:not(:disabled),
 .startBtn.secondary:focus-visible:not(:disabled) { box-shadow: 0 12px 30px rgba(160, 239, 214, 0.22); }
 .splashStatus {
-  margin-top: 14px;
-  font-size: clamp(20px, 3.2vw, 40px);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(18px, 2.8vw, 42px);
   line-height: 1;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   font-weight: 900;
   font-style: italic;
-  text-transform: uppercase;
+  text-transform: none;
   color: #ffffff;
-  text-shadow: 0 3px 18px rgba(0, 0, 0, 0.72), 0 0 28px rgba(255, 255, 255, 0.16);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
 }
 .splashLoading {
   display: inline-flex;
-  align-items: flex-end;
-  gap: 18px;
+  align-items: center;
+  gap: 12px;
 }
 .splashSpinner {
-  width: clamp(30px, 6vw, 64px);
-  height: clamp(30px, 6vw, 64px);
+  width: clamp(18px, 3vw, 32px);
+  height: clamp(18px, 3vw, 32px);
   border-radius: 50%;
-  border: 5px solid rgba(255, 255, 255, 0.24);
+  border: 3px solid rgba(255, 255, 255, 0.24);
   border-top-color: #ffffff;
   animation: splashSpin 0.9s linear infinite;
-  flex: 0 0 clamp(30px, 6vw, 64px);
+  flex: 0 0 clamp(18px, 3vw, 32px);
 }
 @keyframes splashSpin { to { transform: rotate(360deg); } }
+/* Hide X-Enter by default, show only when townReady */
+.splashStartArea { display: none; }
 .splash.townReady .splashStartArea { display: flex; align-items: flex-end; }
 .splash.townReady .splashTitleTop,
 .splash.townReady .splashTitle {
   display: none;
 }
-.splash.townReady .splashStatus { display: inline-flex; }
+.splash.townReady .splashStatus { display: none; }
 .splash.townReady .splashSpinner { display: none; animation: none; }
+/* Autostart mode: X-Enter visible, click shows loading spinner */
+.splash.splashXEnterVisible {
+  background: #05090c;
+}
+.splash.splashXEnterVisible .splashTitleTop,
+.splash.splashXEnterVisible .splashTitle {
+  display: none;
+}
+.splash.splashXEnterVisible .splashStatus {
+  display: none;
+}
+/* Loading state: spinner visible, X-Enter hidden */
+.splash.splashLoading .splashStartArea { display: none !important; }
+.splash.splashLoading #startBtn { display: none !important; }
+.splash.splashLoading .splashStatus {
+  display: flex !important;
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+.splash.splashLoading .splashSpinner { display: flex !important; }
+.splash.splashLoading .splashStatusText {
+  font-size: 14px !important;
+  letter-spacing: 0.18em !important;
+  color: #ffffff !important;
+}
 #splashStatusText { text-transform: none; align-self: flex-end; font-style: italic; }
 .splashKeys { margin-top: 7px; font-size: 11px; opacity: 0.6; }
 .splashKeys b { color: #ffd166; }
 .splash.splashArt { background-size: cover; background-position: center; }
 /* splashArt no longer uses a card */
+
+/* intro cutscene iframe */
+#introIframe {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  border: none;
+  background: #05090c;
+  z-index: 55;
+}
 
 /* optional user-supplied loading video sits behind the splash card */
 .loadingVideo {
