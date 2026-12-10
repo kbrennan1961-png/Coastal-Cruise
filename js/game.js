@@ -975,13 +975,27 @@
   function startIntroMusic() {
     const el = $('introMusic');
     if (!el) return;
-    try { el.pause(); } catch (err) { /* ignore */ }
+    try {
+      if (el.paused) {
+        el.volume = Audio.volumes.master || 0.4;
+        el.play().catch(function () { /* autoplay blocked */ });
+      }
+    } catch (err) { /* ignore */ }
   }
 
   // Automatic fullscreen on first gesture removed; use the FULL SCREEN button.
 
   function primeIntroMusicOnLoad() {
-    // No splash music: the B&W town hold is silent until the radio starts.
+    // Start looping background music from the first loading spinner.
+    const el = $('introMusic');
+    if (el) {
+      try {
+        // Use one of the bundled radio tracks as intro music
+        el.src = 'audio/coastal-fm.mp3';
+        el.volume = 0.3;
+        el.loop = true;
+      } catch (err) { /* ignore */ }
+    }
   }
 
   function stopIntroMusic() {
@@ -995,7 +1009,7 @@
   function playLoadingMedia(kind, file) {
     if (!file) return;
     stopLoadingMedia();
-    stopIntroMusic();
+    // Don't stop intro music - it's managed separately
     const isVideo = kind === 'video';
     const url = typeof file === 'string' ? file : URL.createObjectURL(file);
     loadingMediaUrl = url;
@@ -1025,38 +1039,58 @@
     el.removeEventListener('error', markSplashVideoEnded);
     el.addEventListener('ended', markSplashVideoEnded);
     el.addEventListener('error', markSplashVideoEnded);
-    const attempt = el.play();
-    if (attempt && attempt.catch) attempt.catch(function () {
+    el.play().then(function () {
+      // Video autoplay succeeded, ensure intro music is playing
+      const musicEl = $('introMusic');
+      if (musicEl) {
+        musicEl.play().catch(function () { /* autoplay blocked, music stays silent */ });
+      }
+    }).catch(function () {
       if (isVideo) {
         el.muted = true;
-        const retry = el.play();
-        if (retry && retry.catch) retry.catch(function () { markSplashVideoEnded(); });
+        el.play().then(function () {
+          // Video retry succeeded (muted autoplay worked)
+          // Now try to start intro music
+          const musicEl = $('introMusic');
+          if (musicEl) {
+            musicEl.play().catch(function () { /* autoplay blocked, music stays silent */ });
+          }
+        }).catch(function () {
+          markSplashVideoEnded();
+          const hint = $('loadingMediaName');
+          if (hint) hint.textContent = 'Tap the splash card to allow playback';
+        });
       } else {
         markSplashVideoEnded();
       }
-      const hint = $('loadingMediaName');
-      if (hint) hint.textContent = 'Tap the splash card to allow playback';
     });
-    else if (!attempt) markSplashVideoEnded();
   }
   Game.playLoadingMedia = playLoadingMedia;
   Game.stopLoadingMedia = stopLoadingMedia;
 
   // Optional presentation media. Every path is local, so this still works from
   // file://. Missing images/videos quietly fall back to the built-in splash.
-  const DEFAULT_LOADING_VIDEO =
-    'file:///Users/kb/Desktop/coastal%20cruise%20trailers/coastal-cruise-harbor-fpv-intro-v2.mp4';
+  // If no loading video is provided, just show the loading spinner with music.
   function applySplashMedia() {
     const splash = $('splash');
     splashVideoEnded = false;
     if (splash) splash.classList.remove('splashVideoEnded');
     updateSplashStartControls();
     primeIntroMusicOnLoad();
+
+    // Start the loading music immediately
+    const musicEl = $('introMusic');
+    if (musicEl) {
+      musicEl.loop = true;
+      musicEl.volume = 0.3;
+      musicEl.play().catch(function () {
+        // Autoplay blocked - will play on user interaction
+      });
+    }
+
     if (splash) splash.addEventListener('pointerdown', function () {
       startIntroMusic();
     });
-    // Startup splash video. Replace DEFAULT_LOADING_VIDEO with a good trailer.
-    if (playLoadingMedia) playLoadingMedia('video', DEFAULT_LOADING_VIDEO);
   }
 
   function setSplashReady(on) {
