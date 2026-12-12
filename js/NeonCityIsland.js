@@ -9,15 +9,16 @@
 
   var CC = window.CC = window.CC || {};
 
-  // Placement requested as 1.5 km north of the mainland and 0.5 km from the
+  // Placement at portal location: 1.5 km north of the mainland and 0.5 km from the
   // western edge of the map. Coastal Cruise uses metre-scale world units.
+  // Portal moved from x:1114 z:-1501 to x:73 z:-1856.
   var WORLD = (CC.C && CC.C.WORLD) || { minX: -430, maxX: 1430, minZ: -2360, maxZ: 380 };
   var ASSET_WORLD = (CC.C && CC.C.ASSET_WORLD) || WORLD;
   var MAINLAND_NORTH_Z = ASSET_WORLD.minZ;
   var ISLAND = {
     name: 'PORTAL AIRBASE ISLAND',
-    x: WORLD.minX + 500,
-    z: MAINLAND_NORTH_Z - 1500,
+    x: 73,
+    z: -1856,
     rx: 150,
     rz: 115,
     shoreline: 1.0,

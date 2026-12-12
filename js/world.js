@@ -129,12 +129,12 @@
   function buildOcean(scene) {
     if (CC.RetroWater) {
       const W = C.WORLD;
-      const pad = 400;
-      const width = (W.maxX - W.minX) + pad * 2;
-      const height = (W.maxZ - W.minZ) + pad * 2;
+      // Water plane dimensions match the baked map exactly (no padding).
+      // The alpha mask dimensions (IM.W x IM.H) must match the geometry dimensions.
+      // Terrain areas outside ASSET_WORLD will show as water via the outsideTown check.
       CC.RetroWater.createRetroWater(scene, {
-        width: width,
-        height: height,
+        width: W.maxX - W.minX,
+        height: W.maxZ - W.minZ,
         cx: (W.minX + W.maxX) * 0.5,
         cz: (W.minZ + W.maxZ) * 0.5,
         segments: 32

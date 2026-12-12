@@ -8,9 +8,11 @@
   var CC = window.CC = window.CC || {};
 
   var SWARM_MS = 5 * 60 * 1000;
-  var PORTAL = { x: 1100, z: -1500, radius: 24 };
-  var ABDUCTION_ZONE = { x: 1180, z: -1500, radius: 20 };
-  var SHAHED_ORIGIN = { x: 1180, z: -1545 };
+  var PORTAL = { x: 73, z: -1856, radius: 24 };
+  // UFO abduction destination is Neon City Island, not the portal location.
+  // Use CC.PortalIsland.ABDUCTION_ZONE if available, otherwise fall back to island coords.
+  var ABDUCTION_ZONE = (CC.PortalIsland && CC.PortalIsland.ABDUCTION_ZONE) || { x: 150, z: -3860, radius: 20 };
+  var SHAHED_ORIGIN = (CC.PortalIsland && CC.PortalIsland.SHAHED_ORIGIN) || { x: 150, z: -3905 };
   var BRIDGE_NAMESPACE = 'coastal-portal';
   var BRIDGE_VERSION = 1;
 

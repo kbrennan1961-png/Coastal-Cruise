@@ -174,10 +174,21 @@
     const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(w, h);
     const d = img.data;
-    for (let i = 0, p = 0; i < values.length; i++, p += 4) {
-      const v = values[i] ? 255 : 0;
-      d[p] = d[p + 1] = d[p + 2] = v;
-      d[p + 3] = 255;
+    // Flip vertically to match Three.js UV coordinates.
+    // Three.js UV (0,0) = bottom-left samples texture pixel (0,h-1) = top-left in ImageData
+    //   = world (minX, minZ).
+    // ImageData row 0 = top = world Z = minZ.
+    // To align: ImageData row y must go to canvas row (h-1-y).
+    for (let y = 0; y < h; y++) {
+      const srcRow = y * w;
+      const dstRow = (h - 1 - y) * w;
+      for (let x = 0; x < w; x++) {
+        const i = srcRow + x;
+        const p = dstRow * 4 + x * 4;
+        const v = values[i] ? 255 : 0;
+        d[p] = d[p + 1] = d[p + 2] = v;
+        d[p + 3] = 255;
+      }
     }
     ctx.putImageData(img, 0, 0);
     const tex = new THREE.CanvasTexture(canvas);
