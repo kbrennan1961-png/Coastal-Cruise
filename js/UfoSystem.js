@@ -507,7 +507,7 @@
           });
         }
         if (CC.Game && CC.Game.showMessage) {
-          CC.Game.showMessage(transferred ? 'A UFO Took Someone To Amusement Park' : 'A UFO Took Someone', 3.2);
+          CC.Game.showMessage(transferred ? 'A UFO Took Someone To Neon City Island' : 'A UFO Took Someone', 3.2);
         }
       } else if (b.mode === 'strike') {
         if (CC.World && CC.World.createExplosion) {

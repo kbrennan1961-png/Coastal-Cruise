@@ -3459,6 +3459,7 @@
   // readable map names. The aliases keep the planner in step with the signs
   // the player actually sees in the 3D world.
   const mapLabelAliases = {
+    neonCityIsland: 'Neon City Island',
     nightclub: 'The Coral Club', pawn: 'Harbor Pawn', liquor: 'Bay Liquor',
     postOffice: 'Coastal Post Office', police: 'Coastal Police',
     massage: 'Serenity Massage', gunStore: 'Shore Guns & Ammo',
@@ -3683,7 +3684,7 @@
       if (CC.PortalBridge) {
         const n = CC.PortalBridge.portal || CC.PortalBridge.position;
         const q = proj.pt(n.x, n.z);
-        g.fillStyle = '#ff4fd8';
+        g.fillStyle = '#b46cff';
         g.beginPath(); g.arc(q.x, q.y, 5.5, 0, Math.PI * 2); g.fill();
         g.strokeStyle = '#2ce8ff'; g.lineWidth = 2;
         g.beginPath(); g.arc(q.x, q.y, 8, 0, Math.PI * 2); g.stroke();
@@ -3721,7 +3722,7 @@
       });
       if (CC.PortalBridge) {
         const n = CC.PortalBridge.portal || CC.PortalBridge.position;
-        addPoi('Amusement Park', n.x, n.z, '#ff4fd8', 100);
+        addPoi('Neon City Island', n.x, n.z, '#b46cff', 100);
       }
     }
 

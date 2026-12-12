@@ -471,7 +471,7 @@
 
   function transferNpc(entity, restorePos) {
     if (!entity) return false;
-    // Abductees are delivered to the amusement park portal instead.
+    // Abductees are delivered to the Neon City Island location instead.
     var dest = ABDUCTION_ZONE || PORTAL;
     var tx = dest.x + (Math.random() - 0.5) * 10;
     var tz = dest.z + (Math.random() - 0.5) * 10;
@@ -484,7 +484,7 @@
       entity.pos.x = tx; entity.pos.y = ground + 0.5; entity.pos.z = tz;
     }
     if (entity.group && entity.group.position) entity.group.position.set(tx, ground + 0.5, tz);
-    emit('npc-abducted', { source: 'coastal-cruise', id: entity.id || entity.name || 'npc', destination: 'amusement-park' });
+    emit('npc-abducted', { source: 'coastal-cruise', id: entity.id || entity.name || 'npc', destination: 'neon-city-island' });
     return true;
     /*
     var p = entity.position || entity.pos || {};
@@ -520,7 +520,7 @@
 
   function abductPlayer(options) {
     options = options || {};
-    // Abductees are moved to the amusement park portal instead.
+    // Abductees are moved to the Neon City Island location instead.
     var game = CC.Game;
     var v = activeVehicle();
     if (!game || !v) return false;
@@ -534,7 +534,7 @@
       if (typeof v.speed === 'number') v.speed = 0;
       if (v.group && v.group.position) v.group.position.set(v.pos.x, v.pos.y, v.pos.z);
     }
-    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('TRIANGLE UFO — ABDUCTED YOU TO AMUSEMENT PARK', 3.2);
+    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('TRIANGLE UFO — ABDUCTED YOU TO NEON CITY ISLAND', 3.2);
     emit('player-abducted', options);
     return true;
     /*
