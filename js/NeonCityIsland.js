@@ -581,16 +581,121 @@
     addLandmark('Triangle UFO Launch Area', UFO_ORIGIN.x, UFO_ORIGIN.z, 'TRIANGLE UFO', 'ufoOrigin');
   }
 
+  function exportToImageMap() {
+    // Export buildings and landmarks for the map editor.
+    // Only works when running in the map editor (CC.bakedMap exists).
+    if (!CC.bakedMap) return;
+    
+    var cx = ISLAND.x, cz = ISLAND.z;
+    var rx = ISLAND.rx, rz = ISLAND.rz;
+    
+    // Buildings array for ImageMap
+    var islandBuildings = [];
+    var islandLandmarks = [];
+    var islandRoads = [];
+    
+    // Add island roads
+    islandRoads = ISLAND_ROADS.map(function(r) {
+      return {
+        name: r.name,
+        type: r.type,
+        width: r.width,
+        closed: r.closed,
+        points: r.points.map(function(p) { return [p[0], p[1]]; })
+      };
+    });
+    
+    // Fuel depot
+    islandBuildings.push({
+      x: cx + 75, z: cz - 55, w: 26, l: 18, h: 6, color: 0x9a6a2e
+    });
+    islandLandmarks.push({ name: 'FUEL DEPOT', label: 'FUEL DEPOT', x: cx + 75, z: cz - 55, kind: 'fuelDepot' });
+    
+    // Barracks
+    islandBuildings.push({
+      x: cx - 75, z: cz + 45, w: 32, l: 18, h: 6, color: 0x6f765b
+    });
+    islandLandmarks.push({ name: 'BARRACKS', label: 'BARRACKS', x: cx - 75, z: cz + 45, kind: 'barracks' });
+    
+    // Data centers (northwest corner)
+    for (var idx = 0; idx < 3; idx++) {
+      var dx = cx - 50 + idx * 25;
+      var dz = cz + 65 + idx * 22;
+      var w = 30, d = 40, h = 15;
+      islandBuildings.push({
+        x: dx, z: dz, w: w, l: d, h: h, color: 0x101820
+      });
+      islandLandmarks.push({ name: 'MASSIVE DATA CENTER ' + (idx + 1), label: 'DATA CENTER', x: dx, z: dz, kind: 'dataCenter' });
+    }
+    
+    // Marine terminal (docks area)
+    var dockX = cx + rx * 0.86, dockZ = cz + rz * 0.72;
+    islandBuildings.push({
+      x: dockX + 12, z: cz + rz * 0.98, w: 34, l: 18, h: 6.4, color: 0x59666b
+    });
+    islandBuildings.push({
+      x: dockX + 14, z: cz + rz * 1.12, w: 28, l: 16, h: 6.4, color: 0x69716d
+    });
+    islandLandmarks.push({ name: 'DOCKS', label: 'DOCKS', x: dockX, z: dockZ, kind: 'docks' });
+    islandLandmarks.push({ name: 'MARINE TERMINAL', label: 'MARINE TERMINAL', x: dockX + 12, z: cz + rz * 0.98, kind: 'marineTerminal' });
+    
+    // Shahed-136 runway (as building for visibility)
+    islandBuildings.push({
+      x: cx, z: cz, w: 150, l: 28, h: 0.14, color: 0x252a2d
+    });
+    
+    // Add to bakedMap (map editor reads from here)
+    if (!CC.bakedMap.buildings) CC.bakedMap.buildings = [];
+    if (!CC.bakedMap.landmarks) CC.bakedMap.landmarks = [];
+    if (!CC.bakedMap.roads) CC.bakedMap.roads = [];
+    
+    for (var i = 0; i < islandBuildings.length; i++) {
+      CC.bakedMap.buildings.push(islandBuildings[i]);
+    }
+    for (var i = 0; i < islandLandmarks.length; i++) {
+      CC.bakedMap.landmarks.push(islandLandmarks[i]);
+    }
+    for (var i = 0; i < islandRoads.length; i++) {
+      CC.bakedMap.roads.push(islandRoads[i]);
+    }
+    
+    // Also add to ImageMap if it exists
+    if (CC.ImageMap) {
+      if (!CC.ImageMap.buildings) CC.ImageMap.buildings = [];
+      if (!CC.ImageMap.landmarks) CC.ImageMap.landmarks = [];
+      
+      for (var i = 0; i < islandBuildings.length; i++) {
+        CC.ImageMap.buildings.push(islandBuildings[i]);
+      }
+      for (var i = 0; i < islandLandmarks.length; i++) {
+        CC.ImageMap.landmarks.push(islandLandmarks[i]);
+      }
+      // Add roads to ImageMap for editor display
+      if (!CC.ImageMap.roads) CC.ImageMap.roads = [];
+      for (var i = 0; i < islandRoads.length; i++) {
+        CC.ImageMap.roads.push(islandRoads[i]);
+      }
+    }
+  }
+
   function wrapWorldInit() {
     if (!CC.World || originalWorldInit) return;
     originalWorldInit = CC.World.init;
     CC.World.init = function (scene) {
+      exportToImageMap();
       applyPatch();
       var result = originalWorldInit.apply(CC.World, arguments);
       build(scene);
       return result;
     };
   }
+
+  // For map editor: export assets to bakedMap immediately if World isn't initialized yet
+  if (CC.bakedMap && !CC.World) {
+    exportToImageMap();
+  }
+
+  wrapWorldInit();
 
   CC.PortalIsland = {
     ISLAND: ISLAND,
@@ -609,6 +714,4 @@
     build: build,
     applyPatch: applyPatch
   };
-
-  wrapWorldInit();
 })();
