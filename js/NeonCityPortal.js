@@ -1,9 +1,6 @@
-/* Neon City Island portal + Coastal Cruise bridge.
+/* Coastal Cruise portal + bridge infrastructure.
  *
- * The portal itself is unchanged: a reachable Coastal Cruise gate opens the
- * self-contained `neon-city-1.html` in a same-origin overlay.  On top of that;
- * `CC.NeonCityBridge` provides a small postMessage protocol and game APIs for
- * cross-world events.  The embedded portal exposes the matching `window.NeonCity` API.
+ * Legacy bridge infrastructure disabled; teleporter removed.
  */
 (function () {
   'use strict';
@@ -11,17 +8,10 @@
   var CC = window.CC = window.CC || {};
 
   var SWARM_MS = 5 * 60 * 1000;
-  var PORTAL = CC.NeonCityIsland && CC.NeonCityIsland.PORTAL
-    ? CC.NeonCityIsland.PORTAL
-    : { x: 1100, z: -1500, radius: 24 };
-  var ABDUCTION_ZONE = CC.NeonCityIsland && CC.NeonCityIsland.ABDUCTION_ZONE
-    ? CC.NeonCityIsland.ABDUCTION_ZONE
-    : { x: 1180, z: -1500, radius: 20 };
-  var SHAHED_ORIGIN = CC.NeonCityIsland && CC.NeonCityIsland.SHAHED_ORIGIN
-    ? CC.NeonCityIsland.SHAHED_ORIGIN
-    : { x: 1180, z: -1545 };
-  var ICON = 'neon-city-1.html?v=3&autostart=1';
-  var BRIDGE_NAMESPACE = 'coastal-neon';
+  var PORTAL = { x: 1100, z: -1500, radius: 24 };
+  var ABDUCTION_ZONE = { x: 1180, z: -1500, radius: 20 };
+  var SHAHED_ORIGIN = { x: 1180, z: -1545 };
+  var BRIDGE_NAMESPACE = 'coastal-portal';
   var BRIDGE_VERSION = 1;
 
   var overlay = null, frame = null, prompt = null, group = null, abductionGroup = null;
@@ -72,16 +62,17 @@
     ].join('\n');
     document.head.appendChild(style);
 
+    /* Embedded game overlay removed (commented out).
     overlay = document.createElement('div');
-    overlay.id = 'neonOverlay';
-    overlay.className = 'neon-overlay hidden';
+    overlay.id = 'portalOverlay';
+    overlay.className = 'portal-overlay hidden';
 
     var bar = document.createElement('div');
-    bar.className = 'neon-bar';
+    bar.className = 'portal-bar';
     var title = document.createElement('span');
-    title.textContent = 'NEON CITY ISLAND';
+    title.textContent = 'AMUSEMENT PARK';
     var close = document.createElement('button');
-    close.id = 'neonClose';
+    close.id = 'portalClose';
     close.type = 'button';
     close.textContent = 'BACK TO COASTAL CRUISE  ✕';
     close.addEventListener('click', function () { closePortal('button'); });
@@ -89,20 +80,23 @@
     bar.appendChild(close);
 
     frame = document.createElement('iframe');
-    frame.id = 'neonFrame';
-    frame.className = 'neon-frame';
-    frame.title = 'Neon City Island';
+    frame.id = 'portalFrame';
+    frame.className = 'portal-frame';
+    frame.title = 'Amusement Park';
     frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-write; gamepad; pointer-lock');
 
     overlay.appendChild(bar);
     overlay.appendChild(frame);
+    */
+    // Dummy overlay marker so ensureUi doesn't rerun; embedded game disabled.
+    overlay = { classList: { add: function(){}, remove: function(){} }, _disabled: true };
 
     prompt = document.createElement('div');
-    prompt.id = 'neonPortalPrompt';
-    prompt.className = 'neon-prompt hidden';
+    prompt.id = 'portalPrompt';
+    prompt.className = 'portal-prompt hidden';
     prompt.innerHTML = 'Press <b>E</b> to teleport to the Amusement Park';
 
-    document.body.appendChild(overlay);
+    // document.body.appendChild(overlay); // embedded overlay disabled
     document.body.appendChild(prompt);
   }
 
@@ -122,8 +116,8 @@
     x.shadowColor = '#ff4fd8';
     x.shadowBlur = 18;
     x.fillStyle = '#ffffff';
-    // Big portal sign: "Neon City Island" in Arabic.
-    x.fillText('جزيرة نيون', c.width / 2, c.height / 2 + 2);
+    // Big portal sign: "Amusement Park" in Arabic.
+    x.fillText('منطقة الترفيه', c.width / 2, c.height / 2 + 2);
     var tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -137,7 +131,7 @@
     var y = typeof CC.heightAt === 'function' ? CC.heightAt(PORTAL.x, PORTAL.z) : 0;
     var g = new THREE.Group();
     g.position.set(PORTAL.x, y, PORTAL.z);
-    g.name = 'NeonCityPortal';
+    g.name = 'PortalBridge';
 
     var dark = new THREE.MeshBasicMaterial({ color: 0x090014, fog: false });
     var cyan = new THREE.MeshBasicMaterial({ color: 0x2ce8ff, fog: false });
@@ -246,7 +240,7 @@
     prompt.classList.toggle('hidden', !near);
   }
 
-  // Relaunch Coastal Cruise's existing Shahed drones from the Neon City Island gate.
+  // Relaunch Coastal Cruise's existing Shahed drones from the portal gate.
   // They are ordinary ShahedDrone instances, so they keep their normal dive,
   // explosion and shoot-down behaviour after crossing into the town.
   function launchShahedSwarm() {
@@ -282,15 +276,7 @@
     if (!launched) return false;
 
     if (CC.Game && CC.Game.showMessage) {
-      CC.Game.showMessage('SHAHED SWARM LAUNCHED FROM NEON CITY', 3.2);
-    }
-    if (frame && frame.contentWindow) {
-      try {
-        frame.contentWindow.postMessage({
-          type: 'neon-city-notice',
-          text: 'SHAHED SWARM LAUNCHED → COASTAL CRUISE'
-        }, '*');
-      } catch (e) {}
+      CC.Game.showMessage('SHAHED SWARM LAUNCHED FROM AMUSEMENT PARK', 3.2);
     }
     return true;
   }
@@ -352,6 +338,10 @@
 
   function openPortal(options) {
     options = options || {};
+    // Embedded game removed: portal iframe is disabled.
+    // Keep no-op API for compatibility.
+    return false;
+    /*
     ensureUi();
 
     if (!open) {
@@ -376,6 +366,7 @@
 
     if (options.hidePlayer) hidePlayer();
     return true;
+    */
   }
 
   function closePortal(reason) {
@@ -444,7 +435,7 @@
     if (!list || !list.length) return;
     var copy = list.slice();
     for (var i = 0; i < copy.length; i++) {
-      try { copy[i](payload); } catch (e) { console.warn('Neon City Island bridge listener failed', e); }
+      try { copy[i](payload); } catch (e) { console.warn('Amusement Park bridge listener failed', e); }
     }
   }
 
@@ -452,7 +443,7 @@
     options = options || {};
     if (!CC.NPCSystem || typeof CC.NPCSystem.launchShahed !== 'function') return [];
     var origin = options.origin || options.launchPoint ||
-      (CC.NeonCityIsland && CC.NeonCityIsland.SHAHED_ORIGIN) || SHAHED_ORIGIN;
+      SHAHED_ORIGIN;
     var args = {};
     for (var k in options) if (Object.prototype.hasOwnProperty.call(options, k)) args[k] = options[k];
     args.origin = origin;
@@ -460,30 +451,42 @@
     return CC.NPCSystem.launchShahed(args);
   }
 
-  function launchAttackAtNeonCity(kind, options) {
+  function launchAttackAtAmusementPark(kind, options) {
     options = options || {};
-    ensureUi();
-    openPortal({ hidePlayer: false, source: 'attack' });
-    var payload = {};
-    for (var k in options) if (Object.prototype.hasOwnProperty.call(options, k)) payload[k] = options[k];
-    payload.kind = kind;
-    return sendToFrame('launch-attack', payload);
+    // Bridge UI disabled; attacks are handled elsewhere.
+    return false;
   }
 
   function spawnTriangleUfo(options) {
     options = options || {};
     if (!CC.UFOSystem || typeof CC.UFOSystem.activate !== 'function') return false;
     var origin = options.origin || options.start ||
-      (CC.NeonCityIsland && CC.NeonCityIsland.UFO_ORIGIN) || { x: PORTAL.x, z: PORTAL.z };
+      { x: PORTAL.x, z: PORTAL.z };
     return CC.UFOSystem.activate({
       origin: origin,
-      source: options.source || 'neon-city',
+      source: options.source || 'portal',
       target: options.target || null
     });
   }
 
   function transferNpc(entity, restorePos) {
     if (!entity) return false;
+    // Abductees are delivered to the amusement park portal instead.
+    var dest = ABDUCTION_ZONE || PORTAL;
+    var tx = dest.x + (Math.random() - 0.5) * 10;
+    var tz = dest.z + (Math.random() - 0.5) * 10;
+    var ground = typeof CC.heightAt === 'function' ? CC.heightAt(tx, tz) : 0;
+    if (entity.position && typeof entity.position.set === 'function') {
+      entity.position.set(tx, ground + 0.5, tz);
+    } else if (entity.position) {
+      entity.position.x = tx; entity.position.y = ground + 0.5; entity.position.z = tz;
+    } else if (entity.pos) {
+      entity.pos.x = tx; entity.pos.y = ground + 0.5; entity.pos.z = tz;
+    }
+    if (entity.group && entity.group.position) entity.group.position.set(tx, ground + 0.5, tz);
+    emit('npc-abducted', { source: 'coastal-cruise', id: entity.id || entity.name || 'npc', destination: 'amusement-park' });
+    return true;
+    /*
     var p = entity.position || entity.pos || {};
     var restore = restorePos || p;
     var payload = {
@@ -500,10 +503,11 @@
     sendToFrame('npc-abducted', payload);
     emit('npc-abducted', payload);
     return true;
+    */
   }
 
   function isPlayerUnderBeam(ufo, point, radius) {
-    if (!CC.NeonCityBridge || CC.NeonCityBridge.isOpen()) return false;
+    if (!CC.PortalBridge || CC.PortalBridge.isOpen()) return false;
     var game = CC.Game;
     if (!game || !game.started || game.mapOpen) return false;
     var p = playerPos();
@@ -516,8 +520,26 @@
 
   function abductPlayer(options) {
     options = options || {};
+    // Abductees are moved to the amusement park portal instead.
+    var game = CC.Game;
+    var v = activeVehicle();
+    if (!game || !v) return false;
+    var tx = ABDUCTION_ZONE.x + (Math.random() - 0.5) * 8;
+    var tz = ABDUCTION_ZONE.z + (Math.random() - 0.5) * 8;
+    var ground = typeof CC.heightAt === 'function' ? CC.heightAt(tx, tz) : 0;
+    if (v.isAircraft && typeof v.setPose === 'function') {
+      v.setPose(tx, tz, v.heading || 0, 0, Math.max(30, (v.pos && v.pos.y ? v.pos.y - ground : 0)));
+    } else {
+      if (v.pos) { v.pos.x = tx; v.pos.y = ground + (v.isBoat ? -0.2 : 0.35); v.pos.z = tz; }
+      if (typeof v.speed === 'number') v.speed = 0;
+      if (v.group && v.group.position) v.group.position.set(v.pos.x, v.pos.y, v.pos.z);
+    }
+    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('TRIANGLE UFO — ABDUCTED YOU TO AMUSEMENT PARK', 3.2);
+    emit('player-abducted', options);
+    return true;
+    /*
     if (open) return false;
-    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('TRIANGLE UFO — ABDUCTING YOU TO NEON CITY', 3.2);
+    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('TRIANGLE UFO — ABDUCTING YOU TO PORTAL', 3.2);
     openPortal({ hidePlayer: true, source: options.source || 'ufo' });
     sendToFrame('player-abducted', {
       source: options.source || 'ufo',
@@ -527,6 +549,7 @@
     });
     emit('player-abducted', options);
     return true;
+    */
   }
 
   function checkAbductionZone(now) {
@@ -550,8 +573,8 @@
     var payload = d.payload || {};
     var type = d.type || '';
 
-    if (type === 'neon-city-escape') { closePortal('neon-city-escape'); return; }
-    if (type === 'neon-city-ready') {
+    if (type === 'portal-escape') { closePortal('portal-escape'); return; }
+    if (type === 'portal-ready') {
       frameReady = true;
       flushPendingToFrame();
       emit('ready', payload);
@@ -608,7 +631,8 @@
     teleportToAmusementPark();
   }, true);
 
-  window.addEventListener('message', handleBridgeMessage);
+  // Embedded game removed (iframe bridge disabled).
+  // window.addEventListener('message', handleBridgeMessage);
 
   function tickUi() {
     var now = performance.now();
@@ -643,7 +667,7 @@
     abductionZone: ABDUCTION_ZONE,
     shahedOrigin: SHAHED_ORIGIN,
     open: openPortal,
-    teleportToNeonCity: openPortal,
+    teleportToAmusementPark: teleportToAmusementPark,
     close: closePortal,
     returnToCoastalCruise: closePortal,
     isOpen: function () { return open; },
@@ -654,9 +678,9 @@
     emit: emit,
     launchShahed: launchShahed,
     launchShahedAtCoastalCruise: launchShahed,
-    launchMissileAtNeonCity: function (options) { return launchAttackAtNeonCity('missile', options); },
-    launchDroneAtNeonCity: function (options) { return launchAttackAtNeonCity('drone', options); },
-    launchAttackAtNeonCity: launchAttackAtNeonCity,
+    launchMissileAtAmusementPark: function (options) { return launchAttackAtNeonCity('missile', options); },
+    launchDroneAtAmusementPark: function (options) { return launchAttackAtNeonCity('drone', options); },
+    launchAttackAtAmusementPark: launchAttackAtNeonCity,
     spawnTriangleUfo: spawnTriangleUfo,
     spawnTriangleUFO: spawnTriangleUfo,
     transferNpc: transferNpc,

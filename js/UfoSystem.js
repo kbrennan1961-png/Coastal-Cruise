@@ -24,9 +24,9 @@
     { x: -170, z: 265 },
     { x: -350, z: 60 }
   ];
-  // Triangle UFOs originate from the procedural Neon City Island airbase.
-  if (CC.NeonCityIsland && CC.NeonCityIsland.UFO_ORIGIN) {
-    PATROL[0] = CC.NeonCityIsland.UFO_ORIGIN;
+  // Triangle UFOs originate from the procedural island airbase.
+  if (CC.CCIsland && CC.CCIsland.UFO_ORIGIN) {
+    PATROL[0] = CC.CCIsland.UFO_ORIGIN;
   }
 
   let scene = null;
@@ -449,9 +449,9 @@
           if (b.acquire <= 0) {
             b.acquire = 0.26;
             // Triangle UFO light beams can also abduct the player. The bridge
-            // opens Neon City Island portal; NPC abduction below remains separate.
-            if (CC.NeonCityBridge && CC.NeonCityBridge.isPlayerUnderBeam(this, b.dest, 15)) {
-              CC.NeonCityBridge.abductPlayer({ source: 'ufo', ufo: this.index });
+            // opens portal; NPC abduction below remains separate.
+            if (CC.PortalBridge && CC.PortalBridge.isPlayerUnderBeam(this, b.dest, 15)) {
+              CC.PortalBridge.abductPlayer({ source: 'ufo', ufo: this.index });
               return;
             }
             const found = UFOSystem.pickAbductionTarget(this, b.dest, 15);
@@ -493,21 +493,21 @@
         entity.abducted = true;
         b.finished = true;
         UFOSystem.abductions++;
-        // Triangle UFOs bring abducted NPCs to Neon City Island through the bridge
+        // Triangle UFOs bring abducted NPCs through the bridge
         // instead of leaving them to respawn at their original Coastal Cruise
         // location. If no bridge is present, preserve the original respawn.
         let transferred = false;
-        if (CC.NeonCityBridge && CC.NeonCityBridge.transferNpc) {
-          transferred = CC.NeonCityBridge.transferNpc(entity, b.restore);
+        if (CC.PortalBridge && CC.PortalBridge.transferNpc) {
+          transferred = CC.PortalBridge.transferNpc(entity, b.restore);
         }
-        entity.transferredToNeon = transferred;
+        entity.transferredToPortal = transferred;
         if (!transferred) {
           UFOSystem.abducted.push({
             entity: entity, pos: b.restore.clone(), timer: rand(70, 110)
           });
         }
         if (CC.Game && CC.Game.showMessage) {
-          CC.Game.showMessage(transferred ? 'A UFO Took Someone To Neon City Island' : 'A UFO Took Someone', 3.2);
+          CC.Game.showMessage(transferred ? 'A UFO Took Someone To Amusement Park' : 'A UFO Took Someone', 3.2);
         }
       } else if (b.mode === 'strike') {
         if (CC.World && CC.World.createExplosion) {
@@ -651,8 +651,8 @@
       this.activeTimer = rand(95, 145);
       this.lastSource = opts.source || 'coastal-cruise';
       if (CC.Game && CC.Game.showMessage) {
-        CC.Game.showMessage(this.lastSource === 'neon-city'
-          ? 'NEON CITY — THREE TRIANGLE CRAFT INBOUND'
+        CC.Game.showMessage(this.lastSource === 'portal'
+          ? 'PORTAL — THREE TRIANGLE CRAFT INBOUND'
           : 'RADAR CONTACT — THREE UNIDENTIFIED CRAFT', 3.4);
       }
       return true;

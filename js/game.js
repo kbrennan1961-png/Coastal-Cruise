@@ -3429,10 +3429,9 @@
     drawMapLabel(g, text, x, y, color, w, null, w > 400 ? 12 : 9);
   }
 
-  function drawNeonCityIslandMap(g, proj) {
-    const neon = CC.NeonCityIsland;
-    if (!neon || !neon.ISLAND) return;
-    const island = neon.ISLAND;
+  function drawPortalIslandMap(g, proj) {
+    const island = CC.PortalIsland;
+    if (!island || !island.ISLAND) return;
     const p = proj.pt(island.x, island.z);
     const rx = island.rx * proj.scaleX;
     const ry = island.rz * proj.scaleY;
@@ -3585,7 +3584,7 @@
       g.closePath(); g.fill();
     }
 
-    drawNeonCityIslandMap(g, proj);
+    drawPortalIslandMap(g, proj);
 
     // Both maps trace the same road definitions that drive traffic and GPS.
     // The enlarged map keeps them visible over the painted ground texture.
@@ -3681,8 +3680,8 @@
         const q = proj.pt(b.x, b.z);
         g.fillStyle = '#ff8ad2'; g.fillRect(q.x - 3, q.y - 3, 6, 6);
       });
-      if (CC.NeonCityPortal) {
-        const n = CC.NeonCityPortal.position;
+      if (CC.PortalBridge) {
+        const n = CC.PortalBridge.portal || CC.PortalBridge.position;
         const q = proj.pt(n.x, n.z);
         g.fillStyle = '#ff4fd8';
         g.beginPath(); g.arc(q.x, q.y, 5.5, 0, Math.PI * 2); g.fill();
@@ -3720,9 +3719,9 @@
       (CC.Details && CC.Details.busStops || []).forEach(function (b) {
         addPoi(b.name, b.x, b.z, '#ff9ed8', 32);
       });
-      if (CC.NeonCityPortal) {
-        const n = CC.NeonCityPortal.position;
-        addPoi('Neon City Island', n.x, n.z, '#ff4fd8', 100);
+      if (CC.PortalBridge) {
+        const n = CC.PortalBridge.portal || CC.PortalBridge.position;
+        addPoi('Amusement Park', n.x, n.z, '#ff4fd8', 100);
       }
     }
 

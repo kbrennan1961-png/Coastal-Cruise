@@ -303,50 +303,30 @@ A shot looks like this:
 
 The game opens with a **“The Harbor” intro splash screen**. Choose **Start Cruising** (or press `Enter`, or gamepad `A`) for the gate challenges, or **Free Roam** (or press `F`) to hide the rings and drive with no timer. That first gesture also enables audio and starts the radio; browsers block autoplay until you interact with the page. While the town loads you can choose a **local music or video file** with the 🎵/🎬 buttons on the splash; it loops in the background and stops the moment you start driving. Nothing is uploaded — the file stays on your computer.
 
-## Neon City portal
+## Portal to Amusement Park
 
-A procedural **NEON CITY AIRBASE ISLAND** is generated **1.5 km north of the
+A procedural **AIRBASE ISLAND** is generated **1.5 km north of the
 Coastal Cruise mainland and 0.5 km from the western edge of the map** (currently
 **x=70, z=-1860**, with shoreline padding). It has shoreline, ring roads,
-runway, Shahed-136 and triangle-UFO launch areas, fuel depot, barracks, Russian
-jets, massive data centers, docks, marine terminal, north-side nature preserve,
-Arabic signs and Iranian flags. A glowing **NEON CITY** gate stands on the
-island. Drive or walk into its ring and press `E` when the prompt
-appears. The full standalone Neon City game opens in a same-origin overlay and
-**starts immediately** — there is no **Jack In** title screen when you arrive
-through the portal. Coastal Cruise pauses while it is open. While the overlay
-is open, a four-drone Shahed swarm launches from the gate into Coastal Cruise
-every five minutes. Use the **BACK TO COASTAL CRUISE** button or `Esc` to
-return. The game is served from
-`neon-city.html`, is fully self-contained, and keeps its save in the browser's
-localStorage. Opening `neon-city.html` directly still shows the title screen.
+runway, Shahed-136 and triangle-UFO launch areas, fuel depot, barracks, military
+vehicles, massive data centers, docks, marine terminal, north-side nature preserve,
+Arabic signs. A glowing **PORTAL** gate stands on the island. Drive or walk into
+its ring and press `E` when the prompt appears. Press `E` to teleport to the
+Harbor Amusement Park. UFOs can abduct players and NPCs to this portal location.
+The portal infrastructure is in `js/NeonCityPortal.js`; the generated island
+geometry and placement are in `js/NeonCityIsland.js`.
 
-## Editing Neon City
+## Editing the Portal
 
-The live, embedded game is one self-contained file:
-`coastal-cruise/neon-city.html`. Open it in any text editor — there is **no
-build step** and no bundler. It contains the HTML, CSS, game JavaScript, and an
-inlined copy of Three.js r160. The game code begins just after the
-`/* ==== THREE.JS ... */` block; the config block near the top defines the city
-size, districts, driving speeds, colors, and save key.
+The portal infrastructure is a self-contained JavaScript module in
+`js/NeonCityPortal.js`. Edit it in any text editor — there is **no
+build step** and no bundler.
 
-The portal adds `autostart=1`, `Escape` return, and the **Coastal Cruise ↔
-Neon City bridge**. The parent API is `CC.NeonCityBridge` in
-`js/NeonCityPortal.js`; the Neon City iframe API is `window.NeonCity`. The
-portal location is `PORTAL` in `js/NeonCityPortal.js`; the generated island
-geometry and placement are in `js/NeonCityIsland.js`. Neon City itself has
-massive generated data centers. Everything else remains standalone Neon City.
+The portal API exposes `CC.PortalBridge` and `CC.PortalBridge.position`.
 
-Workflow:
+The abduction zone is `PORTAL` and `ABDUCTION_ZONE` in `js/NeonCityPortal.js`.
 
-1. Edit `coastal-cruise/neon-city.html`.
-2. Reload Coastal Cruise with a cache-busting query, enter the portal, and test.
-3. Commit and push; GitHub pushes trigger the live deploy.
-
-A separate original copy may also exist at `/home/kb/neon-city/index.html` on
-the mini PC. If you edit that one for standalone play, copy it over
-`coastal-cruise/neon-city.html` **and re-add the portal/autostart and bridge hooks**, or simply
-edit the Coastal Cruise copy so the live game and standalone stay in sync.
+## Controls
 
 ## Controls
 
