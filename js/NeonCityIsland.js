@@ -617,10 +617,13 @@
     });
     islandLandmarks.push({ name: 'BARRACKS', label: 'BARRACKS', x: cx - 75, z: cz + 45, kind: 'barracks' });
     
-    // Data centers (northwest corner)
+    // Data centers (moved south of ring road to avoid blocking circular road)
+    // Original positions (cx-50,cz+65), (cx-25,cz+87), (cx,cz+109) were inside the ring road.
+    // Ring road z-range: [cz-rz*RING_R, cz+rz*RING_R] = [-1952.6, -1759.4].
+    // Moved to z = cz - 110, cz - 105, cz - 100 (south of ring road, on island z >= -1971).
     for (var idx = 0; idx < 3; idx++) {
       var dx = cx - 50 + idx * 25;
-      var dz = cz + 65 + idx * 22;
+      var dz = cz - 110 + idx * 5;  // moved south to avoid ring road obstruction
       var w = 30, d = 40, h = 15;
       islandBuildings.push({
         x: dx, z: dz, w: w, l: d, h: h, color: 0x101820
