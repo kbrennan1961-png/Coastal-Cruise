@@ -591,7 +591,7 @@
     };
   }
 
-  CC.NeonCityIsland = {
+  CC.PortalIsland = {
     ISLAND: ISLAND,
     PORTAL: PORTAL,
     ABDUCTION_ZONE: ABDUCTION_ZONE,
