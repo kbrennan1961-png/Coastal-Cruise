@@ -193,7 +193,7 @@
     var y = typeof CC.heightAt === 'function' ? CC.heightAt(ABDUCTION_ZONE.x, ABDUCTION_ZONE.z) : 0;
     var g = new THREE.Group();
     g.position.set(ABDUCTION_ZONE.x, y, ABDUCTION_ZONE.z);
-    g.name = 'NeonCityAbductionZone';
+    g.name = 'PortalAbductionZone';
 
     var ringMat = new THREE.MeshBasicMaterial({ color: 0xb46cff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, fog: false });
     var ring = new THREE.Mesh(new THREE.TorusGeometry(ABDUCTION_ZONE.radius, 0.35, 8, 64), ringMat);
@@ -649,18 +649,7 @@
     requestAnimationFrame(tickUi);
   }
 
-  CC.NeonCityPortal = {
-    position: PORTAL,
-    abductionZone: ABDUCTION_ZONE,
-    open: openPortal,
-    close: closePortal,
-    isOpen: function () { return open; },
-    launchSwarm: launchShahedSwarm,
-    swarmIntervalMs: SWARM_MS,
-    swarmActive: function () { return !!swarmTimer; }
-  };
-
-  CC.NeonCityBridge = {
+  CC.PortalBridge = {
     namespace: BRIDGE_NAMESPACE,
     version: BRIDGE_VERSION,
     portal: PORTAL,
@@ -678,9 +667,9 @@
     emit: emit,
     launchShahed: launchShahed,
     launchShahedAtCoastalCruise: launchShahed,
-    launchMissileAtAmusementPark: function (options) { return launchAttackAtNeonCity('missile', options); },
-    launchDroneAtAmusementPark: function (options) { return launchAttackAtNeonCity('drone', options); },
-    launchAttackAtAmusementPark: launchAttackAtNeonCity,
+    launchMissileAtAmusementPark: function (options) { return launchAttackAtAmusementPark('missile', options); },
+    launchDroneAtAmusementPark: function (options) { return launchAttackAtAmusementPark('drone', options); },
+    launchAttackAtAmusementPark: launchAttackAtAmusementPark,
     spawnTriangleUfo: spawnTriangleUfo,
     spawnTriangleUFO: spawnTriangleUfo,
     transferNpc: transferNpc,

@@ -2247,8 +2247,7 @@
     if (path.startsWith('.tmp')) return false;
     if (path.startsWith('js/')) return path.endsWith('.js');
     if (path === 'index.html' || path === 'style.css' || path === 'README.md' ||
-        path === 'MEDIA-GUIDE.md' || path === 'map-editor.html' || path === 'map-editor.css' ||
-        path === 'neon-city.html') return true;
+        path === 'MEDIA-GUIDE.md' || path === 'map-editor.html' || path === 'map-editor.css') return true;
     if (path.startsWith('media/')) {
       return path !== 'media/intro.mp4' && path !== 'media/intro.webm' &&
         path !== 'media/intro-start.mp3';

@@ -196,7 +196,7 @@
     const calm = new Uint8Array(n), river = new Uint8Array(n);
     const hasRiver = !!(CC.coast && typeof CC.coast.riverDepth === 'function');
     const A = (CC.C && CC.C.ASSET_WORLD) || null;
-    const islandOn = (CC.NeonCityIsland && CC.NeonCityIsland.onIsland) || null;
+    const islandOn = (CC.PortalIsland && CC.PortalIsland.onIsland) || null;
     // Helper: editor terrain areas can override sea/land outside the baked town.
     // Fast path uses the per-pixel lookup built by MapEditsRuntime.applyTerrainAreas.
     const editorType = IM.editorTerrainType || null;

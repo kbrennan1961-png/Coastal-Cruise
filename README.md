@@ -27,8 +27,9 @@ automatic rebuild and redeploy. The site is fully static; nginx serves the
 files from a Docker image that pulls the Git LFS media at build time. Netlify
 is no longer the active host. The Dockerfile uses GitHub's commit API as a
 cache buster so the source clone is rebuilt on every push. `nginx.conf` serves
-`index.html`, `map-editor.html`, `neon-city.html`, `style.css`, `js/MapEditor.js`,
+`index.html`, `map-editor.html`, `neon-city-1.html`, `style.css`, `js/MapEditor.js`,
 `js/MapEdits.js`, `js/NeonCityPortal.js`, `js/NeonCityIsland.js` and `js/CommunityAssets.js` with
+`no-store`. **Note:** `neon-city-1.html` is a standalone file unrelated to Coastal Cruise.
 `no-store`. **Apply to game** also rewrites the
 versioned page asset URLs with a fresh `?v=` timestamp, so a road edit, editor
 fix or HUD layout change cannot be hidden by a cached copy.
@@ -315,18 +316,6 @@ its ring and press `E` when the prompt appears. Press `E` to teleport to the
 Harbor Amusement Park. UFOs can abduct players and NPCs to this portal location.
 The portal infrastructure is in `js/NeonCityPortal.js`; the generated island
 geometry and placement are in `js/NeonCityIsland.js`.
-
-## Editing the Portal
-
-The portal infrastructure is a self-contained JavaScript module in
-`js/NeonCityPortal.js`. Edit it in any text editor — there is **no
-build step** and no bundler.
-
-The portal API exposes `CC.PortalBridge` and `CC.PortalBridge.position`.
-
-The abduction zone is `PORTAL` and `ABDUCTION_ZONE` in `js/NeonCityPortal.js`.
-
-## Controls
 
 ## Controls
 

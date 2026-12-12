@@ -1,4 +1,4 @@
-/* Neon City Island procedural airbase island.
+/* Coastal Cruise portal airbase island.
  *
  * Layout reference, not image import. Because the source picture cannot be
  * viewed by this model, this module builds the described low-poly island in
@@ -15,7 +15,7 @@
   var ASSET_WORLD = (CC.C && CC.C.ASSET_WORLD) || WORLD;
   var MAINLAND_NORTH_Z = ASSET_WORLD.minZ;
   var ISLAND = {
-    name: 'NEON CITY AIRBASE ISLAND',
+    name: 'PORTAL AIRBASE ISLAND',
     x: WORLD.minX + 500,
     z: MAINLAND_NORTH_Z - 1500,
     rx: 150,
@@ -575,7 +575,7 @@
     addFlag(scene, 'IRANIAN_FLAG_3', UFO_ORIGIN.x - 20, baseIslandHeight(UFO_ORIGIN.x - 20, UFO_ORIGIN.z) + 7, UFO_ORIGIN.z);
     addFlag(scene, 'IRANIAN_FLAG_4', dockX + 12, 8, cz + ISLAND.rz * 0.98);
 
-    addLandmark(ISLAND.name, cx, cz, 'NEON CITY AIRBASE ISLAND', 'island');
+    addLandmark(ISLAND.name, cx, cz, 'PORTAL AIRBASE ISLAND', 'island');
     addLandmark('Shahed-136 Launch Area', SHAHED_ORIGIN.x, SHAHED_ORIGIN.z, 'SHAHED-136', 'shahedOrigin');
     addLandmark('Triangle UFO Launch Area', UFO_ORIGIN.x, UFO_ORIGIN.z, 'TRIANGLE UFO', 'ufoOrigin');
   }
