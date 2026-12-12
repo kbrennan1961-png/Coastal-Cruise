@@ -1359,9 +1359,55 @@
           return Math.min(x - map.shoreLine(z), C.WORLD.maxZ - z, riverFillDepth(x, z));
         }
       };
-      CC.groundHeightAt = function (x, z) { return map.heightAt(x, z); };
+      function terrainAreaTypeAt(x, z) {
+        // Fast path: runtime-built per-pixel lookup (set by applyTerrainAreas).
+        if (CC.editorTerrainTypeAt) {
+          const code = CC.editorTerrainTypeAt(x, z);
+          if (code === 1) return 'land';
+          if (code === 2) return 'beach';
+          if (code === 3) return 'water';
+          return null;
+        }
+        // Fallback (should be rare): scan polygons.
+        const areas = CC.terrainAreas || [];
+        for (let i = areas.length - 1; i >= 0; i--) {
+          const a = areas[i];
+          const pts = a && a.points;
+          if (!Array.isArray(pts) || pts.length < 3) continue;
+          let inside = false;
+          for (let j = 0, k = pts.length - 1; j < pts.length; k = j++) {
+            const xi = pts[j][0], zi = pts[j][1], xk = pts[k][0], zk = pts[k][1];
+            const intersect = ((zi > z) !== (zk > z)) && (x < (xk - xi) * (z - zi) / ((zk - zi) || 1e-9) + xi);
+            if (intersect) inside = !inside;
+          }
+          if (inside) return a.type || 'land';
+        }
+        return null;
+      }
+
+      CC.groundHeightAt = function (x, z) {
+        const h = map.heightAt(x, z);
+        const water = (CC.coast && CC.coast.isWater) ? CC.coast.isWater(x, z) : false;
+        if (water) return Math.min(h, -0.35);
+        // Keep land above animated sea/water surface to avoid z-fighting.
+        const t = terrainAreaTypeAt(x, z);
+        const cls = (typeof map.classAt === 'function') ? map.classAt(x, z) : 0;
+        const isBeach = t === 'beach' || t === 'sand' || cls === 3 /* SAND */;
+        // Keep editor-drawn land slightly above water; avoid a tall step at borders.
+        const isEditorLand = (t === 'land' || t === 'grass');
+        const minLand = isBeach ? 0.6 : (isEditorLand ? 1.5 : 1.0);
+        return Math.max(h, minLand);
+      };
       CC.heightAt = function (x, z) {
-        return map.heightAt(x, z) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
+        const h = map.heightAt(x, z);
+        const water = (CC.coast && CC.coast.isWater) ? CC.coast.isWater(x, z) : false;
+        if (water) return Math.min(h, -0.35) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
+        const t = terrainAreaTypeAt(x, z);
+        const cls = (typeof map.classAt === 'function') ? map.classAt(x, z) : 0;
+        const isBeach = t === 'beach' || t === 'sand' || cls === 3 /* SAND */;
+        const isEditorLand = (t === 'land' || t === 'grass');
+        const minLand = isBeach ? 0.6 : (isEditorLand ? 1.5 : 1.0);
+        return Math.max(h, minLand) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
       };
       CC.surfaceAt = function (x, z) { return map.surfaceAt(x, z); };
       if (CC.applyMapElevation) CC.applyMapElevation();

@@ -3722,7 +3722,7 @@
       });
       if (CC.NeonCityPortal) {
         const n = CC.NeonCityPortal.position;
-        addPoi('Neon City', n.x, n.z, '#ff4fd8', 100);
+        addPoi('Neon City Island', n.x, n.z, '#ff4fd8', 100);
       }
     }
 

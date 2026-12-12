@@ -138,8 +138,21 @@
   // Called after ImageMap.paintTerrain() / apply() so visual and class data match.
   CC.applyTerrainAreas = function (IM) {
     const areas = CC.terrainAreas || [];
-    if (!IM || !areas.length) return false;
+    if (!IM) return false;
     const W = IM.W, H = IM.H;
+    // Fast lookup for height/water logic (0 none, 1 land/grass, 2 beach, 3 water).
+    if (W && H) {
+      IM.editorTerrainType = new Uint8Array(W * H);
+      CC.editorTerrainTypeAt = function (x, z) {
+        const Cw = CC.C && CC.C.WORLD;
+        if (!Cw || !IM.editorTerrainType) return 0;
+        const ix = Math.floor((x - Cw.minX) / (Cw.maxX - Cw.minX) * W);
+        const iy = Math.floor((z - Cw.minZ) / (Cw.maxZ - Cw.minZ) * H);
+        if (ix < 0 || iy < 0 || ix >= W || iy >= H) return 0;
+        return IM.editorTerrainType[iy * W + ix] || 0;
+      };
+    }
+    if (!areas.length) return false;
     if (!W || !H || !IM.ground || !IM.classes) return false;
     const C = CC.C;
     if (!C || !C.WORLD) return false;
@@ -147,6 +160,7 @@
     const sy = H / (C.WORLD.maxZ - C.WORLD.minZ);
     const rgba = IM.ground;
     const classes = IM.classes;
+    const editorType = IM.editorTerrainType;
     // CLS values mirror imagemap.js
     const CLS = { NONE:0, ROAD:1, WATER:2, SAND:3, GRASS:4, BUILDING:5, FOREST:6, MARSH:7 };
 
@@ -184,6 +198,7 @@
           const type = b.a.type || 'land';
           if (type === 'water') {
             classes[i] = CLS.WATER;
+            if (editorType) editorType[i] = 3;
             // water-like blue; keep some variation
             const shallow = 0.35;
             rgba[p] = 30 + shallow * 44 + jitter * 0.4;
@@ -192,15 +207,18 @@
             rgba[p + 3] = 255;
           } else if (type === 'beach' || type === 'sand') {
             classes[i] = CLS.SAND;
+            if (editorType) editorType[i] = 2;
             rgba[p] = 214 + jitter; rgba[p + 1] = 194 + jitter; rgba[p + 2] = 146 + jitter; rgba[p + 3] = 255;
           } else if (type === 'grass') {
             classes[i] = CLS.GRASS;
+            if (editorType) editorType[i] = 1;
             const fine = noise2(x, y), mid = noise2(x >> 2, y >> 2), broad = noise2(x >> 4, y >> 4);
             const blade = fine > 0.93 ? 24 : (fine < 0.08 ? -20 : 0);
             const shade = (mid - 0.5) * 30 + (broad - 0.5) * 24 + jitter * 0.7 + blade;
             rgba[p] = 96 + shade; rgba[p + 1] = 149 + shade * 0.9; rgba[p + 2] = 61 + shade * 0.55; rgba[p + 3] = 255;
           } else { // land / dirt / default
             classes[i] = CLS.GRASS;
+            if (editorType) editorType[i] = 1;
             const fine = noise2(x, y), mid = noise2(x >> 2, y >> 2), broad = noise2(x >> 4, y >> 4);
             const shade = (mid - 0.5) * 18 + (broad - 0.5) * 14 + jitter * 0.5;
             rgba[p] = 118 + shade; rgba[p + 1] = 128 + shade * 0.9; rgba[p + 2] = 88 + shade * 0.6; rgba[p + 3] = 255;
@@ -243,6 +261,12 @@
         ctx.putImageData(img, 0, 0);
       }
       IM.texture.needsUpdate = true;
+    }
+
+    // If water was already created, refresh its masks so editor land/water
+    // areas show correctly in 3D.
+    if (CC.RetroWater && typeof CC.RetroWater.refreshMasks === 'function') {
+      CC.RetroWater.refreshMasks();
     }
 
     // Patch inWater so gameplay water matches editor terrain areas.

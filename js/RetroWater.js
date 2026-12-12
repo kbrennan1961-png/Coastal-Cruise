@@ -63,15 +63,13 @@
     return seaLevel() + waveSum(x, z, t) * waveFactor(x, z);
   }
 
-  /* ---------- cutscene pixel-water texture ----------
-     The approved harbour intro uses a teal sheet with hard 2px strokes: two
-     readable teal shades, with a few warm amber sunset glints. The same tile
-     is used for the game water so the palette and pixel density match the
-     video. `ridgesOnly` keeps just the glints for the scrolling top sheet,
-     which adds motion without inventing a second pattern. */
+  /* ---------- blue triangle water texture ----------
+     Small triangles in varied blues with occasional white highlights.
+     Two scrolling layers (base + highlight pass) create the moving water look.
+     `ridgesOnly` draws only light/white highlights for the top shimmer layer. */
   function makePixelWaterTexture(repeat, opts) {
     const o = opts || {};
-    const size = 64;
+    const size = 128;
     const phase = Number(o.phase) || 0;
     const ridgesOnly = !!o.ridgesOnly;
     const canvas = document.createElement('canvas');
@@ -83,24 +81,75 @@
       return seed / 4294967296;
     }
 
-    ctx.fillStyle = ridgesOnly ? 'rgba(0,0,0,0)' : '#275f63';
+    // Base water fill.
+    ctx.fillStyle = ridgesOnly ? 'rgba(0,0,0,0)' : '#1e6fb3';
     ctx.fillRect(0, 0, size, size);
-    const count = ridgesOnly ? 42 : 110;
-    for (let i = 0; i < count; i++) {
-      const x = (rand() * size) | 0;
-      const y = (rand() * size) | 0;
-      const w = 2 + ((rand() * 3) | 0) * 2;
-      const warm = rand() < 0.2;
-      ctx.fillStyle = warm ? '#e8a15c' : (rand() < 0.5 ? '#4d9d97' : '#174851');
-      ctx.globalAlpha = ridgesOnly ? (warm ? 0.9 : 0.42) : 1;
-      ctx.fillRect(x, y, w, 2);
+
+    const blues = ['#1a5fa3', '#2474b8', '#2d8fd0', '#3aa0de', '#1f6aa8', '#4bb3e6', '#165a96'];
+    const whites = ['#dff4ff', '#ffffff', '#bfe9ff', '#eaf9ff'];
+
+    function tri(x1,y1,x2,y2,x3,y3,color,alpha) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.lineTo(x3,y3);
+      ctx.closePath();
+      ctx.fill();
     }
+
+    // Draw a grid of small triangles with slight jitter.
+    const step = ridgesOnly ? 16 : 12;
+    for (let y = -step; y < size + step; y += step) {
+      for (let x = -step; x < size + step; x += step) {
+        const jx = (rand() - 0.5) * step * 0.45;
+        const jy = (rand() - 0.5) * step * 0.45;
+        const x0 = x + jx, y0 = y + jy;
+        const x1 = x + step + (rand() - 0.5) * step * 0.45;
+        const y1 = y + (rand() - 0.5) * step * 0.45;
+        const x2 = x + (rand() - 0.5) * step * 0.45;
+        const y2 = y + step + (rand() - 0.5) * step * 0.45;
+        const x3 = x + step + (rand() - 0.5) * step * 0.45;
+        const y3 = y + step + (rand() - 0.5) * step * 0.45;
+
+        if (ridgesOnly) {
+          // Sparse white/bright highlights only.
+          if (rand() < 0.22) {
+            const c = whites[(rand() * whites.length) | 0];
+            tri(x0,y0,x1,y1,x2,y2,c,0.18 + rand() * 0.35);
+          }
+          if (rand() < 0.18) {
+            const c = whites[(rand() * whites.length) | 0];
+            tri(x1,y1,x3,y3,x2,y2,c,0.12 + rand() * 0.28);
+          }
+        } else {
+          const c1 = blues[(rand() * blues.length) | 0];
+          const c2 = blues[(rand() * blues.length) | 0];
+          tri(x0,y0,x1,y1,x2,y2,c1,0.75 + rand() * 0.25);
+          tri(x1,y1,x3,y3,x2,y2,c2,0.75 + rand() * 0.25);
+          // Occasional white glint.
+          if (rand() < 0.12) {
+            const c = whites[(rand() * whites.length) | 0];
+            tri(x0,y0,x1,y1,x2,y2,c,0.20 + rand() * 0.25);
+          }
+        }
+      }
+    }
+
+    // A few larger soft white highlight triangles for sparkle.
+    const sparkCount = ridgesOnly ? 18 : 10;
+    for (let i = 0; i < sparkCount; i++) {
+      const cx = rand() * size, cy = rand() * size;
+      const s = 4 + rand() * (ridgesOnly ? 10 : 7);
+      const c = whites[(rand() * whites.length) | 0];
+      tri(cx - s, cy + s * 0.6, cx + s, cy + s * 0.6, cx + (rand()-0.5)*s, cy - s, c, ridgesOnly ? (0.18 + rand() * 0.25) : (0.08 + rand() * 0.15));
+    }
+
     ctx.globalAlpha = 1;
 
     const tex = new THREE.CanvasTexture(canvas);
-    tex.magFilter = THREE.NearestFilter;
-    tex.minFilter = THREE.NearestFilter;
-    tex.generateMipmaps = false;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     const rx = Array.isArray(repeat) ? repeat[0] : (repeat || 14);
     const ry = Array.isArray(repeat) ? repeat[1] : rx;
@@ -148,6 +197,14 @@
     const hasRiver = !!(CC.coast && typeof CC.coast.riverDepth === 'function');
     const A = (CC.C && CC.C.ASSET_WORLD) || null;
     const islandOn = (CC.NeonCityIsland && CC.NeonCityIsland.onIsland) || null;
+    // Helper: editor terrain areas can override sea/land outside the baked town.
+    // Fast path uses the per-pixel lookup built by MapEditsRuntime.applyTerrainAreas.
+    const editorType = IM.editorTerrainType || null;
+    function terrainOverrideAtIndex(i) {
+      if (!editorType) return 0;
+      return editorType[i] || 0; // 0 none, 1 land/grass, 2 beach, 3 water
+    }
+
     for (let y = 0; y < IM.H; y++) {
       const wz = IM.toWorldZ(y + 0.5);
       for (let x = 0; x < IM.W; x++) {
@@ -157,7 +214,12 @@
         // (the gridded north/east extension is open sea), unless an offshore
         // island covers the point.
         let isSea = IM.classes[i] === IM.CLS.WATER;
-        if (!isSea && A && (wx < A.minX || wx > A.maxX || wz < A.minZ || wz > A.maxZ)) isSea = true;
+        const outsideTown = A && (wx < A.minX || wx > A.maxX || wz < A.minZ || wz > A.maxZ);
+        if (!isSea && outsideTown) isSea = true;
+        // Editor terrain areas override: land/grass/beach force no-sea, water forces sea.
+        const ov = terrainOverrideAtIndex(i);
+        if (ov === 3) isSea = true;
+        else if (ov === 1 || ov === 2) isSea = false;
         // (kept cheap: explicit water class + off-town bounds + island check
         //  are enough; we do NOT call CC.coast.isWater per cell on load)
         if (isSea && islandOn && islandOn(wx, wz)) isSea = false;
@@ -201,12 +263,11 @@
   }
 
   function makeLayer(plane, cx, cz, baseY, tex, mask, opacity, scroll, order, dynamic) {
-    // Match the cutscene: unlit-looking Lambert water with a warm amber
-    // emissive floor instead of a glossy Phong specular highlight.
+    // Blue water with a subtle cool emissive so it reads blue in shade.
     const mat = new THREE.MeshLambertMaterial({
       map: tex,
       color: 0xffffff,
-      emissive: 0x2e2113,
+      emissive: 0x0a2a4a,
       flatShading: true,
       side: THREE.FrontSide,
       transparent: opacity < 1,
@@ -422,12 +483,41 @@
     return getWaterHeight(x, z, elapsedTime) + (Number(offset) || 0);
   }
 
+  function refreshMasks() {
+    if (!state) return false;
+    const masks = makeWaterMasks();
+    if (!masks) return false;
+    // Dispose old masks
+    if (state.masks) {
+      if (state.masks.calm) state.masks.calm.dispose();
+      if (state.masks.river) state.masks.river.dispose();
+    }
+    state.masks = masks;
+    // Update calm/sea layers (base + top)
+    for (let i = 0; i < state.layers.length; i++) {
+      const mesh = state.layers[i].mesh;
+      if (mesh && mesh.material) {
+        mesh.material.alphaMap = masks.calm;
+        mesh.material.alphaTest = 0.42;
+        mesh.material.needsUpdate = true;
+      }
+    }
+    // Update river layer if present
+    if (state.riverLayer && state.riverLayer.mesh && state.riverLayer.mesh.material) {
+      state.riverLayer.mesh.material.alphaMap = masks.river;
+      state.riverLayer.mesh.material.alphaTest = 0.42;
+      state.riverLayer.mesh.material.needsUpdate = true;
+    }
+    return true;
+  }
+
   CC.RetroWater = {
     getWaterHeight: getWaterHeight,
     createRetroWater: createRetroWater,
     updateRetroWater: updateRetroWater,
     applyBuoyancy: applyBuoyancy,
     waterYFor: waterYFor,
+    refreshMasks: refreshMasks,
     state: null
   };
 })();

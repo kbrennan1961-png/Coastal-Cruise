@@ -1,9 +1,9 @@
-/* Neon City portal + Coastal Cruise ↔ Neon City bridge.
+/* Neon City Island portal + Coastal Cruise bridge.
  *
  * The portal itself is unchanged: a reachable Coastal Cruise gate opens the
- * self-contained `neon-city.html` in a same-origin overlay.  On top of that,
+ * self-contained `neon-city-1.html` in a same-origin overlay.  On top of that;
  * `CC.NeonCityBridge` provides a small postMessage protocol and game APIs for
- * cross-world events.  Neon City exposes the matching `window.NeonCity` API.
+ * cross-world events.  The embedded portal exposes the matching `window.NeonCity` API.
  */
 (function () {
   'use strict';
@@ -20,7 +20,7 @@
   var SHAHED_ORIGIN = CC.NeonCityIsland && CC.NeonCityIsland.SHAHED_ORIGIN
     ? CC.NeonCityIsland.SHAHED_ORIGIN
     : { x: 1180, z: -1545 };
-  var ICON = 'neon-city.html?v=3&autostart=1';
+  var ICON = 'neon-city-1.html?v=3&autostart=1';
   var BRIDGE_NAMESPACE = 'coastal-neon';
   var BRIDGE_VERSION = 1;
 
@@ -79,7 +79,7 @@
     var bar = document.createElement('div');
     bar.className = 'neon-bar';
     var title = document.createElement('span');
-    title.textContent = 'NEON CITY';
+    title.textContent = 'NEON CITY ISLAND';
     var close = document.createElement('button');
     close.id = 'neonClose';
     close.type = 'button';
@@ -91,7 +91,7 @@
     frame = document.createElement('iframe');
     frame.id = 'neonFrame';
     frame.className = 'neon-frame';
-    frame.title = 'Neon City';
+    frame.title = 'Neon City Island';
     frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-write; gamepad; pointer-lock');
 
     overlay.appendChild(bar);
@@ -100,7 +100,7 @@
     prompt = document.createElement('div');
     prompt.id = 'neonPortalPrompt';
     prompt.className = 'neon-prompt hidden';
-    prompt.innerHTML = 'Press <b>E</b> to enter Neon City';
+    prompt.innerHTML = 'Press <b>E</b> to teleport to the Amusement Park';
 
     document.body.appendChild(overlay);
     document.body.appendChild(prompt);
@@ -122,8 +122,8 @@
     x.shadowColor = '#ff4fd8';
     x.shadowBlur = 18;
     x.fillStyle = '#ffffff';
-    // Big portal sign: "Neon City" in Arabic.
-    x.fillText('مدينة نيون', c.width / 2, c.height / 2 + 2);
+    // Big portal sign: "Neon City Island" in Arabic.
+    x.fillText('جزيرة نيون', c.width / 2, c.height / 2 + 2);
     var tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -246,7 +246,7 @@
     prompt.classList.toggle('hidden', !near);
   }
 
-  // Relaunch Coastal Cruise's existing Shahed drones from the Neon City gate.
+  // Relaunch Coastal Cruise's existing Shahed drones from the Neon City Island gate.
   // They are ordinary ShahedDrone instances, so they keep their normal dive,
   // explosion and shoot-down behaviour after crossing into the town.
   function launchShahedSwarm() {
@@ -444,7 +444,7 @@
     if (!list || !list.length) return;
     var copy = list.slice();
     for (var i = 0; i < copy.length; i++) {
-      try { copy[i](payload); } catch (e) { console.warn('Neon City bridge listener failed', e); }
+      try { copy[i](payload); } catch (e) { console.warn('Neon City Island bridge listener failed', e); }
     }
   }
 
@@ -571,6 +571,26 @@
     emit(type, payload || d);
   }
 
+  function teleportToAmusementPark() {
+    var game = CC.Game;
+    if (!game) return false;
+    var z = (CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.amusement) || { x: -260, z: -250, w: 100, h: 110 };
+    var tx = (z.x || 0);
+    var tz = (z.z || 0) + (z.h ? z.h * 0.35 : 40); // near entrance side
+    var v = activeVehicle();
+    if (!v) return false;
+    var ground = typeof CC.heightAt === 'function' ? CC.heightAt(tx, tz) : 0;
+    if (v.isAircraft && typeof v.setPose === 'function') {
+      v.setPose(tx, tz, v.heading || 0, 0, Math.max(30, (v.pos && v.pos.y ? v.pos.y - ground : 0)));
+    } else {
+      if (v.pos) { v.pos.x = tx; v.pos.y = ground + (v.isBoat ? -0.2 : 0.35); v.pos.z = tz; }
+      if (typeof v.speed === 'number') v.speed = 0;
+      if (v.group && v.group.position) v.group.position.set(v.pos.x, v.pos.y, v.pos.z);
+    }
+    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('Teleported to Harbor Amusement Park', 2.5);
+    return true;
+  }
+
   window.addEventListener('keydown', function (e) {
     if (open) {
       if ((e.key || '').toLowerCase() === 'escape') { e.preventDefault(); closePortal('escape'); }
@@ -585,7 +605,7 @@
     e.preventDefault();
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     else if (e.stopPropagation) e.stopPropagation();
-    openPortal({ source: 'portal' });
+    teleportToAmusementPark();
   }, true);
 
   window.addEventListener('message', handleBridgeMessage);

@@ -3342,7 +3342,7 @@
     airDefense: null,
 
     // Cross-world / player bridge: launch real Coastal Cruise Shahed-136
-    // drones from an arbitrary origin (Neon City bridge, airbase island, ...).
+    // drones from an arbitrary origin (Neon City Island bridge, airbase island, ...).
     launchShahed(options) {
       const o = options || {};
       const scene = this.scene || (CC.Game && CC.Game.scene);

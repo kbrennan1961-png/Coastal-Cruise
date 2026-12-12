@@ -24,7 +24,7 @@
     { x: -170, z: 265 },
     { x: -350, z: 60 }
   ];
-  // Triangle UFOs originate from the procedural Neon City airbase island.
+  // Triangle UFOs originate from the procedural Neon City Island airbase.
   if (CC.NeonCityIsland && CC.NeonCityIsland.UFO_ORIGIN) {
     PATROL[0] = CC.NeonCityIsland.UFO_ORIGIN;
   }
@@ -449,7 +449,7 @@
           if (b.acquire <= 0) {
             b.acquire = 0.26;
             // Triangle UFO light beams can also abduct the player. The bridge
-            // opens Neon City; NPC abduction below remains separate.
+            // opens Neon City Island portal; NPC abduction below remains separate.
             if (CC.NeonCityBridge && CC.NeonCityBridge.isPlayerUnderBeam(this, b.dest, 15)) {
               CC.NeonCityBridge.abductPlayer({ source: 'ufo', ufo: this.index });
               return;
@@ -493,7 +493,7 @@
         entity.abducted = true;
         b.finished = true;
         UFOSystem.abductions++;
-        // Triangle UFOs bring abducted NPCs to Neon City through the bridge
+        // Triangle UFOs bring abducted NPCs to Neon City Island through the bridge
         // instead of leaving them to respawn at their original Coastal Cruise
         // location. If no bridge is present, preserve the original respawn.
         let transferred = false;
@@ -507,7 +507,7 @@
           });
         }
         if (CC.Game && CC.Game.showMessage) {
-          CC.Game.showMessage(transferred ? 'A UFO Took Someone To Neon City' : 'A UFO Took Someone', 3.2);
+          CC.Game.showMessage(transferred ? 'A UFO Took Someone To Neon City Island' : 'A UFO Took Someone', 3.2);
         }
       } else if (b.mode === 'strike') {
         if (CC.World && CC.World.createExplosion) {

@@ -194,11 +194,9 @@
         return mesh;
       }
       const A = C.ASSET_WORLD;
-      World.terrain = groundStrip(A, 190, 166);
-      // The extra north + east extension is open sea now (CC.coast.isWater),
-      // so we do NOT render a bare gridded land strip there; the full-map
-      // water-textured RetroWater sea covers it. (Offshore islands render
-      // their own terrain on top.)
+      // Render ground for the full world so editor-drawn land outside the
+      // baked town bounds (north/east expansions) has a terrain surface.
+      World.terrain = groundStrip(W, 220, 200);
       World.terrainExtension = [];
       return;
     }

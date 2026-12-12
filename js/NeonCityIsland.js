@@ -1,4 +1,4 @@
-/* Neon City procedural airbase island.
+/* Neon City Island procedural airbase island.
  *
  * Layout reference, not image import. Because the source picture cannot be
  * viewed by this model, this module builds the described low-poly island in

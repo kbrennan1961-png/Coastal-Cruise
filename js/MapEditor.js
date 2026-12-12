@@ -27,6 +27,7 @@
     beach: 'Beach: click/drag to draw a beach/sand polygon. Double-click or Enter to finish, Esc to cancel.',
     water: 'Water: click/drag to draw a water polygon. Double-click or Enter to finish, Esc to cancel.',
     magicSelect: 'Magic select: double-click a same-terrain area to select it (dashed outline). Then press G=grass, W=water, B=beach, L=land, T=trees. Esc clears selection.',
+    hill: 'Hill: click to place a hill. Select it to edit radius/height; drag to move. Delete removes it.',
     pan: 'Pan: drag the map. Middle mouse or Space+drag also pans.'
   };
 
@@ -899,6 +900,10 @@
       const m = state.missions[s.mission];
       return m && (m.actions || [])[s.index] || null;
     }
+    if (s.kind === 'hill') {
+      const hills = (state.elevation && state.elevation.hills) || [];
+      return hills[s.index] || null;
+    }
     const arr = s.kind === 'asset' ? state.assets : s.kind === 'landmark' ? state.landmarks : state.buildings;
     return arr[s.index] || null;
   }
@@ -917,6 +922,19 @@
         ctx.fillStyle = i === s.vertex ? '#f2b35c' : '#35c6d8';
         ctx.fillRect(sp.x - 4, sp.y - 4, 8, 8);
       });
+    } else if (s.kind === 'hill') {
+      const h = getSelectedObject();
+      if (!h) return;
+      const p = worldToScreen(h.x, h.z);
+      const r = Math.max(6, (h.r || 25) * state.view.scale);
+      ctx.strokeStyle = '#35c6d8';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fillStyle = '#35c6d8'; ctx.fill();
+      ctx.strokeStyle = '#f2b35c';
+      ctx.setLineDash([6,4]);
+      ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(8, r * 0.66), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
     } else {
       const a = getSelectedObject();
       if (!a) return;
@@ -1017,6 +1035,20 @@
       }
     }
     return null;
+  }
+
+  function hitHill(sx, sy) {
+    const hills = (state.elevation && state.elevation.hills) || [];
+    if (!hills.length) return null;
+    const p = screenToWorld(sx, sy);
+    let best = null, bestD = Infinity;
+    for (let i = 0; i < hills.length; i++) {
+      const h = hills[i];
+      const d = Math.hypot(p.x - (h.x || 0), p.z - (h.z || 0));
+      const r = Math.max(10, Number(h.r) || 25);
+      if (d <= r && d < bestD) { bestD = d; best = { kind: 'hill', index: i }; }
+    }
+    return best;
   }
 
   function hitRoadVertex(sx, sy) {
@@ -1153,6 +1185,7 @@
     $('selectionForm').hidden = false;
     const s = state.selection;
     const isRoad = s.kind === 'road';
+    const isHill = s.kind === 'hill';
     const isModel = obj.type === 'model' || obj.type === 'glb' || obj.type === 'gltf';
     $('selModelRow').hidden = !isModel;
     $('selTextureRow').hidden = !isModel;
@@ -1162,8 +1195,8 @@
       fillTextureSelect($('selTexture'), obj.texture || '');
       $('selScale').value = Number(obj.scale) || 1;
     }
-    $('selType').value = isRoad ? (obj.type || 'road') : (obj.type || s.kind);
-    $('selName').value = obj.name || '';
+    $('selType').value = isRoad ? (obj.type || 'road') : (isHill ? 'hill' : (obj.type || s.kind));
+    $('selName').value = obj.name || (isHill ? 'Hill' : '');
     if (isRoad && s.vertex != null) {
       const p = obj.points[s.vertex];
       $('selX').value = p ? p[0].toFixed(1) : 0;
@@ -1172,7 +1205,7 @@
       $('selX').value = Number(obj.x || 0).toFixed(1);
       $('selZ').value = Number(obj.z || 0).toFixed(1);
     }
-    $('selW').value = Number(obj.w || obj.width || 0);
+    $('selW').value = isHill ? Number(obj.r || 0) : Number(obj.w || obj.width || 0);
     $('selL').value = Number(obj.l || 0);
     $('selRot').value = Number(obj.rot || 0).toFixed(2);
     $('selH').value = Number(obj.h || 0);
@@ -1200,6 +1233,11 @@
       if (s.vertex != null && obj.points[s.vertex]) {
         obj.points[s.vertex] = [Number($('selX').value) || 0, Number($('selZ').value) || 0];
       }
+    } else if (s.kind === 'hill') {
+      obj.x = Number($('selX').value) || 0;
+      obj.z = Number($('selZ').value) || 0;
+      if ($('selW').value !== '') obj.r = Math.max(5, Number($('selW').value) || 25); // radius
+      if ($('selH').value !== '') obj.h = Number($('selH').value) || 0; // height
     } else {
       if ($('selName').value) obj.name = $('selName').value;
       obj.description = $('selDesc').value;
@@ -1245,6 +1283,15 @@
       setMessage('Mission waypoint deleted.');
       return;
     }
+    if (s.kind === 'hill') {
+      const hills = (state.elevation && state.elevation.hills) || [];
+      if (!hills[s.index]) return;
+      hills.splice(s.index, 1);
+      state.selection = null;
+      updateSelectionForm(); render();
+      setMessage('Hill deleted.');
+      return;
+    }
     const arr = s.kind === 'road' ? state.roads
       : s.kind === 'asset' ? state.assets
         : s.kind === 'landmark' ? state.landmarks : state.buildings;
@@ -1286,6 +1333,125 @@
   function clearMagicSelection() {
     state.magicSelection = null;
     render();
+  }
+
+  function pointInPolyXZ(x, z, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], zi = pts[i][1];
+      const xj = pts[j][0], zj = pts[j][1];
+      const intersect = ((zi > z) !== (zj > z)) &&
+        (x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function mergeSimilarTerrainAreas() {
+    const IM = CC.ImageMap;
+    if (!IM || !IM.W || !IM.H) {
+      setMessage('Merge unavailable: map image not loaded.');
+      return;
+    }
+    const areas = Array.isArray(state.terrainAreas) ? state.terrainAreas : [];
+    if (areas.length < 2) {
+      setMessage('No similar terrain polygons to merge.');
+      return;
+    }
+    const W = IM.W, H = IM.H;
+    const b = bounds();
+    const types = [];
+    const byType = new Map();
+    for (let i = 0; i < areas.length; i++) {
+      const a = areas[i];
+      const t = (a && a.type) || 'land';
+      if (!byType.has(t)) { byType.set(t, []); types.push(t); }
+      byType.get(t).push(a);
+    }
+
+    let mergedGroups = 0;
+    const out = [];
+    for (let ti = 0; ti < types.length; ti++) {
+      const type = types[ti];
+      const group = byType.get(type) || [];
+      if (group.length < 2) {
+        for (let k = 0; k < group.length; k++) out.push(group[k]);
+        continue;
+      }
+      mergedGroups++;
+      const mask = new Uint8Array(W * H);
+      let minY = H, maxY = -1, minX = W, maxX = -1;
+      for (let gi = 0; gi < group.length; gi++) {
+        const pts = group[gi] && group[gi].points;
+        if (!Array.isArray(pts) || pts.length < 3) continue;
+        // bbox in pixel space
+        let pminX = Infinity, pmaxX = -Infinity, pminZ = Infinity, pmaxZ = -Infinity;
+        for (let p = 0; p < pts.length; p++) {
+          const px = pts[p][0], pz = pts[p][1];
+          if (px < pminX) pminX = px; if (px > pmaxX) pmaxX = px;
+          if (pz < pminZ) pminZ = pz; if (pz > pmaxZ) pmaxZ = pz;
+        }
+        const ix0 = Math.max(0, Math.floor((pminX - b.minX) / (b.maxX - b.minX) * W) - 1);
+        const ix1 = Math.min(W - 1, Math.ceil((pmaxX - b.minX) / (b.maxX - b.minX) * W) + 1);
+        const iy0 = Math.max(0, Math.floor((pminZ - b.minZ) / (b.maxZ - b.minZ) * H) - 1);
+        const iy1 = Math.min(H - 1, Math.ceil((pmaxZ - b.minZ) / (b.maxZ - b.minZ) * H) + 1);
+        if (ix0 < minX) minX = ix0; if (ix1 > maxX) maxX = ix1;
+        if (iy0 < minY) minY = iy0; if (iy1 > maxY) maxY = iy1;
+        for (let y = iy0; y <= iy1; y++) {
+          const wz = b.minZ + (y + 0.5) / H * (b.maxZ - b.minZ);
+          for (let x = ix0; x <= ix1; x++) {
+            const idx = y * W + x;
+            if (mask[idx]) continue;
+            const wx = b.minX + (x + 0.5) / W * (b.maxX - b.minX);
+            if (pointInPolyXZ(wx, wz, pts)) mask[idx] = 1;
+          }
+        }
+      }
+      if (maxY < minY) continue;
+
+      // Extract contours from mask.
+      const segments = [];
+      function isOn(x, y) { return x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x] === 1; }
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          if (!isOn(x, y)) continue;
+          if (!isOn(x, y - 1)) segments.push([x, y, x + 1, y]);         // top
+          if (!isOn(x + 1, y)) segments.push([x + 1, y, x + 1, y + 1]); // right
+          if (!isOn(x, y + 1)) segments.push([x + 1, y + 1, x, y + 1]); // bottom
+          if (!isOn(x - 1, y)) segments.push([x, y + 1, x, y]);         // left
+        }
+      }
+      const contours = stitchSegments(segments, { all: true });
+      if (!contours.length) {
+        // fallback: keep originals
+        for (let k = 0; k < group.length; k++) out.push(group[k]);
+        continue;
+      }
+      for (let ci = 0; ci < contours.length; ci++) {
+        const contour = contours[ci];
+        if (!contour || contour.length < 3) continue;
+        const worldPts = contour.map(function (pt) {
+          const wp = imagePxToWorld(pt[0], pt[1]);
+          return [wp.x, wp.z];
+        });
+        const simplified = simplifyContour(worldPts, 0.8);
+        if (simplified.length < 3) continue;
+        out.push({
+          id: 'terrain_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7) + '_' + ci,
+          type: type,
+          points: simplified
+        });
+      }
+    }
+
+    if (!mergedGroups) {
+      setMessage('No similar terrain polygons to merge (none share the same type).');
+      return;
+    }
+    pushUndo();
+    state.terrainAreas = out;
+    render();
+    setMessage('Merged similar terrain polygons by type. Result: ' + out.length + ' polygon(s).');
   }
 
   function worldToImagePx(wx, wz) {
@@ -1386,7 +1552,9 @@
     render();
   }
 
-  function stitchSegments(segments) {
+  function stitchSegments(segments, options) {
+    const opts = options || {};
+    const allContours = !!opts.all;
     // Build map from start key to segments
     const map = new Map();
     function key(x, y) { return x + ',' + y; }
@@ -1405,8 +1573,9 @@
       if (!map2.has(k)) map2.set(k, []);
       map2.get(k).push(items[i]);
     }
-    // Find largest contour
+    // Find contours (largest only by default; all when requested).
     let best = [];
+    const contours = [];
     for (let i = 0; i < items.length; i++) {
       if (items[i].used) continue;
       const contour = [];
@@ -1425,9 +1594,12 @@
         }
         cur = next;
       }
-      if (contour.length > best.length) best = contour;
+      if (contour.length > 2) {
+        if (allContours) contours.push(contour);
+        if (contour.length > best.length) best = contour;
+      }
     }
-    return best;
+    return allContours ? contours : best;
   }
 
   function simplifyContour(points, tolerance) {
@@ -3562,6 +3734,15 @@
         updateSelectionForm(); render();
         return;
       }
+      const hHit = hitHill(pos.sx, pos.sy);
+      if (hHit) {
+        state.selection = hHit;
+        pushUndo();
+        const hill = getSelectedObject();
+        state.drag = { type: 'hill', world: world, ox: hill.x || 0, oz: hill.z || 0 };
+        updateSelectionForm(); render();
+        return;
+      }
       const a = hitAsset(pos.sx, pos.sy);
       state.selection = a;
       if (a) {
@@ -3665,6 +3846,19 @@
       return;
     }
 
+    if (state.tool === 'hill') {
+      pushUndo();
+      if (!state.elevation) state.elevation = { hills: [], points: [], grid: null };
+      if (!Array.isArray(state.elevation.hills)) state.elevation.hills = [];
+      const hill = { x: world.x, z: world.z, r: 80, h: 18 };
+      state.elevation.hills.push(hill);
+      state.selection = { kind: 'hill', index: state.elevation.hills.length - 1 };
+      updateSelectionForm();
+      render();
+      setMessage('Hill placed. Adjust radius/height in selection panel.');
+      return;
+    }
+
     if (state.tool === 'tree') {
       const at = { x: world.x, z: world.z };
       askAssetDetails('tree', 'Editor Tree').then(function (info) {
@@ -3747,6 +3941,12 @@
           obj.points[state.selection.vertex] = [world.x, world.z];
         }
       } else if (d.type === 'asset') {
+        const obj = getSelectedObject();
+        if (obj) {
+          obj.x = d.ox + (world.x - d.world.x);
+          obj.z = d.oz + (world.z - d.world.z);
+        }
+      } else if (d.type === 'hill') {
         const obj = getSelectedObject();
         if (obj) {
           obj.x = d.ox + (world.x - d.world.x);
@@ -4196,6 +4396,8 @@
         setMessage('Editor guide shown in the sidebar.');
       } else if (action === 'open-game') {
         window.open('index.html', '_blank');
+      } else if (action === 'merge-terrain') {
+        mergeSimilarTerrainAreas();
       }
     }
 
