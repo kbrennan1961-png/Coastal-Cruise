@@ -48,16 +48,21 @@
         lookX: 0, lookY: 0, handbrake: false, boost: false,
         camera: false, reset: false, prevVehicle: false, nextVehicle: false,
         help: false, map: false, music: false, radio: false, exit: false, start: false, horn: false,
-        spawn: false, menuLeft: false, menuRight: false, menuUp: false, menuDown: false
+        spawn: false, menuLeft: false, menuRight: false, menuUp: false, menuDown: false,
+        confirm: false
       };
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       let pad = null;
       for (let i = 0; i < pads.length; i++) {
-        if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
+        if (pads[i]) { pad = pads[i]; break; } // some browsers report connected inconsistently
       }
-      Gamepad.connected = !!pad;
+      Gamepad.connected = !!(pad && (pad.connected || pad.buttons.length || pad.axes.length));
       Gamepad.name = pad ? (pad.id || 'Controller') : '';
       if (!pad) { Gamepad._prev = {}; return out; }
+
+      // Compute edges once per button to avoid double-consumption.
+      const edge = (i) => Gamepad.edge(pad, i);
+      const pressed = (i) => Gamepad.pressed(pad, i);
 
       // Left stick: steering on X, lift (aircraft) or drive throttle on Y.
       const stickX = Gamepad.axis(pad.axes[0], 0.13);
@@ -83,32 +88,33 @@
       if (Math.abs(throttle) < 0.06 && out.lift !== 0) throttle = out.lift;
       out.throttle = U.clamp(throttle, -1, 1);
 
-      out.handbrake = Gamepad.pressed(pad, 0) || Gamepad.pressed(pad, 13); // A / D-down
-      out.boost = Gamepad.pressed(pad, 1);                                 // B / Circle
+      const dUp = edge(12);
+      const dDown = edge(13);
+      const dLeft = edge(14);
+      const dRight = edge(15);
+      const lb = edge(4);
+      const rb = edge(5);
 
-      out.camera = Gamepad.edge(pad, 2);  // X / Square
-      out.reset = Gamepad.edge(pad, 3);   // Y / Triangle
-      const lb = Gamepad.edge(pad, 4), dLeft = Gamepad.edge(pad, 14);
-      const rb = Gamepad.edge(pad, 5), dRight = Gamepad.edge(pad, 15);
+      out.handbrake = pressed(0) || pressed(13) || pressed(2); // A / D-down / X as fallback
+      out.boost = pressed(1) || pressed(5);                     // B / RB as fallback
+
+      out.camera = edge(2);  // X / Square
+      out.reset = edge(3);   // Y / Triangle
       out.prevVehicle = lb || dLeft;
       out.nextVehicle = rb || dRight;
-      const menuLeft = dLeft || Gamepad.axis(pad.axes[0], 0.45) < -0.5;
-      const menuRight = dRight || Gamepad.axis(pad.axes[0], 0.45) > 0.5;
-      const menuUp = Gamepad.edge(pad, 12) || Gamepad.axis(pad.axes[1], 0.45) < -0.5;
-      const menuDown = Gamepad.edge(pad, 13) || Gamepad.axis(pad.axes[1], 0.45) > 0.5;
-      out.menuLeft = menuLeft;
-      out.menuRight = menuRight;
-      out.menuUp = menuUp;
-      out.menuDown = menuDown;
-      out.help = Gamepad.edge(pad, 9);    // Start / Options
+      out.menuLeft = dLeft || Gamepad.axis(pad.axes[0], 0.45) < -0.5;
+      out.menuRight = dRight || Gamepad.axis(pad.axes[0], 0.45) > 0.5;
+      out.menuUp = dUp || Gamepad.axis(pad.axes[1], 0.45) < -0.5;
+      out.menuDown = dDown || Gamepad.axis(pad.axes[1], 0.45) > 0.5;
+      out.help = edge(9);    // Start / Options
+      out.confirm = edge(0); // A / Cross
       out.spawn = out.help;               // Start also confirms a waypoint spawn
-      out.confirm = Gamepad.edge(pad, 0); // A / Cross
       out.start = out.confirm || out.help; // A / Start begins the game
-      out.map = Gamepad.edge(pad, 8);     // Back / Select
-      out.music = Gamepad.edge(pad, 10);  // L3 - toggle music
-      out.radio = Gamepad.edge(pad, 12);  // D-pad up - next radio station
-      out.exit = Gamepad.edge(pad, 11);   // R3 - get out / get in
-      out.horn = Gamepad.edge(pad, 13);   // D-pad down - horn / pick up
+      out.map = edge(8);     // Back / Select
+      out.music = edge(10);  // L3 - toggle music
+      out.radio = dUp;       // D-pad up - next radio station
+      out.exit = edge(11);   // R3 - get out / get in
+      out.horn = dDown;      // D-pad down - horn / pick up
       return out;
     }
   });

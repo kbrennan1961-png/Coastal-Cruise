@@ -464,6 +464,9 @@
             };
           }
           IM.paintTerrain(IM.roads, IM.zones, IM.W, IM.H);
+          // Apply editor-drawn terrain areas (land/water/beach/grass) before
+          // the ground canvas/texture is built.
+          if (CC.applyTerrainAreas) CC.applyTerrainAreas(IM);
           // Move any baked home whose footprint (or front-yard fence) would
           // touch the asphalt, then drop the ones that cannot be moved safely.
           // Patched edits are already final, so leave them exactly as drawn.

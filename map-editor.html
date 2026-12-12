@@ -79,6 +79,13 @@
         <button class="menuItem" data-menu-tool="model">Place baked model <span class="shortcut">M</span></button>
         <button class="menuItem" data-menu-tool="trailer">Script trailer shot <span class="shortcut">K</span></button>
         <button class="menuItem" data-menu-tool="mission">Plan INAV waypoint mission <span class="shortcut">J</span></button>
+        <div class="menuSep"></div>
+        <button class="menuItem" data-menu-tool="land">Draw land (freehand)</button>
+        <button class="menuItem" data-menu-tool="grass">Draw grass (freehand)</button>
+        <button class="menuItem" data-menu-tool="beach">Draw beach (freehand)</button>
+        <button class="menuItem" data-menu-tool="water">Draw water (freehand)</button>
+        <button class="menuItem" data-menu-tool="magicSelect">Magic select (double-click, then G/W/B/L/T)</button>
+        <div class="menuSep"></div>
         <button class="menuItem" data-menu-tool="assetErase">Erase asset <span class="shortcut">X</span></button>
         <button class="menuItem" data-menu-tool="pan">Pan <span class="shortcut">H</span></button>
       </div>
@@ -99,11 +106,19 @@
   </nav>
 
   <header id="toolbar">
-    <div class="brand">COASTAL CRUISE <span>MAP EDITOR</span></div>
+    <div class="brand">3js Editor <span>MAP EDITOR</span></div>
     <div class="toolgroup" id="tools">
       <button class="tool active" data-tool="select" title="Select / move (V)">↖ <span>Select</span></button>
       <button class="tool" data-tool="road" title="Draw road polyline (B)">╱ <span>Road</span></button>
       <button class="tool" data-tool="roadErase" title="Erase / split road (E)">⌫ <span>Erase road</span></button>
+      <div class="sep"></div>
+      <button class="tool" data-tool="land" title="Draw land (freehand polygon) (L)">⬛ <span>Land</span></button>
+      <button class="tool" data-tool="grass" title="Draw grass (freehand polygon)">🟩 <span>Grass</span></button>
+      <button class="tool" data-tool="beach" title="Draw beach (freehand polygon)">🟨 <span>Beach</span></button>
+      <button class="tool" data-tool="water" title="Draw water (freehand polygon) (W)">🟦 <span>Water</span></button>
+      <button class="tool" data-tool="magicSelect" title="Magic select: double-click same-terrain area, then G/W/B/L/T to fill">✨ <span>Magic</span></button>
+      <div class="sep"></div>
+
       <button class="tool" data-tool="building" title="Drag to place a building (R)">▭ <span>Building</span></button>
       <button class="tool" data-tool="bridge" title="Drag to place a bridge + road (G)">≋ <span>Bridge</span></button>
       <button class="tool" data-tool="tree" title="Place a tree (T)">♣ <span>Tree</span></button>
@@ -155,7 +170,7 @@
   <!-- Pinned outside the scrollable toolbar so the view switch and export
        button are always visible in the upper-right corner, even on narrow
        windows. -->
-  <div id="viewToggleDock">
+  <div id="viewToggleDock" style="display:none">
     <button id="view2DBtn" class="toggle on" title="Toggle 2D editor / 3D preview (P)">▦ <span>2D / 3D</span></button>
     <button id="applyBtn" class="primary" title="Write the patch directly to js/MapEdits.js in the game folder">✔ <span>Apply to game</span></button>
   </div>

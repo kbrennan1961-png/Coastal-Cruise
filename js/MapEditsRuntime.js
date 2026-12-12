@@ -27,6 +27,7 @@
   // Mission patches are additive (version 1). The editor exports them through
   // patchData(); the runtime keeps a stable array for console-driven filming.
   CC.missions = Array.isArray(CC.mapEdits.missions) ? CC.mapEdits.missions : [];
+  CC.terrainAreas = Array.isArray(CC.mapEdits.terrainAreas) ? CC.mapEdits.terrainAreas : [];
 
   function clonePoint(p) { return [p[0], p[1]]; }
 
@@ -106,6 +107,168 @@
     // but expose them here so the patch is queryable from the game console.
     CC.trailerShots = Array.isArray(edits.trailerShots) ? edits.trailerShots : [];
     CC.missions = Array.isArray(edits.missions) ? edits.missions : [];
+    return true;
+  };
+
+  function pointInPoly(x, z, pts) {
+    // Ray casting on x/z polygon points [[x,z], ...]
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], zi = pts[i][1];
+      const xj = pts[j][0], zj = pts[j][1];
+      const intersect = ((zi > z) !== (zj > z)) &&
+        (x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function terrainAreaAt(x, z) {
+    const areas = CC.terrainAreas || [];
+    for (let i = areas.length - 1; i >= 0; i--) {
+      const a = areas[i];
+      const pts = a && a.points;
+      if (!Array.isArray(pts) || pts.length < 3) continue;
+      if (pointInPoly(x, z, pts)) return a.type || 'land';
+    }
+    return null;
+  }
+
+  // Paint editor-drawn terrain areas onto the baked terrain canvas/masks.
+  // Called after ImageMap.paintTerrain() / apply() so visual and class data match.
+  CC.applyTerrainAreas = function (IM) {
+    const areas = CC.terrainAreas || [];
+    if (!IM || !areas.length) return false;
+    const W = IM.W, H = IM.H;
+    if (!W || !H || !IM.ground || !IM.classes) return false;
+    const C = CC.C;
+    if (!C || !C.WORLD) return false;
+    const sx = W / (C.WORLD.maxX - C.WORLD.minX);
+    const sy = H / (C.WORLD.maxZ - C.WORLD.minZ);
+    const rgba = IM.ground;
+    const classes = IM.classes;
+    // CLS values mirror imagemap.js
+    const CLS = { NONE:0, ROAD:1, WATER:2, SAND:3, GRASS:4, BUILDING:5, FOREST:6, MARSH:7 };
+
+    // Precompute bboxes for speed.
+    const boxed = areas.map(function (a) {
+      const pts = (a && a.points) || [];
+      let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+      for (let i=0;i<pts.length;i++){ const p=pts[i]; if(!p) continue;
+        if(p[0]<minX) minX=p[0]; if(p[0]>maxX) maxX=p[0];
+        if(p[1]<minZ) minZ=p[1]; if(p[1]>maxZ) maxZ=p[1]; }
+      return { a:a, minX:minX, maxX:maxX, minZ:minZ, maxZ:maxZ };
+    }).filter(function(b){ return isFinite(b.minX) && b.a && Array.isArray(b.a.points) && b.a.points.length>=3; });
+    if (!boxed.length) return false;
+
+    function noise2(x, y) {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return n - Math.floor(n);
+    }
+
+    for (let y = 0; y < H; y++) {
+      const wz = C.WORLD.minZ + (y + 0.5) / sy;
+      for (let bi = 0; bi < boxed.length; bi++) {
+        const b = boxed[bi];
+        if (wz < b.minZ || wz > b.maxZ) continue;
+        // scan x range
+        const x0 = Math.max(0, Math.floor((b.minX - C.WORLD.minX) * sx));
+        const x1 = Math.min(W - 1, Math.ceil((b.maxX - C.WORLD.minX) * sx));
+        for (let x = x0; x <= x1; x++) {
+          const wx = C.WORLD.minX + (x + 0.5) / sx;
+          if (wx < b.minX || wx > b.maxX) continue;
+          if (!pointInPoly(wx, wz, b.a.points)) continue;
+          const i = y * W + x;
+          const p = i * 4;
+          const jitter = ((i * 7 + y * 13) % 11) - 5;
+          const type = b.a.type || 'land';
+          if (type === 'water') {
+            classes[i] = CLS.WATER;
+            // water-like blue; keep some variation
+            const shallow = 0.35;
+            rgba[p] = 30 + shallow * 44 + jitter * 0.4;
+            rgba[p + 1] = 88 + shallow * 60 + jitter * 0.4;
+            rgba[p + 2] = 126 + shallow * 48 + jitter * 0.4;
+            rgba[p + 3] = 255;
+          } else if (type === 'beach' || type === 'sand') {
+            classes[i] = CLS.SAND;
+            rgba[p] = 214 + jitter; rgba[p + 1] = 194 + jitter; rgba[p + 2] = 146 + jitter; rgba[p + 3] = 255;
+          } else if (type === 'grass') {
+            classes[i] = CLS.GRASS;
+            const fine = noise2(x, y), mid = noise2(x >> 2, y >> 2), broad = noise2(x >> 4, y >> 4);
+            const blade = fine > 0.93 ? 24 : (fine < 0.08 ? -20 : 0);
+            const shade = (mid - 0.5) * 30 + (broad - 0.5) * 24 + jitter * 0.7 + blade;
+            rgba[p] = 96 + shade; rgba[p + 1] = 149 + shade * 0.9; rgba[p + 2] = 61 + shade * 0.55; rgba[p + 3] = 255;
+          } else { // land / dirt / default
+            classes[i] = CLS.GRASS;
+            const fine = noise2(x, y), mid = noise2(x >> 2, y >> 2), broad = noise2(x >> 4, y >> 4);
+            const shade = (mid - 0.5) * 18 + (broad - 0.5) * 14 + jitter * 0.5;
+            rgba[p] = 118 + shade; rgba[p + 1] = 128 + shade * 0.9; rgba[p + 2] = 88 + shade * 0.6; rgba[p + 3] = 255;
+          }
+        }
+      }
+    }
+
+    // Rebuild water/land masks and distance fields so shoreline-dependent
+    // rendering/sampling stays consistent with the edited terrain.
+    if (typeof IM.distWater !== 'undefined' || typeof IM.distLand !== 'undefined') {
+      const n = W * H;
+      const waterMask = new Uint8Array(n);
+      const landMask = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        const w = classes[i] === CLS.WATER ? 1 : 0;
+        waterMask[i] = w;
+        landMask[i] = w ? 0 : 1;
+      }
+      // chamfer exists as a local function inside imagemap.js; if not exposed, skip distances.
+      if (typeof IM._chamfer === 'function') {
+        IM.distWater = IM._chamfer(waterMask, W, H);
+        IM.distLand = IM._chamfer(landMask, W, H);
+      } else if (typeof CC._chamfer === 'function') {
+        IM.distWater = CC._chamfer(waterMask, W, H);
+        IM.distLand = CC._chamfer(landMask, W, H);
+      }
+      // Store masks for debugging/tools.
+      IM._waterMask = waterMask;
+      IM._landMask = landMask;
+    }
+
+    // Refresh the THREE texture if it exists.
+    if (IM.texture) {
+      // If the texture was built from a canvas, redraw it from the RGBA buffer.
+      if (IM.groundCanvas && IM.groundCanvas.getContext) {
+        const ctx = IM.groundCanvas.getContext('2d');
+        const img = ctx.createImageData(W, H);
+        img.data.set(rgba);
+        ctx.putImageData(img, 0, 0);
+      }
+      IM.texture.needsUpdate = true;
+    }
+
+    // Patch inWater so gameplay water matches editor terrain areas.
+    // Land/grass/beach areas override water; water areas add water.
+    if (!IM._terrainAreaPatched) {
+      const baseInWater = IM.inWater ? IM.inWater.bind(IM) : null;
+      IM.inWater = function (x, z) {
+        const t = terrainAreaAt(x, z);
+        if (t === 'water') return true;
+        if (t === 'land' || t === 'grass' || t === 'beach' || t === 'sand') return false;
+        return baseInWater ? baseInWater(x, z) : false;
+      };
+      // Also patch coast.isWater if it delegates differently.
+      if (CC.coast && !CC.coast._terrainAreaPatched && typeof CC.coast.isWater === 'function') {
+        const baseCoastIsWater = CC.coast.isWater.bind(CC.coast);
+        CC.coast.isWater = function (x, z) {
+          const t = terrainAreaAt(x, z);
+          if (t === 'water') return true;
+          if (t === 'land' || t === 'grass' || t === 'beach' || t === 'sand') return false;
+          return baseCoastIsWater(x, z);
+        };
+        CC.coast._terrainAreaPatched = true;
+      }
+      IM._terrainAreaPatched = true;
+    }
+
     return true;
   };
 

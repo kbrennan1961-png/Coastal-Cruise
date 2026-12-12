@@ -22,6 +22,11 @@
     model: 'Model: click to place a baked Blender/baked model from the brush list.',
     trailer: 'Trailer: click a start point, then a finish point to script a road-following or straight-flight shot.',
     mission: 'Mission: click to add an INAV waypoint; drag an existing waypoint to move it. Double-click to edit.',
+    land: 'Land: click/drag to draw a land polygon. Double-click or Enter to finish, Esc to cancel.',
+    grass: 'Grass: click/drag to draw a grass polygon. Double-click or Enter to finish, Esc to cancel.',
+    beach: 'Beach: click/drag to draw a beach/sand polygon. Double-click or Enter to finish, Esc to cancel.',
+    water: 'Water: click/drag to draw a water polygon. Double-click or Enter to finish, Esc to cancel.',
+    magicSelect: 'Magic select: double-click a same-terrain area to select it (dashed outline). Then press G=grass, W=water, B=beach, L=land, T=trees. Esc clears selection.',
     pan: 'Pan: drag the map. Middle mouse or Space+drag also pans.'
   };
 
@@ -204,14 +209,16 @@
     gameName: '',
     mapName: 'Coastal Cruise',
     roads: [], buildings: [], landmarks: [], challenges: [], assets: [], trailerShots: [],
+    terrainAreas: [],
     missions: [], missionEditIndex: -1, wpEditIndex: -1,
     trailerDraft: null, shotEditIndex: -1, transformMode: 'view', transformBase: null,
     elevation: { hills: [], points: [], grid: null },
     view: { scale: 1, tx: 0, ty: 0 },
     tool: 'select',
     grid: true,
-    layers: { roads: true, buildings: true, landmarks: true, custom: true, elevation: true },
+    layers: { roads: true, buildings: true, landmarks: true, custom: true, elevation: true, terrain: true },
     selection: null,
+    magicSelection: null,
     draft: null,
     drag: null,
     mouse: { sx: 0, sy: 0, wx: 0, wz: 0, inside: false },
@@ -356,6 +363,7 @@
     state.landmarks = clone(patch && Array.isArray(patch.landmarks) ? patch.landmarks : baked.landmarks);
     state.challenges = clone(patch && Array.isArray(patch.challenges) ? patch.challenges : baked.challenges);
     state.trailerShots = clone(patch && Array.isArray(patch.trailerShots) ? patch.trailerShots : []);
+    state.terrainAreas = clone(patch && Array.isArray(patch.terrainAreas) ? patch.terrainAreas : (CC.terrainAreas || []));
     state.missions = clone(patch && Array.isArray(patch.missions)
       ? patch.missions : (CC.missions || []));
     state.missions.forEach(normalizeMission);
@@ -756,7 +764,40 @@
   }
 
   function drawDraft() {
-    if (!state.draft || state.draft.length === 0) return;
+    if (!state.draft) return;
+    // Terrain draft (object)
+    if (state.draft.kind === 'terrain') {
+      const pts = state.draft.points || [];
+      if (pts.length === 0) return;
+      const color = terrainColor(state.draft.type);
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color + '33';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      pts.forEach(function (p, i) {
+        const s = worldToScreen(p[0], p[1]);
+        if (i === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
+      });
+      // preview line to cursor
+      const cur = worldToScreen(state.mouse.wx, state.mouse.wz);
+      ctx.lineTo(cur.x, cur.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      pts.forEach(function (p) {
+        const s = worldToScreen(p[0], p[1]);
+        ctx.fillRect(s.x - 3, s.y - 3, 6, 6);
+      });
+      ctx.restore();
+      return;
+    }
+
+    // Road draft (array)
+    if (!state.draft.length) return;
     const pts = state.draft.concat([[state.mouse.wx, state.mouse.wz]]);
     ctx.save();
     ctx.strokeStyle = '#f2b35c';
@@ -774,6 +815,58 @@
       const s = worldToScreen(p[0], p[1]);
       ctx.fillRect(s.x - 3, s.y - 3, 6, 6);
     });
+    ctx.restore();
+  }
+
+  function drawTerrainAreas() {
+    const areas = state.terrainAreas || [];
+    if (!areas.length) return;
+    ctx.save();
+    for (let i = 0; i < areas.length; i++) {
+      const a = areas[i];
+      const pts = a && a.points;
+      if (!pts || pts.length < 3) continue;
+      const color = terrainColor(a.type);
+      ctx.beginPath();
+      for (let j = 0; j < pts.length; j++) {
+        const s = worldToScreen(pts[j][0], pts[j][1]);
+        if (j === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = color + '55';
+      ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([]);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawMagicSelection() {
+    const sel = state.magicSelection;
+    if (!sel || !sel.contour || sel.contour.length < 2) return;
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < sel.contour.length; i++) {
+      const p = sel.contour[i];
+      const s = worldToScreen(p[0], p[1]);
+      if (i === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.stroke();
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.lineDashOffset = 5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fill();
     ctx.restore();
   }
 
@@ -873,10 +966,12 @@
     }
     drawGrid();
     drawElevation();
+    drawTerrainAreas();
     if (state.layers.roads) drawRoads();
     drawAssets();
     drawShapePreview();
     drawDraft();
+    drawMagicSelection();
     drawTrailerShots();
     drawMissions();
     drawSelection();
@@ -975,6 +1070,7 @@
       roads: clone(state.roads), buildings: clone(state.buildings),
       landmarks: clone(state.landmarks), challenges: clone(state.challenges),
       assets: clone(state.assets), trailerShots: clone(state.trailerShots),
+      terrainAreas: clone(state.terrainAreas || []),
       missions: clone(state.missions),
       elevation: clone(state.elevation)
     };
@@ -993,12 +1089,14 @@
     state.challenges = clone(s.challenges);
     state.assets = clone(s.assets || []);
     state.trailerShots = clone(s.trailerShots || []);
+    state.terrainAreas = clone(s.terrainAreas || []);
     state.missions = clone(s.missions || []);
     state.missions.forEach(normalizeMission);
     state.missionEditIndex = state.missions.length ? Math.min(
       Math.max(0, state.missionEditIndex), state.missions.length - 1) : -1;
     state.elevation = clone(s.elevation || { hills: [], points: [], grid: null });
     state.selection = null;
+    state.magicSelection = null;
     state.draft = null;
     state.drag = null;
     $('draftHint').hidden = true;
@@ -1157,6 +1255,272 @@
     setMessage('Deleted.');
   }
 
+  /* ---------- terrain / magic select ---------- */
+  function terrainColor(type) {
+    return type === 'water' ? '#2f8fd8'
+      : type === 'beach' ? '#e7d59a'
+      : type === 'grass' ? '#6fb06a'
+      : '#b7a98a'; // land
+  }
+
+  function finishTerrain() {
+    const d = state.draft;
+    if (!d || d.kind !== 'terrain' || !Array.isArray(d.points) || d.points.length < 3) {
+      state.draft = null;
+      $('draftHint').hidden = true;
+      render();
+      return;
+    }
+    pushUndo();
+    state.terrainAreas.push({
+      id: 'terrain_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      type: d.type || 'land',
+      points: clone(d.points)
+    });
+    state.draft = null;
+    $('draftHint').hidden = true;
+    setMessage('Terrain area added: ' + (state.terrainAreas[state.terrainAreas.length - 1].type) + '.');
+    render();
+  }
+
+  function clearMagicSelection() {
+    state.magicSelection = null;
+    render();
+  }
+
+  function worldToImagePx(wx, wz) {
+    const IM = CC.ImageMap;
+    const W = (IM && IM.W) || 0, H = (IM && IM.H) || 0;
+    const b = bounds();
+    if (!W || !H) return null;
+    const x = Math.floor((wx - b.minX) / (b.maxX - b.minX) * W);
+    const y = Math.floor((wz - b.minZ) / (b.maxZ - b.minZ) * H);
+    if (x < 0 || y < 0 || x >= W || y >= H) return null;
+    return { x: x, y: y, W: W, H: H };
+  }
+
+  function imagePxToWorld(ix, iy) {
+    const IM = CC.ImageMap;
+    const W = (IM && IM.W) || 0, H = (IM && IM.H) || 0;
+    const b = bounds();
+    return {
+      x: b.minX + (ix + 0.5) / W * (b.maxX - b.minX),
+      z: b.minZ + (iy + 0.5) / H * (b.maxZ - b.minZ)
+    };
+  }
+
+  function getTerrainClassAtPixel(ix, iy) {
+    const IM = CC.ImageMap;
+    if (!IM || !IM.classes || !IM.W || !IM.H) return -1;
+    if (ix < 0 || iy < 0 || ix >= IM.W || iy >= IM.H) return -1;
+    return IM.classes[iy * IM.W + ix];
+  }
+
+  function magicSelectAt(wx, wz) {
+    const IM = CC.ImageMap;
+    if (!IM || !IM.classes || !IM.W || !IM.H) {
+      setMessage('Magic select unavailable: map image not loaded.');
+      return;
+    }
+    const p = worldToImagePx(wx, wz);
+    if (!p) { setMessage('Click inside the map.'); return; }
+    const W = p.W, H = p.H;
+    const target = getTerrainClassAtPixel(p.x, p.y);
+    if (target < 0) { setMessage('No terrain data at that point.'); return; }
+
+    // Flood fill (4-connected) on class grid. Limit size to avoid hangs.
+    const maxCells = 300000;
+    const stack = [p.x, p.y];
+    const visited = new Uint8Array(W * H);
+    const mask = new Uint8Array(W * H);
+    let count = 0;
+    let minX = p.x, maxX = p.x, minY = p.y, maxY = p.y;
+    while (stack.length) {
+      const y = stack.pop();
+      const x = stack.pop();
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const idx = y * W + x;
+      if (visited[idx]) continue;
+      visited[idx] = 1;
+      if (IM.classes[idx] !== target) continue;
+      mask[idx] = 1;
+      count++;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (count > maxCells) { setMessage('Selection too large. Try a smaller area.'); return; }
+      stack.push(x + 1, y);
+      stack.push(x - 1, y);
+      stack.push(x, y + 1);
+      stack.push(x, y - 1);
+    }
+    if (!count) { setMessage('No area selected.'); return; }
+
+    // Extract a simple boundary polyline by marching around mask edges.
+    // Collect edge segments (cell edges) and stitch into contours.
+    const segments = [];
+    function isOn(x, y) { return x >= 0 && y >= 0 && x < W && y < H && mask[y * W + x] === 1; }
+    // Scan for boundary edges; store as directed edges in image-pixel corner coords.
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (!isOn(x, y)) continue;
+        if (!isOn(x, y - 1)) segments.push([x, y, x + 1, y]);         // top
+        if (!isOn(x + 1, y)) segments.push([x + 1, y, x + 1, y + 1]); // right
+        if (!isOn(x, y + 1)) segments.push([x + 1, y + 1, x, y + 1]); // bottom
+        if (!isOn(x - 1, y)) segments.push([x, y + 1, x, y]);         // left
+      }
+    }
+    // Stitch segments into a contour (simple greedy chaining).
+    const contour = stitchSegments(segments);
+    const worldPts = contour.map(function (pt) { return [imagePxToWorld(pt[0], pt[1]).x, imagePxToWorld(pt[0], pt[1]).z]; });
+    // Simplify contour to keep it manageable.
+    const simplified = simplifyContour(worldPts, 0.8);
+
+    state.magicSelection = {
+      mask: mask, W: W, H: H,
+      minX: minX, maxX: maxX, minY: minY, maxY: maxY,
+      targetClass: target,
+      contour: simplified,
+      count: count
+    };
+    setMessage('Magic selection: ' + count + ' px (' + simplified.length + ' pts). Press G=grass, W=water, B=beach, L=land, T=trees. Esc to clear.');
+    render();
+  }
+
+  function stitchSegments(segments) {
+    // Build map from start key to segments
+    const map = new Map();
+    function key(x, y) { return x + ',' + y; }
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i];
+      const k = key(s[0], s[1]);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k).push(s);
+    }
+    const used = new Uint8Array(segments.length);
+    // index segments for used tracking by identity is tricky; use object wrapper
+    const items = segments.map(function (s, i) { return { s: s, i: i, used: false }; });
+    const map2 = new Map();
+    for (let i = 0; i < items.length; i++) {
+      const k = key(items[i].s[0], items[i].s[1]);
+      if (!map2.has(k)) map2.set(k, []);
+      map2.get(k).push(items[i]);
+    }
+    // Find largest contour
+    let best = [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].used) continue;
+      const contour = [];
+      let cur = items[i];
+      const startK = key(cur.s[0], cur.s[1]);
+      let guard = 0;
+      while (cur && !cur.used && guard++ < 200000) {
+        cur.used = true;
+        contour.push([cur.s[0], cur.s[1]]);
+        const nk = key(cur.s[2], cur.s[3]);
+        if (nk === startK) break;
+        const candidates = map2.get(nk) || [];
+        let next = null;
+        for (let j = 0; j < candidates.length; j++) {
+          if (!candidates[j].used) { next = candidates[j]; break; }
+        }
+        cur = next;
+      }
+      if (contour.length > best.length) best = contour;
+    }
+    return best;
+  }
+
+  function simplifyContour(points, tolerance) {
+    if (points.length <= 3) return points;
+    // Ramer-Douglas-Peucker
+    function perpDist(p, a, b) {
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const len2 = dx * dx + dz * dz;
+      if (len2 === 0) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+      let t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dz * t));
+    }
+    function rdp(pts) {
+      if (pts.length <= 2) return pts;
+      let maxD = 0, idx = 0;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const d = perpDist(pts[i], pts[0], pts[pts.length - 1]);
+        if (d > maxD) { maxD = d; idx = i; }
+      }
+      if (maxD > tolerance) {
+        const left = rdp(pts.slice(0, idx + 1));
+        const right = rdp(pts.slice(idx));
+        return left.slice(0, -1).concat(right);
+      }
+      return [pts[0], pts[pts.length - 1]];
+    }
+    // For a closed contour, split in half to avoid bad closure simplification.
+    if (points.length > 20) {
+      const mid = Math.floor(points.length / 2);
+      const a = rdp(points.slice(0, mid + 1));
+      const b = rdp(points.slice(mid).concat([points[0]]));
+      const out = a.slice(0, -1).concat(b.slice(0, -1));
+      return out.length >= 3 ? out : points;
+    }
+    return rdp(points.concat([points[0]])).slice(0, -1);
+  }
+
+  function fillMagicSelection(type) {
+    const sel = state.magicSelection;
+    if (!sel) { setMessage('No magic selection. Double-click an area with the Magic tool first.'); return; }
+    if (!type) return;
+    pushUndo();
+
+    if (type === 'trees') {
+      // Place trees scattered inside the selected mask.
+      const IM = CC.ImageMap;
+      const W = sel.W, H = sel.H;
+      const step = 6; // pixel step
+      let placed = 0;
+      for (let y = sel.minY; y <= sel.maxY; y += step) {
+        for (let x = sel.minX; x <= sel.maxX; x += step) {
+          if (!sel.mask[y * W + x]) continue;
+          // jitter
+          const jx = ((x * 13 + y * 7) % 5) - 2;
+          const jy = ((x * 3 + y * 17) % 5) - 2;
+          const wxp = imagePxToWorld(x + jx, y + jy);
+          state.assets.push({
+            id: 'edit_' + Date.now() + '_' + placed,
+            type: 'tree',
+            name: 'Magic tree',
+            description: '',
+            x: wxp.x,
+            z: wxp.z,
+            scale: 0.8 + (((x * 11 + y * 5) % 7) / 10)
+          });
+          placed++;
+          if (placed > 2000) break;
+        }
+        if (placed > 2000) break;
+      }
+      setMessage('Placed ' + placed + ' trees in selection.');
+      state.magicSelection = null;
+      updateSelectionForm(); render();
+      return;
+    }
+
+    // Terrain fill: create a terrain area from contour.
+    const contour = sel.contour && sel.contour.length >= 3 ? clone(sel.contour) : null;
+    if (!contour) {
+      setMessage('Selection contour too small to fill.');
+      return;
+    }
+    state.terrainAreas.push({
+      id: 'terrain_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      type: type,
+      points: contour
+    });
+    setMessage('Filled selection with ' + type + '.');
+    state.magicSelection = null;
+    render();
+  }
+
   /* ---------- tools ---------- */
   function uniqueRoadName(base) {
     let name = base, n = 2;
@@ -1166,7 +1530,7 @@
   }
 
   function finishRoad() {
-    if (!state.draft || state.draft.length < 2) {
+    if (!state.draft || !Array.isArray(state.draft) || state.draft.length < 2) {
       state.draft = null;
       $('draftHint').hidden = true;
       render();
@@ -1365,6 +1729,7 @@
       challenges: clone(state.challenges),
       assets: clone(state.assets),
       trailerShots: clone(state.trailerShots),
+      terrainAreas: clone(state.terrainAreas || []),
       missions: clone(state.missions)
     };
   }
@@ -3279,6 +3644,27 @@
       return;
     }
 
+    if (state.tool === 'land' || state.tool === 'grass' || state.tool === 'beach' || state.tool === 'water') {
+      if (!state.draft) {
+        state.draft = { kind: 'terrain', type: state.tool, points: [] };
+      }
+      const pts = state.draft.points;
+      const last = pts[pts.length - 1];
+      if (!last || Math.hypot(last[0] - world.x, last[1] - world.z) > 1.5) {
+        pts.push([world.x, world.z]);
+      }
+      $('draftHint').hidden = false;
+      $('draftHint').textContent = state.draft.type.toUpperCase() + ': ' + pts.length + ' point(s) — double-click or Enter to finish, Esc to cancel';
+      render();
+      return;
+    }
+
+    if (state.tool === 'magicSelect') {
+      // Single click does nothing; double-click selects.
+      setMessage('Magic select: double-click an area to select connected terrain. Then press G/W/B/L/T to fill, or Esc to clear.');
+      return;
+    }
+
     if (state.tool === 'tree') {
       const at = { x: world.x, z: world.z };
       askAssetDetails('tree', 'Editor Tree').then(function (info) {
@@ -3337,6 +3723,18 @@
     state.mouse.wx = world.x; state.mouse.wz = world.z;
     state.mouse.inside = true;
     $('coord').textContent = 'X ' + world.x.toFixed(1) + '   Z ' + world.z.toFixed(1);
+
+    // Freehand terrain drawing: append points while dragging.
+    if (!state.drag && state.draft && state.draft.kind === 'terrain' && (e.buttons & 1)) {
+      const pts = state.draft.points;
+      const last = pts[pts.length - 1];
+      if (!last || Math.hypot(last[0] - world.x, last[1] - world.z) > 2.0) {
+        pts.push([world.x, world.z]);
+        $('draftHint').hidden = false;
+        $('draftHint').textContent = state.draft.type.toUpperCase() + ': ' + pts.length + ' point(s) — double-click or Enter to finish, Esc to cancel';
+        render();
+      }
+    }
 
     const d = state.drag;
     if (d) {
@@ -3416,6 +3814,16 @@
 
   canvas.addEventListener('dblclick', function (e) {
     if (state.tool === 'road' && state.draft && state.draft.length >= 2) { finishRoad(); return; }
+    if (state.draft && state.draft.kind === 'terrain' && (state.tool === 'land' || state.tool === 'grass' || state.tool === 'beach' || state.tool === 'water')) {
+      finishTerrain();
+      return;
+    }
+    if (state.tool === 'magicSelect') {
+      const pos = pointerPos(e);
+      const world = snap(screenToWorld(pos.sx, pos.sy));
+      magicSelectAt(world.x, world.z);
+      return;
+    }
     if (state.tool === 'mission' || state.tool === 'select') {
       const pos = pointerPos(e);
       const hit = hitMissionWaypoint(pos.sx, pos.sy);
@@ -3479,8 +3887,10 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
     if (e.key === 'Enter' && state.tool === 'road') { finishRoad(); return; }
+    if (e.key === 'Enter' && state.draft && state.draft.kind === 'terrain') { finishTerrain(); return; }
     if (e.key === 'Escape') {
       state.draft = null; state.selection = null; state.trailerDraft = null;
+      state.magicSelection = null;
       $('draftHint').hidden = true;
       updateSelectionForm(); render();
       return;
@@ -3493,8 +3903,14 @@
       else { fitView(); render(); }
       return;
     }
-    const shortcuts = { v: 'select', b: 'road', e: 'roadErase', r: 'building', g: 'bridge', t: 'tree', w: 'paint', m: 'model', k: 'trailer', j: 'mission', x: 'assetErase', h: 'pan' };
     const k = e.key.toLowerCase();
+    // Magic-select fill keys (only when a selection exists).
+    if (state.magicSelection && (k === 'g' || k === 'w' || k === 'b' || k === 'l' || k === 't')) {
+      const fillMap = { g: 'grass', w: 'water', b: 'beach', l: 'land', t: 'trees' };
+      fillMagicSelection(fillMap[k]);
+      return;
+    }
+    const shortcuts = { v: 'select', b: 'road', e: 'roadErase', r: 'building', g: 'bridge', t: 'tree', w: 'paint', m: 'model', k: 'trailer', j: 'mission', x: 'assetErase', h: 'pan' };
     if (shortcuts[k]) {
       if (previewMode) setPreviewMode(false);
       setTool(shortcuts[k]);
