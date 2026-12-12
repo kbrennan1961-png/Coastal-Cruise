@@ -92,13 +92,6 @@
         "z": -525.3713084462543,
         "r": 80,
         "h": 18
-      },
-      // Elevation for neon city island land foundation - raises ground above water level
-      {
-        "x": 73,
-        "z": -1856,
-        "r": 400,
-        "h": 100
       }
     ],
     "points": [],
