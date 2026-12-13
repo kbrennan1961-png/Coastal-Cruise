@@ -132,8 +132,8 @@
     var scene = CC.Game.scene;
     var y = typeof CC.heightAt === 'function' ? CC.heightAt(PORTAL.x, PORTAL.z) : 0;
     var g = new THREE.Group();
-    // Raised two feet off the ground.
-    g.position.set(PORTAL.x, y + 0.6096, PORTAL.z);
+    // Raised three feet off the ground (2 ft + 1 ft).
+    g.position.set(PORTAL.x, y + 0.9144, PORTAL.z);
     g.name = 'PortalBridge';
 
     var dark = new THREE.MeshBasicMaterial({ color: 0x090014, fog: false });
