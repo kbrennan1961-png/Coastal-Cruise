@@ -561,14 +561,14 @@
       group.add(cap);
     });
 
-    // White edge stripes and centre dashes.
+    // White edge stripes and centre dashes, full length to the portal.
     [-1, 1].forEach(function (side) {
-      var stripe = new THREE.Mesh(new THREE.BoxGeometry(L - 4, 0.06, 0.7), stripeMat);
+      var stripe = new THREE.Mesh(new THREE.BoxGeometry(L - 0.6, 0.06, 0.7), stripeMat);
       stripe.position.set(0, midY + 0.45, side * (W / 2 - 1.3));
       stripe.rotation.z = slope;
       group.add(stripe);
     });
-    for (var uu = -L / 2 + 5; uu <= L / 2 - 5; uu += 10) {
+    for (var uu = -L / 2 + 2.5; uu <= L / 2 - 2.5; uu += 10) {
       var dash = new THREE.Mesh(new THREE.BoxGeometry(5, 0.06, 0.5), stripeMat);
       dash.position.set(uu, deckY(uu) + 0.45, 0);
       dash.rotation.z = slope;
@@ -605,10 +605,32 @@
       yellowLights.push(ym);
     }
 
+    // Two multicoloured portal light rings: outer turns clockwise, inner
+    // counter-clockwise, with random colour changes driven in updateAirstrip.
+    var palette = [0xff3b3b, 0x3bff6e, 0x3b9bff, 0xffd23b, 0xff3bd6, 0x3bfff2, 0xff8c3b];
+    var ringMats = [];
+    function makeRing(radius, count) {
+      var rg = new THREE.Group();
+      rg.position.set(PORTAL.x, baseIslandHeight(PORTAL.x, PORTAL.z) + 0.6, PORTAL.z);
+      for (var q = 0; q < count; q++) {
+        var ang = q / count * Math.PI * 2;
+        var rm = new THREE.MeshBasicMaterial({ color: palette[q % palette.length] });
+        var bulb2 = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), rm);
+        bulb2.position.set(Math.cos(ang) * radius, 0, Math.sin(ang) * radius);
+        rg.add(bulb2);
+        ringMats.push(rm);
+      }
+      scene.add(rg);
+      return rg;
+    }
+    var outerRing = makeRing(PORTAL.radius + 7, 28);
+    var innerRing = makeRing(PORTAL.radius - 6, 18);
+
     CC.World.airstripAnim = {
       count: N, cycle: 2.4,
       blue: blueLights, yellow: yellowLights,
-      dimBlue: dimBlue, litBlue: litBlue, dimYellow: dimYellow, litYellow: litYellow
+      dimBlue: dimBlue, litBlue: litBlue, dimYellow: dimYellow, litYellow: litYellow,
+      rings: { outer: outerRing, inner: innerRing, mats: ringMats, palette: palette }
     };
 
     if (CC.World.update && !CC.World._airstripWrapped) {
@@ -635,6 +657,17 @@
     var on = (time % 0.8) < 0.4;
     for (var j = 0; j < a.yellow.length; j++) {
       a.yellow[j].color.copy(on ? a.litYellow : a.dimYellow);
+    }
+    if (a.rings) {
+      // Clockwise from above is a negative Y rotation; inner ring spins the
+      // other way.
+      a.rings.outer.rotation.y = -time * 0.5;
+      a.rings.inner.rotation.y = time * 0.8;
+      var slot = Math.floor(time * 6);
+      for (var ri = 0; ri < a.rings.mats.length; ri++) {
+        var seed = (ri * 2654435761 + slot * 97) >>> 0;
+        a.rings.mats[ri].color.setHex(a.rings.palette[seed % a.rings.palette.length]);
+      }
     }
   }
 
