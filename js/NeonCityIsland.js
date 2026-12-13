@@ -56,6 +56,7 @@
   ];
   var DATA_CENTER_NAMES = ['Google', 'Oracle', 'Microsoft', 'Truth Social'];
   var DC_WINDOW_MATS = [];
+  var DC_FLAGS = [];
   // Only military vehicles belong on the island road network.
   var MILITARY_ONLY = true;
 
@@ -696,6 +697,17 @@
     if (CC.World.dataCenterTech) updateDataCenterTech(CC.World.dataCenterTech, time);
     updateRingTruck(time);
     updateParade(time);
+    // Waving flags: a travelling wave across each flag's vertices.
+    for (var fi = 0; fi < DC_FLAGS.length; fi++) {
+      var fg = DC_FLAGS[fi];
+      var fp = fg.geometry.attributes.position;
+      for (var vi = 0; vi < fp.count; vi++) {
+        var vx = fp.getX(vi);
+        var tt = (vx + 3) / 6;
+        fp.setZ(vi, Math.sin(tt * 5 - time * 5 + fi) * 0.45 * tt);
+      }
+      fp.needsUpdate = true;
+    }
   }
 
   /* ---------- data center rooftop technology ---------- */
@@ -1439,6 +1451,18 @@
           scene.add(s2);
         });
       }
+      // Flagpole with a large waving Iranian flag on the roof.
+      var poleX = x - w / 2 + 2.5, poleZ = z - dp / 2 + 2.5, poleH = 13;
+      var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, poleH, 6),
+        mat(0x9aa2a5, { metalness: 0.5 }));
+      pole.position.set(poleX, y + h + poleH / 2, poleZ);
+      scene.add(pole);
+      var flagMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 3.4, 8, 1),
+        new THREE.MeshLambertMaterial({ map: makeTruckFlagTexture(), side: THREE.DoubleSide }));
+      flagMesh.position.set(poleX + 3.05, y + h + poleH - 1.9, poleZ);
+      scene.add(flagMesh);
+      DC_FLAGS.push(flagMesh);
       DATA_CENTERS.push({ id: 'DATA_CENTER_' + (idx + 1), name: 'MASSIVE DATA CENTER', x: x, z: z, w: w, d: dp, h: h });
       addLandmark('Massive Data Center ' + (idx + 1), x, z, 'DATA CENTER', 'dataCenter');
     });
@@ -1452,15 +1476,6 @@
       var nz = cz - ISLAND.rz * (0.48 + (n % 5) * 0.055);
       if (islandN(nx, nz) < 0.88) addTree(scene, nx, nz, 0.8 + (n % 3) * 0.18);
     }
-
-    // Arabic signs + Iranian flags.
-    addSprite(scene, 'ARABIC_SIGN_AIRBASE', 'قاعدة جوية', cx, groundY + 12, cz - ISLAND.rz * 0.92, '#05080c', '#2ce8ff', 22);
-    addSprite(scene, 'ARABIC_SIGN_SHAHED', 'شاهد 136', SHAHED_ORIGIN.x, baseIslandHeight(SHAHED_ORIGIN.x, SHAHED_ORIGIN.z) + 9, SHAHED_ORIGIN.z, '#05080c', '#ffab3d', 18);
-    addSprite(scene, 'ARABIC_SIGN_BARRACKS', 'ثكنات', cx - 75, barracksY + 9, cz + 45, '#05080c', '#2ce8ff', 16);
-    addSprite(scene, 'ARABIC_SIGN_DATA_CENTER', 'مركز بيانات', cx + 36.33, baseIslandHeight(cx + 36.33, cz + 52.47) + 20, cz + 52.47, '#05080c', '#2ce8ff', 16);
-    addFlag(scene, 'IRANIAN_FLAG_1', cx + 32, groundY + 8, cz - ISLAND.rz * 0.92);
-    addFlag(scene, 'IRANIAN_FLAG_2', SHAHED_ORIGIN.x + 20, baseIslandHeight(SHAHED_ORIGIN.x + 20, SHAHED_ORIGIN.z) + 7, SHAHED_ORIGIN.z);
-    addFlag(scene, 'IRANIAN_FLAG_3', UFO_ORIGIN.x - 20, baseIslandHeight(UFO_ORIGIN.x - 20, UFO_ORIGIN.z) + 7, UFO_ORIGIN.z);
 
     addLandmark(ISLAND.name, cx, cz, 'PORTAL AIRBASE ISLAND', 'island');
     addLandmark('Shahed-136 Launch Area', SHAHED_ORIGIN.x, SHAHED_ORIGIN.z, 'SHAHED-136', 'shahedOrigin');
