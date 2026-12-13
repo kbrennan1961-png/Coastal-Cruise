@@ -651,7 +651,8 @@
     var head = ((time % a.cycle) / a.cycle) * n;
     for (var i = 0; i < a.blue.length; i++) {
       var bl = a.blue[i];
-      var d = (head - bl.i + n) % n;
+      // Reversed: the chase now runs from the high side back toward the portal.
+      var d = (bl.i - head + n) % n;
       var b = d < 0.7 ? 1 : Math.max(0, 1 - (d - 0.7) / 2.2);
       bl.mat.color.copy(a.dimBlue).lerp(a.litBlue, b);
     }
