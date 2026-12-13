@@ -315,7 +315,15 @@
       return (Number(height) || 0) * t * t;
     }
 
+    const island = CC.PortalIsland;
+    function inIsland(x, z) {
+      return !!(island && island.onIsland && island.onIsland(x, z));
+    }
+
     function extra(x, z) {
+      // The portal island has its own flat surface; the hill must not rise
+      // through it (it still shapes the terrain outside the island).
+      if (inIsland(x, z)) return 0;
       let add = 0;
       hills.forEach(function (h) { add += bump(x, z, h.x, h.z, h.h, h.r); });
       points.forEach(function (h) { add += bump(x, z, h.x, h.z, h.h, h.r || 25); });
@@ -337,10 +345,16 @@
     }
 
     const baseHeight = CC.heightAt;
-    CC.heightAt = function (x, z) { return baseHeight(x, z) + extra(x, z); };
+    CC.heightAt = function (x, z) {
+      if (inIsland(x, z) && island.heightAt) return island.heightAt(x, z);
+      return baseHeight(x, z) + extra(x, z);
+    };
     if (CC.groundHeightAt) {
       const baseGround = CC.groundHeightAt;
-      CC.groundHeightAt = function (x, z) { return baseGround(x, z) + extra(x, z); };
+      CC.groundHeightAt = function (x, z) {
+        if (inIsland(x, z) && island.groundHeightAt) return island.groundHeightAt(x, z);
+        return baseGround(x, z) + extra(x, z);
+      };
     }
     CC._mapElevationApplied = true;
   };

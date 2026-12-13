@@ -54,6 +54,8 @@
     { dx: -47.03, dz: -38.72, w: 34, d: 26, h: 28 },  // northwest
     { dx: 30, dz: -50, w: 34, d: 26, h: 28 }          // northeast
   ];
+  var DATA_CENTER_NAMES = ['Google', 'Oracle', 'Microsoft', 'Truth Social'];
+  var DC_WINDOW_MATS = [];
   // Only military vehicles belong on the island road network.
   var MILITARY_ONLY = true;
 
@@ -527,6 +529,12 @@
     // Height of the deck top at local distance u along the strip (-L/2..L/2).
     function deckY(u) { return S.lowY + (u + L / 2) / L * S.rise; }
     function worldXZ(u) { return [midX + cosY * u, midZ - sinY * u]; }
+    // True inside the ring-road corridor (so its passage stays open).
+    function nearRingRoad(x, z) {
+      var ra = ISLAND.rx * 0.84, rb = ISLAND.rz * 0.84;
+      var nn = Math.hypot((x - ISLAND.x) / ra, (z - ISLAND.z) / rb);
+      return Math.abs(nn - 1) * ((ra + rb) / 2) < 9;
+    }
 
     var group = new THREE.Group();
     group.name = 'DRONE_AIRSTRIP';
@@ -556,14 +564,18 @@
       for (var side = -1; side <= 1; side += 2) {
         var wall = new THREE.Mesh(new THREE.BoxGeometry(segL + 0.15, h, 0.9), wallMat);
         wall.position.set(u, ground + h / 2, side * (W / 2 - 0.45));
+        // Leave the ring road open so vehicles can drive underneath.
+        if (nearRingRoad(midX + cosY * u + sinY * (side * (W / 2 - 0.45)),
+                         midZ - sinY * u + cosY * (side * (W / 2 - 0.45)))) continue;
         wall.receiveShadow = true;
         group.add(wall);
       }
     }
-    // Solid end walls.
+    // Solid end walls, open where the ring road passes under.
     [-1, 1].forEach(function (end) {
       var ue = end * L / 2;
       var xze = worldXZ(ue);
+      if (nearRingRoad(xze[0], xze[1])) return;
       var groundE = Math.max(0.4, groundBelowAirstrip(xze[0], xze[1]));
       var hE = Math.max(0.8, deckY(ue) - 0.8 - groundE);
       var cap = new THREE.Mesh(new THREE.BoxGeometry(0.95, hE, W), wallMat);
@@ -682,12 +694,72 @@
       }
     }
     if (CC.World.dataCenterTech) updateDataCenterTech(CC.World.dataCenterTech, time);
+    updateRingTruck(time);
   }
 
   /* ---------- data center rooftop technology ---------- */
   function hash01(n) {
     var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
     return x - Math.floor(x);
+  }
+
+  // Black facade with a grid of windows; a random subset is lit and stays on
+  // at night.
+  function makeDataCenterWindowTexture(seed) {
+    var c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    var g = c.getContext('2d');
+    g.fillStyle = '#050608'; g.fillRect(0, 0, 128, 128);
+    var s = seed * 9301 + 49297;
+    function rnd() { s = (s * 9301 + 49297) % 233280; return s / 233280; }
+    for (var iy = 0; iy < 8; iy++) {
+      for (var ix = 0; ix < 8; ix++) {
+        var lit = rnd() < 0.45;
+        g.fillStyle = lit ? (rnd() < 0.5 ? '#cfeaff' : '#9fd4ff') : '#0a0d11';
+        g.fillRect(ix * 16 + 3, iy * 16 + 3, 10, 10);
+      }
+    }
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function companySignTexture(name) {
+    var c = document.createElement('canvas');
+    c.width = 1024; c.height = 256;
+    var g = c.getContext('2d');
+    g.fillStyle = '#04060a'; g.fillRect(0, 0, 1024, 256);
+    g.strokeStyle = '#2ce8ff'; g.lineWidth = 10; g.strokeRect(10, 10, 1004, 236);
+    g.fillStyle = '#eef6ff';
+    g.font = '700 108px system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(name.toUpperCase(), 512, 104);
+    g.fillStyle = '#2ce8ff';
+    g.font = '600 44px system-ui, sans-serif';
+    g.fillText('DATA CENTER', 512, 202);
+    var tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // Iranian flag with the emblem and Arabic writing, used on the ring truck.
+  function makeTruckFlagTexture() {
+    var c = document.createElement('canvas');
+    c.width = 256; c.height = 160;
+    var g = c.getContext('2d');
+    g.fillStyle = '#239f4a'; g.fillRect(0, 0, 256, 53);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 53, 256, 54);
+    g.fillStyle = '#da0000'; g.fillRect(0, 107, 256, 53);
+    g.fillStyle = '#da0000';
+    g.beginPath(); g.arc(54, 80, 10, 0, Math.PI * 2); g.fill();
+    g.fillRect(50, 64, 8, 32);
+    g.font = '700 34px serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('الله أكبر', 150, 81);
+    var tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
   }
 
   function makeSatelliteDish(radius) {
@@ -784,7 +856,7 @@
   // between them and frequent lightning strikes.
   function buildDataCenterTech(scene) {
     var cx = ISLAND.x, cz = ISLAND.z;
-    var tech = { arc: null, bolts: [], coilTops: [], flashMats: [] };
+    var tech = { arc: null, bolts: [], coilTops: [], flashMats: [], windowMats: DC_WINDOW_MATS };
     DATA_CENTERS.forEach(function (dc) {
       var roofY = baseIslandHeight(dc.x, dc.z) + dc.h;
       var dx = dc.x - cx, dz = dc.z - cz;
@@ -860,6 +932,78 @@
       }
       if (tech.flashMats[i]) tech.flashMats[i].emissiveIntensity = strike ? 3.5 : 0.4;
     }
+    // Window lights: a random set stays on at night.
+    var tod = (CC.Weather && typeof CC.Weather.timeOfDay === 'number') ? CC.Weather.timeOfDay : 0.5;
+    var night = tod < 0.25 || tod > 0.78;
+    for (var wi = 0; wi < tech.windowMats.length; wi++) {
+      tech.windowMats[wi].emissiveIntensity = night
+        ? 0.9 + 0.15 * Math.sin(time * 1.7 + wi * 2.1)
+        : 0.12;
+    }
+  }
+
+  // Tan Toyota-style pickup with a bed-mounted machine gun and an Iranian
+  // flag with Arabic writing, driving around the ring road forever.
+  function buildRingTruck(scene) {
+    var g = new THREE.Group();
+    g.name = 'RING_ROAD_TECHNICAL';
+    var tan = mat(0xc9a273, { roughness: 0.7, metalness: 0.2 });
+    var tanDark = mat(0xa8865c, { roughness: 0.8, metalness: 0.15 });
+    var dark = mat(0x242422);
+    var glass = mat(0x8fb4c4, { roughness: 0.15, metalness: 0.7 });
+    var gunMetal = mat(0x2f3436, { metalness: 0.7, roughness: 0.4 });
+    // Chassis, bed and cab.
+    g.add(boxMesh(1.9, 0.5, 4.6, tanDark, 0, 0.75, -0.1));
+    g.add(boxMesh(1.8, 0.55, 2.2, tan, 0, 1.15, -1.2));
+    g.add(boxMesh(0.12, 0.5, 2.2, tan, -0.9, 1.4, -1.2));
+    g.add(boxMesh(0.12, 0.5, 2.2, tan, 0.9, 1.4, -1.2));
+    g.add(boxMesh(1.8, 0.12, 0.12, tan, 0, 1.4, -2.3));
+    g.add(boxMesh(1.8, 0.95, 1.5, tan, 0, 1.45, 1.05));
+    g.add(boxMesh(1.6, 0.5, 0.08, glass, 0, 1.7, 1.78));
+    g.add(boxMesh(1.7, 0.55, 0.9, tan, 0, 1.15, 2.0));
+    g.add(boxMesh(1.9, 0.25, 0.3, dark, 0, 0.7, 2.45));
+    // Wheels.
+    var wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10);
+    [[-0.95, 1.5], [0.95, 1.5], [-0.95, -1.5], [0.95, -1.5]].forEach(function (p) {
+      var w = new THREE.Mesh(wheelGeo, dark);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(p[0], 0.5, p[1]);
+      g.add(w);
+    });
+    // Machine gun on the bed.
+    var mount = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.9, 6), gunMetal);
+    mount.position.set(0, 1.75, -0.9); g.add(mount);
+    g.add(boxMesh(0.35, 0.28, 0.8, gunMetal, 0, 2.2, -0.7));
+    var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.6, 6), gunMetal);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, 2.24, 0.4); g.add(barrel);
+    g.add(boxMesh(0.25, 0.3, 0.35, mat(0x4a4f2e), 0.25, 2.05, -1.0));
+    // Iranian flag with Arabic writing.
+    var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 6), mat(0x8a8f92));
+    pole.position.set(-0.86, 2.4, -2.25); g.add(pole);
+    var flag = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.2),
+      new THREE.MeshLambertMaterial({ map: makeTruckFlagTexture(), side: THREE.DoubleSide }));
+    flag.rotation.y = Math.PI / 2;
+    flag.position.set(-0.86, 3.3, -1.35);
+    g.add(flag);
+    CC.World.ringTruck = g;
+    CC.World.ringTruckFlag = flag;
+    scene.add(g);
+  }
+
+  function updateRingTruck(time) {
+    var tr = CC.World && CC.World.ringTruck;
+    if (!tr) return;
+    var a = ISLAND.rx * 0.84, b = ISLAND.rz * 0.84;
+    var th = time * 0.14;
+    var tx = ISLAND.x + Math.cos(th) * a, tz = ISLAND.z + Math.sin(th) * b;
+    // Always on the flat island road, even where the airstrip crosses above.
+    var ty = onIsland(tx, tz) ? baseIslandHeight(tx, tz) : (CC.heightAt ? CC.heightAt(tx, tz) : 0);
+    tr.position.set(tx, ty, tz);
+    tr.rotation.y = Math.atan2(-Math.sin(th) * a, Math.cos(th) * b);
+    if (CC.World.ringTruckFlag) {
+      CC.World.ringTruckFlag.rotation.z = Math.sin(time * 5.3) * 0.08;
+    }
   }
 
   function build(scene) {
@@ -902,6 +1046,8 @@
 
     // Sloped drone landing strip over the east-west street.
     buildAirstrip(scene);
+    // Machine-gun pickup circling the ring road.
+    buildRingTruck(scene);
 
     // Russian jets on the runway.
     addJet(scene, 'RUSSIAN_JET_A', cx - 45, cz - 12, 0.04);
@@ -917,15 +1063,30 @@
     for (var b = 0; b < 4; b++) addBox(scene, 'BARRACKS_HUT_' + b, cx - 90 + b * 9, barracksY + 2.2, cz + 66, 7, 4.4, 6, mat(0x5f674e));
     addLandmark('Barracks', cx - 75, cz + 45, 'BARRACKS', 'barracks');
 
-    // Massive data centers.
+    // Massive data centers: black facades full of windows, big lit company
+    // signs. Window lights stay on at night.
     DATA_CENTER_SPOTS.forEach(function (spot, idx) {
       var x = cx + spot.dx, z = cz + spot.dz;
       var y = baseIslandHeight(x, z);
       var w = spot.w, dp = spot.d, h = spot.h;
-      addBox(scene, 'MASSIVE_DATA_CENTER_' + (idx + 1), x, y + h / 2, z, w, h, dp, mat(0x101820, { metalness: 0.75, emissive: 0x2ce8ff, emissiveIntensity: 0.08 }));
+      var winTex = makeDataCenterWindowTexture(idx + 1);
+      winTex.repeat.set(2, 2);
+      var dcMat = new THREE.MeshStandardMaterial({
+        color: 0x0a0b0d, roughness: 0.45, metalness: 0.6,
+        map: winTex, emissiveMap: winTex, emissive: 0xcfe8ff, emissiveIntensity: 0.12
+      });
+      DC_WINDOW_MATS.push(dcMat);
+      addBox(scene, 'MASSIVE_DATA_CENTER_' + (idx + 1), x, y + h / 2, z, w, h, dp, dcMat);
       addBox(scene, 'DATA_CENTER_ROOF_RACK_' + (idx + 1), x, y + h + 1, z, w * 0.75, 1.5, dp * 0.55, mat(0x03080d, { metalness: 0.65 }), false);
       var ring = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.18, 8, 32), new THREE.MeshBasicMaterial({ color: 0x2ce8ff, transparent: true, opacity: 0.45 }));
       ring.name = 'DATA_CENTER_GLOW_' + (idx + 1); ring.position.set(x, y + h * 0.5, z + dp / 2 + 0.2); ring.rotation.x = Math.PI / 2; scene.add(ring);
+      var signBack = new THREE.Mesh(new THREE.BoxGeometry(25.5, 7, 0.5), mat(0x0c0f12));
+      signBack.position.set(x, y + h - 5, z + dp / 2 + 0.05);
+      scene.add(signBack);
+      var sign = new THREE.Mesh(new THREE.PlaneGeometry(24, 6),
+        new THREE.MeshBasicMaterial({ map: companySignTexture(DATA_CENTER_NAMES[idx] || 'DATA CENTER') }));
+      sign.position.set(x, y + h - 5, z + dp / 2 + 0.32);
+      scene.add(sign);
       DATA_CENTERS.push({ id: 'DATA_CENTER_' + (idx + 1), name: 'MASSIVE DATA CENTER', x: x, z: z, w: w, d: dp, h: h });
       addLandmark('Massive Data Center ' + (idx + 1), x, z, 'DATA CENTER', 'dataCenter');
     });
@@ -1066,6 +1227,14 @@
     signs: SIGNS,
     onIsland: onIsland,
     islandHeight: baseIslandHeight,
+    // Composite height used inside the island: airstrip deck where covered,
+    // otherwise the flat island surface.
+    heightAt: function (x, z) {
+      var a = airstripTopAt(x, z);
+      return a != null ? a : baseIslandHeight(x, z);
+    },
+    // Flat island surface only (terrain mesh under the airstrip).
+    groundHeightAt: baseIslandHeight,
     build: build,
     applyPatch: applyPatch
   };
