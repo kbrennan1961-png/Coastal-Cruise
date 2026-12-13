@@ -576,11 +576,12 @@
     }
 
     // Blue landing lights on both edges, sequenced toward the high side.
+    // They span end to end so the chain reaches the portal.
     var blueLights = [];
-    var N = 12;
+    var N = 13;
     var dimBlue = new THREE.Color(0x0b2c4d), litBlue = new THREE.Color(0x5fc4ff);
     for (var i = 0; i < N; i++) {
-      var ul = -L / 2 + (i + 0.5) * L / N;
+      var ul = -L / 2 + i * L / (N - 1);
       var yl = deckY(ul) + 0.65;
       for (var side2 = -1; side2 <= 1; side2 += 2) {
         var lm = new THREE.MeshBasicMaterial({ color: dimBlue.clone() });
