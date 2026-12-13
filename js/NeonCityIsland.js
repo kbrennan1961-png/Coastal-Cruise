@@ -611,8 +611,8 @@
     var ringMats = [];
     function makeRing(radius, count) {
       var rg = new THREE.Group();
-      // Slightly above the runway deck at the portal end, plus 2 ft.
-      rg.position.set(PORTAL.x, S.lowY + 0.25 + 0.6096, PORTAL.z);
+      // Above the runway deck at the portal end: 2 ft + 3 ft.
+      rg.position.set(PORTAL.x, S.lowY + 0.25 + 1.524, PORTAL.z);
       for (var q = 0; q < count; q++) {
         var ang = q / count * Math.PI * 2;
         var rm = new THREE.MeshBasicMaterial({ color: palette[q % palette.length] });
