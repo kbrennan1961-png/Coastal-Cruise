@@ -49,9 +49,9 @@
   // Offsets are relative to the island centre; every footprint stays inside
   // the ring road (0.84 of the island radii).
   var DATA_CENTER_SPOTS = [
-    { dx: -36.33, dz: 52.47, w: 42, d: 30, h: 34 },   // southwest
-    { dx: 36.33, dz: 52.47, w: 34, d: 26, h: 28 },    // southeast
-    { dx: -61.48, dz: -50.62, w: 34, d: 26, h: 28 },  // northwest
+    { dx: -30.7, dz: 44.34, w: 42, d: 30, h: 34 },    // southwest
+    { dx: 32.7, dz: 47.22, w: 34, d: 26, h: 28 },     // southeast
+    { dx: -47.03, dz: -38.72, w: 34, d: 26, h: 28 },  // northwest
     { dx: 30, dz: -50, w: 34, d: 26, h: 28 }          // northeast
   ];
   // Only military vehicles belong on the island road network.
