@@ -34,6 +34,24 @@
   // every platoon member, so the marching platoons do not multiply hundreds of
   // tiny MeshLambertMaterials and BoxGeometries.
   let soldierAssetsCache = null;
+  let iranianFlagMatCache = null;
+  function iranianFlagMat() {
+    if (iranianFlagMatCache) return iranianFlagMatCache;
+    const c = document.createElement('canvas');
+    c.width = 160; c.height = 84;
+    const g = c.getContext('2d');
+    g.fillStyle = '#239f4a'; g.fillRect(0, 0, 160, 28);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 28, 160, 28);
+    g.fillStyle = '#da0000'; g.fillRect(0, 56, 160, 28);
+    // Simplified central emblem.
+    g.fillStyle = '#da0000';
+    g.beginPath(); g.arc(80, 42, 7, 0, Math.PI * 2); g.fill();
+    g.fillRect(76, 34, 8, 20);
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    iranianFlagMatCache = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
+    return iranianFlagMatCache;
+  }
   function flagCanvasTexture() {
     const c = document.createElement('canvas');
     c.width = 160; c.height = 84;
@@ -2374,8 +2392,9 @@
 
   /* ---------- military platoons ---------- */
   class Soldier {
-    constructor(scene, slot, lead) {
+    constructor(scene, slot, lead, opts) {
       const a = soldierAssets();
+      const o = opts || {};
       this.slot = slot;
       this.lead = lead;
       this.group = a.template.group.clone(true);
@@ -2394,7 +2413,7 @@
         const finial = new THREE.Mesh(a.geo.finial, a.mats.rifleMetal);
         finial.position.set(-0.62, 4.28, 0.18);
         this.group.add(finial);
-        this.flag = new THREE.Mesh(a.geo.flag, a.flagMat);
+        this.flag = new THREE.Mesh(a.geo.flag, o.flagMat || a.flagMat);
         this.flag.position.set(0.23, 3.78, 0.18);
         this.flag.castShadow = true;
         this.group.add(this.flag);
@@ -2411,6 +2430,11 @@
         rifle.add(magazine);
         rifle.position.set(0.22, 1.46, -0.28);
         rifle.rotation.set(-0.14, 0, -0.74);
+        if (o.shoulderRifle) {
+          // Rifle slung over the shoulder, barrel up behind the head.
+          rifle.position.set(0.34, 1.52, 0.02);
+          rifle.rotation.set(-0.5, 0.12, -0.28);
+        }
         rifle.castShadow = true;
         this.group.add(rifle);
       }
@@ -2566,6 +2590,85 @@
           this.rest = U.randRange(rng, 6, 11);
         }
         return;
+      }
+      this.placeMembers(dt, true);
+    }
+  }
+
+  // Iranian platoon that wanders the neon city island at random, staying off
+  // the runway and the raised airstrip. Two lead soldiers carry flags, the
+  // rest carry rifles over their shoulders.
+  class IslandPlatoon {
+    constructor(scene) {
+      this.time = 0;
+      this.s = 0;
+      this.speed = 2.2 * pace('walker');
+      this.lastPoint = null;
+      const formation = [
+        { trail: 0, lane: -1.15, lead: true },
+        { trail: 0, lane: 1.15, lead: true },
+        { trail: 3.4, lane: 1.3, lead: false },
+        { trail: 3.4, lane: -1.3, lead: false },
+        { trail: 6.8, lane: 1.3, lead: false },
+        { trail: 6.8, lane: -1.3, lead: false },
+        { trail: 10.2, lane: 1.3, lead: false },
+        { trail: 10.2, lane: -1.3, lead: false }
+      ];
+      const flagMat = iranianFlagMat();
+      this.members = formation.map(function (slot, i) {
+        const soldier = new Soldier(scene, i, slot.lead, {
+          flagMat: slot.lead ? flagMat : null,
+          shoulderRifle: !slot.lead
+        });
+        soldier.trail = slot.trail;
+        soldier.lane = slot.lane;
+        return soldier;
+      });
+      this.newPath();
+      this.placeMembers(0, false);
+    }
+
+    // Random point on the island, avoiding the runway and the airstrip deck.
+    islandPoint() {
+      const I = (CC.PortalIsland && CC.PortalIsland.ISLAND) || { x: 73, z: -1856, rx: 150, rz: 115 };
+      const R = (CC.PortalIsland && CC.PortalIsland.RUNWAY) || { x: I.x, z: I.z, length: 150, width: 28 };
+      const base = CC.PortalIsland && CC.PortalIsland.islandHeight;
+      for (let i = 0; i < 80; i++) {
+        const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * 0.86;
+        const x = I.x + Math.cos(a) * I.rx * r;
+        const z = I.z + Math.sin(a) * I.rz * r;
+        if (Math.abs(x - R.x) < R.length / 2 + 8 &&
+            Math.abs(z - R.z) < R.width / 2 + 8) continue;
+        if (base && CC.heightAt(x, z) - base(x, z) > 0.2) continue;
+        return { x: x, z: z };
+      }
+      return { x: I.x + I.rx * 0.75, z: I.z + I.rz * 0.6 };
+    }
+
+    newPath() {
+      const start = this.lastPoint || this.islandPoint();
+      const pts = [{ x: start.x, z: start.z }];
+      for (let i = 0; i < 6; i++) pts.push(this.islandPoint());
+      this.path = makeMarchPath(pts);
+      this.s = 0;
+    }
+
+    placeMembers(dt, moving) {
+      for (let i = 0; i < this.members.length; i++) {
+        const m = this.members[i];
+        const p = sampleMarchPath(this.path, this.s - m.trail);
+        const nx = -p.dz, nz = p.dx;
+        m.update(dt, p.x + nx * m.lane, p.z + nz * m.lane,
+          Math.atan2(p.dx, p.dz), moving, this.time);
+      }
+    }
+
+    update(dt) {
+      this.time += dt;
+      this.s += this.speed * dt;
+      if (this.s >= this.path.total) {
+        this.lastPoint = sampleMarchPath(this.path, this.path.total);
+        this.newPath();
       }
       this.placeMembers(dt, true);
     }
@@ -4621,6 +4724,12 @@
           NPCSystem.platoons.push(platoon);
           NPCSystem.soldiers.push.apply(NPCSystem.soldiers, platoon.members);
         }
+      }
+      // Iranian platoon marching randomly around the neon city island.
+      if (CC.PortalIsland) {
+        const islandPlatoon = new IslandPlatoon(scene);
+        NPCSystem.platoons.push(islandPlatoon);
+        NPCSystem.soldiers.push.apply(NPCSystem.soldiers, islandPlatoon.members);
       }
       // Aircraft circling overhead and boats plying the bay.
       for (let i = 0; i < 4; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'plane'));
