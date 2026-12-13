@@ -740,7 +740,7 @@
 
     // Massive data centers. Each is pulled 50 ft (15.24 m) toward the runway
     // so they no longer block the road.
-    var dcSpots = [[-36.33, 52.47], [36.33, 52.47], [-73.24, -60.31], [73.24, -60.31]];
+    var dcSpots = [[-36.33, 52.47], [36.33, 52.47], [-61.48, -50.62], [61.48, -50.62]];
     dcSpots.forEach(function (spot, idx) {
       var x = cx + spot[0], z = cz + spot[1];
       var y = baseIslandHeight(x, z);
