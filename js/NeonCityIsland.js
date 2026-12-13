@@ -44,6 +44,16 @@
     rise: 5,
     lowY: GROUND_Y + 1.8288   // deck raised 6 ft above the road surface
   };
+
+  // Data center layout, shared by the 3D builder and the map-editor export.
+  // Offsets are relative to the island centre; every footprint stays inside
+  // the ring road (0.84 of the island radii).
+  var DATA_CENTER_SPOTS = [
+    { dx: -36.33, dz: 52.47, w: 42, d: 30, h: 34 },   // southwest
+    { dx: 36.33, dz: 52.47, w: 34, d: 26, h: 28 },    // southeast
+    { dx: -61.48, dz: -50.62, w: 34, d: 26, h: 28 },  // northwest
+    { dx: 30, dz: -50, w: 34, d: 26, h: 28 }          // northeast
+  ];
   // Only military vehicles belong on the island road network.
   var MILITARY_ONLY = true;
 
@@ -671,6 +681,185 @@
         a.rings.mats[ri].color.setHex(a.rings.palette[seed % a.rings.palette.length]);
       }
     }
+    if (CC.World.dataCenterTech) updateDataCenterTech(CC.World.dataCenterTech, time);
+  }
+
+  /* ---------- data center rooftop technology ---------- */
+  function hash01(n) {
+    var x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function makeSatelliteDish(radius) {
+    var g = new THREE.Group();
+    var dishMat = new THREE.MeshStandardMaterial({
+      color: 0xd8dcda, roughness: 0.45, metalness: 0.5, side: THREE.DoubleSide
+    });
+    var dish = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.3), dishMat);
+    dish.rotation.x = Math.PI * 0.35;
+    g.add(dish);
+    var mast = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.3, radius * 0.42, 1.8, 10), mat(0x6b7377));
+    mast.position.y = -radius * 0.2;
+    g.add(mast);
+    var feed = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, radius * 0.8, 6), mat(0x8b9195));
+    feed.position.set(0, radius * 0.45, radius * 0.5);
+    feed.rotation.x = -0.9;
+    g.add(feed);
+    var horn = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 8), mat(0x9aa0a3));
+    horn.position.set(0, radius * 0.62, radius * 0.75);
+    horn.rotation.x = Math.PI;
+    g.add(horn);
+    return g;
+  }
+
+  function makeCellTower(height) {
+    var g = new THREE.Group();
+    var steel = mat(0xaeb4b6, { metalness: 0.6, roughness: 0.5 });
+    var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.85, height, 8), steel);
+    mast.position.y = height / 2;
+    g.add(mast);
+    for (var i = 0; i < 3; i++) {
+      var a = i / 3 * Math.PI * 2;
+      var panel = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.4, 1.3), mat(0xe8e8e4));
+      panel.position.set(Math.cos(a) * 0.95, height - 2.6, Math.sin(a) * 0.95);
+      panel.rotation.y = -a;
+      g.add(panel);
+    }
+    for (var k = 1; k <= 4; k++) {
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(0.75 - k * 0.1, 0.05, 6, 16), steel);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = height * k / 5;
+      g.add(ring);
+    }
+    var beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 5), new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+    beacon.position.y = height + 0.35;
+    g.add(beacon);
+    return g;
+  }
+
+  function makeNexradDome(radius) {
+    var g = new THREE.Group();
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.8, radius * 0.9, 2.4, 16), mat(0xcfd4d2));
+    base.position.y = 1.2;
+    g.add(base);
+    var dome = new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0xf2f4f1, roughness: 0.7, metalness: 0.1 }));
+    dome.position.y = 2.2;
+    g.add(dome);
+    return g;
+  }
+
+  function makeTeslaCoil(height) {
+    var g = new THREE.Group();
+    var base = new THREE.Mesh(new THREE.CylinderGeometry(height * 0.16, height * 0.22, height * 0.18, 12), mat(0x3a3f45));
+    base.position.y = height * 0.09;
+    g.add(base);
+    var copper = new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.9, roughness: 0.3 });
+    var primary = new THREE.Mesh(new THREE.CylinderGeometry(height * 0.12, height * 0.15, height * 0.1, 12), copper);
+    primary.position.y = height * 0.23;
+    g.add(primary);
+    var sec = new THREE.Mesh(new THREE.CylinderGeometry(height * 0.055, height * 0.07, height * 0.55, 12), mat(0x1e2a33));
+    sec.position.y = height * 0.55;
+    g.add(sec);
+    for (var i = 0; i < 12; i++) {
+      var r = new THREE.Mesh(new THREE.TorusGeometry(height * 0.064, 0.06, 5, 12), copper);
+      r.rotation.x = Math.PI / 2;
+      r.position.y = height * (0.31 + i * 0.038);
+      g.add(r);
+    }
+    var topMat = new THREE.MeshStandardMaterial({
+      color: 0xc9ced2, metalness: 0.85, roughness: 0.25,
+      emissive: 0xbfe8ff, emissiveIntensity: 0.4
+    });
+    var top = new THREE.Mesh(new THREE.SphereGeometry(height * 0.09, 12, 8), topMat);
+    top.position.y = height * 0.94;
+    g.add(top);
+    g.userData.top = new THREE.Vector3(0, height * 0.94, 0);
+    g.userData.flashMat = topMat;
+    return g;
+  }
+
+  // NE: dishes + cell towers. SE: NEXRAD dome. SW/NW: Tesla coils with arcs
+  // between them and frequent lightning strikes.
+  function buildDataCenterTech(scene) {
+    var cx = ISLAND.x, cz = ISLAND.z;
+    var tech = { arc: null, bolts: [], coilTops: [], flashMats: [] };
+    DATA_CENTERS.forEach(function (dc) {
+      var roofY = baseIslandHeight(dc.x, dc.z) + dc.h;
+      var dx = dc.x - cx, dz = dc.z - cz;
+      if (dx > 0 && dz < 0) {
+        // northeast
+        var d1 = makeSatelliteDish(5.2); d1.position.set(dc.x - 8, roofY, dc.z - 4); d1.rotation.y = 0.7; scene.add(d1);
+        var d2 = makeSatelliteDish(3.6); d2.position.set(dc.x + 9, roofY, dc.z + 5); d2.rotation.y = -1.2; scene.add(d2);
+        var t1 = makeCellTower(52); t1.position.set(dc.x - 2, roofY, dc.z + 6); scene.add(t1);
+        var t2 = makeCellTower(40); t2.position.set(dc.x + 10, roofY, dc.z - 6); scene.add(t2);
+      } else if (dx > 0 && dz > 0) {
+        // southeast
+        var dome = makeNexradDome(8); dome.position.set(dc.x, roofY, dc.z); scene.add(dome);
+      } else {
+        // southwest + northwest
+        var coil = makeTeslaCoil(24); coil.position.set(dc.x, roofY, dc.z); scene.add(coil);
+        tech.coilTops.push({ x: dc.x, y: roofY + coil.userData.top.y, z: dc.z });
+        tech.flashMats.push(coil.userData.flashMat);
+      }
+    });
+    if (tech.coilTops.length === 2) {
+      var arcGeo = new THREE.BufferGeometry();
+      arcGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3 * 13), 3));
+      var arc = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.95 }));
+      arc.visible = false;
+      scene.add(arc);
+      tech.arc = arc;
+      tech.coilTops.forEach(function (top, i) {
+        var geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(3 * 13), 3));
+        var line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffffff }));
+        line.visible = false;
+        scene.add(line);
+        tech.bolts.push({ line: line, top: top, phase: i * 0.9 });
+      });
+    }
+    CC.World.dataCenterTech = tech;
+  }
+
+  function setJaggedLine(line, ax, ay, az, bx, by, bz, seed, segs) {
+    var pos = line.geometry.attributes.position;
+    for (var i = 0; i <= segs; i++) {
+      var t = i / segs;
+      var fade = Math.sin(Math.PI * t);
+      var jx = (hash01(seed + i * 3.1) - 0.5) * 18 * fade;
+      var jz = (hash01(seed + i * 7.7) - 0.5) * 18 * fade;
+      pos.setXYZ(i, ax + (bx - ax) * t + jx, ay + (by - ay) * t, az + (bz - az) * t + jz);
+    }
+    pos.needsUpdate = true;
+    line.geometry.computeBoundingSphere();
+  }
+
+  function updateDataCenterTech(tech, time) {
+    if (tech.arc && tech.coilTops.length === 2) {
+      var slot = Math.floor(time * 12);
+      var on = hash01(slot * 0.73) < 0.7;
+      tech.arc.visible = on;
+      if (on) {
+        var a = tech.coilTops[0], b = tech.coilTops[1];
+        setJaggedLine(tech.arc, a.x, a.y, a.z, b.x, b.y, b.z, slot * 131.7, 12);
+      }
+    }
+    for (var i = 0; i < tech.bolts.length; i++) {
+      var bolt = tech.bolts[i];
+      var period = 2.3 + i * 0.7;
+      var tt = (time + bolt.phase) % period;
+      var strike = tt < 0.16;
+      bolt.line.visible = strike;
+      if (strike) {
+        var s = Math.floor((time + bolt.phase) / period * 1000);
+        setJaggedLine(bolt.line,
+          bolt.top.x + 10, bolt.top.y + 130, bolt.top.z + 6,
+          bolt.top.x, bolt.top.y, bolt.top.z, s * 7.3, 12);
+      }
+      if (tech.flashMats[i]) tech.flashMats[i].emissiveIntensity = strike ? 3.5 : 0.4;
+    }
   }
 
   function build(scene) {
@@ -728,13 +917,11 @@
     for (var b = 0; b < 4; b++) addBox(scene, 'BARRACKS_HUT_' + b, cx - 90 + b * 9, barracksY + 2.2, cz + 66, 7, 4.4, 6, mat(0x5f674e));
     addLandmark('Barracks', cx - 75, cz + 45, 'BARRACKS', 'barracks');
 
-    // Massive data centers. Each is pulled 50 ft (15.24 m) toward the runway
-    // so they no longer block the road.
-    var dcSpots = [[-36.33, 52.47], [36.33, 52.47], [-61.48, -50.62]];
-    dcSpots.forEach(function (spot, idx) {
-      var x = cx + spot[0], z = cz + spot[1];
+    // Massive data centers.
+    DATA_CENTER_SPOTS.forEach(function (spot, idx) {
+      var x = cx + spot.dx, z = cz + spot.dz;
       var y = baseIslandHeight(x, z);
-      var w = idx === 0 ? 42 : 34, dp = idx === 0 ? 30 : 26, h = idx === 0 ? 34 : 28;
+      var w = spot.w, dp = spot.d, h = spot.h;
       addBox(scene, 'MASSIVE_DATA_CENTER_' + (idx + 1), x, y + h / 2, z, w, h, dp, mat(0x101820, { metalness: 0.75, emissive: 0x2ce8ff, emissiveIntensity: 0.08 }));
       addBox(scene, 'DATA_CENTER_ROOF_RACK_' + (idx + 1), x, y + h + 1, z, w * 0.75, 1.5, dp * 0.55, mat(0x03080d, { metalness: 0.65 }), false);
       var ring = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.18, 8, 32), new THREE.MeshBasicMaterial({ color: 0x2ce8ff, transparent: true, opacity: 0.45 }));
@@ -742,6 +929,7 @@
       DATA_CENTERS.push({ id: 'DATA_CENTER_' + (idx + 1), name: 'MASSIVE DATA CENTER', x: x, z: z, w: w, d: dp, h: h });
       addLandmark('Massive Data Center ' + (idx + 1), x, z, 'DATA CENTER', 'dataCenter');
     });
+    buildDataCenterTech(scene);
 
     // Nature preserve on north side.
     for (var n = 0; n < 42; n++) {
@@ -790,31 +978,21 @@
       };
     });
     
-    // Fuel depot
-    islandBuildings.push({
-      x: cx + 75, z: cz - 55, w: 26, l: 18, h: 6, color: 0x9a6a2e
-    });
-    islandLandmarks.push({ name: 'FUEL DEPOT', label: 'FUEL DEPOT', x: cx + 75, z: cz - 55, kind: 'fuelDepot' });
-    
     // Barracks
     islandBuildings.push({
       x: cx - 75, z: cz + 45, w: 32, l: 18, h: 6, color: 0x6f765b
     });
     islandLandmarks.push({ name: 'BARRACKS', label: 'BARRACKS', x: cx - 75, z: cz + 45, kind: 'barracks' });
     
-    // Data centers (moved south of ring road to avoid blocking circular road)
-    // Original positions (cx-50,cz+65), (cx-25,cz+87), (cx,cz+109) were inside the ring road.
-    // Ring road z-range: [cz-rz*RING_R, cz+rz*RING_R] = [-1952.6, -1759.4].
-    // Moved to z = cz - 110, cz - 105, cz - 100 (south of ring road, on island z >= -1971).
-    for (var idx = 0; idx < 3; idx++) {
-      var dx = cx - 50 + idx * 25;
-      var dz = cz - 110 + idx * 5;  // moved south to avoid ring road obstruction
-      var w = 30, d = 40, h = 15;
+    // Data centers - same layout as the 3D scene, all inside the ring road.
+    DATA_CENTER_SPOTS.forEach(function (spot, idx) {
+      var dx = cx + spot.dx;
+      var dz = cz + spot.dz;
       islandBuildings.push({
-        x: dx, z: dz, w: w, l: d, h: h, color: 0x101820
+        x: dx, z: dz, w: spot.w, l: spot.d, h: spot.h, color: 0x101820
       });
       islandLandmarks.push({ name: 'MASSIVE DATA CENTER ' + (idx + 1), label: 'DATA CENTER', x: dx, z: dz, kind: 'dataCenter' });
-    }
+    });
     
     // Shahed-136 runway (as building for visibility)
     islandBuildings.push({
