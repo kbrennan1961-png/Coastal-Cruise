@@ -738,8 +738,9 @@
     for (var b = 0; b < 4; b++) addBox(scene, 'BARRACKS_HUT_' + b, cx - 90 + b * 9, barracksY + 2.2, cz + 66, 7, 4.4, 6, mat(0x5f674e));
     addLandmark('Barracks', cx - 75, cz + 45, 'BARRACKS', 'barracks');
 
-    // Massive data centers.
-    var dcSpots = [[-45, 65], [45, 65], [-85, -70], [85, -70]];
+    // Massive data centers. Each is pulled 50 ft (15.24 m) toward the runway
+    // so they no longer block the road.
+    var dcSpots = [[-36.33, 52.47], [36.33, 52.47], [-73.24, -60.31], [73.24, -60.31]];
     dcSpots.forEach(function (spot, idx) {
       var x = cx + spot[0], z = cz + spot[1];
       var y = baseIslandHeight(x, z);
@@ -766,7 +767,7 @@
     addSprite(scene, 'ARABIC_SIGN_SHAHED', 'شاهد 136', SHAHED_ORIGIN.x, baseIslandHeight(SHAHED_ORIGIN.x, SHAHED_ORIGIN.z) + 9, SHAHED_ORIGIN.z, '#05080c', '#ffab3d', 18);
     addSprite(scene, 'ARABIC_SIGN_FUEL', 'محطة وقود', cx + 75, fuelY + 9, cz - 55, '#05080c', '#2fffb0', 16);
     addSprite(scene, 'ARABIC_SIGN_BARRACKS', 'ثكنات', cx - 75, barracksY + 9, cz + 45, '#05080c', '#2ce8ff', 16);
-    addSprite(scene, 'ARABIC_SIGN_DATA_CENTER', 'مركز بيانات', cx + 45, baseIslandHeight(cx + 45, cz + 65) + 20, cz + 65, '#05080c', '#2ce8ff', 16);
+    addSprite(scene, 'ARABIC_SIGN_DATA_CENTER', 'مركز بيانات', cx + 36.33, baseIslandHeight(cx + 36.33, cz + 52.47) + 20, cz + 52.47, '#05080c', '#2ce8ff', 16);
     addFlag(scene, 'IRANIAN_FLAG_1', cx + 32, groundY + 8, cz - ISLAND.rz * 0.92);
     addFlag(scene, 'IRANIAN_FLAG_2', SHAHED_ORIGIN.x + 20, baseIslandHeight(SHAHED_ORIGIN.x + 20, SHAHED_ORIGIN.z) + 7, SHAHED_ORIGIN.z);
     addFlag(scene, 'IRANIAN_FLAG_3', UFO_ORIGIN.x - 20, baseIslandHeight(UFO_ORIGIN.x - 20, UFO_ORIGIN.z) + 7, UFO_ORIGIN.z);
