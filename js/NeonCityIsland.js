@@ -38,8 +38,8 @@
   // Sloped drone landing strip. Low end at the start point, high end at the
   // end point, width matched to the airbase main street (16 m).
   var AIRSTRIP = {
-    x0: 75, z0: -1861,     // low end (at the portal)
-    x1: -153, z1: -1847,   // high end
+    x0: -153, z0: -1847,  // low end
+    x1: 75, z1: -1861,    // high end (at the portal)
     width: 16,
     rise: 15,
     lowY: GROUND_Y   // low end flush with the road surface
