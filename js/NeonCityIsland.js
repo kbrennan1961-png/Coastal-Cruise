@@ -42,7 +42,7 @@
     x1: -53, z1: -1856,   // high end (ring road)
     width: 16,
     rise: 5,
-    lowY: GROUND_Y   // low end flush with the road surface
+    lowY: GROUND_Y + 1.8288   // deck raised 6 ft above the road surface
   };
   // Only military vehicles belong on the island road network.
   var MILITARY_ONLY = true;
