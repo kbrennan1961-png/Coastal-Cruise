@@ -31,7 +31,7 @@
   // mesh, the drivable height (CC.heightAt/CC.groundHeightAt), paved roads,
   // runway and every spawned object all share this exact height so nothing
   // (pedestrians in particular) ends up buried in sand or floating above it.
-  var GROUND_Y = 1.15;
+  var GROUND_Y = 76.15;
   // Sand skirt at the waterline, slightly below the walkable surface.
   var SHORE_SAND_Y = GROUND_Y - 0.35;
   // Only military vehicles belong on the island road network.
