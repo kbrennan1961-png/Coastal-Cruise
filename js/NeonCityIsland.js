@@ -490,6 +490,16 @@
     crown.position.set(x, baseIslandHeight(x, z) + 3.5 * (scale || 1), z); scene.add(crown);
   }
 
+  // Terrain below the airstrip, ignoring the strip itself (used to build its
+  // solid side walls). CC.heightAt now includes the walkable deck, so it must
+  // not be used here or the walls collapse to the deck.
+  function groundBelowAirstrip(x, z) {
+    if (onIsland(x, z)) return GROUND_Y;
+    if (originalGroundHeightAt) return originalGroundHeightAt(x, z);
+    if (originalHeightAt) return originalHeightAt(x, z);
+    return 0;
+  }
+
   // Sloped drone landing strip with solid sides, sequenced blue edge lights,
   // white edge/centre stripes and flashing yellow threshold lights.
   function buildAirstrip(scene) {
@@ -531,7 +541,7 @@
     for (var s = 0; s < SEG; s++) {
       var u = -L / 2 + (s + 0.5) * segL;
       var xz = worldXZ(u);
-      var ground = Math.max(0.4, CC.heightAt(xz[0], xz[1]));
+      var ground = Math.max(0.4, groundBelowAirstrip(xz[0], xz[1]));
       var h = Math.max(0.8, deckY(u) - 0.8 - ground);
       for (var side = -1; side <= 1; side += 2) {
         var wall = new THREE.Mesh(new THREE.BoxGeometry(segL + 0.15, h, 0.9), wallMat);
@@ -544,7 +554,7 @@
     [-1, 1].forEach(function (end) {
       var ue = end * L / 2;
       var xze = worldXZ(ue);
-      var groundE = Math.max(0.4, CC.heightAt(xze[0], xze[1]));
+      var groundE = Math.max(0.4, groundBelowAirstrip(xze[0], xze[1]));
       var hE = Math.max(0.8, deckY(ue) - 0.8 - groundE);
       var cap = new THREE.Mesh(new THREE.BoxGeometry(0.95, hE, W), wallMat);
       cap.position.set(ue, groundE + hE / 2, 0);
