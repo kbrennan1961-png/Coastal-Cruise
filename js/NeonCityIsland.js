@@ -44,7 +44,6 @@
   var RUNWAY = { x: ISLAND.x, z: ISLAND.z, length: 150, width: 28, heading: 0 };
   var MILITARY_VEHICLES = [];
   var DATA_CENTERS = [];
-  var DOCKS = [];
   var SIGNS = [];
 
   var originalCoast = null;
@@ -172,13 +171,7 @@
     // Paved runway parallel pavement (the runway itself) full length.
     ISLAND_ROADS.push(islandRoadDef('SHAHED-136 RUNWAY ACCESS', 22, false,
       [[cx - RUNWAY.length / 2, cz], [cx + RUNWAY.length / 2, cz]]));
-    // Marine terminal road: ring road down to the pier/terminal.
-    ISLAND_ROADS.push(islandRoadDef('MARINE TERMINAL ROAD', 12, false,
-      [[cx, cz + rz * RING_R], [cx, cz + rz * 1.02]]));
-    // Dock road: ring road out to the eastern docks.
-    ISLAND_ROADS.push(islandRoadDef('DOCK ROAD', 12, false,
-      [[cx + rx * RING_R, cz + rz * 0.55], [cx + rx * 0.96, cz + rz * 0.74]]));
-  }
+    }
 
   function applyPatch() {
     if (applied) return;
@@ -542,18 +535,6 @@
       addLandmark('Massive Data Center ' + (idx + 1), x, z, 'DATA CENTER', 'dataCenter');
     });
 
-    // Docks + marine terminal on south/east shoreline.
-    var dockY = 0.35;
-    var dockX = cx + ISLAND.rx * 0.86, dockZ = cz + ISLAND.rz * 0.72;
-    for (var d = 0; d < 3; d++) {
-      var dock = addBox(scene, 'DOCK_' + (d + 1), dockX + d * 12, dockY, dockZ + d * 18, 10, 0.45, 36, mat(0x8a6b42, { roughness: 1 }), false);
-      DOCKS.push({ id: 'DOCK_' + (d + 1), x: dockX + d * 12, z: dockZ + d * 18, w: 10, d: 36, mesh: dock });
-    }
-    addBox(scene, 'MARINE_TERMINAL', dockX + 12, 3.2, cz + ISLAND.rz * 0.98, 34, 6.4, 18, mat(0x59666b, { metalness: 0.45 }));
-    addBox(scene, 'MARINE_TERMINAL_WAREHOUSE', dockX + 14, 3.2, cz + ISLAND.rz * 1.12, 28, 6.4, 16, mat(0x69716d), false);
-    addLandmark('Docks', dockX, dockZ, 'DOCKS', 'docks');
-    addLandmark('Marine Terminal', dockX + 12, cz + ISLAND.rz * 0.98, 'MARINE TERMINAL', 'marineTerminal');
-
     // Nature preserve on north side.
     for (var n = 0; n < 42; n++) {
       var a = n * 1.618;
@@ -569,12 +550,9 @@
     addSprite(scene, 'ARABIC_SIGN_FUEL', 'محطة وقود', cx + 75, fuelY + 9, cz - 55, '#05080c', '#2fffb0', 16);
     addSprite(scene, 'ARABIC_SIGN_BARRACKS', 'ثكنات', cx - 75, barracksY + 9, cz + 45, '#05080c', '#2ce8ff', 16);
     addSprite(scene, 'ARABIC_SIGN_DATA_CENTER', 'مركز بيانات', cx + 45, baseIslandHeight(cx + 45, cz + 65) + 20, cz + 65, '#05080c', '#2ce8ff', 16);
-    addSprite(scene, 'ARABIC_SIGN_DOCKS', 'أرصفة بحرية', dockX, 8, dockZ, '#05080c', '#ffab3d', 16);
-    addSprite(scene, 'ARABIC_SIGN_MARINE_TERMINAL', 'محطة بحرية', dockX + 12, 9, cz + ISLAND.rz * 0.98, '#05080c', '#2ce8ff', 16);
     addFlag(scene, 'IRANIAN_FLAG_1', cx + 32, groundY + 8, cz - ISLAND.rz * 0.92);
     addFlag(scene, 'IRANIAN_FLAG_2', SHAHED_ORIGIN.x + 20, baseIslandHeight(SHAHED_ORIGIN.x + 20, SHAHED_ORIGIN.z) + 7, SHAHED_ORIGIN.z);
     addFlag(scene, 'IRANIAN_FLAG_3', UFO_ORIGIN.x - 20, baseIslandHeight(UFO_ORIGIN.x - 20, UFO_ORIGIN.z) + 7, UFO_ORIGIN.z);
-    addFlag(scene, 'IRANIAN_FLAG_4', dockX + 12, 8, cz + ISLAND.rz * 0.98);
 
     addLandmark(ISLAND.name, cx, cz, 'PORTAL AIRBASE ISLAND', 'island');
     addLandmark('Shahed-136 Launch Area', SHAHED_ORIGIN.x, SHAHED_ORIGIN.z, 'SHAHED-136', 'shahedOrigin');
@@ -630,17 +608,6 @@
       });
       islandLandmarks.push({ name: 'MASSIVE DATA CENTER ' + (idx + 1), label: 'DATA CENTER', x: dx, z: dz, kind: 'dataCenter' });
     }
-    
-    // Marine terminal (docks area)
-    var dockX = cx + rx * 0.86, dockZ = cz + rz * 0.72;
-    islandBuildings.push({
-      x: dockX + 12, z: cz + rz * 0.98, w: 34, l: 18, h: 6.4, color: 0x59666b
-    });
-    islandBuildings.push({
-      x: dockX + 14, z: cz + rz * 1.12, w: 28, l: 16, h: 6.4, color: 0x69716d
-    });
-    islandLandmarks.push({ name: 'DOCKS', label: 'DOCKS', x: dockX, z: dockZ, kind: 'docks' });
-    islandLandmarks.push({ name: 'MARINE TERMINAL', label: 'MARINE TERMINAL', x: dockX + 12, z: cz + rz * 0.98, kind: 'marineTerminal' });
     
     // Shahed-136 runway (as building for visibility)
     islandBuildings.push({
@@ -710,7 +677,6 @@
     roads: ISLAND_ROADS,
     militaryVehicles: MILITARY_VEHICLES,
     dataCenters: DATA_CENTERS,
-    docks: DOCKS,
     signs: SIGNS,
     onIsland: onIsland,
     islandHeight: baseIslandHeight,
