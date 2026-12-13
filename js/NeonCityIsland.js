@@ -616,7 +616,7 @@
       for (var q = 0; q < count; q++) {
         var ang = q / count * Math.PI * 2;
         var rm = new THREE.MeshBasicMaterial({ color: palette[q % palette.length] });
-        var bulb2 = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), rm);
+        var bulb2 = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), rm);
         bulb2.position.set(Math.cos(ang) * radius, 0, Math.sin(ang) * radius);
         rg.add(bulb2);
         ringMats.push(rm);
@@ -661,9 +661,9 @@
     }
     if (a.rings) {
       // Clockwise from above is a negative Y rotation; inner ring spins the
-      // other way.
-      a.rings.outer.rotation.y = -time * 0.5;
-      a.rings.inner.rotation.y = time * 0.8;
+      // other way. Fast spin.
+      a.rings.outer.rotation.y = -time * 7;
+      a.rings.inner.rotation.y = time * 10;
       var slot = Math.floor(time * 6);
       for (var ri = 0; ri < a.rings.mats.length; ri++) {
         var seed = (ri * 2654435761 + slot * 97) >>> 0;
