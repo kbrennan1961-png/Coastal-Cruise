@@ -781,7 +781,74 @@
     return tex;
   }
 
-  // Iranian flag with the emblem and Arabic writing, used on the ring truck.
+  // Stylized Ayatollah banner with Arabic writing.
+  function makeAyatollahBannerTexture() {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 768;
+    var g = c.getContext('2d');
+    g.fillStyle = '#0a2416'; g.fillRect(0, 0, 512, 768);
+    g.strokeStyle = '#c9b26a'; g.lineWidth = 10; g.strokeRect(6, 6, 500, 756);
+    // Cloak.
+    g.fillStyle = '#1c1f1d';
+    g.beginPath(); g.ellipse(256, 720, 220, 190, 0, Math.PI, 0); g.fill();
+    // Face and beard.
+    g.fillStyle = '#d9a17a';
+    g.beginPath(); g.ellipse(256, 360, 88, 108, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#d8d4c8';
+    g.beginPath(); g.ellipse(256, 432, 86, 82, 0, 0, Math.PI); g.fill();
+    // Turban.
+    g.fillStyle = '#efece2';
+    g.beginPath(); g.ellipse(256, 252, 120, 80, 0, Math.PI, Math.PI * 2); g.fill();
+    g.fillRect(136, 252, 240, 30);
+    // Glasses and eyes.
+    g.strokeStyle = '#2a2a2a'; g.lineWidth = 6;
+    g.beginPath(); g.arc(222, 350, 22, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(290, 350, 22, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(244, 350); g.lineTo(268, 350); g.stroke();
+    g.fillStyle = '#222';
+    g.beginPath(); g.arc(222, 350, 6, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(290, 350, 6, 0, Math.PI * 2); g.fill();
+    // Arabic writing.
+    g.fillStyle = '#ff2a2a';
+    g.font = '700 64px serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('الموت لأمريكا', 256, 620);
+    var tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // Neon "UNIT 8200" sign with a Star of David.
+  function makeUnit8200Texture() {
+    var c = document.createElement('canvas');
+    c.width = 1024; c.height = 256;
+    var g = c.getContext('2d');
+    g.fillStyle = '#04060a'; g.fillRect(0, 0, 1024, 256);
+    g.strokeStyle = '#ff3bd6'; g.lineWidth = 10; g.strokeRect(10, 10, 1004, 236);
+    g.strokeStyle = '#4a9eff'; g.lineWidth = 8;
+    function tri(cx, cy, r, rot) {
+      g.beginPath();
+      for (var k = 0; k < 3; k++) {
+        var a = rot + k * Math.PI * 2 / 3;
+        var px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+        if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+      }
+      g.closePath(); g.stroke();
+    }
+    tri(150, 128, 82, -Math.PI / 2);
+    tri(150, 128, 82, Math.PI / 2);
+    g.fillStyle = '#7fe9ff';
+    g.font = '700 110px system-ui, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('UNIT 8200', 580, 118);
+    g.fillStyle = '#9aa4b2';
+    g.font = '600 34px system-ui, sans-serif';
+    g.fillText('SIGNALS INTELLIGENCE', 580, 208);
+    var tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   function makeTruckFlagTexture() {
     var c = document.createElement('canvas');
     c.width = 256; c.height = 160;
@@ -1351,6 +1418,27 @@
         new THREE.MeshBasicMaterial({ map: companySignTexture(DATA_CENTER_NAMES[idx] || 'DATA CENTER') }));
       sign.position.set(x, y + h - 5, z + dp / 2 + 0.32);
       scene.add(sign);
+      if (DATA_CENTER_NAMES[idx] === 'Truth Social') {
+        // Ayatollah banner with Arabic writing, right below the company sign.
+        var banner = new THREE.Mesh(new THREE.PlaneGeometry(10, 15),
+          new THREE.MeshBasicMaterial({ map: makeAyatollahBannerTexture() }));
+        banner.position.set(x, y + h - 5 - 3 - 7.5, z + dp / 2 + 0.32);
+        scene.add(banner);
+      }
+      if (DATA_CENTER_NAMES[idx] === 'Oracle') {
+        // Neon UNIT 8200 signs with a Star of David on the other three sides.
+        var u8200Mat = new THREE.MeshBasicMaterial({ map: makeUnit8200Texture() });
+        [
+          { px: x, pz: z - dp / 2 - 0.32, ry: Math.PI },
+          { px: x + w / 2 + 0.32, pz: z, ry: Math.PI / 2 },
+          { px: x - w / 2 - 0.32, pz: z, ry: -Math.PI / 2 }
+        ].forEach(function (q) {
+          var s2 = new THREE.Mesh(new THREE.PlaneGeometry(13, 3.25), u8200Mat);
+          s2.position.set(q.px, y + h - 4, q.pz);
+          s2.rotation.y = q.ry;
+          scene.add(s2);
+        });
+      }
       DATA_CENTERS.push({ id: 'DATA_CENTER_' + (idx + 1), name: 'MASSIVE DATA CENTER', x: x, z: z, w: w, d: dp, h: h });
       addLandmark('Massive Data Center ' + (idx + 1), x, z, 'DATA CENTER', 'dataCenter');
     });
