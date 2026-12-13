@@ -121,6 +121,23 @@
     return GROUND_Y;
   }
 
+  // Walkable top of the drone airstrip at (x, z), or null when outside its
+  // footprint. Pedestrians use CC.heightAt, so returning the deck height here
+  // puts them on top of the strip instead of walking underneath it.
+  function airstripTopAt(x, z) {
+    var dx = AIRSTRIP.x1 - AIRSTRIP.x0, dz = AIRSTRIP.z1 - AIRSTRIP.z0;
+    var L = Math.hypot(dx, dz);
+    if (!L) return null;
+    var yaw = Math.atan2(-dz, dx);
+    var cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    var rx = x - (AIRSTRIP.x0 + AIRSTRIP.x1) / 2;
+    var rz = z - (AIRSTRIP.z0 + AIRSTRIP.z1) / 2;
+    var u = cosY * rx - sinY * rz;
+    var v = sinY * rx + cosY * rz;
+    if (Math.abs(u) > L / 2 || Math.abs(v) > AIRSTRIP.width / 2) return null;
+    return AIRSTRIP.lowY + (u + L / 2) / L * AIRSTRIP.rise + 0.42;
+  }
+
   function originalIsWater(x, z) {
     if (!originalCoast || !originalCoast.isWater) return false;
     return originalCoast.isWater(x, z);
@@ -216,14 +233,19 @@
     };
 
     CC.groundHeightAt = function (x, z) {
+      var a = airstripTopAt(x, z);
+      if (a != null) return a;
       if (onIsland(x, z)) return baseIslandHeight(x, z);
       return originalGroundHeightAt ? originalGroundHeightAt(x, z) : (originalHeightAt ? originalHeightAt(x, z) : 0);
     };
     CC.heightAt = function (x, z) {
+      var a = airstripTopAt(x, z);
+      if (a != null) return a;
       if (onIsland(x, z)) return baseIslandHeight(x, z);
       return originalHeightAt ? originalHeightAt(x, z) : (originalGroundHeightAt ? originalGroundHeightAt(x, z) : 0);
     };
     CC.surfaceAt = function (x, z) {
+      if (airstripTopAt(x, z) != null) return 'road';
       if (onIsland(x, z)) {
         if (onRunway(x, z) || onIslandRoad(x, z, 0) || onLaunchPad(x, z)) return 'road';
         if (islandN(x, z) > 0.88) return 'sand';
