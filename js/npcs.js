@@ -3295,7 +3295,10 @@
         this.heading = rng() * Math.PI * 2;
       }
       this.stolen = false;
-      this.speed = kind === 'ship' ? U.randRange(rng, 5, 7) : U.randRange(rng, 4, 9);
+      this.clearance = kind === 'ship' ? 10 : kind === 'warship' ? 14 : 6;
+      this.speed = kind === 'ship' ? U.randRange(rng, 5, 7)
+        : kind === 'warship' ? U.randRange(rng, 7, 10) : U.randRange(rng, 4, 9);
+      this.roamTimer = 0;
       this.phase = rng() * Math.PI * 2;
       this.t = rng() * 10;
       this.pierAvoid = null;
@@ -3319,6 +3322,27 @@
         this.group.add(box(3.8, 2.5, 2.6, mat(0xe6e2d6), 0, 3.2, 6.0));
         this.group.add(cylinder(0.4, 0.5, 2.4, 8, mat(0x3b4145), 0, 5.1, 6.0));
         this.group.add(cylinder(0.07, 0.07, 4, 5, mat(0xcfd4d2), 0, 6.8, 6.0));
+      } else if (kind === 'warship') {
+        const hullMat = mat(0x6d7477);
+        const deckMat = mat(0x565d60);
+        const towerMat = mat(0x8b9295);
+        this.group.add(box(6.0, 2.2, 20, hullMat, 0, 0.6, 0));
+        const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 3.0, 5.0, 4), hullMat);
+        bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4;
+        bow.position.set(0, 0.6, 12.4);
+        this.group.add(bow);
+        this.group.add(box(5.6, 0.24, 19, deckMat, 0, 1.8, 0));
+        this.group.add(box(4.2, 2.2, 7, towerMat, 0, 3.0, -1.5));
+        this.group.add(box(3.0, 1.6, 3.0, mat(0x9aa1a4), 0, 4.6, -0.5));
+        this.group.add(box(3.2, 0.5, 0.15, mat(0x22323a), 0, 4.9, 1.05));
+        this.group.add(cylinder(0.12, 0.16, 6, 6, mat(0x7c8487), 0, 7.6, -1.2));
+        this.group.add(box(2.0, 0.12, 0.3, mat(0x9aa1a4), 0, 10.2, -1.2));
+        this.group.add(cylinder(1.0, 1.2, 1.0, 8, towerMat, 0, 2.4, 6.5));
+        const gun = cylinder(0.16, 0.2, 3.4, 6, mat(0x6b7376), 0, 2.7, 8.4);
+        gun.rotation.x = Math.PI / 2;
+        this.group.add(gun);
+        this.group.add(cylinder(0.8, 0.9, 1.6, 8, mat(0x4a5154), 0, 5.0, -3.5));
+        this.group.add(box(2.6, 0.05, 4.0, mat(0x3d4447), 0, 1.95, -7.5));
       } else {
         const color = mat(U.pick(rng, [0xe8e3d4, 0x9fc3c9, 0xd7b27f, 0xd18f78]));
         this.group.add(box(2.0, 0.75, 4.8, color, 0, 0.3, 0));
@@ -3400,9 +3424,12 @@
         } else {
           this.routeIndex += this.routeDir;
           if (this.routeIndex < 0) {
+            // Left the berth: cruise the open water for a while before the
+            // next inbound run instead of hugging the lane.
             this.routeIndex = 1;
             this.routeDir = 1;
-            this.shipState = 'inbound';
+            this.shipState = 'roam';
+            this.roamTimer = U.randRange(rng, 45, 110);
             this.speed = U.randRange(rng, 5, 7);
           } else if (this.routeIndex > berthIndex) {
             this.routeIndex = berthIndex;
@@ -3422,17 +3449,27 @@
     update(dt) {
       if (this.stolen) return;
       this.t += dt;
-      if (this.kind === 'ship' && this.updateShip(dt)) {
-        this.group.position.set(
-          this.pos.x,
-          CC.RetroWater
-            ? CC.RetroWater.waterYFor(this.pos.x, this.pos.z, this.t, 0.22)
-            : C.SEA_LEVEL + 0.22 + Math.sin(this.t * 1.5 + this.phase) * 0.12,
-          this.pos.z
-        );
-        this.group.rotation.y = this.heading;
-        this.group.rotation.z = Math.sin(this.t * 0.8 + this.phase) * 0.035;
-        return;
+      if (this.kind === 'ship') {
+        if (this.shipState === 'roam') {
+          this.roamTimer -= dt;
+          if (this.roamTimer <= 0) {
+            this.shipState = 'inbound';
+            this.routeIndex = 1;
+            this.routeDir = 1;
+            this.speed = U.randRange(rng, 5, 7);
+          }
+        } else if (this.updateShip(dt)) {
+          this.group.position.set(
+            this.pos.x,
+            CC.RetroWater
+              ? CC.RetroWater.waterYFor(this.pos.x, this.pos.z, this.t, 0.22)
+              : C.SEA_LEVEL + 0.22 + Math.sin(this.t * 1.5 + this.phase) * 0.12,
+            this.pos.z
+          );
+          this.group.rotation.y = this.heading;
+          this.group.rotation.z = Math.sin(this.t * 0.8 + this.phase) * 0.035;
+          return;
+        }
       }
       // Look ahead and peel off toward open water before reaching the pier.
       // The detour is kept until the craft is past the obstacle, so it follows
@@ -3460,7 +3497,7 @@
       const nz = this.pos.z + f.z * this.speed * dt;
       const W = C.WORLD;
       const ok = nx > W.minX + 6 && nx < W.maxX - 6 && nz > W.minZ + 6 && nz < W.maxZ - 6 &&
-        CC.coast.isWater(nx, nz) && CC.coast.distanceToWater(nx, nz) < -6 &&
+        CC.coast.isWater(nx, nz) && CC.coast.distanceToWater(nx, nz) < -this.clearance &&
         !this.insidePier(nx, nz, 4);
       if (ok) {
         this.pos.x = nx; this.pos.z = nz;
@@ -3735,6 +3772,7 @@
         consider(car, 'police', 'car', 'Police Cruiser', 'Steal police car');
       });
       this.watercraft.forEach(function (craft) {
+        if (craft.kind === 'warship') return;
         const ship = craft.kind === 'ship';
         consider(craft, 'watercraft', 'boat',
           ship ? 'Cargo Ship' : 'Motor Boat',
@@ -4744,6 +4782,8 @@
       NPCSystem.airDefense = new AirDefenseBattery(scene, this.effects);
       for (let i = 0; i < 3; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'ship'));
       for (let i = 0; i < 9; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'boat'));
+      // Navy warships patrolling the shipping lanes.
+      for (let i = 0; i < 4; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'warship'));
 
       // Add the downloaded animated villagers and higher-resolution PSX
       // citizens to a spread of ordinary townsfolk already placed across the
