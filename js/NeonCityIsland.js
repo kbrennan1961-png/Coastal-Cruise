@@ -722,18 +722,7 @@
     // Military-only vehicles on the paved road network: pickup trucks + tanks.
     buildMilitaryVehicles(scene);
 
-    // Fuel depot + barracks.
-    var fuelY = baseIslandHeight(cx + 75, cz - 55);
-    addBox(scene, 'FUEL_DEPOT', cx + 75, fuelY + 3, cz - 55, 26, 6, 18, mat(0x9a6a2e, { metalness: 0.35 }));
-    for (var t = 0; t < 4; t++) {
-      var tank = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 10, 16), mat(0x8d8f8b, { metalness: 0.45 }));
-      tank.name = 'FUEL_TANK_' + (t + 1);
-      tank.position.set(cx + 62 + t * 8, fuelY + 5, cz - 72);
-      scene.add(tank);
-      if (CC.World && CC.World.obstacles) CC.World.obstacles.push({ x: tank.position.x, z: tank.position.z, r: 4, type: 'fuel tank' });
-    }
-    addLandmark('Fuel Depot', cx + 75, cz - 55, 'FUEL DEPOT', 'fuelDepot');
-
+    // Fuel depot removed (blocked the ring road).
     var barracksY = baseIslandHeight(cx - 75, cz + 45);
     addBox(scene, 'BARRACKS', cx - 75, barracksY + 3, cz + 45, 32, 6, 18, mat(0x6f765b, { roughness: 0.9 }));
     for (var b = 0; b < 4; b++) addBox(scene, 'BARRACKS_HUT_' + b, cx - 90 + b * 9, barracksY + 2.2, cz + 66, 7, 4.4, 6, mat(0x5f674e));
@@ -741,7 +730,7 @@
 
     // Massive data centers. Each is pulled 50 ft (15.24 m) toward the runway
     // so they no longer block the road.
-    var dcSpots = [[-36.33, 52.47], [36.33, 52.47], [-61.48, -50.62], [61.48, -50.62]];
+    var dcSpots = [[-36.33, 52.47], [36.33, 52.47], [-61.48, -50.62]];
     dcSpots.forEach(function (spot, idx) {
       var x = cx + spot[0], z = cz + spot[1];
       var y = baseIslandHeight(x, z);
@@ -766,7 +755,6 @@
     // Arabic signs + Iranian flags.
     addSprite(scene, 'ARABIC_SIGN_AIRBASE', 'قاعدة جوية', cx, groundY + 12, cz - ISLAND.rz * 0.92, '#05080c', '#2ce8ff', 22);
     addSprite(scene, 'ARABIC_SIGN_SHAHED', 'شاهد 136', SHAHED_ORIGIN.x, baseIslandHeight(SHAHED_ORIGIN.x, SHAHED_ORIGIN.z) + 9, SHAHED_ORIGIN.z, '#05080c', '#ffab3d', 18);
-    addSprite(scene, 'ARABIC_SIGN_FUEL', 'محطة وقود', cx + 75, fuelY + 9, cz - 55, '#05080c', '#2fffb0', 16);
     addSprite(scene, 'ARABIC_SIGN_BARRACKS', 'ثكنات', cx - 75, barracksY + 9, cz + 45, '#05080c', '#2ce8ff', 16);
     addSprite(scene, 'ARABIC_SIGN_DATA_CENTER', 'مركز بيانات', cx + 36.33, baseIslandHeight(cx + 36.33, cz + 52.47) + 20, cz + 52.47, '#05080c', '#2ce8ff', 16);
     addFlag(scene, 'IRANIAN_FLAG_1', cx + 32, groundY + 8, cz - ISLAND.rz * 0.92);
