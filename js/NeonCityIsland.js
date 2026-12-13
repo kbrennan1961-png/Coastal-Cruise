@@ -611,11 +611,12 @@
     var ringMats = [];
     function makeRing(radius, count) {
       var rg = new THREE.Group();
-      rg.position.set(PORTAL.x, baseIslandHeight(PORTAL.x, PORTAL.z) + 0.6, PORTAL.z);
+      // Slightly above the runway deck at the portal end.
+      rg.position.set(PORTAL.x, S.lowY + 0.25, PORTAL.z);
       for (var q = 0; q < count; q++) {
         var ang = q / count * Math.PI * 2;
         var rm = new THREE.MeshBasicMaterial({ color: palette[q % palette.length] });
-        var bulb2 = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), rm);
+        var bulb2 = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), rm);
         bulb2.position.set(Math.cos(ang) * radius, 0, Math.sin(ang) * radius);
         rg.add(bulb2);
         ringMats.push(rm);
@@ -623,8 +624,8 @@
       scene.add(rg);
       return rg;
     }
-    var outerRing = makeRing(PORTAL.radius + 7, 28);
-    var innerRing = makeRing(PORTAL.radius - 6, 18);
+    var outerRing = makeRing(15.5, 28);
+    var innerRing = makeRing(14.2, 18);
 
     CC.World.airstripAnim = {
       count: N, cycle: 2.4,
