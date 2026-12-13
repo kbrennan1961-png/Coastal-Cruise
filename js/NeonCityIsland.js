@@ -57,6 +57,7 @@
   var DATA_CENTER_NAMES = ['Google', 'Oracle', 'Microsoft', 'Truth Social'];
   var DC_WINDOW_MATS = [];
   var DC_FLAGS = [];
+  var DC_SEARCHLIGHTS = [];
   // Only military vehicles belong on the island road network.
   var MILITARY_ONLY = true;
 
@@ -697,6 +698,7 @@
     if (CC.World.dataCenterTech) updateDataCenterTech(CC.World.dataCenterTech, time);
     updateRingTruck(time);
     updateParade(time);
+    updateSearchlights(time);
     // Waving flags: a travelling wave across each flag's vertices.
     for (var fi = 0; fi < DC_FLAGS.length; fi++) {
       var fg = DC_FLAGS[fi];
@@ -992,6 +994,27 @@
         tech.coilTops.push({ x: dc.x, y: roofY + coil.userData.top.y, z: dc.z });
         tech.flashMats.push(coil.userData.flashMat);
       }
+      // Roof searchlight sweeping the ground in a random pattern.
+      var slX = dc.x + dc.w / 2 - 3, slZ = dc.z + dc.d / 2 - 3;
+      var slBase = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 1.2, 8), mat(0x2b2f33));
+      slBase.position.set(slX, roofY + 0.6, slZ);
+      scene.add(slBase);
+      var slHead = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), mat(0x3a4045, { metalness: 0.6 }));
+      slHead.position.set(slX, roofY + 1.4, slZ);
+      scene.add(slHead);
+      var beamMat = new THREE.MeshBasicMaterial({
+        color: 0xfff2c0, transparent: true, opacity: 0.15,
+        blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      var beam = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 12, 1, true), beamMat);
+      scene.add(beam);
+      var spot = new THREE.Mesh(new THREE.CircleGeometry(3, 16), new THREE.MeshBasicMaterial({
+        color: 0xfff2c0, transparent: true, opacity: 0.28,
+        blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      spot.rotation.x = -Math.PI / 2;
+      scene.add(spot);
+      DC_SEARCHLIGHTS.push({ x: slX, y: roofY + 1.4, z: slZ, beam: beam, spot: spot, index: DC_SEARCHLIGHTS.length });
     });
     if (tech.coilTops.length === 2) {
       var arcGeo = new THREE.BufferGeometry();
@@ -1056,6 +1079,47 @@
       tech.windowMats[wi].emissiveIntensity = night
         ? 0.9 + 0.15 * Math.sin(time * 1.7 + wi * 2.1)
         : 0.12;
+    }
+  }
+
+  function searchlightTarget(seed, i, crossings) {
+    var h = hash01(seed * 7.13 + i * 3.7);
+    // Half the time aim at a road crossing on the ring's outside.
+    if (h < 0.5) return crossings[Math.floor(hash01(seed * 1.7 + i) * crossings.length) % crossings.length];
+    var ang = hash01(seed * 2.3 + i * 5.1) * Math.PI * 2;
+    var rr = Math.sqrt(hash01(seed * 3.1 + i * 1.9)) * 0.95;
+    return { x: ISLAND.x + Math.cos(ang) * ISLAND.rx * rr, z: ISLAND.z + Math.sin(ang) * ISLAND.rz * rr };
+  }
+
+  function updateSearchlights(time) {
+    if (!DC_SEARCHLIGHTS.length) return;
+    var a = ISLAND.rx * 0.84, b = ISLAND.rz * 0.84;
+    var crossings = [
+      { x: ISLAND.x - a - 12, z: ISLAND.z },
+      { x: ISLAND.x + a + 12, z: ISLAND.z },
+      { x: ISLAND.x, z: ISLAND.z - b - 12 },
+      { x: ISLAND.x, z: ISLAND.z + b + 12 }
+    ];
+    var upAxis = new THREE.Vector3(0, 1, 0);
+    var dir = new THREE.Vector3();
+    for (var i = 0; i < DC_SEARCHLIGHTS.length; i++) {
+      var sl = DC_SEARCHLIGHTS[i];
+      var ph = time * 0.22 + i * 1.37;
+      var seg = Math.floor(ph);
+      var f = ph - seg;
+      f = f * f * (3 - 2 * f);
+      var t0 = searchlightTarget(seg, i, crossings);
+      var t1 = searchlightTarget(seg + 1, i, crossings);
+      var tx = t0.x + (t1.x - t0.x) * f;
+      var tz = t0.z + (t1.z - t0.z) * f;
+      var ty = onIsland(tx, tz) ? baseIslandHeight(tx, tz) : (CC.heightAt ? CC.heightAt(tx, tz) : 0);
+      var dx = tx - sl.x, dy = ty - sl.y, dz = tz - sl.z;
+      var dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+      dir.set(-dx / dist, -dy / dist, -dz / dist);
+      sl.beam.quaternion.setFromUnitVectors(upAxis, dir);
+      sl.beam.position.set(sl.x + dx / 2, sl.y + dy / 2, sl.z + dz / 2);
+      sl.beam.scale.set(dist * 0.09, dist, dist * 0.09);
+      sl.spot.position.set(tx, ty + 0.2, tz);
     }
   }
 
@@ -1474,7 +1538,7 @@
       var rad = 0.15 + (n % 7) * 0.055;
       var nx = cx + Math.cos(a) * ISLAND.rx * rad;
       var nz = cz - ISLAND.rz * (0.48 + (n % 5) * 0.055);
-      if (islandN(nx, nz) < 0.88) addTree(scene, nx, nz, 0.8 + (n % 3) * 0.18);
+      if (islandN(nx, nz) < 0.88 && Math.abs(nx - cx) > 14) addTree(scene, nx, nz, 0.8 + (n % 3) * 0.18);
     }
 
     addLandmark(ISLAND.name, cx, cz, 'PORTAL AIRBASE ISLAND', 'island');
