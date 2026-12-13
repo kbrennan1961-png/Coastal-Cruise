@@ -784,6 +784,8 @@
   }
 
   function addRoadSign(scene, x, z, yaw, text, kind, scale) {
+    // No street furniture on the portal airbase island.
+    if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return null;
     const size = scale || 1.6;
     const wide = kind === 'street' || kind === 'dirRight' || kind === 'dirLeft' ||
       kind === 'info' || kind === 'bus';
@@ -808,6 +810,7 @@
 
   // Two perpendicular name blades on one post at a street corner.
   function addCornerNameSign(scene, x, z, yaw, nameA, nameB) {
+    if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return;
     const g = new THREE.Group();
     const post = getMat('signPost', 0x9aa2a5);
     g.add(cylinder(0.09, 0.12, 4.0, 6, post, 0, 2.0, 0));
@@ -849,6 +852,7 @@
   });
 
   function addTrafficLight(scene, x, z, yaw, axis, signal) {
+    if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return;
     // Keep the signal logic even if no safe roadside spot exists for a mesh.
     if (signal) {
       signal.state = 'red';
@@ -881,6 +885,7 @@
   }
 
   function addStreetLamp(scene, x, z, yaw) {
+    if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return;
     const spot = clearRoadside(x, z, 1.2);
     if (!spot) return;
     x = spot.x; z = spot.z;

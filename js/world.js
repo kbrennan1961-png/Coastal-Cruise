@@ -691,7 +691,10 @@
           }
           const mx = p.x + nx * (road.width * 0.5 + 3.2);
           const mz = p.z + nz * (road.width * 0.5 + 3.2);
-          if (!CC.coast.isWater(mx, mz)) addDestructible(scene, 'mailbox', mx, mz, home.rotation.y);
+          if (!CC.coast.isWater(mx, mz) &&
+              !(CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(mx, mz))) {
+            addDestructible(scene, 'mailbox', mx, mz, home.rotation.y);
+          }
           if (rng() < 0.7) {
             const tx = x - nx * (b.w * 0.5 + 2.6) + U.randRange(rng, -3, 3);
             const tz = z - nz * (b.w * 0.5 + 2.6) + U.randRange(rng, -3, 3);
@@ -766,6 +769,7 @@
       const x = p.x + p.dz * side * (road.width * 0.5 + U.randRange(rng, 3, 9));
       const z = p.z - p.dx * side * (road.width * 0.5 + U.randRange(rng, 3, 9));
       if (CC.coast.isWater(x, z)) continue;
+      if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) continue;
       addDestructible(scene, U.pick(rng, ['mailbox', 'trash', 'chair']), x, z);
     }
   }
@@ -1083,7 +1087,10 @@
       const side = rng() < 0.5 ? 1 : -1;
       const x = p.x + p.dz * side * (road.width * 0.5 + 3.2);
       const z = p.z - p.dx * side * (road.width * 0.5 + 3.2);
-      if (!CC.coast.isWater(x, z)) addDestructible(scene, U.pick(rng, ['mailbox', 'trash', 'chair']), x, z);
+      if (!CC.coast.isWater(x, z) &&
+          !(CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z))) {
+        addDestructible(scene, U.pick(rng, ['mailbox', 'trash', 'chair']), x, z);
+      }
     }
   }
 

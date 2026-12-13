@@ -673,8 +673,8 @@
     var head = ((time % a.cycle) / a.cycle) * n;
     for (var i = 0; i < a.blue.length; i++) {
       var bl = a.blue[i];
-      // Reversed: the chase now runs from the high side back toward the portal.
-      var d = (bl.i - head + n) % n;
+      // Chase runs from the portal toward the high side.
+      var d = (head - bl.i + n) % n;
       var b = d < 0.7 ? 1 : Math.max(0, 1 - (d - 0.7) / 2.2);
       bl.mat.color.copy(a.dimBlue).lerp(a.litBlue, b);
     }
@@ -725,19 +725,56 @@
     return tex;
   }
 
+  // Canvas-drawn corporate-style logos for the data center signs.
   function companySignTexture(name) {
     var c = document.createElement('canvas');
     c.width = 1024; c.height = 256;
     var g = c.getContext('2d');
     g.fillStyle = '#04060a'; g.fillRect(0, 0, 1024, 256);
     g.strokeStyle = '#2ce8ff'; g.lineWidth = 10; g.strokeRect(10, 10, 1004, 236);
-    g.fillStyle = '#eef6ff';
-    g.font = '700 108px system-ui, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(name.toUpperCase(), 512, 104);
-    g.fillStyle = '#2ce8ff';
-    g.font = '600 44px system-ui, sans-serif';
-    g.fillText('DATA CENTER', 512, 202);
+    var key = (name || '').toLowerCase();
+    if (key === 'google') {
+      var letters = [['G', '#4285F4'], ['o', '#EA4335'], ['o', '#FBBC05'],
+        ['g', '#4285F4'], ['l', '#34A853'], ['e', '#EA4335']];
+      g.font = '700 120px Arial, sans-serif';
+      g.textAlign = 'left';
+      var widths = letters.map(function (l) { return g.measureText(l[0]).width; });
+      var total = widths.reduce(function (a, b) { return a + b; }, 0);
+      var lx = 512 - total / 2;
+      letters.forEach(function (l, i) {
+        g.fillStyle = l[1];
+        g.fillText(l[0], lx, 116);
+        lx += widths[i];
+      });
+    } else if (key === 'microsoft') {
+      var sx = 250, sy = 64, sq = 50, gap = 8;
+      [['#F25022', 0, 0], ['#7FBA00', 1, 0], ['#00A4EF', 0, 1], ['#FFB900', 1, 1]].forEach(function (q) {
+        g.fillStyle = q[0];
+        g.fillRect(sx + q[1] * (sq + gap), sy + q[2] * (sq + gap), sq, sq);
+      });
+      g.fillStyle = '#d7dde3';
+      g.font = '600 80px "Segoe UI", Arial, sans-serif';
+      g.textAlign = 'left';
+      g.fillText('Microsoft', sx + 2 * sq + gap + 24, sy + 56);
+    } else if (key === 'oracle') {
+      g.fillStyle = '#C74634';
+      g.font = '700 132px Arial, sans-serif';
+      g.fillText('ORACLE', 512, 112);
+    } else {
+      // Truth Social: bold T mark plus wordmark.
+      g.fillStyle = '#ffffff';
+      g.font = '700 140px Georgia, serif';
+      g.fillText('T', 210, 112);
+      g.font = '700 72px Georgia, serif';
+      g.textAlign = 'left';
+      g.fillText('TRUTH SOCIAL', 300, 96);
+      g.textAlign = 'center';
+    }
+    g.fillStyle = '#9aa4b2';
+    g.font = '600 38px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.fillText('DATA CENTER', 512, 208);
     var tex = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -1060,7 +1097,6 @@
     // Fuel depot removed (blocked the ring road).
     var barracksY = baseIslandHeight(cx - 75, cz + 45);
     addBox(scene, 'BARRACKS', cx - 75, barracksY + 3, cz + 45, 32, 6, 18, mat(0x6f765b, { roughness: 0.9 }));
-    for (var b = 0; b < 4; b++) addBox(scene, 'BARRACKS_HUT_' + b, cx - 90 + b * 9, barracksY + 2.2, cz + 66, 7, 4.4, 6, mat(0x5f674e));
     addLandmark('Barracks', cx - 75, cz + 45, 'BARRACKS', 'barracks');
 
     // Massive data centers: black facades full of windows, big lit company
