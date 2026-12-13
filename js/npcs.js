@@ -2663,7 +2663,7 @@
 
   function droneAirstrip() {
     return (CC.PortalIsland && CC.PortalIsland.AIRSTRIP) ||
-      { x0: -53, z0: -1856, x1: 75, z1: -1861, rise: 5, lowY: 76.15 };
+      { x0: 75, z0: -1861, x1: -53, z1: -1856, rise: 5, lowY: 76.15 };
   }
 
   function mainMapFlightPoint() {
@@ -2847,12 +2847,13 @@
       }
     }
 
-    // Fly up the sloped airstrip; at the portal, teleport to the main map.
+    // Roll down the sloped airstrip from the ring road; at the portal,
+    // teleport to the main map.
     updateTakeoff(dt) {
       const A = droneAirstrip();
-      const P = (CC.PortalIsland && CC.PortalIsland.PORTAL) || { x: A.x1, z: A.z1 };
-      const S = { x: A.x0, z: A.z0 };
-      const len = Math.hypot(P.x - S.x, P.z - S.z) || 1;
+      const S = { x: A.x1, z: A.z1 };   // high end, ring road
+      const E = (CC.PortalIsland && CC.PortalIsland.PORTAL) || { x: A.x0, z: A.z0 };
+      const len = Math.hypot(E.x - S.x, E.z - S.z) || 1;
       this.takeoffT += dt * Math.max(12, this.speed) / len;
       if (this.takeoffT >= 1) {
         const p = mainMapFlightPoint();
@@ -2865,10 +2866,10 @@
         return;
       }
       const t = this.takeoffT;
-      this.pos.x = S.x + (P.x - S.x) * t;
-      this.pos.z = S.z + (P.z - S.z) * t;
-      this.pos.y = (A.lowY || 0) + t * (A.rise || 0) + 2.2;
-      this.heading = Math.atan2(P.x - S.x, P.z - S.z);
+      this.pos.x = S.x + (E.x - S.x) * t;
+      this.pos.z = S.z + (E.z - S.z) * t;
+      this.pos.y = (A.lowY || 0) + (1 - t) * (A.rise || 0) + 2.2;
+      this.heading = Math.atan2(E.x - S.x, E.z - S.z);
       this.sync(dt, 0);
     }
 
