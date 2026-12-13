@@ -42,7 +42,7 @@
     x1: -153, z1: -1847,   // high end
     width: 16,
     rise: 15,
-    lowY: GROUND_Y + 1.5
+    lowY: GROUND_Y   // low end flush with the road surface
   };
   // Only military vehicles belong on the island road network.
   var MILITARY_ONLY = true;
