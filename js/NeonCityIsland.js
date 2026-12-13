@@ -695,6 +695,7 @@
     }
     if (CC.World.dataCenterTech) updateDataCenterTech(CC.World.dataCenterTech, time);
     updateRingTruck(time);
+    updateParade(time);
   }
 
   /* ---------- data center rooftop technology ---------- */
@@ -1043,6 +1044,231 @@
     }
   }
 
+  /* ---------- military parade around the ring road (clockwise) ---------- */
+  var PARADE = { speed: 2.0, table: null, units: [], length: 0 };
+  var paradeAssetsCache = null;
+
+  function paradeAssets() {
+    if (paradeAssetsCache) return paradeAssetsCache;
+    paradeAssetsCache = {
+      olive: mat(0x4c5a3b), oliveDark: mat(0x35402d), skin: mat(0xc98d68),
+      boot: mat(0x1e211c), gun: mat(0x2a2e2c), tyre: mat(0x1a1a1a),
+      glass: mat(0x7fa8b8, { roughness: 0.2, metalness: 0.6 }),
+      missile: mat(0xd8d4c4, { roughness: 0.5, metalness: 0.3 }),
+      wing: new THREE.MeshLambertMaterial({ color: 0x70797a, side: THREE.DoubleSide, flatShading: true })
+    };
+    return paradeAssetsCache;
+  }
+
+  // One shared soldier template; each marcher is a clone with its own limb refs.
+  function paradeSoldierTemplate() {
+    var A = paradeAssets();
+    if (A.soldier) return A.soldier;
+    var g = new THREE.Group();
+    g.add(boxMesh(0.52, 0.62, 0.3, A.olive, 0, 1.18, 0));
+    g.add(boxMesh(0.24, 0.24, 0.24, A.skin, 0, 1.62, 0));
+    var helmet = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.6), A.oliveDark);
+    helmet.position.y = 1.72;
+    g.add(helmet);
+    g.add(boxMesh(0.06, 0.06, 0.9, A.gun, 0.16, 1.25, 0.22));
+    function limb(w, h, d, m, x, y, name) {
+      var pivot = new THREE.Group();
+      pivot.name = name;
+      pivot.position.set(x, y, 0);
+      pivot.add(boxMesh(w, h, d, m, 0, -h / 2, 0));
+      g.add(pivot);
+      return pivot;
+    }
+    limb(0.17, 0.72, 0.2, A.oliveDark, -0.14, 0.88, 'pLegL');
+    limb(0.17, 0.72, 0.2, A.oliveDark, 0.14, 0.88, 'pLegR');
+    limb(0.13, 0.62, 0.15, A.olive, -0.33, 1.42, 'pArmL');
+    limb(0.13, 0.62, 0.15, A.olive, 0.33, 1.42, 'pArmR');
+    A.soldier = g;
+    return g;
+  }
+
+  function makeParadeSoldier(flag) {
+    var A = paradeAssets();
+    var g = paradeSoldierTemplate().clone(true);
+    if (flag) {
+      var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 3.2, 6), A.gun);
+      pole.position.set(0.34, 1.8, 0.1);
+      g.add(pole);
+      var flagMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.88),
+        new THREE.MeshLambertMaterial({ map: makeTruckFlagTexture(), side: THREE.DoubleSide }));
+      flagMesh.position.set(0.34, 3.0, 0.8);
+      g.add(flagMesh);
+    }
+    return {
+      group: g,
+      legL: g.getObjectByName('pLegL'), legR: g.getObjectByName('pLegR'),
+      armL: g.getObjectByName('pArmL'), armR: g.getObjectByName('pArmR')
+    };
+  }
+
+  function makeParadeShahed() {
+    var A = paradeAssets();
+    var g = new THREE.Group();
+    var wingGeo = new THREE.BufferGeometry();
+    wingGeo.setAttribute('position', new THREE.Float32BufferAttribute(
+      [-1.6, 0, -1.0, 1.6, 0, -1.0, 0, 0, 1.7], 3));
+    wingGeo.setIndex([0, 1, 2]);
+    wingGeo.computeVertexNormals();
+    g.add(new THREE.Mesh(wingGeo, A.wing));
+    g.add(boxMesh(0.24, 0.2, 1.8, A.oliveDark, 0, 0.12, 0.1));
+    g.add(boxMesh(0.05, 0.9, 0.05, A.gun, 0, 0.2, -1.1));
+    return g;
+  }
+
+  function makeParadeTruck(kind) {
+    var A = paradeAssets();
+    var g = new THREE.Group();
+    g.add(boxMesh(2.6, 0.5, 9.0, A.oliveDark, 0, 0.95, 0));
+    g.add(boxMesh(2.5, 1.5, 2.4, A.olive, 0, 1.85, 3.2));
+    g.add(boxMesh(2.2, 0.6, 0.1, A.glass, 0, 2.15, 4.42));
+    g.add(boxMesh(2.6, 0.4, 0.5, A.oliveDark, 0, 0.8, 4.5));
+    var wheels = [];
+    var wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.4, 10);
+    [[-1.25, 3.0], [1.25, 3.0], [-1.25, 0.6], [1.25, 0.6],
+     [-1.25, -1.6], [1.25, -1.6], [-1.25, -3.2], [1.25, -3.2]].forEach(function (p) {
+      var pivot = new THREE.Group();
+      pivot.position.set(p[0], 0.55, p[1]);
+      var w = new THREE.Mesh(wheelGeo, A.tyre);
+      w.rotation.z = Math.PI / 2;
+      pivot.add(w);
+      g.add(pivot);
+      wheels.push(pivot);
+    });
+    g.add(boxMesh(2.8, 0.35, 7.5, A.oliveDark, 0, 1.0, -4.0));
+    if (kind === 'tel') {
+      // Transporter-erector-launcher canister with an exposed hypersonic missile.
+      var can = boxMesh(2.0, 1.4, 8.5, A.missile, 0, 2.2, -3.5);
+      can.rotation.x = -0.12;
+      g.add(can);
+      var nose = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.2, 8), A.missile);
+      nose.rotation.x = -Math.PI / 2 - 0.12;
+      nose.position.set(0, 2.75, 0.9);
+      g.add(nose);
+      [-1, 1].forEach(function (s) {
+        var fin = boxMesh(0.12, 0.9, 1.4, A.oliveDark, s * 0.9, 2.0, -6.9);
+        fin.rotation.z = s * 0.5;
+        g.add(fin);
+      });
+    } else {
+      // Multi-rack Shahed-136 launcher.
+      g.add(boxMesh(0.15, 1.6, 6.5, A.oliveDark, -1.2, 1.9, -4.0));
+      g.add(boxMesh(0.15, 1.6, 6.5, A.oliveDark, 1.2, 1.9, -4.0));
+      for (var k = 0; k < 3; k++) {
+        var dg = makeParadeShahed();
+        dg.position.set(0, 2.0 + k * 0.55, -1.8 - k * 1.8);
+        g.add(dg);
+      }
+    }
+    return { group: g, wheels: wheels };
+  }
+
+  // Even arc-length sampling of the ring ellipse, clockwise.
+  function paradeArcTable() {
+    if (PARADE.table) return PARADE.table;
+    var a = ISLAND.rx * 0.84, b = ISLAND.rz * 0.84;
+    var N = 720, pts = [], cum = [0], total = 0;
+    for (var i = 0; i <= N; i++) {
+      var th = -(i / N) * Math.PI * 2;
+      var x = Math.cos(th) * a, z = Math.sin(th) * b;
+      if (i > 0) {
+        total += Math.hypot(x - pts[i - 1].x, z - pts[i - 1].z);
+        cum.push(total);
+      }
+      pts.push({ x: x, z: z });
+    }
+    PARADE.table = { pts: pts, cum: cum, total: total };
+    return PARADE.table;
+  }
+
+  function paradePoint(s) {
+    var t = PARADE.table;
+    s = ((s % t.total) + t.total) % t.total;
+    var lo = 0, hi = t.cum.length - 1;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (t.cum[mid] < s) lo = mid + 1; else hi = mid; }
+    var i = Math.max(1, lo);
+    var f = (s - t.cum[i - 1]) / ((t.cum[i] - t.cum[i - 1]) || 1);
+    var p0 = t.pts[i - 1], p1 = t.pts[i];
+    var dx = p1.x - p0.x, dz = p1.z - p0.z;
+    var len = Math.hypot(dx, dz) || 1;
+    return {
+      x: ISLAND.x + p0.x + dx * f, z: ISLAND.z + p0.z + dz * f,
+      dx: dx / len, dz: dz / len
+    };
+  }
+
+  function buildParade(scene) {
+    paradeArcTable();
+    var units = [], off = 0;
+    var f;
+    // Flag-bearer row at the very front.
+    for (f = 0; f < 4; f++) {
+      var fs = makeParadeSoldier(true);
+      units.push({ kind: 'soldier', lane: (f - 1.5) * 1.6, offset: off, soldier: fs });
+      scene.add(fs.group);
+    }
+    off += 2.4;
+    // Marching formation: 4 columns x 5 rows.
+    for (var row = 0; row < 5; row++) {
+      for (var col = 0; col < 4; col++) {
+        var m = makeParadeSoldier(false);
+        units.push({ kind: 'soldier', lane: (col - 1.5) * 1.5, offset: off, soldier: m });
+        scene.add(m.group);
+      }
+      off += 2.0;
+    }
+    off += 4;
+    // Missile TEL trucks.
+    for (var t1 = 0; t1 < 3; t1++) {
+      var tel = makeParadeTruck('tel');
+      units.push({ kind: 'truck', lane: 0, offset: off, truck: tel });
+      scene.add(tel.group);
+      off += 13;
+    }
+    off += 2;
+    // Shahed launcher trucks.
+    for (var t2 = 0; t2 < 3; t2++) {
+      var sh = makeParadeTruck('shahed');
+      units.push({ kind: 'truck', lane: 0, offset: off, truck: sh });
+      scene.add(sh.group);
+      off += 12;
+    }
+    PARADE.units = units;
+    PARADE.length = off;
+  }
+
+  function updateParade(time) {
+    if (!PARADE.table || !PARADE.units.length) return;
+    var s = (time * PARADE.speed) % PARADE.table.total;
+    var march = time * 5.2;
+    for (var i = 0; i < PARADE.units.length; i++) {
+      var un = PARADE.units[i];
+      var p = paradePoint(s - un.offset);
+      var px = p.x + p.dz * un.lane, pz = p.z - p.dx * un.lane;
+      var gy = onIsland(px, pz) ? baseIslandHeight(px, pz) : (CC.heightAt ? CC.heightAt(px, pz) : 0);
+      var target = un.kind === 'soldier' ? un.soldier.group : un.truck.group;
+      target.position.set(px, gy, pz);
+      target.rotation.y = Math.atan2(p.dx, p.dz);
+      if (un.kind === 'soldier') {
+        var sw = Math.sin(march), cw = Math.cos(march);
+        var sd = un.soldier;
+        if (sd.legL) sd.legL.rotation.x = sw * 0.55;
+        if (sd.legR) sd.legR.rotation.x = -sw * 0.55;
+        if (sd.armL) sd.armL.rotation.x = -sw * 0.4;
+        if (sd.armR) sd.armR.rotation.x = sw * 0.4;
+      } else {
+        var roll = s / 0.55;
+        for (var w = 0; w < un.truck.wheels.length; w++) {
+          un.truck.wheels[w].rotation.x = -roll;
+        }
+      }
+    }
+  }
+
   function build(scene) {
     if (!scene || built) return;
     built = true;
@@ -1085,6 +1311,8 @@
     buildAirstrip(scene);
     // Machine-gun pickup circling the ring road.
     buildRingTruck(scene);
+    // Clockwise military parade on the ring road.
+    buildParade(scene);
 
     // Russian jets on the runway.
     addJet(scene, 'RUSSIAN_JET_A', cx - 45, cz - 12, 0.04);
