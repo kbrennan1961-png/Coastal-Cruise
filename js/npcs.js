@@ -2643,6 +2643,38 @@
     return true;
   }
 
+  // Shared launch depot: drones line up on the airbase ring road, take off up
+  // the sloped airstrip, and are teleported to the main map at the portal.
+  const droneDepot = { queue: [], cooldown: 2, slots: null };
+
+  function droneQueueSlots() {
+    if (droneDepot.slots) return droneDepot.slots;
+    const I = (CC.PortalIsland && CC.PortalIsland.ISLAND) || { x: 73, z: -1856, rx: 150, rz: 115 };
+    const a = I.rx * 0.84, b = I.rz * 0.84;   // ring road radii
+    const slots = [];
+    const step = 9 / ((a + b) / 2);           // ~9 m apart along the ring
+    for (let i = 0; i < 8; i++) {
+      const k = Math.PI + i * step;           // start at the airstrip entrance
+      slots.push({ x: I.x + Math.cos(k) * a, z: I.z + Math.sin(k) * b });
+    }
+    droneDepot.slots = slots;
+    return slots;
+  }
+
+  function droneAirstrip() {
+    return (CC.PortalIsland && CC.PortalIsland.AIRSTRIP) ||
+      { x0: -53, z0: -1856, x1: 75, z1: -1861, rise: 5, lowY: 76.15 };
+  }
+
+  function mainMapFlightPoint() {
+    const I = CC.PortalIsland && CC.PortalIsland.ISLAND;
+    for (let i = 0; i < 40; i++) {
+      const p = droneFlightPoint();
+      if (!I || U.distance2D(p.x, p.z, I.x, I.z) > 500) return p;
+    }
+    return { x: 0, z: 0 };
+  }
+
   class ShahedDrone {
     constructor(scene, index) {
       this.index = index;
@@ -2700,26 +2732,45 @@
     }
 
     reset(initial, launchPoint, targetPoint) {
-      const p = launchPoint || harborLaunchPoint();
-      const baseY = typeof p.y === 'number' ? p.y :
-        (CC.heightAt ? CC.heightAt(p.x, p.z) : 0);
-      this.pos = new THREE.Vector3(p.x, baseY + U.randRange(rng, 26, 40), p.z);
-      const aim = targetPoint || null;
-      if (aim && typeof aim.x === 'number' && typeof aim.z === 'number') {
-        this.heading = Math.atan2(aim.x - p.x, aim.z - p.z);
-      } else {
-        this.heading = Math.atan2(-p.x, -p.z) + U.randRange(rng, -0.45, 0.45);
-      }
+      this.target = null;
+      this.crashTimer = 0;
+      this.respawnTimer = 0;
       this.cruiseAlt = U.randRange(rng, 26, 40);
       this.speed = U.randRange(rng, 20, 29);
-      this.waypoint = aim && typeof aim.x === 'number' && typeof aim.z === 'number'
-        ? { x: aim.x, z: aim.z }
-        : droneFlightPoint();
-      this.state = 'cruise';
-      this.target = null;
-      this.crashTimer = initial ? U.randRange(rng, 22, 75) : U.randRange(rng, 45, 110);
-      this.respawnTimer = 0;
       this.group.visible = true;
+      if (launchPoint) {
+        // Explicit cross-world launch keeps the direct flight behaviour.
+        const p = launchPoint;
+        const baseY = typeof p.y === 'number' ? p.y :
+          (CC.heightAt ? CC.heightAt(p.x, p.z) : 0);
+        this.pos = new THREE.Vector3(p.x, baseY + U.randRange(rng, 26, 40), p.z);
+        const aim = targetPoint || null;
+        if (aim && typeof aim.x === 'number' && typeof aim.z === 'number') {
+          this.heading = Math.atan2(aim.x - p.x, aim.z - p.z);
+        } else {
+          this.heading = Math.atan2(-p.x, -p.z) + U.randRange(rng, -0.45, 0.45);
+        }
+        this.waypoint = aim && typeof aim.x === 'number' && typeof aim.z === 'number'
+          ? { x: aim.x, z: aim.z }
+          : droneFlightPoint();
+        this.state = 'cruise';
+        this.crashTimer = initial ? U.randRange(rng, 22, 75) : U.randRange(rng, 45, 110);
+      } else {
+        // Everything else queues on the ring road for the next airstrip launch.
+        this.state = 'queue';
+        this.waypoint = null;
+        if (droneDepot.queue.indexOf(this) < 0) droneDepot.queue.push(this);
+        const slots = droneQueueSlots();
+        const qi = droneDepot.queue.indexOf(this);
+        const slot = slots[Math.min(qi, slots.length - 1)];
+        this.pos = new THREE.Vector3(
+          slot.x,
+          (CC.heightAt ? CC.heightAt(slot.x, slot.z) : 0) + 1.1,
+          slot.z);
+        const A = droneAirstrip();
+        const ahead = qi === 0 ? { x: A.x0, z: A.z0 } : slots[Math.max(0, qi - 1)];
+        this.heading = Math.atan2(ahead.x - slot.x, ahead.z - slot.z);
+      }
       this.sync(0, 0);
     }
 
@@ -2766,6 +2817,61 @@
       return true;
     }
 
+    // Idle in line on the ring road; the front drone launches when ready.
+    updateQueue(dt) {
+      const slots = droneQueueSlots();
+      const qi = droneDepot.queue.indexOf(this);
+      if (qi < 0) { droneDepot.queue.push(this); return; }
+      const slot = slots[Math.min(qi, slots.length - 1)];
+      const A = droneAirstrip();
+      const ahead = qi === 0 ? { x: A.x0, z: A.z0 } : slots[Math.max(0, qi - 1)];
+      const k = Math.min(1, dt * 2.2);
+      this.pos.x += (slot.x - this.pos.x) * k;
+      this.pos.z += (slot.z - this.pos.z) * k;
+      const groundY = (CC.heightAt ? CC.heightAt(this.pos.x, this.pos.z) : 0) + 1.1;
+      this.pos.y += (groundY - this.pos.y) * Math.min(1, dt * 3);
+      const desired = Math.atan2(ahead.x - this.pos.x, ahead.z - this.pos.z);
+      let diff = desired - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.heading += U.clamp(diff, -dt * 1.2, dt * 1.2);
+      this.sync(dt, diff);
+      if (qi === 0) {
+        droneDepot.cooldown -= dt;
+        if (droneDepot.cooldown <= 0) {
+          droneDepot.cooldown = U.randRange(rng, 5, 8);
+          droneDepot.queue.shift();
+          this.state = 'takeoff';
+          this.takeoffT = 0;
+        }
+      }
+    }
+
+    // Fly up the sloped airstrip; at the portal, teleport to the main map.
+    updateTakeoff(dt) {
+      const A = droneAirstrip();
+      const P = (CC.PortalIsland && CC.PortalIsland.PORTAL) || { x: A.x1, z: A.z1 };
+      const S = { x: A.x0, z: A.z0 };
+      const len = Math.hypot(P.x - S.x, P.z - S.z) || 1;
+      this.takeoffT += dt * Math.max(12, this.speed) / len;
+      if (this.takeoffT >= 1) {
+        const p = mainMapFlightPoint();
+        this.state = 'cruise';
+        this.pos.set(p.x, (CC.heightAt ? CC.heightAt(p.x, p.z) : 0) + this.cruiseAlt, p.z);
+        this.waypoint = droneFlightPoint();
+        this.heading = Math.atan2(this.waypoint.x - p.x, this.waypoint.z - p.z);
+        this.crashTimer = U.randRange(rng, 35, 80);
+        this.sync(0, 0);
+        return;
+      }
+      const t = this.takeoffT;
+      this.pos.x = S.x + (P.x - S.x) * t;
+      this.pos.z = S.z + (P.z - S.z) * t;
+      this.pos.y = (A.lowY || 0) + t * (A.rise || 0) + 2.2;
+      this.heading = Math.atan2(P.x - S.x, P.z - S.z);
+      this.sync(dt, 0);
+    }
+
     sync(dt, diff) {
       this.group.position.copy(this.pos);
       this.group.rotation.y = this.heading;
@@ -2777,6 +2883,8 @@
     }
 
     update(dt) {
+      if (this.state === 'queue') { this.updateQueue(dt); return; }
+      if (this.state === 'takeoff') { this.updateTakeoff(dt); return; }
       if (this.state === 'crashed') {
         this.respawnTimer -= dt;
         if (this.respawnTimer <= 0) this.reset(false);
@@ -4516,9 +4624,12 @@
       // Aircraft circling overhead and boats plying the bay.
       for (let i = 0; i < 4; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'plane'));
       for (let i = 0; i < 3; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'helicopter'));
-      // A handful of low-altitude drones cross the town on random routes.
+      // A handful of low-altitude drones queue on the ring road and launch up
+      // the airstrip, teleporting to the town when they reach the portal.
       NPCSystem.droneCrashes = 0;
       NPCSystem.dronesShotDown = 0;
+      droneDepot.queue.length = 0;
+      droneDepot.cooldown = 2;
       for (let i = 0; i < 4; i++) NPCSystem.drones.push(new ShahedDrone(scene, i));
       NPCSystem.airDefense = new AirDefenseBattery(scene, this.effects);
       for (let i = 0; i < 3; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'ship'));
