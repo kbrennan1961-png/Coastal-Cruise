@@ -34,6 +34,16 @@
   var GROUND_Y = 76.15;
   // Sand skirt at the waterline, slightly below the walkable surface.
   var SHORE_SAND_Y = GROUND_Y - 0.35;
+
+  // Sloped drone landing strip. Low end at the start point, high end at the
+  // end point, width matched to the airbase main street (16 m).
+  var AIRSTRIP = {
+    x0: -1, z0: -1850,     // low end
+    x1: -153, z1: -1847,   // high end
+    width: 16,
+    rise: 15,
+    lowY: GROUND_Y + 1.5
+  };
   // Only military vehicles belong on the island road network.
   var MILITARY_ONLY = true;
 
@@ -458,6 +468,143 @@
     crown.position.set(x, baseIslandHeight(x, z) + 3.5 * (scale || 1), z); scene.add(crown);
   }
 
+  // Sloped drone landing strip with solid sides, sequenced blue edge lights,
+  // white edge/centre stripes and flashing yellow threshold lights.
+  function buildAirstrip(scene) {
+    var S = AIRSTRIP;
+    var dx = S.x1 - S.x0, dz = S.z1 - S.z0;
+    var L = Math.hypot(dx, dz);
+    if (!L) return;
+    var yaw = Math.atan2(-dz, dx);
+    var slope = Math.atan2(S.rise, L);
+    var midX = (S.x0 + S.x1) / 2, midZ = (S.z0 + S.z1) / 2;
+    var midY = S.lowY + S.rise / 2;
+    var W = S.width;
+    var cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+
+    // Height of the deck top at local distance u along the strip (-L/2..L/2).
+    function deckY(u) { return S.lowY + (u + L / 2) / L * S.rise; }
+    function worldXZ(u) { return [midX + cosY * u, midZ - sinY * u]; }
+
+    var group = new THREE.Group();
+    group.name = 'DRONE_AIRSTRIP';
+    group.position.set(midX, 0, midZ);
+    group.rotation.y = yaw;
+    scene.add(group);
+
+    var deckMat = mat(0x3b4046, { roughness: 0.85, metalness: 0.2 });
+    var wallMat = mat(0x2c3034, { roughness: 0.95, metalness: 0.1 });
+    var stripeMat = new THREE.MeshBasicMaterial({ color: 0xf2f2ea });
+
+    // Sloped deck.
+    var deck = new THREE.Mesh(new THREE.BoxGeometry(L, 0.8, W), deckMat);
+    deck.position.set(0, midY, 0);
+    deck.rotation.z = slope;
+    deck.receiveShadow = true;
+    group.add(deck);
+
+    // Solid side walls, segment by segment, from the deck down to the ground.
+    var SEG = 16;
+    var segL = L / SEG;
+    for (var s = 0; s < SEG; s++) {
+      var u = -L / 2 + (s + 0.5) * segL;
+      var xz = worldXZ(u);
+      var ground = Math.max(0.4, CC.heightAt(xz[0], xz[1]));
+      var h = Math.max(0.8, deckY(u) - 0.8 - ground);
+      for (var side = -1; side <= 1; side += 2) {
+        var wall = new THREE.Mesh(new THREE.BoxGeometry(segL + 0.15, h, 0.9), wallMat);
+        wall.position.set(u, ground + h / 2, side * (W / 2 - 0.45));
+        wall.receiveShadow = true;
+        group.add(wall);
+      }
+    }
+    // Solid end walls.
+    [-1, 1].forEach(function (end) {
+      var ue = end * L / 2;
+      var xze = worldXZ(ue);
+      var groundE = Math.max(0.4, CC.heightAt(xze[0], xze[1]));
+      var hE = Math.max(0.8, deckY(ue) - 0.8 - groundE);
+      var cap = new THREE.Mesh(new THREE.BoxGeometry(0.95, hE, W), wallMat);
+      cap.position.set(ue, groundE + hE / 2, 0);
+      group.add(cap);
+    });
+
+    // White edge stripes and centre dashes.
+    [-1, 1].forEach(function (side) {
+      var stripe = new THREE.Mesh(new THREE.BoxGeometry(L - 4, 0.06, 0.7), stripeMat);
+      stripe.position.set(0, midY + 0.45, side * (W / 2 - 1.3));
+      stripe.rotation.z = slope;
+      group.add(stripe);
+    });
+    for (var uu = -L / 2 + 5; uu <= L / 2 - 5; uu += 10) {
+      var dash = new THREE.Mesh(new THREE.BoxGeometry(5, 0.06, 0.5), stripeMat);
+      dash.position.set(uu, deckY(uu) + 0.45, 0);
+      dash.rotation.z = slope;
+      group.add(dash);
+    }
+
+    // Blue landing lights on both edges, sequenced toward the high side.
+    var blueLights = [];
+    var N = 12;
+    var dimBlue = new THREE.Color(0x0b2c4d), litBlue = new THREE.Color(0x5fc4ff);
+    for (var i = 0; i < N; i++) {
+      var ul = -L / 2 + (i + 0.5) * L / N;
+      var yl = deckY(ul) + 0.65;
+      for (var side2 = -1; side2 <= 1; side2 += 2) {
+        var lm = new THREE.MeshBasicMaterial({ color: dimBlue.clone() });
+        var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 6), lm);
+        bulb.position.set(ul, yl, side2 * (W / 2 - 0.5));
+        group.add(bulb);
+        blueLights.push({ mat: lm, i: i });
+      }
+    }
+
+    // Flashing yellow threshold lights across the high end.
+    var yellowLights = [];
+    var dimYellow = new THREE.Color(0x4d3400), litYellow = new THREE.Color(0xffc61a);
+    var uEnd = L / 2 - 1.2;
+    var yEnd = deckY(uEnd) + 0.7;
+    for (var k = -2; k <= 2; k++) {
+      var ym = new THREE.MeshBasicMaterial({ color: dimYellow.clone() });
+      var yb = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 6), ym);
+      yb.position.set(uEnd, yEnd, k * (W / 5));
+      group.add(yb);
+      yellowLights.push(ym);
+    }
+
+    CC.World.airstripAnim = {
+      count: N, cycle: 2.4,
+      blue: blueLights, yellow: yellowLights,
+      dimBlue: dimBlue, litBlue: litBlue, dimYellow: dimYellow, litYellow: litYellow
+    };
+
+    if (CC.World.update && !CC.World._airstripWrapped) {
+      CC.World._airstripWrapped = true;
+      var origUpdate = CC.World.update;
+      CC.World.update = function (dt, time) {
+        origUpdate.call(CC.World, dt, time);
+        updateAirstrip(time);
+      };
+    }
+  }
+
+  function updateAirstrip(time) {
+    var a = CC.World && CC.World.airstripAnim;
+    if (!a) return;
+    var n = a.count;
+    var head = ((time % a.cycle) / a.cycle) * n;
+    for (var i = 0; i < a.blue.length; i++) {
+      var bl = a.blue[i];
+      var d = (head - bl.i + n) % n;
+      var b = d < 0.7 ? 1 : Math.max(0, 1 - (d - 0.7) / 2.2);
+      bl.mat.color.copy(a.dimBlue).lerp(a.litBlue, b);
+    }
+    var on = (time % 0.8) < 0.4;
+    for (var j = 0; j < a.yellow.length; j++) {
+      a.yellow[j].color.copy(on ? a.litYellow : a.dimYellow);
+    }
+  }
+
   function build(scene) {
     if (!scene || built) return;
     built = true;
@@ -495,6 +642,9 @@
     addBox(scene, 'TRIANGLE_UFO_LAUNCH_AREA', UFO_ORIGIN.x, baseIslandHeight(UFO_ORIGIN.x, UFO_ORIGIN.z) + 0.1, UFO_ORIGIN.z, 32, 0.14, 24, mat(0x171b24, { emissive: 0x4f8bff, emissiveIntensity: 0.22 }), false);
     addBox(scene, 'NEON_CITY_PORTAL_AIRBASE_PAD', PORTAL.x, baseIslandHeight(PORTAL.x, PORTAL.z) + 0.05, PORTAL.z, PORTAL.radius * 2, 0.12, PORTAL.radius * 2, mat(0x090014, { emissive: 0x9a5cff, emissiveIntensity: 0.18 }), false);
     addBox(scene, 'UFO_ABDUCTION_ZONE', ABDUCTION_ZONE.x, baseIslandHeight(ABDUCTION_ZONE.x, ABDUCTION_ZONE.z) + 0.06, ABDUCTION_ZONE.z, ABDUCTION_ZONE.radius * 2, 0.12, ABDUCTION_ZONE.radius * 2, mat(0x120d22, { emissive: 0xb46cff, emissiveIntensity: 0.22 }), false);
+
+    // Sloped drone landing strip over the east-west street.
+    buildAirstrip(scene);
 
     // Russian jets on the runway.
     addJet(scene, 'RUSSIAN_JET_A', cx - 45, cz - 12, 0.04);
