@@ -4854,7 +4854,7 @@
           { x: 170, z: -450 },
           { x: 130, z: -900 },
           { x: 90, z: -1400 },
-          { x: isl.x + 33, z: isl.z + isl.rz + 15 }
+          { x: 262, z: -1852 }
         ];
         for (let i = 0; i < 6; i++) {
           const v = new Watercraft(scene, i < 3 ? 'ship' : 'tanker');

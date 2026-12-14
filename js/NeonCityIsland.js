@@ -704,6 +704,7 @@
     updateParade(time);
     updateSearchlights(time);
     updateMissileCity(time);
+    updateDeepWaterPort(time);
     // Waving flags: a travelling wave across each flag's vertices.
     for (var fi = 0; fi < DC_FLAGS.length; fi++) {
       var fg = DC_FLAGS[fi];
@@ -1767,6 +1768,482 @@
     if (showDrone) e.drone.position.set(e.ex, droneY, droneZ);
   }
 
+  /* ---------- deep water port, power plant and launch complex ---------- */
+  var DEEP_PORT = { x: 344, z: -1852, y: 2.0 };
+  var deepPortAnim = null;
+  var portAssetsCache = null;
+
+  function portAssets() {
+    if (portAssetsCache) return portAssetsCache;
+    function px(w, h, paint) {
+      var c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      paint(c.getContext('2d'), w, h);
+      var t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.magFilter = THREE.NearestFilter;
+      t.minFilter = THREE.NearestFilter;
+      if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    }
+    portAssetsCache = {
+      gravel: px(128, 128, function (g) {
+        g.fillStyle = '#7a7363'; g.fillRect(0, 0, 128, 128);
+        for (var i = 0; i < 260; i++) {
+          var v = 90 + (i * 37) % 60;
+          g.fillStyle = 'rgb(' + v + ',' + (v - 6) + ',' + (v - 16) + ')';
+          g.fillRect((i * 43) % 126, (i * 71) % 126, 2, 2);
+        }
+      }),
+      fence: px(64, 64, function (g) {
+        g.clearRect(0, 0, 64, 64);
+        g.strokeStyle = '#8f9797'; g.lineWidth = 2;
+        g.beginPath();
+        for (var i = 0; i <= 64; i += 8) {
+          g.moveTo(i, 0); g.lineTo(i, 64);
+          g.moveTo(0, i); g.lineTo(64, i);
+        }
+        g.stroke();
+      }),
+      concrete: px(64, 64, function (g) {
+        g.fillStyle = '#8a8d8a'; g.fillRect(0, 0, 64, 64);
+        g.strokeStyle = '#74776f'; g.strokeRect(0, 0, 64, 64);
+        g.fillStyle = '#9a9d98';
+        for (var i = 0; i < 30; i++) g.fillRect((i * 29) % 62, (i * 17) % 62, 3, 3);
+      })
+    };
+    return portAssetsCache;
+  }
+
+  // Walk a rectangular loop: returns position and heading at arc length s.
+  function portLoopPoint(rect, s) {
+    var w = rect.x1 - rect.x0, d = rect.z1 - rect.z0;
+    var per = 2 * (w + d);
+    s = ((s % per) + per) % per;
+    if (s < w) return { x: rect.x0 + s, z: rect.z0, dx: 1, dz: 0 };
+    s -= w;
+    if (s < d) return { x: rect.x1, z: rect.z0 + s, dx: 0, dz: 1 };
+    s -= d;
+    if (s < w) return { x: rect.x1 - s, z: rect.z1, dx: -1, dz: 0 };
+    s -= w;
+    return { x: rect.x0, z: rect.z1 - s, dx: 0, dz: -1 };
+  }
+
+  function buildDeepWaterPort(scene) {
+    var A = portAssets();
+    var g = new THREE.Group();
+    g.name = 'DEEP_WATER_PORT';
+    var px = DEEP_PORT.x, pz = DEEP_PORT.z, gy = DEEP_PORT.y;
+    var conc = new THREE.MeshLambertMaterial({ map: A.concrete });
+    var gravel = new THREE.MeshLambertMaterial({ map: A.gravel });
+    var metal = mat(0x8b9295, { metalness: 0.5, roughness: 0.6 });
+    var darkMetal = mat(0x4a5154);
+    var containerColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0x8a5a9c];
+    var anim = { boats: [], jeeps: [], platoons: [], workers: [], missile: null };
+
+    // Gravel compound.
+    g.add(boxMesh(140, 1, 140, gravel, px, gy - 0.5, pz));
+
+    // Perimeter chainlink fence with a gate gap on the west side.
+    var fenceMat = new THREE.MeshLambertMaterial({
+      map: A.fence, transparent: true, alphaTest: 0.2, side: THREE.DoubleSide,
+      color: 0xcfd6d6
+    });
+    var half = 70;
+    function fenceSide(x0, z0, x1, z1, gapCenter, gapHalf) {
+      var len = Math.hypot(x1 - x0, z1 - z0);
+      var n = Math.ceil(len / 10);
+      for (var i = 0; i < n; i++) {
+        var t0 = i / n, t1 = (i + 1) / n;
+        var mx = x0 + (x1 - x0) * (t0 + t1) / 2, mz = z0 + (z1 - z0) * (t0 + t1) / 2;
+        if (gapCenter != null && Math.abs(mx - gapCenter[0]) < gapHalf && Math.abs(mz - gapCenter[1]) < gapHalf) continue;
+        var panel = new THREE.Mesh(new THREE.PlaneGeometry(len / n, 5), fenceMat);
+        panel.position.set(mx, gy + 2.5, mz);
+        panel.rotation.y = Math.atan2(x1 - x0, z1 - z0) + Math.PI / 2;
+        g.add(panel);
+        var post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 5.6, 5), darkMetal);
+        post.position.set(x0 + (x1 - x0) * t0, gy + 2.8, z0 + (z1 - z0) * t0);
+        g.add(post);
+      }
+    }
+    fenceSide(px - half, pz - half, px + half, pz - half);
+    fenceSide(px + half, pz - half, px + half, pz + half);
+    fenceSide(px + half, pz + half, px - half, pz + half);
+    fenceSide(px - half, pz + half, px - half, pz - half, [px - half, pz + 45], 9);
+
+    // Concrete quay along the west edge with bollards and bumpers.
+    g.add(boxMesh(12, 3.5, 120, conc, px - half + 6, gy + 0.75, pz));
+    for (var bz = -55; bz <= 55; bz += 11) {
+      var bol = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 1.3, 8), darkMetal);
+      bol.position.set(px - half + 10, gy + 3.2, pz + bz);
+      g.add(bol);
+      var bump = boxMesh(1.2, 1.0, 2.6, mat(0x1d1f21), px - half - 0.2, gy + 1.2, pz + bz + 5);
+      g.add(bump);
+    }
+
+    // Stacked shipping containers.
+    for (var row = 0; row < 6; row++) {
+      for (var lev = 0; lev < 2; lev++) {
+        g.add(boxMesh(6, 2.6, 7,
+          new THREE.MeshLambertMaterial({ color: containerColors[(row + lev) % containerColors.length] }),
+          px - half + 16, gy + 1.3 + lev * 2.7, pz - 45 + row * 9));
+      }
+    }
+
+    // Two skeletal gantry cranes over the berth.
+    function gantry(x, z) {
+      var c = new THREE.Group();
+      [-1, 1].forEach(function (sx) {
+        [-1, 1].forEach(function (sz) {
+          c.add(boxMesh(1.1, 24, 1.1, metal, sx * 6, 12, sz * 10));
+        });
+      });
+      c.add(boxMesh(14, 1.2, 1.2, metal, 0, 24.5, -10));
+      c.add(boxMesh(14, 1.2, 1.2, metal, 0, 24.5, 10));
+      c.add(boxMesh(1.2, 1.2, 22, metal, -6, 25, 0));
+      c.add(boxMesh(1.2, 1.2, 22, metal, 6, 25, 0));
+      c.add(boxMesh(2.2, 1.4, 34, metal, 0, 26, 10));
+      c.add(boxMesh(1.4, 1.4, 2.6, darkMetal, 0, 24.3, -8));
+      c.add(boxMesh(0.12, 8, 0.12, darkMetal, 0, 20, 20));
+      var beacon = new THREE.Mesh(new THREE.SphereGeometry(0.3, 6, 5),
+        new THREE.MeshBasicMaterial({ color: 0xff3b30 }));
+      beacon.position.set(0, 27, 27);
+      c.add(beacon);
+      c.position.set(x, gy, z);
+      return c;
+    }
+    g.add(gantry(px - half + 10, pz - 28));
+    g.add(gantry(px - half + 10, pz + 24));
+
+    // Docked container ship and fuel tanker.
+    function dockedShip(x, z, kind) {
+      var s = new THREE.Group();
+      var hullMat = mat(kind === 'tanker' ? 0x7a4a3a : 0x33424c);
+      s.add(boxMesh(10, 6, 46, hullMat, 0, 2, 0));
+      s.add(boxMesh(9, 0.4, 44, mat(0x6b6f6a), 0, 5.2, 0));
+      if (kind === 'tanker') {
+        for (var i = 0; i < 4; i++) {
+          s.add(new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 0.6, 10), mat(0xb0a070)));
+        }
+        for (var j = 0; j < 4; j++) s.children[s.children.length - 4 + j].position.set(0, 5.6, -14 + j * 9);
+        s.add(boxMesh(6, 5, 8, mat(0xe6e2d6), 0, 7.5, -17));
+        s.add(boxMesh(0.5, 0.5, 36, mat(0x9aa0a3), -2, 5.8, 0));
+      } else {
+        for (var k2 = 0; k2 < 12; k2++) {
+          s.add(boxMesh(7, 2.8, 8,
+            new THREE.MeshLambertMaterial({ color: containerColors[k2 % containerColors.length] }),
+            0, 6.6 + (k2 % 2) * 3, -14 + Math.floor(k2 / 2) * 5));
+        }
+        s.add(boxMesh(7, 6, 7, mat(0xe6e2d6), 0, 8, -19));
+      }
+      s.position.set(x, 0, z);
+      return s;
+    }
+    g.add(dockedShip(px - half - 8, pz - 28, 'container'));
+    g.add(dockedShip(px - half - 8, pz + 24, 'tanker'));
+
+    // IRGC armed speedboat fleet on a floating dock.
+    g.add(boxMesh(4, 0.6, 40, darkMetal, px - half - 14, 0.4, pz + 62));
+    for (var si = 0; si < 7; si++) {
+      var sb = new THREE.Group();
+      var hull = mat(0x5d6b52);
+      sb.add(boxMesh(2.4, 1.0, 7, hull, 0, 0.5, 0));
+      var sbow = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.2, 4), hull);
+      sbow.rotation.x = Math.PI / 2; sbow.rotation.y = Math.PI / 4;
+      sbow.position.set(0, 0.5, 4.2);
+      sb.add(sbow);
+      sb.add(boxMesh(1.6, 1.0, 2.0, mat(0x3a4245), 0, 1.4, -1.0));
+      sb.add(boxMesh(0.5, 0.4, 0.8, darkMetal, 0, 1.9, 0.6));
+      [-0.5, 0.5].forEach(function (sx) {
+        var can = boxMesh(0.4, 0.4, 2.2, mat(0x6b6f5a), sx, 1.2, -2.2);
+        can.rotation.x = 0.15;
+        sb.add(can);
+      });
+      sb.position.set(px - half - 18, 0.2, pz + 48 + si * 5);
+      g.add(sb);
+      anim.boats.push({ group: sb, phase: si * 1.3, y: 0.2 });
+    }
+
+    // Four fuel tanks with containment berms and hazard rings.
+    for (var ti = 0; ti < 4; ti++) {
+      var tx = px - 4 + (ti % 2) * 26, tz = pz - 48 + Math.floor(ti / 2) * 30;
+      var tank = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 11, 16), mat(0xd8d8d4));
+      tank.position.set(tx, gy + 5.5, tz);
+      g.add(tank);
+      var dome = new THREE.Mesh(new THREE.SphereGeometry(8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xc8c8c2));
+      dome.position.set(tx, gy + 11, tz);
+      g.add(dome);
+      var berm = new THREE.Mesh(new THREE.BoxGeometry(20, 2, 20), conc);
+      berm.position.set(tx, gy + 1, tz);
+      g.add(berm);
+      var stripe = new THREE.Mesh(new THREE.CylinderGeometry(8.05, 8.05, 1.2, 16), mat(0xd8b23a));
+      stripe.position.set(tx, gy + 8.5, tz);
+      g.add(stripe);
+      g.add(boxMesh(1, 11, 1, darkMetal, tx + 8.5, gy + 5.5, tz));
+    }
+
+    // Elevated pipelines from the tanks toward the island, on trestle supports.
+    var pipeZ = pz + 8;
+    var pipeX0 = ISLAND.x + ISLAND.rx + 9, pipeX1 = 392;
+    for (var pp = 0; pp < 3; pp++) {
+      var pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, pipeX1 - pipeX0, 8),
+        mat(0x9aa0a3, { metalness: 0.5 }));
+      pipe.rotation.z = Math.PI / 2;
+      pipe.position.set((pipeX0 + pipeX1) / 2, gy + 5.6 + pp * 1.1, pipeZ);
+      g.add(pipe);
+    }
+    for (var sx = pipeX0 + 8; sx < pipeX1; sx += 16) {
+      g.add(boxMesh(0.8, 5.6, 0.8, darkMetal, sx, gy + 2.8, pipeZ));
+      g.add(boxMesh(0.6, 0.4, 2.4, darkMetal, sx, gy + 5.7, pipeZ));
+    }
+
+    // Power plant: turbine hall, stacks, cooling fans, transformers.
+    var ppX = px + 45, ppZ = pz + 42;
+    g.add(boxMesh(30, 10, 22, mat(0x8a8f8c), ppX, gy + 5, ppZ));
+    g.add(boxMesh(31, 0.5, 23, mat(0x6b7073), ppX, gy + 10.3, ppZ));
+    [-8, 8].forEach(function (ox) {
+      var stack = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 16, 10), mat(0xb9bfc1));
+      stack.position.set(ppX + ox, gy + 18, ppZ - 6);
+      g.add(stack);
+      var fan = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 0.6, 12), darkMetal);
+      fan.rotation.x = Math.PI / 2;
+      fan.position.set(ppX + ox, gy + 6, ppZ + 11.3);
+      g.add(fan);
+    });
+    for (var tf = 0; tf < 3; tf++) {
+      g.add(boxMesh(4, 3, 4, mat(0x5a6064), ppX - 16 + tf * 7, gy + 1.5, ppZ + 18));
+    }
+
+    // Elevated electrical conduits alongside the pipelines.
+    for (var cc2 = 0; cc2 < 2; cc2++) {
+      g.add(boxMesh(pipeX1 - pipeX0, 0.35, 1.4, darkMetal,
+        (pipeX0 + pipeX1) / 2, gy + 7.2 + cc2 * 1.0, pipeZ + 6));
+    }
+    for (var sx2 = pipeX0 + 12; sx2 < pipeX1; sx2 += 24) {
+      g.add(boxMesh(0.6, 7.2, 0.6, darkMetal, sx2, gy + 3.6, pipeZ + 6));
+    }
+
+    // Access road from the gate to the eastern tunnel portal.
+    var gate = { x: px - half, z: pz + 45 };
+    var portal = { x: ISLAND.x + ISLAND.rx + 6, z: ISLAND.z };
+    var rdx = portal.x - gate.x, rdz = portal.z - gate.z;
+    var rlen = Math.hypot(rdx, rdz) || 1;
+    var roadMesh = new THREE.Mesh(new THREE.BoxGeometry(rlen, 0.3, 10), mat(0x3a3d3f));
+    roadMesh.position.set((gate.x + portal.x) / 2, gy + 0.05, (gate.z + portal.z) / 2);
+    roadMesh.rotation.y = Math.atan2(-rdz, rdx);
+    g.add(roadMesh);
+
+    // Yellow sodium lights along both sides of the access road.
+    var ux = rdx / rlen, uz = rdz / rlen;
+    for (var d2 = 6; d2 < rlen; d2 += 12) {
+      [-1, 1].forEach(function (side) {
+        var lx = gate.x + ux * d2 - uz * side * 6.5;
+        var lz = gate.z + uz * d2 + ux * side * 6.5;
+        var lp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 4.5, 5), darkMetal);
+        lp.position.set(lx, gy + 2.25, lz);
+        g.add(lp);
+        var lampHead = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 0.45),
+          new THREE.MeshBasicMaterial({ color: 0xffc21a }));
+        lampHead.position.set(lx, gy + 4.6, lz);
+        g.add(lampHead);
+      });
+    }
+
+    // Amber floodlight towers.
+    [[px - 40, pz - 50], [px + 30, pz - 30], [px + 30, pz + 30], [px - 30, pz + 50]].forEach(function (q) {
+      var tw = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.5, 22, 6), darkMetal);
+      tw.position.set(q[0], gy + 11, q[1]);
+      g.add(tw);
+      var bank = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.2, 0.4),
+        new THREE.MeshBasicMaterial({ color: 0xffd98a }));
+      bank.position.set(q[0], gy + 22.2, q[1]);
+      g.add(bank);
+    });
+
+    // Launch complex: pad, bunker, radar, TEL and missile.
+    var lcX = px - 30, lcZ = pz - 15;
+    g.add(boxMesh(22, 0.6, 22, conc, lcX, gy + 0.3, lcZ));
+    g.add(boxMesh(10, 4, 8, conc, lcX + 12, gy + 2, lcZ + 10));
+    var lcRadar = makeSatelliteDish(3.0);
+    lcRadar.position.set(lcX - 12, gy + 4, lcZ + 12);
+    g.add(lcRadar);
+    var tel = new THREE.Group();
+    tel.rotation.y = Math.PI / 2;
+    tel.add(boxMesh(3.6, 1.2, 12, mat(0x4a4f45), 0, 1.0, 0));
+    tel.add(boxMesh(3.2, 2.4, 3.6, mat(0x5d6350), 0, 2.6, 4.4));
+    var rail = new THREE.Group();
+    rail.position.set(0, 1.8, -2);
+    rail.add(boxMesh(2.0, 0.4, 12, mat(0x6b6f5a), 0, 0, 0));
+    var missile = new THREE.Group();
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 8, 10), mat(0xd8d4c4, { metalness: 0.4 }));
+    body.rotation.x = Math.PI / 2;
+    missile.add(body);
+    var nose = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.2, 10), mat(0xc8c0b0));
+    nose.rotation.x = Math.PI / 2;
+    nose.position.z = 5.1;
+    missile.add(nose);
+    var flame = new THREE.Mesh(new THREE.ConeGeometry(0.9, 4, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9 }));
+    flame.rotation.x = Math.PI / 2;
+    flame.position.set(0, 0, -6);
+    flame.visible = false;
+    missile.add(flame);
+    missile.position.y = 0.9;
+    rail.add(missile);
+    tel.add(rail);
+    tel.position.set(lcX, gy + 0.6, lcZ);
+    g.add(tel);
+    var strobeMat = new THREE.MeshBasicMaterial({ color: 0x551111 });
+    [-6, 6].forEach(function (ox) {
+      var strobe = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 5), strobeMat);
+      strobe.position.set(lcX + ox, gy + 4, lcZ - 8);
+      g.add(strobe);
+    });
+    anim.missile = { rail: rail, missile: missile, flame: flame, strobeMat: strobeMat };
+
+    // Tan military jeeps patrolling the compound.
+    function makePortJeep() {
+      var j = new THREE.Group();
+      var tan = mat(0xc9a273, { roughness: 0.7, metalness: 0.2 });
+      var dark = mat(0x242422);
+      j.add(boxMesh(2.0, 0.5, 4.4, tan, 0, 0.75, 0));
+      j.add(boxMesh(1.9, 0.8, 1.5, tan, 0, 1.4, 1.0));
+      j.add(boxMesh(1.7, 0.45, 0.1, mat(0x8fb4c4), 0, 1.55, 1.78));
+      j.add(boxMesh(1.9, 0.55, 1.6, tan, 0, 1.15, -1.0));
+      j.add(boxMesh(0.2, 0.5, 0.2, dark, 0, 1.7, -0.6));
+      j.add(boxMesh(0.3, 0.25, 0.9, dark, 0, 1.95, -0.3));
+      var wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.3, 8);
+      [-1.0, 1.0].forEach(function (sx) {
+        [-1.4, 1.4].forEach(function (sz) {
+          var w = new THREE.Mesh(wheelGeo, dark);
+          w.rotation.z = Math.PI / 2;
+          w.position.set(sx, 0.45, sz);
+          j.add(w);
+        });
+      });
+      var hl = new THREE.Mesh(new THREE.SphereGeometry(0.15, 5, 4),
+        new THREE.MeshBasicMaterial({ color: 0xfff2c0 }));
+      hl.position.set(0, 0.8, 2.25);
+      j.add(hl);
+      return j;
+    }
+    for (var ji = 0; ji < 3; ji++) {
+      var jeep = makePortJeep();
+      g.add(jeep);
+      anim.jeeps.push({ group: jeep, offset: ji * 130 });
+    }
+
+    // Marching soldier squads.
+    for (var pi = 0; pi < 2; pi++) {
+      var squad = [];
+      for (var r2 = 0; r2 < 3; r2++) {
+        for (var c2 = 0; c2 < 3; c2++) {
+          var sol = makeParadeSoldier(false);
+          g.add(sol.group);
+          squad.push({ soldier: sol, trail: r2 * 2.2, lane: (c2 - 1) * 1.5 });
+        }
+      }
+      anim.platoons.push({ members: squad, offset: pi * 200 });
+    }
+
+    // Dock workers and guards walking loops.
+    for (var wi = 0; wi < 10; wi++) {
+      var worker = new THREE.Group();
+      var vest = mat(wi % 3 === 0 ? 0xd8a03a : 0xd86a2a);
+      worker.add(boxMesh(0.55, 0.7, 0.32, vest, 0, 1.15, 0));
+      worker.add(boxMesh(0.2, 0.55, 0.22, mat(0x3a4a6a), -0.15, 0.5, 0));
+      worker.add(boxMesh(0.2, 0.55, 0.22, mat(0x3a4a6a), 0.15, 0.5, 0));
+      worker.add(boxMesh(0.24, 0.24, 0.24, mat(0xc98d68), 0, 1.62, 0));
+      var hat = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 4, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf2c230));
+      hat.position.set(0, 1.72, 0);
+      worker.add(hat);
+      g.add(worker);
+      anim.workers.push({
+        group: worker, phase: wi * 0.7, radius: 12 + (wi % 4) * 6,
+        cx: px + (wi % 2 ? 30 : -20), cz: pz + (wi % 3 ? -20 : 30)
+      });
+    }
+
+    scene.add(g);
+    CC.World.deepPort = g;
+    deepPortAnim = anim;
+  }
+
+  function updateDeepWaterPort(time) {
+    var anim = deepPortAnim;
+    if (!anim) return;
+    var px = DEEP_PORT.x, pz = DEEP_PORT.z, gy = DEEP_PORT.y;
+    // Bobbing speedboats.
+    for (var i = 0; i < anim.boats.length; i++) {
+      var bt = anim.boats[i];
+      bt.group.position.y = bt.y + Math.sin(time * 1.6 + bt.phase) * 0.18;
+      bt.group.rotation.x = Math.sin(time * 1.3 + bt.phase) * 0.04;
+      bt.group.rotation.z = Math.cos(time * 1.1 + bt.phase) * 0.05;
+    }
+    var loop = { x0: px - 62, x1: px + 62, z0: pz - 62, z1: pz + 62 };
+    // Jeep patrols.
+    for (var j = 0; j < anim.jeeps.length; j++) {
+      var jp = anim.jeeps[j];
+      var lp = portLoopPoint(loop, time * 8 + jp.offset);
+      jp.group.position.set(lp.x, gy, lp.z);
+      jp.group.rotation.y = Math.atan2(lp.dx, lp.dz);
+    }
+    // Marching squads.
+    var march = time * 5.2;
+    for (var p = 0; p < anim.platoons.length; p++) {
+      var pl = anim.platoons[p];
+      var base = time * 2.2 + pl.offset;
+      for (var m = 0; m < pl.members.length; m++) {
+        var mm = pl.members[m];
+        var lp2 = portLoopPoint(loop, base - mm.trail);
+        var nx2 = -lp2.dz, nz2 = lp2.dx;
+        mm.soldier.group.position.set(lp2.x + nx2 * mm.lane, gy, lp2.z + nz2 * mm.lane);
+        mm.soldier.group.rotation.y = Math.atan2(lp2.dx, lp2.dz);
+        var sw = Math.sin(march);
+        if (mm.soldier.legL) mm.soldier.legL.rotation.x = sw * 0.5;
+        if (mm.soldier.legR) mm.soldier.legR.rotation.x = -sw * 0.5;
+        if (mm.soldier.armL) mm.soldier.armL.rotation.x = -sw * 0.35;
+        if (mm.soldier.armR) mm.soldier.armR.rotation.x = sw * 0.35;
+      }
+    }
+    // Workers circling their posts.
+    for (var w = 0; w < anim.workers.length; w++) {
+      var wk = anim.workers[w];
+      var a = time * 0.35 + wk.phase;
+      wk.group.position.set(
+        wk.cx + Math.cos(a) * wk.radius,
+        gy + Math.abs(Math.sin(time * 5 + wk.phase)) * 0.06,
+        wk.cz + Math.sin(a) * wk.radius);
+      wk.group.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a));
+    }
+    // Five-minute launch cycle.
+    var ms = anim.missile;
+    if (ms) {
+      var t = time % 300;
+      if (t < 288) {
+        ms.missile.visible = true;
+        ms.missile.position.set(0, 0.9, 0);
+        ms.rail.rotation.x = 0;
+        ms.flame.visible = false;
+        ms.strobeMat.color.setHex(0x551111);
+      } else if (t < 294) {
+        ms.rail.rotation.x = -((t - 288) / 6) * 0.5;
+        ms.strobeMat.color.setHex(Math.sin(time * 12) > 0 ? 0xff2222 : 0x551111);
+      } else if (t < 298) {
+        var f2 = (t - 294) / 4;
+        ms.missile.visible = true;
+        ms.missile.position.set(0, 0.9 + f2 * 70, -f2 * 50);
+        ms.flame.visible = true;
+        ms.strobeMat.color.setHex(0xff2222);
+      } else {
+        ms.missile.visible = false;
+        ms.flame.visible = false;
+        ms.rail.rotation.x = 0;
+        ms.strobeMat.color.setHex(0x551111);
+      }
+    }
+  }
+
   function build(scene) {
     if (!scene || built) return;
     built = true;
@@ -1813,6 +2290,8 @@
     buildParade(scene);
     // Underground missile city beneath the ring road.
     buildMissileCity(scene);
+    // Deep water port, power plant and missile launch complex east of the island.
+    buildDeepWaterPort(scene);
 
     // Russian jets on the runway.
     addJet(scene, 'RUSSIAN_JET_A', cx - 45, cz - 12, 0.04);
@@ -1888,26 +2367,6 @@
       addLandmark('Massive Data Center ' + (idx + 1), x, z, 'DATA CENTER', 'dataCenter');
     });
     buildDataCenterTech(scene);
-
-    // Deep-water port pier on the south shore, at sea level. Cargo ships and
-    // tankers from the mainland port dock here.
-    var portPierX = cx + 22, portPierZ0 = cz + ISLAND.rz - 2, portPierLen = 34;
-    addBox(scene, 'ISLAND_PORT_PIER', portPierX, MISSILE_FLOOR + 0.3, portPierZ0 + portPierLen / 2, 14, 0.6, portPierLen, mat(0x8d8f8b), false);
-    for (var ppz = 4; ppz < portPierLen; ppz += 6) {
-      [-1, 1].forEach(function (ps) {
-        var pile = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 6, 8), mat(0x5d5a52));
-        pile.position.set(portPierX + ps * 6, MISSILE_FLOOR - 2.5, portPierZ0 + ppz);
-        scene.add(pile);
-      });
-    }
-    addBox(scene, 'ISLAND_PORT_SHED', portPierX - 4, MISSILE_FLOOR + 2.4, portPierZ0 + 8, 5, 4, 8, mat(0x6f765b, { roughness: 0.9 }), false);
-    addBox(scene, 'ISLAND_PORT_SHED_ROOF', portPierX - 4, MISSILE_FLOOR + 4.6, portPierZ0 + 8, 5.6, 0.4, 8.6, mat(0x4a4f45), false);
-    var portCrane = new THREE.Group();
-    portCrane.add(boxMesh(1.2, 12, 1.2, mat(0xd8b23a), 0, 6, 0));
-    portCrane.add(boxMesh(1.0, 1.0, 14, mat(0xd8b23a), 0, 11.5, 5));
-    portCrane.add(boxMesh(0.4, 2.5, 0.4, mat(0x30343a), 0, 9.8, 10.5));
-    portCrane.position.set(portPierX, MISSILE_FLOOR + 0.6, portPierZ0 + 20);
-    scene.add(portCrane);
 
     // Nature preserve on north side.
     for (var n = 0; n < 42; n++) {
