@@ -2164,8 +2164,14 @@
       });
     }
 
-    scene.add(g);
-    CC.World.deepPort = g;
+    // Whole complex rotated 180 degrees about its centre.
+    var pivot = new THREE.Group();
+    pivot.position.set(px, 0, pz);
+    pivot.rotation.y = Math.PI;
+    g.position.set(-px, 0, -pz);
+    pivot.add(g);
+    scene.add(pivot);
+    CC.World.deepPort = pivot;
     deepPortAnim = anim;
   }
 
@@ -2186,7 +2192,7 @@
       var jp = anim.jeeps[j];
       var lp = portLoopPoint(loop, time * 8 + jp.offset);
       jp.group.position.set(lp.x, gy, lp.z);
-      jp.group.rotation.y = Math.atan2(lp.dx, lp.dz);
+      jp.group.rotation.y = Math.atan2(lp.dx, lp.dz) + Math.PI;
     }
     // Marching squads.
     var march = time * 5.2;
@@ -2198,7 +2204,7 @@
         var lp2 = portLoopPoint(loop, base - mm.trail);
         var nx2 = -lp2.dz, nz2 = lp2.dx;
         mm.soldier.group.position.set(lp2.x + nx2 * mm.lane, gy, lp2.z + nz2 * mm.lane);
-        mm.soldier.group.rotation.y = Math.atan2(lp2.dx, lp2.dz);
+        mm.soldier.group.rotation.y = Math.atan2(lp2.dx, lp2.dz) + Math.PI;
         var sw = Math.sin(march);
         if (mm.soldier.legL) mm.soldier.legL.rotation.x = sw * 0.5;
         if (mm.soldier.legR) mm.soldier.legR.rotation.x = -sw * 0.5;
