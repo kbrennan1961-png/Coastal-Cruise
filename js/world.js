@@ -787,6 +787,8 @@
     const trailerNames = ['trailer1', 'trailer2', 'trailer3', 'trailer4', 'trailer5', 'trailer6'];
     const canUseAssets = CC.AssetBuildings && CC.AssetLoader && CC.AssetLoader.footprint &&
       !(CC.perfQuality && CC.perfQuality < 0.75);
+    // Rooftop/base detail transforms, batched into three InstancedMeshes.
+    const detailSkirt = [], detailParapet = [], detailHvac = [];
     (World.imageBuildings || []).forEach(function (b, i) {
       const y = Math.max(0, CC.heightAt(b.x, b.z));
       const key = b.w + 'x' + b.l;
@@ -829,13 +831,51 @@
         const roofColor = [0x7f8b90, 0x949a9b, 0xa8a196][i % 3];
         const roof = box(b.w + 0.4, 0.22, b.l + 0.4, getMat('imgRoof' + (i % 3), roofColor), 0, y + 0.1 + b.h + 0.11, 0);
         group.add(roof);
+        // Architectural relief: roof parapet lip and occasional HVAC unit.
+        detailParapet.push({
+          x: b.x, y: y + 0.1 + b.h + 0.36, z: b.z,
+          w: b.w + 0.9, h: 0.34, l: b.l + 0.9
+        });
+        if (i % 3 === 0) {
+          detailHvac.push({
+            x: b.x + (i % 2 ? 1 : -1) * Math.min(2.5, b.w * 0.2),
+            y: y + 0.1 + b.h + 0.6, z: b.z,
+            w: Math.min(3, b.w * 0.35), h: 0.8, l: Math.min(2.4, b.l * 0.35)
+          });
+        }
       }
+      // Grounded contact grime: a dark skirt where the walls meet the ground.
+      const swap = Math.abs(Math.sin(b.rot || 0)) > 0.5;
+      detailSkirt.push({
+        x: b.x, y: y + 0.15, z: b.z,
+        w: (swap ? b.l : b.w) + 0.5, h: 0.5, l: (swap ? b.w : b.l) + 0.5
+      });
       if (CC.EnvironmentManager) {
         CC.EnvironmentManager.attachBlobShadow(group, b.w * 1.55, y + 0.075, b.l * 1.35);
       }
       scene.add(group);
       World.obstacles.push({ x: b.x, z: b.z, r: Math.min(b.w, b.l) * 0.48, type: 'home' });
     });
+
+    function addDetailInstances(list, color, name) {
+      if (!list.length) return;
+      const inst = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshLambertMaterial({ color: color, flatShading: true }),
+        list.length);
+      const dummy = new THREE.Object3D();
+      list.forEach(function (q, k) {
+        dummy.position.set(q.x, q.y, q.z);
+        dummy.scale.set(q.w, q.h, q.l);
+        dummy.updateMatrix();
+        inst.setMatrixAt(k, dummy.matrix);
+      });
+      inst.name = name;
+      scene.add(inst);
+    }
+    addDetailInstances(detailSkirt, 0x3a3a33, 'BUILDING_BASE_SKIRTS');
+    addDetailInstances(detailParapet, 0x8d8a80, 'BUILDING_ROOF_PARAPETS');
+    addDetailInstances(detailHvac, 0x9aa0a0, 'BUILDING_ROOF_HVAC');
   }
 
   /* ---------- waterfront and town landmarks ---------- */
