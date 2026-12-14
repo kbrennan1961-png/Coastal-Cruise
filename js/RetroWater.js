@@ -33,9 +33,22 @@
   function waveFactor(x, z) {
     if (!CC.coast || typeof CC.coast.riverDepth !== 'function') return 1;
     const d = CC.coast.riverDepth(x, z);
-    if (d <= 0) return 0;
-    const t = d < 14 ? d / 14 : 1;
-    return t * t * (3 - 2 * t);
+    let f = 1;
+    if (d <= 0) f = 0;
+    else if (d < 14) {
+      const t = d / 14;
+      f = t * t * (3 - 2 * t);
+    }
+    // Fade the swell out near any shoreline so crests never climb onto land
+    // and troughs never expose the terrain grid at the coast.
+    if (CC.coast.distanceToWater) {
+      const dw = CC.coast.distanceToWater(x, z);
+      if (dw > -18) {
+        const s = Math.max(0, Math.min(1, (dw + 18) / 18));
+        f *= s * s * (3 - 2 * s);
+      }
+    }
+    return f;
   }
 
   /* ---------- shared wave equation ----------

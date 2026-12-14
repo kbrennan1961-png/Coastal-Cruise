@@ -1388,25 +1388,27 @@
       CC.groundHeightAt = function (x, z) {
         const h = map.heightAt(x, z);
         const water = (CC.coast && CC.coast.isWater) ? CC.coast.isWater(x, z) : false;
-        if (water) return Math.min(h, -0.35);
+        // Seabed kept below the lowest wave trough so the grid never shows
+        // through the moving water.
+        if (water) return Math.min(h, -2.5);
         // Keep land above animated sea/water surface to avoid z-fighting.
         const t = terrainAreaTypeAt(x, z);
         const cls = (typeof map.classAt === 'function') ? map.classAt(x, z) : 0;
         const isBeach = t === 'beach' || t === 'sand' || cls === 3 /* SAND */;
-        // Keep editor-drawn land slightly above water; avoid a tall step at borders.
+        // Editor-drawn land sits above the tallest wave crest.
         const isEditorLand = (t === 'land' || t === 'grass');
-        const minLand = isBeach ? 0.6 : (isEditorLand ? 1.5 : 1.0);
+        const minLand = isBeach ? 0.6 : (isEditorLand ? 2.6 : 1.0);
         return Math.max(h, minLand);
       };
       CC.heightAt = function (x, z) {
         const h = map.heightAt(x, z);
         const water = (CC.coast && CC.coast.isWater) ? CC.coast.isWater(x, z) : false;
-        if (water) return Math.min(h, -0.35) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
+        if (water) return Math.min(h, -2.5) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
         const t = terrainAreaTypeAt(x, z);
         const cls = (typeof map.classAt === 'function') ? map.classAt(x, z) : 0;
         const isBeach = t === 'beach' || t === 'sand' || cls === 3 /* SAND */;
         const isEditorLand = (t === 'land' || t === 'grass');
-        const minLand = isBeach ? 0.6 : (isEditorLand ? 1.5 : 1.0);
+        const minLand = isBeach ? 0.6 : (isEditorLand ? 2.6 : 1.0);
         return Math.max(h, minLand) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
       };
       CC.surfaceAt = function (x, z) { return map.surfaceAt(x, z); };

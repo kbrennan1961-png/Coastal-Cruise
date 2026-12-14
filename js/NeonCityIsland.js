@@ -1840,6 +1840,10 @@
     var darkMetal = mat(0x4a5154);
     var containerColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0x8a5a9c];
     var anim = { boats: [], jeeps: [], platoons: [], workers: [], missile: null };
+    // Road, lights and pipelines stay in world space (they connect to the
+    // eastern tunnel); everything else rotates with the facility.
+    var roadG = new THREE.Group();
+    roadG.name = 'DEEP_WATER_PORT_CONNECTIONS';
 
     // Gravel compound.
     g.add(boxMesh(140, 1, 140, gravel, px, gy - 0.5, pz));
@@ -1983,18 +1987,19 @@
     }
 
     // Elevated pipelines from the tanks toward the island, on trestle supports.
-    var pipeZ = pz + 8;
-    var pipeX0 = ISLAND.x + ISLAND.rx + 9, pipeX1 = 392;
+    // They run straight into the eastern tunnel portal.
+    var pipeZ = ISLAND.z + 6;
+    var pipeX0 = ISLAND.x + ISLAND.rx + 4, pipeX1 = 392;
     for (var pp = 0; pp < 3; pp++) {
       var pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, pipeX1 - pipeX0, 8),
         mat(0x9aa0a3, { metalness: 0.5 }));
       pipe.rotation.z = Math.PI / 2;
       pipe.position.set((pipeX0 + pipeX1) / 2, gy + 5.6 + pp * 1.1, pipeZ);
-      g.add(pipe);
+      roadG.add(pipe);
     }
     for (var sx = pipeX0 + 8; sx < pipeX1; sx += 16) {
-      g.add(boxMesh(0.8, 5.6, 0.8, darkMetal, sx, gy + 2.8, pipeZ));
-      g.add(boxMesh(0.6, 0.4, 2.4, darkMetal, sx, gy + 5.7, pipeZ));
+      roadG.add(boxMesh(0.8, 5.6, 0.8, darkMetal, sx, gy + 2.8, pipeZ));
+      roadG.add(boxMesh(0.6, 0.4, 2.4, darkMetal, sx, gy + 5.7, pipeZ));
     }
 
     // Power plant: turbine hall, stacks, cooling fans, transformers.
@@ -2016,11 +2021,11 @@
 
     // Elevated electrical conduits alongside the pipelines.
     for (var cc2 = 0; cc2 < 2; cc2++) {
-      g.add(boxMesh(pipeX1 - pipeX0, 0.35, 1.4, darkMetal,
+      roadG.add(boxMesh(pipeX1 - pipeX0, 0.35, 1.4, darkMetal,
         (pipeX0 + pipeX1) / 2, gy + 7.2 + cc2 * 1.0, pipeZ + 6));
     }
     for (var sx2 = pipeX0 + 12; sx2 < pipeX1; sx2 += 24) {
-      g.add(boxMesh(0.6, 7.2, 0.6, darkMetal, sx2, gy + 3.6, pipeZ + 6));
+      roadG.add(boxMesh(0.6, 7.2, 0.6, darkMetal, sx2, gy + 3.6, pipeZ + 6));
     }
 
     // Access road from the gate to the eastern tunnel portal.
@@ -2031,7 +2036,7 @@
     var roadMesh = new THREE.Mesh(new THREE.BoxGeometry(rlen, 0.3, 10), mat(0x3a3d3f));
     roadMesh.position.set((gate.x + portal.x) / 2, gy + 0.05, (gate.z + portal.z) / 2);
     roadMesh.rotation.y = Math.atan2(-rdz, rdx);
-    g.add(roadMesh);
+    roadG.add(roadMesh);
 
     // Yellow sodium lights along both sides of the access road.
     var ux = rdx / rlen, uz = rdz / rlen;
@@ -2041,11 +2046,11 @@
         var lz = gate.z + uz * d2 + ux * side * 6.5;
         var lp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 4.5, 5), darkMetal);
         lp.position.set(lx, gy + 2.25, lz);
-        g.add(lp);
+        roadG.add(lp);
         var lampHead = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 0.45),
           new THREE.MeshBasicMaterial({ color: 0xffc21a }));
         lampHead.position.set(lx, gy + 4.6, lz);
-        g.add(lampHead);
+        roadG.add(lampHead);
       });
     }
 
@@ -2164,7 +2169,9 @@
       });
     }
 
-    // Whole complex rotated 180 degrees about its centre.
+    // Whole facility rotated 180 degrees about its centre; the road and
+    // pipeline connections stay in world space.
+    scene.add(roadG);
     var pivot = new THREE.Group();
     pivot.position.set(px, 0, pz);
     pivot.rotation.y = Math.PI;
