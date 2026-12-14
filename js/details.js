@@ -241,12 +241,19 @@
 
   const CLS = { WATER: 1, GRASS: 2, ROAD: 3, BUILDING: 4, SAND: 5, FOREST: 6, MARSH: 7 };
 
+  const plainMatCache = {};
   function mat(color, opts) {
+    // Shared flat Lambert cache for the common no-options case (static
+    // scenery). Callers with custom opts still get a fresh material.
+    const plain = !opts || !Object.keys(opts).length;
+    if (plain && plainMatCache[color]) return plainMatCache[color];
     opts = opts || {};
     if (!opts.map && CC.TextureGenerator && CC.TextureGenerator.surfaceGrain) {
       opts.map = CC.TextureGenerator.surfaceGrain();
     }
-    return new THREE.MeshLambertMaterial(Object.assign({ color, flatShading: true }, opts));
+    const m = new THREE.MeshLambertMaterial(Object.assign({ color, flatShading: true }, opts));
+    if (plain) plainMatCache[color] = m;
+    return m;
   }
   function getMat(key, color, opts) {
     if (!tmpMat[key]) {
@@ -7973,6 +7980,41 @@
         Details.walmartLights[i].intensity = 0.05 + night * 1.35;
       }
       Details._lastNight = night;
+    }
+    // Point-light distance gating: every visible point light adds a shader
+    // loop iteration to all Lambert/Standard materials, even far beyond its
+    // cutoff. The Walmart lot (7, cutoff 38 m) and chapel sign (2, ~0.05
+    // intensity) therefore switch off as a group beyond 110 m from the
+    // player, where their contribution is already exactly zero. Toggling is
+    // all-or-nothing per site so only two light-count program variants exist
+    // (both pre-compiled in game.js at boot).
+    if (Details.walmartLights.length) {
+      if (!Details._walmartCenter) {
+        const wp = new THREE.Vector3();
+        Details.walmartLights[0].getWorldPosition(wp);
+        Details._walmartCenter = { x: wp.x, z: wp.z };
+      }
+      const wd = near(Details._walmartCenter.x, Details._walmartCenter.z, 110);
+      if (wd !== Details._walmartVisible) {
+        Details._walmartVisible = wd;
+        for (let i = 0; i < Details.walmartLights.length; i++) {
+          Details.walmartLights[i].visible = wd;
+        }
+      }
+    }
+    if (Details.spiritualSign && Details.spiritualSign.lights.length) {
+      if (!Details._chapelCenter) {
+        const wp = new THREE.Vector3();
+        Details.spiritualSign.lights[0].getWorldPosition(wp);
+        Details._chapelCenter = { x: wp.x, z: wp.z };
+      }
+      const cd = near(Details._chapelCenter.x, Details._chapelCenter.z, 90);
+      if (cd !== Details._chapelVisible) {
+        Details._chapelVisible = cd;
+        for (let i = 0; i < Details.spiritualSign.lights.length; i++) {
+          Details.spiritualSign.lights[i].visible = cd;
+        }
+      }
     }
     if (homeLitWindowMat) homeLitWindowMat.emissiveIntensity = 0.08 + night * 2.6;
     if (homePorchMat) {

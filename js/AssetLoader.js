@@ -192,6 +192,12 @@
     glass: new THREE.MeshStandardMaterial({
       color: 0x3a6b83, emissive: 0x0b1a22, metalness: 0.18, roughness: 0.22,
       transparent: true, opacity: 0.78, side: THREE.DoubleSide
+    }),
+    // Headlight glow is driven purely by the global night level, so one
+    // shared material serves every asset vehicle (brake mats stay per-car
+    // because braking is per-car state).
+    head: new THREE.MeshStandardMaterial({
+      color: 0xfff3c4, emissive: 0xffdf9a, emissiveIntensity: 0.8
     })
   };
 
@@ -299,9 +305,7 @@
       const brakeMat = new THREE.MeshStandardMaterial({
         color: 0x7a2018, emissive: 0x000000, roughness: 0.4
       });
-      const headMat = new THREE.MeshStandardMaterial({
-        color: 0xfff3c4, emissive: 0xffdf9a, emissiveIntensity: 0.8
-      });
+      const headMat = sharedVehicleMats.head;
       const sirenMats = {};
       if (model.parts.some(function (p) { return p.role === 'sirenRed'; })) {
         sirenMats.red = new THREE.MeshStandardMaterial({

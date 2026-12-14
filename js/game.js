@@ -1849,7 +1849,7 @@
         fpvPitch: 0, fpvRoll: 0, fpvYaw: 0
       };
     }
-    const k = Game.keys;
+    const k = Game.keys || {};
     const p = pad || {};
     const isAircraft = !!(v && v.isAircraft);
     const isHover = isAircraft && (v.key === 'fpv' || !!v.spec.hover);
@@ -2352,6 +2352,58 @@
     CC.CrimeSystem.init();
     if (CC.DeliverySystem) CC.DeliverySystem.init(scene);
     mark('scene/done');
+
+    // Pre-compile shader programs while the splash screen covers the cost.
+    // Without this, first-time material variants (damage fire/smoke when a
+    // car first burns, explosion cones, tracers, scenes lit by one extra
+    // point light) compile mid-gameplay and read as periodic hitches.
+    // The warm-up group sits far below the world and is removed right after.
+    try {
+      const warm = new THREE.Group();
+      const warmGeo = new THREE.BoxGeometry(1, 1, 1);
+      const warmMats = [
+        new THREE.MeshBasicMaterial({ color: 0x3d4042, transparent: true, opacity: 0.5, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: 0xff5a1e, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+        new THREE.MeshBasicMaterial({ color: 0xffd28a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false }),
+        new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.95, depthWrite: false, fog: false })
+      ];
+      warmMats.forEach(function (m, i) {
+        const mesh = new THREE.Mesh(warmGeo, m);
+        mesh.position.set(i * 3, -400, 0);
+        warm.add(mesh);
+      });
+      const warmLineGeo = new THREE.BufferGeometry().setFromPoints(
+        [new THREE.Vector3(0, -400, 0), new THREE.Vector3(1, -399, 0)]);
+      warm.add(new THREE.Line(warmLineGeo, new THREE.LineBasicMaterial({
+        color: 0xffe9a8, transparent: true, opacity: 0.95, depthWrite: false, fog: false
+      })));
+      // One explosion-style point light, so the "+1 light" program variants
+      // are compiled now instead of on the first blast.
+      const warmLight = new THREE.PointLight(0xff7a2a, 0, 95, 2);
+      warmLight.position.set(0, -398, 0);
+      warm.add(warmLight);
+      scene.add(warm);
+      if (renderer.compile) renderer.compile(scene, camera);
+      // Second pass with the distance-gated site lights hidden, so the
+      // reduced point-light-count program variants are also compiled now
+      // (Details gates Walmart/chapel lights by distance at runtime).
+      const gatedLights = [];
+      if (CC.Details) {
+        (CC.Details.walmartLights || []).forEach(function (l) { gatedLights.push(l); });
+        if (CC.Details.spiritualSign) {
+          (CC.Details.spiritualSign.lights || []).forEach(function (l) { gatedLights.push(l); });
+        }
+      }
+      gatedLights.forEach(function (l) { l.visible = false; });
+      if (renderer.compile) renderer.compile(scene, camera);
+      gatedLights.forEach(function (l) { l.visible = true; });
+      scene.remove(warm);
+      warmGeo.dispose();
+      warmLineGeo.dispose();
+      warmMats.forEach(function (m) { m.dispose(); });
+      warm.traverse(function (o) { if (o.material && o.material.isLineBasicMaterial) o.material.dispose(); });
+    } catch (e) { /* warm-up is best-effort; gameplay must not depend on it */ }
+    mark('scene/compiled');
 
     window.addEventListener('resize', function () {
       camera.aspect = window.innerWidth / window.innerHeight;
@@ -4194,6 +4246,7 @@
       Game.frameAvg = Game.frameAvg ? Game.frameAvg * 0.9 + rawDt * 0.1 : rawDt;
       const stepDt = Math.min(rawDt, 2);
       Game.resCooldown = (Game.resCooldown || 0) - stepDt;
+      Game.resChangeTimer = Math.max(0, (Game.resChangeTimer || 0) - stepDt);
       Game.qualityTimer = (Game.qualityTimer || 0) - stepDt;
       if (Game.resCooldown <= 0) {
         Game.resCooldown = 1.5;
@@ -4206,8 +4259,14 @@
           }
           // setPixelRatio already resizes the drawing buffer in Three r160.
           // Calling setSize again forces a second GPU allocation in the same
-          // frame, which is a reliable source of short lockups.
-          if (next !== ratio) Game.renderer.setPixelRatio(next);
+          // frame, which is a reliable source of short lockups. So does
+          // oscillating the ratio: gate real changes behind a 5 s timer so
+          // borderline frame rates settle instead of reallocating every
+          // couple of seconds (a visible periodic hitch).
+          if (next !== ratio && Game.resChangeTimer <= 0) {
+            Game.renderer.setPixelRatio(next);
+            Game.resChangeTimer = 5;
+          }
         }
       }
       if (Game.qualityTimer <= 0) {

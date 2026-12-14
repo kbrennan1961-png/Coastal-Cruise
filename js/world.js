@@ -39,14 +39,22 @@
     return reservedZoneCache;
   }
 
+  const plainMatCache = {};
   function mat(color, opts) {
+    // Shared flat Lambert cache for the common no-options case (static
+    // scenery). Callers with custom opts (maps, emissive, opacity...) still
+    // get a fresh material, so per-instance mutation stays safe there.
+    const plain = !opts || !Object.keys(opts).length;
+    if (plain && plainMatCache[color]) return plainMatCache[color];
     opts = opts || {};
     // Global surface grain: every flat material gets subtle noise unless it
     // already supplies its own map.
     if (!opts.map && CC.TextureGenerator && CC.TextureGenerator.surfaceGrain) {
       opts.map = CC.TextureGenerator.surfaceGrain();
     }
-    return new THREE.MeshLambertMaterial(Object.assign({ color, flatShading: true }, opts));
+    const m = new THREE.MeshLambertMaterial(Object.assign({ color, flatShading: true }, opts));
+    if (plain) plainMatCache[color] = m;
+    return m;
   }
   function getMat(key, color, opts) {
     if (!tmpMat[key]) tmpMat[key] = mat(color, opts);
@@ -1362,6 +1370,19 @@
 
   // Large impact explosion: particle burst, expanding shockwave, a column of
   // flame and smoke, a hot point light, and physics for nearby props.
+  // Unit geometries are shared across all explosions (per-flame size goes
+  // into mesh scale/userData) so a blast no longer uploads ~23 fresh GPU
+  // buffers; only the lightweight materials are created and disposed.
+  let expRingGeo = null, expConeGeo = null, expSphereGeo = null;
+  function expSharedGeos() {
+    if (!expRingGeo) {
+      expRingGeo = new THREE.RingGeometry(1, 1.18, 40);
+      expConeGeo = new THREE.ConeGeometry(1, 1, 6);
+      expSphereGeo = new THREE.SphereGeometry(1, 7, 6);
+    }
+    return [expRingGeo, expConeGeo, expSphereGeo];
+  }
+
   World.createExplosion = function (x, z, opts) {
     if (!World.scene) return null;
     const options = opts || {};
@@ -1381,7 +1402,8 @@
       color: 0xffd28a, transparent: true, opacity: 0.85,
       blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false, fog: false
     });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1, 1.18, 40), ringMat);
+    const sharedGeos = expSharedGeos();
+    const ring = new THREE.Mesh(sharedGeos[0], ringMat);
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.18;
     group.add(ring);
@@ -1389,31 +1411,35 @@
     const fires = [], smokes = [];
     for (let i = 0; i < 10; i++) {
       const h = U.randRange(Math.random, 4, 10) * scale;
+      const radius = U.randRange(Math.random, 0.8, 1.8) * scale;
       const m = new THREE.Mesh(
-        new THREE.ConeGeometry(U.randRange(Math.random, 0.8, 1.8) * scale, h, 6),
+        sharedGeos[1],
         new THREE.MeshBasicMaterial({
           color: i % 3 === 0 ? 0xffe178 : i % 3 === 1 ? 0xff9a2e : 0xff5b20,
           transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending,
           depthWrite: false, fog: false
         })
       );
+      m.scale.set(radius, h, radius);
       const a = Math.random() * Math.PI * 2, r = Math.random() * 3.2 * scale;
       m.position.set(Math.cos(a) * r, h * 0.5, Math.sin(a) * r);
-      m.userData = { phase: Math.random() * Math.PI * 2, base: h, x: m.position.x, z: m.position.z };
+      m.userData = { phase: Math.random() * Math.PI * 2, base: h, radius: radius, x: m.position.x, z: m.position.z };
       group.add(m); fires.push(m);
     }
     for (let i = 0; i < 12; i++) {
+      const radius = U.randRange(Math.random, 1.3, 3.2) * scale;
       const m = new THREE.Mesh(
-        new THREE.SphereGeometry(U.randRange(Math.random, 1.3, 3.2) * scale, 7, 6),
+        sharedGeos[2],
         new THREE.MeshBasicMaterial({
           color: i % 3 === 0 ? 0x6b6c68 : 0x34373a,
           transparent: true, opacity: 0.55, depthWrite: false, fog: false
         })
       );
+      m.scale.setScalar(radius);
       const a = Math.random() * Math.PI * 2, r = Math.random() * 4.5 * scale;
       m.position.set(Math.cos(a) * r, U.randRange(Math.random, 4, 16) * scale, Math.sin(a) * r);
       m.userData = {
-        phase: Math.random() * Math.PI * 2,
+        phase: Math.random() * Math.PI * 2, radius: radius,
         base: m.position.y, x: m.position.x, z: m.position.z, rise: U.randRange(Math.random, 0.6, 1.5)
       };
       group.add(m); smokes.push(m);
@@ -1887,7 +1913,7 @@
       for (let i = 0; i < e.fires.length; i++) {
         const m = e.fires[i], d = m.userData;
         const flick = 0.7 + 0.3 * Math.sin(time * 12 + d.phase);
-        m.scale.set(flick, 0.7 + flick * 0.6, flick);
+        m.scale.set(d.radius * flick, d.base * (0.7 + flick * 0.6), d.radius * flick);
         m.position.y = d.base * 0.5 + Math.sin(time * 8 + d.phase) * 0.4;
         m.rotation.z = Math.sin(time * 3 + d.phase) * 0.2;
         m.material.opacity = 0.9 * fade * flick;
@@ -1897,7 +1923,7 @@
         m.position.y = d.base + e.t * d.rise * 0.8;
         m.position.x = d.x + Math.sin(time * 0.6 + d.phase) * e.t * 0.25;
         m.position.z = d.z + Math.cos(time * 0.5 + d.phase) * e.t * 0.25;
-        m.scale.setScalar(1 + e.t * 0.035);
+        m.scale.setScalar(d.radius * (1 + e.t * 0.035));
         m.material.opacity = 0.5 * fade;
       }
       if (World.particles && Math.random() < dt * 12) {
@@ -1906,8 +1932,10 @@
       }
       if (e.t >= e.duration) {
         World.scene.remove(e.group);
+        const shared = expSharedGeos();
         e.group.traverse(function (o) {
-          if (o.geometry) o.geometry.dispose();
+          // Shared unit geometries stay alive for the next explosion.
+          if (o.geometry && shared.indexOf(o.geometry) < 0) o.geometry.dispose();
           if (o.material) {
             if (Array.isArray(o.material)) o.material.forEach(function (m) { m.dispose(); });
             else o.material.dispose();

@@ -17,6 +17,9 @@
   const amberMat = new THREE.MeshStandardMaterial({
     color: 0xffb347, emissive: 0xff8c1a, emissiveIntensity: 0.7, flatShading: true
   });
+  const sharedHeadMat = new THREE.MeshStandardMaterial({
+    color: 0xfff3c4, emissive: 0xffdf9a, emissiveIntensity: 0.8
+  });
 
   /**
    * Creates a rectangular box mesh with optional position offset.
@@ -39,24 +42,60 @@
   // Cache for wheel geometry objects to avoid recreating identical geometries
   const wheelGeoCache = new Map();
 
+  // One shared vertex-coloured material for every wheel: tyre (dark) and hub
+  // (pale) are baked into a single cached geometry, halving wheel draws.
+  const wheelMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+
+  function mergedWheelGeometry(radius, width) {
+    const tyre = new THREE.CylinderGeometry(radius, radius, width, 10).toNonIndexed();
+    const hub = new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, width + 0.03, 8).toNonIndexed();
+    const parts = [
+      { geo: tyre, color: new THREE.Color(0x24282b) },
+      { geo: hub, color: new THREE.Color(0xc6ccd0) }
+    ];
+    let count = 0;
+    parts.forEach(function (p) { count += p.geo.attributes.position.count; });
+    const position = new Float32Array(count * 3);
+    const normal = new Float32Array(count * 3);
+    const uv = new Float32Array(count * 2);
+    const color = new Float32Array(count * 3);
+    let offset = 0;
+    parts.forEach(function (p) {
+      const n = p.geo.attributes.position.count;
+      position.set(p.geo.attributes.position.array, offset * 3);
+      normal.set(p.geo.attributes.normal.array, offset * 3);
+      if (p.geo.attributes.uv) uv.set(p.geo.attributes.uv.array, offset * 2);
+      for (let i = 0; i < n; i++) {
+        const o = (offset + i) * 3;
+        color[o] = p.color.r; color[o + 1] = p.color.g; color[o + 2] = p.color.b;
+      }
+      offset += n;
+      p.geo.dispose();
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    geo.computeBoundingSphere();
+    return geo;
+  }
+
   /**
-   * Gets or creates cached wheel geometry pair (tyre and hub) for the given dimensions.
-   * Caches geometries to avoid GPU memory churn from creating identical meshes.
+   * Gets or creates the cached merged (tyre + hub) wheel geometry for the
+   * given dimensions, avoiding per-vehicle geometry churn.
    * @param {number} radius - Radius of the wheel.
    * @param {number} width - Width (thickness) of the wheel.
-   * @returns {{tyre: THREE.CylinderGeometry, hub: THREE.CylinderGeometry}} Geometry pair for wheel construction.
+   * @returns {THREE.BufferGeometry} Merged wheel geometry.
    */
-  function wheelGeometries(radius, width) {
+  function wheelGeometry(radius, width) {
     const key = radius.toFixed(3) + '|' + width.toFixed(3);
-    let pair = wheelGeoCache.get(key);
-    if (!pair) {
-      pair = {
-        tyre: new THREE.CylinderGeometry(radius, radius, width, 10),
-        hub: new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, width + 0.03, 8)
-      };
-      wheelGeoCache.set(key, pair);
+    let geo = wheelGeoCache.get(key);
+    if (!geo) {
+      geo = mergedWheelGeometry(radius, width);
+      wheelGeoCache.set(key, geo);
     }
-    return pair;
+    return geo;
   }
 
   /**
@@ -74,14 +113,11 @@
     const pivot = new THREE.Group();
     pivot.position.set(x, y, z);
     pivot.rotation.z = Math.PI / 2;
-    const geos = wheelGeometries(radius, width);
-    const tyre = new THREE.Mesh(geos.tyre, tyreMat);
-    tyre.castShadow = true;
-    pivot.add(tyre);
-    const hub = new THREE.Mesh(geos.hub, hubMat);
-    pivot.add(hub);
+    const wheel = new THREE.Mesh(wheelGeometry(radius, width), wheelMat);
+    wheel.castShadow = true;
+    pivot.add(wheel);
     parent.add(pivot);
-    return tyre;
+    return wheel;
   }
 
   // Cache for vehicle paint materials by color hex value
@@ -229,12 +265,13 @@
    * while preserving the group transform that the ride animates.
    * @param {THREE.Group} group - Group containing character meshes to merge.
    */
-  function mergeStaticCharacter(group) {
+  function mergeStaticCharacter(group, exclude) {
     if (!group || !group.children.length) return;
     group.updateMatrixWorld(true);
     const inverse = new THREE.Matrix4().copy(group.matrixWorld).invert();
     const buckets = new Map();
     group.traverse(function (object) {
+      if (exclude && exclude.has(object)) return;
       if (!object.isMesh || object.isSkinnedMesh || Array.isArray(object.material)) return;
       const geo = object.geometry;
       if (!geo || !geo.attributes.position || !geo.attributes.normal || !geo.attributes.uv) return;
@@ -488,6 +525,14 @@
             ? CC.EnvironmentManager.attachBlobShadow(
               group, spec.radius * 2.35, -spec.wheelRadius + 0.035, spec.radius * 3.1)
             : null;
+          // Ground asset vehicles are fully static apart from their wheels,
+          // so bake parts into one mesh per material. Aircraft/boats keep
+          // their separate parts (rotors/props may live inside the model).
+          if (!spec.flying && !spec.fpv && !spec.water) {
+            const exclude = new Set();
+            wheels.forEach(function (w) { if (w) exclude.add(w); });
+            mergeStaticCharacter(tilt, exclude);
+          }
           Factory.builtAssets++;
           Factory.assetNames[assetName] = (Factory.assetNames[assetName] || 0) + 1;
           return {
@@ -499,7 +544,10 @@
       }
 
       brakeMat = new THREE.MeshStandardMaterial({ color: 0x7a2018, emissive: 0x000000, roughness: 0.4 });
-      headMat = new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffdf9a, emissiveIntensity: 0.8 });
+      // Headlight glow depends only on the global night level (see
+      // EnvironmentManager.updateVehicleLights), so every procedural vehicle
+      // can share one material instead of allocating ~130 duplicates.
+      headMat = sharedHeadMat;
 
       function lights(w, y, z) {
         for (const s of [-1, 1]) {
@@ -813,6 +861,21 @@
         ? CC.EnvironmentManager.attachBlobShadow(
           group, spec.radius * 2.35, -spec.wheelRadius + 0.035, spec.radius * 3.1)
         : null;
+      // Bake the static bodywork into one mesh per material (like characters):
+      // traffic cars drop from ~20 draws to a handful. Wheels and every
+      // `spin` part (props, rotors, jetpack flames) keep their own pivots.
+      {
+        const exclude = new Set();
+        wheels.forEach(function (w) { if (w) exclude.add(w); });
+        Object.keys(spin).forEach(function (k) {
+          const v = spin[k];
+          const list = Array.isArray(v) ? v : [v];
+          list.forEach(function (o) {
+            if (o && o.traverse) o.traverse(function (d) { exclude.add(d); });
+          });
+        });
+        mergeStaticCharacter(tilt, exclude);
+      }
       return { group, tilt, wheels, brakeMat, headMat, beams, blob, spec, key, spin };
     }
   });
@@ -1422,7 +1485,9 @@
       const by = this.pos.y + Math.max(0.18, this.spec.wheelRadius * 0.55);
       const bz = this.pos.z - f.z * (this.spec.length * 0.52) + right.z * (this.spec.width * 0.18);
       const backVel = -0.45 - Math.min(1.2, Math.abs(this.speed || 0) * 0.04);
-      const opts = { spread: 0.06, rise: 0.1, vy: 0.22, vxz: 0.1, life: heavy ? 0.6 : 0.38, vx: f.x * backVel, vz: f.z * backVel, baseVy: 0.02 };
+      const opts = this._exhaustOpts || (this._exhaustOpts = {});
+      opts.spread = 0.06; opts.rise = 0.1; opts.vy = 0.22; opts.vxz = 0.1;
+      opts.life = heavy ? 0.6 : 0.38; opts.vx = f.x * backVel; opts.vz = f.z * backVel; opts.baseVy = 0.02;
       world.particles.spawn(bx, by, bz, count, color, strength, opts);
       if (heavy && moving && Math.random() < 0.3) {
         world.particles.spawn(bx - f.x * 0.05, by + 0.02, bz - f.z * 0.05, 1, 0xd2d8dc, strength * 0.55, opts);
@@ -1642,7 +1707,9 @@
       const bx = this.pos.x - f.x * (this.spec.length || 6) * 0.45;
       const by = this.pos.y + (this.spec.hover ? 0.1 : 0.35);
       const bz = this.pos.z - f.z * (this.spec.length || 6) * 0.45;
-      const opts = { spread: 0.12, rise: 0.14, vy: 0.35, vxz: 0.18, life: heavy ? 0.8 : 0.55, vx: -f.x * 1.2, vz: -f.z * 1.2, baseVy: 0.02 };
+      const opts = this._exhaustOpts || (this._exhaustOpts = {});
+      opts.spread = 0.12; opts.rise = 0.14; opts.vy = 0.35; opts.vxz = 0.18;
+      opts.life = heavy ? 0.8 : 0.55; opts.vx = -f.x * 1.2; opts.vz = -f.z * 1.2; opts.baseVy = 0.02;
       world.particles.spawn(bx, by, bz, count, color, strength, opts);
       if (heavy && moving && Math.random() < 0.5) world.particles.spawn(bx - f.x * 0.12, by + 0.04, bz - f.z * 0.12, 1, 0xd2d8dc, strength * 0.6, opts);
     }

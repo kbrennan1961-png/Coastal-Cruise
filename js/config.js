@@ -551,14 +551,17 @@
     }
   }
 
-  CC.nearestRoad = function (x, z, typeFilter) {
+  // Reused query state: nearestRoad runs several times per entity per frame,
+  // so it must not allocate its scan state (or, via ...Into, its result).
+  const _roadQueryState = { stamp: 0, bestDist: Infinity, bestSeg: null, bestX: 0, bestZ: 0 };
+
+  CC.nearestRoadInto = function (x, z, typeFilter, out) {
     const segs = CC.roadSegments || [];
     if (!segs.length) return null;
     const index = ensureRoadIndex();
-    const state = {
-      stamp: ++roadQueryStamp, bestDist: Infinity, bestSeg: null,
-      bestX: 0, bestZ: 0
-    };
+    const state = _roadQueryState;
+    state.stamp = ++roadQueryStamp;
+    state.bestDist = Infinity; state.bestSeg = null; state.bestX = 0; state.bestZ = 0;
     const cx = Math.floor(x / ROAD_CELL), cz = Math.floor(z / ROAD_CELL);
     for (let ring = 0; ring <= 2; ring++) {
       for (let gx = cx - ring; gx <= cx + ring; gx++) {
@@ -575,11 +578,15 @@
     }
     if (!state.bestSeg) return null;
     const seg = state.bestSeg;
-    return {
-      dist: state.bestDist, x: state.bestX, z: state.bestZ,
-      dx: seg.dx, dz: seg.dz, width: seg.width, type: seg.type,
-      roadIndex: seg.roadIndex, segIndex: seg.segIndex
-    };
+    const r = out || {};
+    r.dist = state.bestDist; r.x = state.bestX; r.z = state.bestZ;
+    r.dx = seg.dx; r.dz = seg.dz; r.width = seg.width; r.type = seg.type;
+    r.roadIndex = seg.roadIndex; r.segIndex = seg.segIndex;
+    return r;
+  };
+
+  CC.nearestRoad = function (x, z, typeFilter) {
+    return CC.nearestRoadInto(x, z, typeFilter, null);
   };
 
   // Signed clearance from a footprint centred at (x,z) to the nearest road
@@ -1056,26 +1063,49 @@
   };
 
   // Sample a road at arc-length distance s, returning position + unit tangent.
-  CC.sampleRoad = function (road, s) {
+  // Pass `out` (a reused {x,z,dx,dz}) from per-frame callers to avoid a fresh
+  // object per traffic/pedestrian update; init-time callers keep allocating.
+  CC.sampleRoad = function (road, s, out) {
     const n = road.points.length;
-    if (n < 2) return { x: road.points[0][0], z: road.points[0][1], dx: 0, dz: 1 };
+    const r = out || {};
+    if (n < 2) {
+      r.x = road.points[0][0]; r.z = road.points[0][1]; r.dx = 0; r.dz = 1;
+      return r;
+    }
     s = ((s % road._length) + road._length) % road._length;
     let i = 0;
     while (i < road._cum.length - 2 && road._cum[i + 1] < s) i++;
     const t = (s - road._cum[i]) / (road._cum[i + 1] - road._cum[i]);
     const a = CC.roadPointAt(road, i), b = CC.roadPointAt(road, i + 1);
-    return {
-      x: util.lerp(a[0], b[0], t),
-      z: util.lerp(a[1], b[1], t),
-      dx: (b[0] - a[0]) / (road._cum[i + 1] - road._cum[i]),
-      dz: (b[1] - a[1]) / (road._cum[i + 1] - road._cum[i])
-    };
+    r.x = util.lerp(a[0], b[0], t);
+    r.z = util.lerp(a[1], b[1], t);
+    r.dx = (b[0] - a[0]) / (road._cum[i + 1] - road._cum[i]);
+    r.dz = (b[1] - a[1]) / (road._cum[i + 1] - road._cum[i]);
+    return r;
   };
 
   /* ---------- terrain height + surface ---------- */
   // `groundHeightAt` is the terrain under everything; `heightAt` is the
   // drivable surface and includes the bridge profile. Keeping them separate
   // stops the riverbed from bulging up under an elevated crossing.
+  // heightAt() is the hottest query in the game, so its internals reuse
+  // scratch objects instead of allocating per call (see nearestRoadInto).
+  const _groundRoadScratch = {};
+  const _northCrossScratch = { dist: 0, t: 0, x: 0, z: 0, dx: 0, dz: 0 };
+  let _northCrossSegs = null;
+  let _northCrossSegsRef = null;
+  function northCrossBridgeSegs() {
+    const segs = CC.bridgeSegments || [];
+    if (_northCrossSegsRef !== segs) {
+      _northCrossSegsRef = segs;
+      _northCrossSegs = segs.filter(function (s) {
+        const road = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || {};
+        return road.name === 'North Cross' && !s.lowWaterCrossing;
+      });
+    }
+    return _northCrossSegs;
+  }
+
   CC.groundHeightAt = function (x, z) {
     if (CC.coast.isWater(x, z)) return -6;
     let h = 0.42 * Math.sin(x * 0.013) * Math.cos(z * 0.011) +
@@ -1086,19 +1116,19 @@
       const f = 1 - d / 52;
       h += f * f * (2.1 + 1.1 * Math.sin(x * 0.06) * Math.cos(z * 0.052));
     }
-    const nr = CC.nearestRoad(x, z);
+    const nr = CC.nearestRoadInto(x, z, null, _groundRoadScratch);
     if (nr && nr.dist < nr.width * 0.5 + 4) {
       const f = 1 - nr.dist / (nr.width * 0.5 + 4);
       const target = nr.type === 'boardwalk' ? 1.15 : 0.42;
       h = h * (1 - f * 0.86) + target * (f * 0.86);
     }
     // Fixed level bridges: keep terrain low under deck so pylons/supports read clearly.
-    const fixedBridge = (CC.bridgeSegments || []).find(function (s) {
-      const road = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || {};
-      return road.name === 'North Cross' && !s.lowWaterCrossing &&
-        U.distanceToSegment(x, z, s.ax, s.az, s.bx, s.bz).dist <= s.width * 0.5 + 2;
-    });
-    if (fixedBridge) h = Math.min(h, 0.35);
+    const fixedSegs = northCrossBridgeSegs();
+    for (let i = 0; i < fixedSegs.length; i++) {
+      const s = fixedSegs[i];
+      const r = util.distanceToSegment(x, z, s.ax, s.az, s.bx, s.bz, _northCrossScratch);
+      if (r.dist <= s.width * 0.5 + 2) { h = Math.min(h, 0.35); break; }
+    }
     return Math.max(-0.15, h);
   };
 
@@ -1229,7 +1259,7 @@
   };
 
   CC.surfaceAt = function (x, z) {
-    const nr = CC.nearestRoad(x, z);
+    const nr = CC.nearestRoadInto(x, z, null, _groundRoadScratch);
     if (nr && nr.dist <= nr.width * 0.5) return nr.type;
     if (CC.coast.onBridge && CC.coast.onBridge(x, z, 0)) return 'paved';
     if (CC.coast.isWater(x, z)) return 'water';

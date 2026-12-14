@@ -16,12 +16,21 @@
 
   function pace(kind) { return (CC.pace && CC.pace[kind]) || 1; }
 
+  // Plain-color materials are shared by hex: animal/soldier builds used to
+  // allocate a fresh Lambert per part (~100s of duplicates). No caller
+  // mutates a plain mat() result (dynamic mats are always created directly).
+  const plainMatCache = {};
   function mat(hex) {
-    return new THREE.MeshLambertMaterial({
-      color: hex, flatShading: true,
-      map: CC.TextureGenerator && CC.TextureGenerator.surfaceGrain
-        ? CC.TextureGenerator.surfaceGrain() : null
-    });
+    let m = plainMatCache[hex];
+    if (!m) {
+      m = new THREE.MeshLambertMaterial({
+        color: hex, flatShading: true,
+        map: CC.TextureGenerator && CC.TextureGenerator.surfaceGrain
+          ? CC.TextureGenerator.surfaceGrain() : null
+      });
+      plainMatCache[hex] = m;
+    }
+    return m;
   }
   function box(w, h, d, m, x, y, z) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -459,7 +468,9 @@
       const moving = Math.abs(this.speed || 0) > 0.4;
       const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
       const strength = heavy ? 0.16 : 0.07;
-      const opts = { spread: 0.06, rise: 0.1, vy: 0.22, vxz: 0.1, life: heavy ? 0.6 : 0.38, vx: -fx * 0.45, vz: -fz * 0.45, baseVy: 0.02 };
+      const opts = this._exhaustOpts || (this._exhaustOpts = {});
+      opts.spread = 0.06; opts.rise = 0.1; opts.vy = 0.22; opts.vxz = 0.1;
+      opts.life = heavy ? 0.6 : 0.38; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
       world.particles.spawn(ex, ey, ez, 1, color, strength, opts);
       if (heavy && moving && Math.random() < 0.3) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0xd2d8dc, strength * 0.55, opts);
     }
@@ -538,7 +549,7 @@
       this.avoidTimer = Math.max(0, this.avoidTimer - dt);
       this.recklessCrashCooldown = Math.max(0, this.recklessCrashCooldown - dt);
 
-      const rp0 = CC.sampleRoad(road, this.s);
+      const rp0 = CC.sampleRoad(road, this.s, this._smp0 || (this._smp0 = {}));
       const fx0 = rp0.dx * this.dir, fz0 = rp0.dz * this.dir;
       const rx0 = -fz0, rz0 = fx0;
 
@@ -664,26 +675,28 @@
         const carX = this.group.position.x, carZ = this.group.position.z;
         const yieldLane = U.clamp(this.laneTarget, -startLaneMax, startLaneMax);
         let stopDist = Infinity;
-        const considerWalker = function (wx, wz) {
-          const ax = wx - carX, az = wz - carZ;
-          // Yield checks only care about walkers within 18 m ahead; reject the
-          // rest before the dot products and road-lane projection.
-          if (ax * ax + az * az > 26 * 26) return;
-          const along = ax * fx0 + az * fz0;
-          if (along <= 0.5 || along > 18 || along >= stopDist) return;
-          // yieldLane is measured from the road centre, so do the same for the
-          // walker instead of comparing against the car's already-offset pose.
-          const roadLat = (wx - rp0.x) * rx0 + (wz - rp0.z) * rz0;
-          if (Math.abs(roadLat - yieldLane) > 2.4) return;
-          stopDist = along;
-        };
+        // Inlined walker-yield math (was a closure allocated per car per
+        // update): reject walkers beyond 26 m before lane projection.
         if (player && player.isPedestrian && player.pos) {
-          considerWalker(player.pos.x, player.pos.z);
+          const ax = player.pos.x - carX, az = player.pos.z - carZ;
+          if (ax * ax + az * az <= 26 * 26) {
+            const along = ax * fx0 + az * fz0;
+            if (along > 0.5 && along <= 18) {
+              const roadLat = (player.pos.x - rp0.x) * rx0 + (player.pos.z - rp0.z) * rz0;
+              if (Math.abs(roadLat - yieldLane) <= 2.4) stopDist = along;
+            }
+          }
         }
         for (let i = 0; i < peds.length; i++) {
           const ped = peds[i];
           if (!ped || !ped.position || ped.inVehicle) continue;
-          considerWalker(ped.position.x, ped.position.z);
+          const ax = ped.position.x - carX, az = ped.position.z - carZ;
+          if (ax * ax + az * az > 26 * 26) continue;
+          const along = ax * fx0 + az * fz0;
+          if (along <= 0.5 || along > 18 || along >= stopDist) continue;
+          const roadLat = (ped.position.x - rp0.x) * rx0 + (ped.position.z - rp0.z) * rz0;
+          if (Math.abs(roadLat - yieldLane) > 2.4) continue;
+          stopDist = along;
         }
         if (stopDist < Infinity) {
           this.yieldingPed = true;
@@ -716,7 +729,7 @@
       this.laneOffset = U.damp(this.laneOffset, U.clamp(this.laneTarget, -laneMax, laneMax), 3.2, dt);
       this.laneOffset = U.clamp(this.laneOffset, -laneMax, laneMax);
       this.lane = this.laneOffset;
-      const p = CC.sampleRoad(road, this.s);
+      const p = CC.sampleRoad(road, this.s, this._smp1 || (this._smp1 = {}));
       const tx = p.dx * this.dir, tz = p.dz * this.dir;
       const rx = -tz, rz = tx;
       const x = p.x + rx * this.laneOffset, z = p.z + rz * this.laneOffset;
@@ -836,7 +849,9 @@
       const moving = Math.abs(this.speed || 0) > 0.4;
       const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
       const strength = heavy ? 0.16 : 0.07;
-      const opts = { spread: 0.06, rise: 0.1, vy: 0.22, vxz: 0.1, life: heavy ? 0.6 : 0.38, vx: -fx * 0.45, vz: -fz * 0.45, baseVy: 0.02 };
+      const opts = this._exhaustOpts || (this._exhaustOpts = {});
+      opts.spread = 0.06; opts.rise = 0.1; opts.vy = 0.22; opts.vxz = 0.1;
+      opts.life = heavy ? 0.6 : 0.38; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
       world.particles.spawn(ex, ey, ez, 1, color, strength, opts);
       if (heavy && moving && Math.random() < 0.3) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0xd2d8dc, strength * 0.55, opts);
     }
@@ -912,7 +927,7 @@
     }
 
     setRoadPose() {
-      const p = CC.sampleRoad(this.road, this.s);
+      const p = CC.sampleRoad(this.road, this.s, this._smp1 || (this._smp1 = {}));
       const tx = p.dx * this.dir, tz = p.dz * this.dir;
       const rx = -tz, rz = tx;
       const x = p.x + rx * this.lane, z = p.z + rz * this.lane;
@@ -1083,7 +1098,9 @@
       const moving = Math.abs(this.speed || 0) > 0.4;
       const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
       const strength = heavy ? 0.16 : 0.07;
-      const opts = { spread: 0.06, rise: 0.1, vy: 0.22, vxz: 0.1, life: heavy ? 0.6 : 0.38, vx: -fx * 0.45, vz: -fz * 0.45, baseVy: 0.02 };
+      const opts = this._exhaustOpts || (this._exhaustOpts = {});
+      opts.spread = 0.06; opts.rise = 0.1; opts.vy = 0.22; opts.vxz = 0.1;
+      opts.life = heavy ? 0.6 : 0.38; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
       world.particles.spawn(ex, ey, ez, 1, color, strength, opts);
       if (heavy && moving && Math.random() < 0.3) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0xd2d8dc, strength * 0.55, opts);
     }
@@ -2502,9 +2519,13 @@
     }
     return { points: points, cum: cum, total: cum[cum.length - 1] || 0 };
   }
-  function sampleMarchPath(path, s) {
+  // `out` lets placeMembers reuse one scratch across all ~120 soldiers
+  // instead of allocating a fresh sample object per soldier per frame.
+  const _marchScratch = { x: 0, z: 0, dx: 0, dz: 1 };
+  function sampleMarchPath(path, s, out) {
     const pts = path.points;
-    if (pts.length < 2) return { x: 0, z: 0, dx: 0, dz: 1 };
+    const r = out || {};
+    if (pts.length < 2) { r.x = 0; r.z = 0; r.dx = 0; r.dz = 1; return r; }
     s = U.clamp(s, 0, path.total);
     let i = 0;
     while (i < pts.length - 2 && path.cum[i + 1] < s) i++;
@@ -2514,7 +2535,8 @@
     let dx = b.x - a.x, dz = b.z - a.z;
     const len = Math.hypot(dx, dz) || 1;
     dx /= len; dz /= len;
-    return { x: U.lerp(a.x, b.x, t), z: U.lerp(a.z, b.z, t), dx: dx, dz: dz };
+    r.x = U.lerp(a.x, b.x, t); r.z = U.lerp(a.z, b.z, t); r.dx = dx; r.dz = dz;
+    return r;
   }
   // GPS routes run along the road centre. Nudge interior junctions onto the
   // right-hand shoulder so marching columns do not block traffic lanes.
@@ -2585,7 +2607,7 @@
     placeMembers(dt, moving) {
       for (let i = 0; i < this.members.length; i++) {
         const m = this.members[i];
-        const p = sampleMarchPath(this.path, this.s - m.trail);
+        const p = sampleMarchPath(this.path, this.s - m.trail, _marchScratch);
         const nx = -p.dz, nz = p.dx;
         let x = p.x + nx * m.lane, z = p.z + nz * m.lane;
         if (CC.coast.isWater(x, z)) { x = p.x; z = p.z; }
@@ -2686,7 +2708,7 @@
     placeMembers(dt, moving) {
       for (let i = 0; i < this.members.length; i++) {
         const m = this.members[i];
-        const p = sampleMarchPath(this.path, this.s - m.trail);
+        const p = sampleMarchPath(this.path, this.s - m.trail, _marchScratch);
         const nx = -p.dz, nz = p.dx;
         m.update(dt, p.x + nx * m.lane, p.z + nz * m.lane,
           Math.atan2(p.dx, p.dz), moving, this.time);
@@ -3131,16 +3153,20 @@
       const muzzleOffset = new THREE.Vector3(0, 0.4 * Math.cos(this.launchPitch), 4.2 * Math.cos(this.launchPitch));
       muzzleOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.launchYaw);
       const start = this.origin.clone().add(new THREE.Vector3(0, 3.4 + 4.2 * Math.sin(this.launchPitch), 0)).add(muzzleOffset);
-      const mesh = new THREE.Mesh(
-        new THREE.ConeGeometry(0.16, 0.95, 6),
-        new THREE.MeshBasicMaterial({ color: 0xffe2a0 })
-      );
+      // Missile body geometry/materials are identical for every launch, so
+      // share them instead of allocating/uploading fresh buffers per shot.
+      if (!this._missileGeo) {
+        this._missileGeo = new THREE.ConeGeometry(0.16, 0.95, 6);
+        this._missileMat = new THREE.MeshBasicMaterial({ color: 0xffe2a0 });
+        this._trailMat = new THREE.LineBasicMaterial({
+          color: 0xffd39b, transparent: true, opacity: 0.8, depthWrite: false
+        });
+      }
+      const mesh = new THREE.Mesh(this._missileGeo, this._missileMat);
       mesh.position.copy(start);
       this.effects.add(mesh);
       const trailGeo = new THREE.BufferGeometry().setFromPoints([start.clone(), start.clone()]);
-      const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
-        color: 0xffd39b, transparent: true, opacity: 0.8, depthWrite: false
-      }));
+      const trail = new THREE.Line(trailGeo, this._trailMat);
       this.effects.add(trail);
       this.missiles.push({ mesh: mesh, trail: trail, target: target, pos: start, life: 5, smokeTimer: 0 });
       this.flash = 0.18;
@@ -3149,7 +3175,8 @@
     }
 
     updateMissiles(dt) {
-      const up = new THREE.Vector3(0, 1, 0);
+      const up = this._missileUp || (this._missileUp = new THREE.Vector3(0, 1, 0));
+      const goal = this._missileGoal || (this._missileGoal = new THREE.Vector3());
       for (let i = this.missiles.length - 1; i >= 0; i--) {
         const m = this.missiles[i];
         m.life -= dt;
@@ -3159,7 +3186,7 @@
           this.disposeMissile(m, i);
           continue;
         }
-        const goal = new THREE.Vector3(target.pos.x, target.pos.y, target.pos.z);
+        goal.set(target.pos.x, target.pos.y, target.pos.z);
         const dir = goal.sub(m.pos);
         const dist = dir.length();
         const hitRadius = target.radius ? Math.max(3.2, target.radius * 0.55) : 3.2;
@@ -3189,10 +3216,8 @@
     disposeMissile(m, index) {
       this.effects.remove(m.mesh);
       this.effects.remove(m.trail);
-      m.mesh.geometry.dispose();
-      m.mesh.material.dispose();
+      // Only the trail buffer is per-missile; body geometry/materials shared.
       m.trail.geometry.dispose();
-      m.trail.material.dispose();
       this.missiles.splice(index, 1);
     }
 
@@ -3723,6 +3748,33 @@
     gangCarJackings: 0,
     gangMessageCooldown: 0,
     shots: [],
+    // Reusable tracer lines: gunfire used to allocate a BufferGeometry and a
+    // material per shot (and dispose them 0.1 s later), which churns GC and
+    // GPU buffers during firefights. Pooled lines keep their buffers hot.
+    _shotPool: [],
+    _shotLine() {
+      let line = this._shotPool.pop();
+      if (line) return line;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+      line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+        color: 0xffe9a8, transparent: true, opacity: 0.95, depthWrite: false, fog: false
+      }));
+      line.renderOrder = 12;
+      line.frustumCulled = false;
+      return line;
+    },
+    _makeTracer(x, y, z, tx, ty, tz, colorHex, life) {
+      const line = this._shotLine();
+      line.material.color.setHex(colorHex);
+      const arr = line.geometry.attributes.position.array;
+      arr[0] = x; arr[1] = y; arr[2] = z;
+      arr[3] = tx; arr[4] = ty; arr[5] = tz;
+      line.geometry.attributes.position.needsUpdate = true;
+      line.geometry.computeBoundingSphere();
+      this.effects.add(line);
+      this.shots.push({ line: line, life: life, max: life });
+    },
     stolenCar: null,
     currentPlayer: null,
     wanted: false,
@@ -3789,16 +3841,7 @@
       const ex = tx + (Math.random() - 0.5) * spread;
       const ey = ty + (Math.random() - 0.5) * spread * 0.8;
       const ez = tz + (Math.random() - 0.5) * spread;
-      const geo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(x, y, z), new THREE.Vector3(ex, ey, ez)
-      ]);
-      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({
-        color: 0xffe9a8, transparent: true, opacity: 0.95,
-        depthWrite: false, fog: false
-      }));
-      line.renderOrder = 12;
-      this.effects.add(line);
-      this.shots.push({ line: line, life: 0.12, max: 0.12 });
+      this._makeTracer(x, y, z, ex, ey, ez, 0xffe9a8, 0.12);
       if (CC.Audio && CC.Audio.gunshot) CC.Audio.gunshot();
 
       const player = this.currentPlayer;
@@ -4049,17 +4092,10 @@
     gangFire(x, y, z, tx, ty, tz) {
       if (!this.effects) return;
       const spread = 1.6;
-      const geo = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(x, y, z),
-        new THREE.Vector3(tx + (Math.random() - 0.5) * spread,
-          ty + (Math.random() - 0.5) * spread, tz + (Math.random() - 0.5) * spread)
-      ]);
-      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({
-        color: 0xffd9a0, transparent: true, opacity: 0.9, depthWrite: false, fog: false
-      }));
-      line.renderOrder = 12;
-      this.effects.add(line);
-      this.shots.push({ line: line, life: 0.09, max: 0.09 });
+      this._makeTracer(x, y, z,
+        tx + (Math.random() - 0.5) * spread,
+        ty + (Math.random() - 0.5) * spread,
+        tz + (Math.random() - 0.5) * spread, 0xffd9a0, 0.09);
       if (CC.Audio && CC.Audio.gunshot) CC.Audio.gunshot();
     },
 
@@ -5034,7 +5070,30 @@
       }
 
       // Marching columns move first so traffic avoids their current positions.
-      for (let i = 0; i < this.platoons.length; i++) this.platoons[i].update(dt, player, world);
+      // Distant traffic/platoons simulate at a reduced rate: their full AI
+      // (road sampling, height queries, scans) ran every frame for cars the
+      // player cannot see (render culling starts at 200 m). Throttled units
+      // accumulate dt and update every 4th/8th frame, staggered by index so
+      // the saved work spreads evenly instead of spiking on one frame.
+      const simFrame = (this._simFrame = (this._simFrame || 0) + 1);
+      const simDtFor = function (obj, idx, x, z) {
+        obj._accDt = (obj._accDt || 0) + dt;
+        const dx = x - player.pos.x, dz = z - player.pos.z;
+        const d2 = dx * dx + dz * dz;
+        let every = 1;
+        if (d2 > 600 * 600) every = 8;
+        else if (d2 > 240 * 240) every = 4;
+        if (every > 1 && ((simFrame + idx) % every) !== 0) return 0;
+        const r = obj._accDt;
+        obj._accDt = 0;
+        return r;
+      };
+      for (let i = 0; i < this.platoons.length; i++) {
+        const pl = this.platoons[i];
+        const lead = pl.members[0];
+        const sdt = simDtFor(pl, i, lead ? lead.x : pl.home.x, lead ? lead.z : pl.home.z);
+        if (sdt > 0) pl.update(sdt, player, world);
+      }
       const trafficCtx = this._trafficCtx;
       trafficCtx.drivers.length = 0;
       trafficCtx.drivers.push.apply(trafficCtx.drivers, this.traffic);
@@ -5085,14 +5144,22 @@
         bucket.push(car);
       }
       for (let i = 0; i < this.traffic.length; i++) {
-        if (this.traffic[i].disabled) continue;
-        this.traffic[i].update(dt, player, this.traffic, world, audio, trafficCtx);
+        const car = this.traffic[i];
+        if (car.disabled) continue;
+        const sdt = simDtFor(car, i, car.group.position.x, car.group.position.z);
+        if (sdt > 0) car.update(sdt, player, this.traffic, world, audio, trafficCtx);
       }
       for (let i = 0; i < this.buses.length; i++) {
-        if (!this.buses[i].disabled) this.buses[i].update(dt, player, this.buses, world, audio);
+        const bus = this.buses[i];
+        if (bus.disabled) continue;
+        const sdt = simDtFor(bus, i, bus.group.position.x, bus.group.position.z);
+        if (sdt > 0) bus.update(sdt, player, this.buses, world, audio);
       }
       for (let i = 0; i < this.policeCars.length; i++) {
-        if (!this.policeCars[i].disabled) this.policeCars[i].update(dt, player, world, audio);
+        const cop = this.policeCars[i];
+        if (cop.disabled) continue;
+        const sdt = simDtFor(cop, i, cop.group.position.x, cop.group.position.z);
+        if (sdt > 0) cop.update(sdt, player, world, audio);
       }
       for (let i = 0; i < this.policeHelicopters.length; i++) {
         const h = this.policeHelicopters[i];
@@ -5141,8 +5208,10 @@
         if (d2 < 65*65 || this._doAnim || ped.isGang || ped.alerted || ped.fleeing) ped.update(dt, player, world);
       }
       for (let i = 0; i < this.gangCars.length; i++) {
-        if (this.gangCars[i].disabled) continue;
-        this.gangCars[i].update(dt, player, this.gangCars, world, audio);
+        const gc = this.gangCars[i];
+        if (gc.disabled) continue;
+        const sdt = simDtFor(gc, i, gc.group.position.x, gc.group.position.z);
+        if (sdt > 0) gc.update(sdt, player, this.gangCars, world, audio);
       }
       for (let i = 0; i < this.dogs.length; i++) {
         const a = this.dogs[i];
@@ -5216,8 +5285,7 @@
         shot.line.material.opacity = Math.max(0, shot.life / shot.max) * 0.95;
         if (shot.life <= 0) {
           this.effects.remove(shot.line);
-          shot.line.geometry.dispose();
-          shot.line.material.dispose();
+          this._shotPool.push(shot.line);
           this.shots.splice(i, 1);
         }
       }
