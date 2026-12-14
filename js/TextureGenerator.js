@@ -395,6 +395,26 @@
     return s.canvas;
   }
 
+  // Ribbed sheet metal with grime and rust streaks, tinted by the material.
+  function corrugatedCanvas() {
+    const s = surface(128);
+    const g = s.ctx, n = s.canvas.width;
+    g.fillStyle = '#9aa0a4';
+    g.fillRect(0, 0, n, n);
+    for (let x = 0; x < n; x += 8) {
+      g.fillStyle = '#b4babe';
+      g.fillRect(x, 0, 4, n);
+      g.fillStyle = '#7c8286';
+      g.fillRect(x + 4, 0, 2, n);
+    }
+    g.fillStyle = 'rgba(120,70,40,0.35)';
+    for (let i = 0; i < 24; i++) {
+      g.fillRect((i * 37) % n, (i * 53) % n, 2, 10 + (i % 5) * 6);
+    }
+    grain(g, n, n, 771, 24);
+    return s.canvas;
+  }
+
   const TextureGenerator = (CC.TextureGenerator = {
     textures: textures,
 
@@ -426,6 +446,10 @@
 
     concrete() {
       return ensure('concrete', concreteCanvas, { repeat: [2, 2], anisotropy: maxAnisotropy });
+    },
+
+    corrugated() {
+      return ensure('corrugated', corrugatedCanvas, { repeat: [2, 1], anisotropy: maxAnisotropy });
     },
 
     grassDirt() {

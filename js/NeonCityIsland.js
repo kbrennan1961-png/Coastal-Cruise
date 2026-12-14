@@ -548,8 +548,16 @@
     group.rotation.y = yaw;
     scene.add(group);
 
-    var deckMat = mat(0x3b4046, { roughness: 0.85, metalness: 0.2 });
-    var wallMat = mat(0x2c3034, { roughness: 0.95, metalness: 0.1 });
+    var deckMat = new THREE.MeshStandardMaterial({
+      color: 0x9aa0a4,
+      map: CC.TextureGenerator ? CC.TextureGenerator.asphalt() : null,
+      roughness: 0.95, metalness: 0.05
+    });
+    var wallMat = new THREE.MeshStandardMaterial({
+      color: 0xb8b6b0,
+      map: CC.TextureGenerator ? CC.TextureGenerator.concrete() : null,
+      roughness: 0.95, metalness: 0.05
+    });
     var stripeMat = new THREE.MeshBasicMaterial({ color: 0xf2f2ea });
 
     // Sloped deck.
@@ -1885,11 +1893,15 @@
       g.add(bump);
     }
 
-    // Stacked shipping containers.
+    // Stacked shipping containers (corrugated sheet metal).
+    var corrTex = CC.TextureGenerator ? CC.TextureGenerator.corrugated() : null;
     for (var row = 0; row < 6; row++) {
       for (var lev = 0; lev < 2; lev++) {
         g.add(boxMesh(6, 2.6, 7,
-          new THREE.MeshLambertMaterial({ color: containerColors[(row + lev) % containerColors.length] }),
+          new THREE.MeshStandardMaterial({
+            color: containerColors[(row + lev) % containerColors.length],
+            map: corrTex, roughness: 0.75, metalness: 0.25
+          }),
           px - half + 16, gy + 1.3 + lev * 2.7, pz - 45 + row * 9));
       }
     }
@@ -2316,7 +2328,9 @@
 
     // Fuel depot removed (blocked the ring road).
     var barracksY = baseIslandHeight(cx - 75, cz + 45);
-    addBox(scene, 'BARRACKS', cx - 75, barracksY + 3, cz + 45, 32, 6, 18, mat(0x6f765b, { roughness: 0.9 }));
+    addBox(scene, 'BARRACKS', cx - 75, barracksY + 3, cz + 45, 32, 6, 18,
+      CC.TextureGenerator ? CC.TextureGenerator.facadeMaterial(0x6f765b, 'stucco')
+        : mat(0x6f765b, { roughness: 0.9 }));
     addLandmark('Barracks', cx - 75, cz + 45, 'BARRACKS', 'barracks');
 
     // Massive data centers: black facades full of windows, big lit company
