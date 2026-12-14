@@ -1919,6 +1919,7 @@
 
   /* ---------- wildlife ---------- */
   const dogFurs = [0x9a744d, 0x5d5147, 0xd2c0a0, 0x8b6a52, 0x3b3733, 0xc99b63];
+  const foxFurs = [0xb35a2b, 0x9a4a24, 0xc06a35];
   const rabbitFurs = [0xb9a48b, 0xd9cfc0, 0x8c7b68, 0x6f6256];
   const squirrelFurs = [0xa4643f, 0x8b5a3c, 0xc08a58];
   const gullColors = [0xf2f5f2, 0xdfe6e8, 0xb9c6cc];
@@ -2108,7 +2109,7 @@
       this.position = new THREE.Vector3(x, CC.heightAt(x, z), z);
       this.lastSafe = this.position.clone();
       this.heading = rng() * Math.PI * 2;
-      this.speed = kind === 'rabbit' ? 3.4 : 4.4;
+      this.speed = kind === 'rabbit' ? 3.4 : kind === 'fox' ? 5.2 : 4.4;
       this.target = new THREE.Vector2(x, z);
       this.idleTimer = U.randRange(rng, 0.3, 2);
       this.fleeTimer = 0;
@@ -2117,23 +2118,30 @@
 
       this.group = new THREE.Group();
       const rabbit = kind === 'rabbit';
-      const fur = mat(U.pick(rng, rabbit ? rabbitFurs : squirrelFurs));
-      const body = new THREE.Mesh(new THREE.SphereGeometry(rabbit ? 0.23 : 0.19, 7, 5), fur);
-      body.scale.set(1, 0.85, rabbit ? 1.35 : 1.2);
-      body.position.y = rabbit ? 0.24 : 0.26;
+      const fox = kind === 'fox';
+      const fur = mat(U.pick(rng, fox ? foxFurs : rabbit ? rabbitFurs : squirrelFurs));
+      const body = new THREE.Mesh(new THREE.SphereGeometry(fox ? 0.25 : rabbit ? 0.23 : 0.19, 7, 5), fur);
+      body.scale.set(1, 0.85, fox ? 1.7 : rabbit ? 1.35 : 1.2);
+      body.position.y = fox ? 0.32 : rabbit ? 0.24 : 0.26;
       body.castShadow = true;
       this.group.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), fur);
-      head.position.set(0, rabbit ? 0.38 : 0.42, rabbit ? 0.28 : 0.24);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(fox ? 0.15 : 0.14, 6, 5), fur);
+      head.position.set(0, fox ? 0.46 : rabbit ? 0.38 : 0.42, fox ? 0.42 : rabbit ? 0.28 : 0.24);
       this.group.add(head);
+      if (fox) {
+        const snout = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 5), fur);
+        snout.rotation.x = Math.PI / 2;
+        snout.position.set(0, 0.44, 0.58);
+        this.group.add(snout);
+      }
       for (const s of [-1, 1]) {
         if (rabbit) {
           const ear = box(0.08, 0.3, 0.07, fur, s * 0.08, 0.62, 0.26);
           ear.rotation.z = s * 0.18;
           this.group.add(ear);
         } else {
-          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.14, 4), fur);
-          ear.position.set(s * 0.09, 0.53, 0.24);
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(fox ? 0.08 : 0.07, fox ? 0.2 : 0.14, 4), fur);
+          ear.position.set(s * 0.09, fox ? 0.6 : 0.53, fox ? 0.4 : 0.24);
           this.group.add(ear);
         }
       }
@@ -2141,6 +2149,13 @@
         const tail = new THREE.Mesh(new THREE.SphereGeometry(0.1, 5, 4), mat(0xf0ece2));
         tail.position.set(0, 0.27, -0.3);
         this.group.add(tail);
+      } else if (fox) {
+        for (let i = 0; i < 3; i++) {
+          const seg = new THREE.Mesh(new THREE.SphereGeometry(0.12 - i * 0.02, 6, 5),
+            i === 2 ? mat(0xf0ece2) : fur);
+          seg.position.set(0, 0.36 + i * 0.05, -0.38 - i * 0.12);
+          this.group.add(seg);
+        }
       } else {
         for (let i = 0; i < 3; i++) {
           const t = new THREE.Mesh(new THREE.SphereGeometry(0.14 - i * 0.025, 6, 5), fur);
@@ -4802,6 +4817,11 @@
         const s = findLandSpot(2);
         NPCSystem.critters.push(new Critter(scene, s.x, s.z, i % 2 ? 'rabbit' : 'squirrel'));
       }
+      // Desert foxes trot along the roadsides.
+      for (let i = 0; i < 5; i++) {
+        const s = findLandSpot(2);
+        NPCSystem.critters.push(new Critter(scene, s.x, s.z, 'fox'));
+      }
       // Gulls over the water, songbirds over the town and the trees.
       for (let i = 0; i < 30; i++) {
         const z = U.randRange(rng, C.ASSET_WORLD.minZ + 20, C.ASSET_WORLD.maxZ - 20);
@@ -4811,6 +4831,11 @@
       for (let i = 0; i < 34; i++) {
         const s = findLandSpot(8);
         NPCSystem.birds.push(new Bird(scene, 'song', s.x, s.z));
+      }
+      // Gull flock wheeling over the deep-water port.
+      for (let i = 0; i < 10; i++) {
+        NPCSystem.birds.push(new Bird(scene, 'gull',
+          344 + U.randRange(rng, -70, 70), -1852 + U.randRange(rng, -70, 70)));
       }
       // Ponds: ducks paddle every pool, with an alligator patrolling each of
       // the larger ones (including Willow Pond beside the community park).

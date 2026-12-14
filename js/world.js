@@ -1089,6 +1089,56 @@
       World.bakedCoverTarget = SCENERY.groundCover;
     }
 
+    // Desert cacti inland and coastal reeds at the waterline.
+    function makeCactus(x, y, z, s) {
+      const g = new THREE.Group();
+      const green = getMat('cactus', 0x4f7a3f);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * s, 0.42 * s, 3.2 * s, 7), green);
+      trunk.position.y = 1.6 * s;
+      g.add(trunk);
+      const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * s, 0.24 * s, 1.2 * s, 6), green);
+      arm.position.set(0.55 * s, 2.0 * s, 0);
+      arm.rotation.z = 0.5;
+      g.add(arm);
+      const armUp = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.2 * s, 0.8 * s, 6), green);
+      armUp.position.set(0.85 * s, 2.6 * s, 0);
+      g.add(armUp);
+      g.position.set(x, y, z);
+      return g;
+    }
+    function makeReeds(x, y, z) {
+      const g = new THREE.Group();
+      const green = getMat('reed', 0x6d7a3a);
+      for (let r = 0; r < 5; r++) {
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 1.5 + (r % 3) * 0.4, 4), green);
+        blade.position.set((r - 2) * 0.16, 0.75 + (r % 3) * 0.2, (r % 2) * 0.14);
+        blade.rotation.z = (r - 2) * 0.09;
+        g.add(blade);
+      }
+      g.position.set(x, y, z);
+      return g;
+    }
+    let cacti = 0, cactusTries = 0, reeds = 0, reedTries = 0;
+    while ((cacti < 20 || reeds < 40) && cactusTries < 9000) {
+      cactusTries++;
+      const x = U.randRange(rng, C.ASSET_WORLD.minX + 20, C.ASSET_WORLD.maxX - 20);
+      const z = U.randRange(rng, C.ASSET_WORLD.minZ + 20, C.ASSET_WORLD.maxZ - 20);
+      const c = IM ? IM.classify(x, z) : IM.CLS.GRASS;
+      if (c === IM.CLS.WATER || c === IM.CLS.ROAD || c === IM.CLS.BUILDING) continue;
+      if (CC.coast.isWater(x, z)) continue;
+      const dw = CC.coast.distanceToWater(x, z);
+      if (!farFromObstacles(x, z, 1.5)) continue;
+      const nr = CC.nearestRoad(x, z);
+      if (nr && nr.dist < nr.width * 0.5 + 2) continue;
+      if (dw > 12 && cacti < 20 && rng() < 0.5) {
+        scene.add(makeCactus(x, CC.heightAt(x, z), z, U.randRange(rng, 0.8, 1.3)));
+        cacti++;
+      } else if (dw >= 0 && dw < 9 && reeds < 40) {
+        scene.add(makeReeds(x, CC.heightAt(x, z), z));
+        reeds++;
+      }
+    }
+
     // Downloaded rock pack: scatter the five individually baked stones across
     // dry land, keeping them clear of roads, bus stops, trails and buildings.
     const rockNames = ['downloadedRock0', 'downloadedRock1', 'downloadedRock2',
@@ -1788,6 +1838,7 @@
   World._detailsTimer = 0;
   World.update = function (dt, time) {
     World.time = time;
+    if (CC.WindTime) CC.WindTime.value = time;
     World._detailsTimer -= dt;
     if (CC.Details && World._detailsTimer <= 0) {
       // Sine-driven signs, bulbs and animals do not need 20 Hz. Halving the

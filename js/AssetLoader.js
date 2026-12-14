@@ -403,6 +403,29 @@
 
   /* Tree, bush and flower models are queued during world generation, then
      flushed as one InstancedMesh per model to keep the draw call count low. */
+  // Shared wind clock for instanced vegetation: one uniform, updated once a
+  // frame, sways every grass/tree card in the vertex shader.
+  const windTime = { value: 0 };
+  CC.WindTime = windTime;
+  function windify(material) {
+    if (!material || material.userData.wind) return material;
+    material.userData.wind = true;
+    material.onBeforeCompile = function (shader) {
+      shader.uniforms.uWindTime = windTime;
+      shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        ['#include <begin_vertex>',
+          '#ifdef USE_INSTANCING',
+          '  float windH = max(0.0, position.y);',
+          '  float windP = uWindTime * 1.7 + instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17;',
+          '  transformed.x += sin(windP) * 0.05 * windH;',
+          '  transformed.z += cos(windP * 0.8) * 0.035 * windH;',
+          '#endif'].join('\n'));
+    };
+    material.customProgramCacheKey = function () { return 'wind'; };
+    return material;
+  }
+
   const Vegetation = (CC.AssetVegetation = {
     queues: {},
     counts: {},
@@ -425,7 +448,7 @@
         const part = model.parts[0];
         if (!part) continue;
         const minY = model.bounds ? model.bounds.min[1] : 0;
-        total += flushTiled(scene, geometry(part), paletteMaterial(model.texture), items,
+        total += flushTiled(scene, geometry(part), windify(paletteMaterial(model.texture)), items,
           function (it, d) {
             d.position.set(it.x, it.y - minY * it.scale, it.z);
             d.rotation.set(0, it.rotation, 0);
