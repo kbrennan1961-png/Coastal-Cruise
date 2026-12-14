@@ -1015,8 +1015,12 @@
       sun.shadow.camera.bottom = -s;
       sun.shadow.camera.near = 1;
       sun.shadow.camera.far = 1800;
-      sun.shadow.bias = -0.00035;
-      sun.shadow.normalBias = 0.6;
+      // 2048px map over a 1300-unit ortho frustum is ~0.63 world units per
+      // texel. A half-texel normal offset kills most acne on the low-poly
+      // facades, and only a small depth bias is left to stop it peter-panning
+      // thin props (poles, railings, parked cars).
+      sun.shadow.bias = -0.00016;
+      sun.shadow.normalBias = 0.32;
     }
     if (fillLight) {
       fillLight.color.setHex(realistic ? 0xbcd8ff : 0xffffff);

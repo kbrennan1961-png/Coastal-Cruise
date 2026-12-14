@@ -36,6 +36,9 @@
     'uniform vec3 uTop;',
     'uniform vec3 uHorizon;',
     'uniform vec3 uBottom;',
+    'uniform vec3 uSunDir;',
+    'uniform vec3 uSunTint;',
+    'uniform float uSunAmt;',
     'uniform float uHaze;',
     'uniform float uNightAmt;',
     'uniform float uTime;',
@@ -48,13 +51,30 @@
     '  art *= uTint;',
     '  vec3 dir = normalize(vWorld - cameraPosition);',
     '  float h = dir.y;',
-    '  float upper = smoothstep(-0.03, 0.78, h);',
-    '  vec3 col = mix(uHorizon, uTop, pow(upper, 0.72));',
+    // Two-stage vertical gradient: a long fade out of the horizon haze into
+    // the upper sky, then a slight cool lift at the zenith so the dome does
+    // not read as one flat wash.
+    '  float upper = smoothstep(-0.03, 0.66, h);',
+    '  vec3 col = mix(uHorizon, uTop, pow(upper, 0.8));',
+    '  float zenith = smoothstep(0.35, 1.0, h);',
+    '  col = mix(col, uTop * 1.04, zenith * 0.35);',
     '  float lower = smoothstep(0.02, -0.32, h);',
     '  col = mix(col, uBottom, lower * 0.92);',
     '  col = mix(col, art, uArt);',
+    // Tight haze line right on the horizon, then the wider sunset wash.
     '  float band = exp(-abs(h) * 16.0) * uHaze;',
-    '  col = mix(col, uHorizon, band * 0.72);',
+    '  col = mix(col, uHorizon, band * 0.62);',
+    '  vec2 flatDir = normalize(vec2(dir.x, dir.z) + vec2(1e-5));',
+    '  vec2 flatSun = normalize(vec2(uSunDir.x, uSunDir.z) + vec2(1e-5));',
+    '  float az = max(dot(flatDir, flatSun), 0.0);',
+    '  float warm = exp(-max(h, 0.0) * 5.5) * (0.3 + az * az * 0.7);',
+    '  float warmAmt = uSunAmt * (1.0 - uNightAmt * 0.55);',
+    '  col = mix(col, uSunTint, clamp(warm * warmAmt * 0.6, 0.0, 1.0));',
+    '  float sd = max(dot(dir, uSunDir), 0.0);',
+    '  float sunUp = smoothstep(-0.06, 0.03, uSunDir.y);',
+    '  float glow = pow(sd, 6.0) * 0.16 + pow(sd, 32.0) * 0.22 + pow(sd, 200.0) * 0.45;',
+    '  col += uSunTint * glow * uSunAmt * sunUp * (1.0 - uNightAmt * 0.85);',
+    '  col += uSunTint * smoothstep(0.9993, 0.9997, sd) * 1.05 * sunUp * (1.0 - uNightAmt);',
     '  if (dir.y > 0.02) {',
     '    vec2 cell = floor(dir.xz / max(dir.y, 0.02) * 55.0);',
     '    float hsh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);',
@@ -86,6 +106,9 @@
   const tmpHorizon = new THREE.Color();
   const tmpBottom = new THREE.Color();
   const tmpTint = new THREE.Color();
+  const tmpSunTint = new THREE.Color();
+  const tmpSunDir = new THREE.Vector3();
+  const sunsetRose = new THREE.Color(0xff9d76);
   const rainTint = new THREE.Color(0x8296a0);
 
   function pulse(t, start, peak, end) {
@@ -149,6 +172,9 @@
           uTop: { value: new THREE.Color(C.COLORS.skyTop) },
           uHorizon: { value: fogColor.clone() },
           uBottom: { value: fogColor.clone().multiplyScalar(0.7) },
+          uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+          uSunTint: { value: sunGolden.clone() },
+          uSunAmt: { value: 0.1 },
           uHaze: { value: 0.5 },
           uNightAmt: { value: 0 },
           uTime: { value: 0 }
@@ -189,8 +215,12 @@
         golden > morning ? 'Golden Hour' : morning > 0.15 ? 'Morning' : 'Day';
 
       // Exponential haze thickens at golden hour, dusk, night and during rain.
-      this.scene.fog.density = 0.00112 + golden * 0.00024 + dusk * 0.00036 +
-        night * 0.00044 + rain * 0.0004;
+      // Damped so scrubbing the time slider glides instead of popping.
+      const fogTarget = 0.00098 + golden * 0.00032 + dusk * 0.00046 +
+        night * 0.0005 + rain * 0.00045;
+      this.scene.fog.density = dt > 0
+        ? U.damp(this.scene.fog.density, fogTarget, 1.6, dt)
+        : fogTarget;
 
       // Weather supplies the base palette each frame. Phase colours simply
       // tint it so slider scrubbing and automatic time both transition smoothly.
@@ -207,6 +237,16 @@
       uniforms.uHaze.value = 0.36 + golden * 0.35 + dusk * 0.3 + rain * 0.18;
       uniforms.uNightAmt.value = night;
       uniforms.uTime.value = time || 0;
+
+      // Same sun arc Weather uses, so the glow in the dome sits under the
+      // actual sun light and travels with the time-of-day slider.
+      const sunAngle = (tod - 0.25) * Math.PI * 2;
+      tmpSunDir.set(Math.cos(sunAngle) * 190, Math.sin(sunAngle) * 220, 70).normalize();
+      tmpSunTint.copy(sunGolden).lerp(sunDusk, Math.max(dusk, golden * 0.25))
+        .lerp(sunsetRose, dusk * 0.45);
+      uniforms.uSunDir.value.copy(tmpSunDir);
+      uniforms.uSunTint.value.copy(tmpSunTint);
+      uniforms.uSunAmt.value = U.clamp(0.18 + golden + dusk * 0.9 + morning * 0.35, 0, 1.2);
 
       // Blend the three baked sky paintings so the time-of-day sliders and the
       // automatic clock still cross-fade instead of hard-cutting at a phase.

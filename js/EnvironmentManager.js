@@ -14,13 +14,77 @@
   const tmp = new THREE.Vector3();
   const tmpColor = new THREE.Color();
 
+  // Cheap fake-volume light cones: additive shells that fade along the beam
+  // axis and soften at the silhouette, so they read as haze instead of a
+  // solid translucent cone. Shared by the instanced street lamps and every
+  // headlight mesh.
+  const CONE_VERT = [
+    'varying vec3 vLocal;',
+    'varying vec3 vNormalW;',
+    'varying vec3 vViewW;',
+    'void main() {',
+    '  vLocal = position;',
+    '  vec3 n = normal;',
+    '  vec4 p = vec4(position, 1.0);',
+    '#ifdef USE_INSTANCING',
+    '  n = mat3(instanceMatrix) * n;',
+    '  p = instanceMatrix * p;',
+    '#endif',
+    '  vec4 world = modelMatrix * p;',
+    '  vNormalW = normalize(mat3(modelMatrix) * n);',
+    '  vViewW = normalize(cameraPosition - world.xyz);',
+    '  gl_Position = projectionMatrix * viewMatrix * world;',
+    '}'
+  ].join('\n');
+
+  const CONE_FRAG = [
+    'uniform vec3 uColor;',
+    'uniform vec3 uAxis;',
+    'uniform float uLength;',
+    'uniform float uOpacity;',
+    'uniform float uTime;',
+    'varying vec3 vLocal;',
+    'varying vec3 vNormalW;',
+    'varying vec3 vViewW;',
+    'void main() {',
+    '  float t = clamp(dot(vLocal, uAxis) / uLength, 0.0, 1.0);',
+    '  float axial = pow(1.0 - t, 1.55);',
+    '  float facing = abs(dot(normalize(vNormalW), normalize(vViewW)));',
+    '  float body = mix(0.22, 1.0, facing);',
+    '  float flicker = 0.93 + 0.07 * sin(uTime * 2.3 + t * 11.0);',
+    '  float a = uOpacity * axial * body * flicker;',
+    '  a *= smoothstep(1.0, 0.86, t);',
+    '  gl_FragColor = vec4(uColor, a);',
+    '}'
+  ].join('\n');
+
+  function coneMaterial(hex, length, axis, opacity) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(hex) },
+        uAxis: { value: axis.clone() },
+        uLength: { value: length },
+        uOpacity: { value: opacity },
+        uTime: { value: 0 }
+      },
+      vertexShader: CONE_VERT,
+      fragmentShader: CONE_FRAG,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false
+    });
+  }
+
   let scene = null;
   let built = false;
   let nightAmount = -1;
   const blobs = [];
   let blobMaterial = null;
   let blobGeometry = null;
-  let beamMaterial = null;
+  let beamMaterial = null;        // headlight cones
+  let streetBeamMaterial = null;  // street lamp cones
   let beamGeometry = null;
   let streetBeamMesh = null;
   const counts = {
@@ -264,10 +328,14 @@
       for (let s = 22; s < road._length - 10; s += step) {
         const p = CC.sampleRoad(road, s);
         const side = ((Math.floor(s / step) + ri) % 2) ? 1 : -1;
-        const off = road.width * 0.5 + 2.7;
+        // 3.5 m past the asphalt edge keeps the 0.8 m pole footprint clear of
+        // the 1.8 m shoulder; at 2.7 m every spot failed roadClearance() and no
+        // lamps (or their hydrant/trash neighbours) were ever placed.
+        const off = road.width * 0.5 + 3.5;
         const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
         if (!sidewalkSpot(x, z, 0.8)) continue;
-        const yaw = Math.atan2(-p.dx, -p.dz);
+        // Arm points from the sidewalk back over the asphalt, not along it.
+        const yaw = Math.atan2(-p.dz * side, p.dx * side);
         lamps.push({ x: x, y: CC.heightAt(x, z), z: z, r: yaw });
         if (!crowded(x + p.dx * 2.4, z + p.dz * 2.4, 0.7)) {
           hydrants.push({ x: x + p.dx * 2.4, y: CC.heightAt(x + p.dx * 2.4, z + p.dz * 2.4),
@@ -323,8 +391,14 @@
         z: s.z + Math.cos(s.r) * 2.35, r: s.r };
     });
     streetBeamMesh = instanced(EnvironmentManager.streetBeamGeometry(),
-      EnvironmentManager.beamMaterial(), streetCones,
+      EnvironmentManager.streetBeamMaterial(), streetCones,
       function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.set(0, s.r, 0); });
+    // setNight() may have already run (and bailed on an unchanged level) before
+    // the clutter existed, so apply the current night state once here.
+    if (streetBeamMesh) streetBeamMesh.visible = nightAmount > 0.1;
+    if (streetBeamMaterial) {
+      streetBeamMaterial.uniforms.uOpacity.value = 0.025 + Math.max(0, nightAmount) * 0.2;
+    }
 
     const hydrantGeo = new THREE.CylinderGeometry(0.19, 0.24, 0.78, 8);
     hydrantGeo.translate(0, 0.39, 0);
@@ -418,33 +492,33 @@
     },
 
     beamMaterial() {
-      if (beamMaterial) return beamMaterial;
-      beamMaterial = new THREE.MeshBasicMaterial({
-        color: 0xffefbc,
-        transparent: true,
-        opacity: 0.015 + nightAmount * 0.1,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-        fog: false
-      });
+      if (!beamMaterial) {
+        beamMaterial = coneMaterial(0xfff3d3, 13, new THREE.Vector3(0, 0, 1), 0.02);
+      }
       return beamMaterial;
+    },
+
+    streetBeamMaterial() {
+      if (!streetBeamMaterial) {
+        streetBeamMaterial = coneMaterial(0xffd98f, 6.0, new THREE.Vector3(0, -1, 0), 0.03);
+      }
+      return streetBeamMaterial;
     },
 
     // Cone apex at the bulb, base 13 m ahead along local +Z.
     headlightBeamGeometry() {
       if (beamGeometry) return beamGeometry;
-      beamGeometry = new THREE.ConeGeometry(2.3, 13, 14, 1, true);
+      beamGeometry = new THREE.ConeGeometry(2.0, 13, 14, 1, true);
       beamGeometry.rotateX(-Math.PI / 2);
       beamGeometry.translate(0, 0, 6.5);
       return beamGeometry;
     },
 
-    // Apex at the lamp, base pointing straight down.
+    // Apex at the lamp, 6 m tall so the base lands just under the sidewalk.
     streetBeamGeometry() {
       if (!this._streetBeamGeometry) {
-        const g = new THREE.ConeGeometry(4.2, 10, 12, 1, true);
-        g.translate(0, -5, 0);
+        const g = new THREE.ConeGeometry(3.4, 6.0, 14, 1, true);
+        g.translate(0, -3, 0);
         this._streetBeamGeometry = g;
       }
       return this._streetBeamGeometry;
@@ -489,12 +563,17 @@
       // Called every frame; only touch shared materials when the level moves.
       if (Math.abs(next - nightAmount) < 0.005) return nightAmount;
       nightAmount = next;
-      if (beamMaterial) beamMaterial.opacity = 0.012 + nightAmount * 0.105;
-      if (streetBeamMesh) streetBeamMesh.visible = nightAmount > 0.12;
+      if (beamMaterial) beamMaterial.uniforms.uOpacity.value = 0.018 + nightAmount * 0.13;
+      if (streetBeamMaterial) {
+        streetBeamMaterial.uniforms.uOpacity.value = 0.025 + nightAmount * 0.2;
+      }
+      if (streetBeamMesh) streetBeamMesh.visible = nightAmount > 0.1;
       return nightAmount;
     },
 
     update(dt, time, player) {
+      if (beamMaterial) beamMaterial.uniforms.uTime.value = time || 0;
+      if (streetBeamMaterial) streetBeamMaterial.uniforms.uTime.value = time || 0;
       if (!blobs.length) return;
       for (let i = 0; i < blobs.length; i++) {
         const b = blobs[i];
