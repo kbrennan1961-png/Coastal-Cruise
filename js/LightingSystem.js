@@ -37,6 +37,8 @@
     'uniform vec3 uHorizon;',
     'uniform vec3 uBottom;',
     'uniform float uHaze;',
+    'uniform float uNightAmt;',
+    'uniform float uTime;',
     'varying vec3 vWorld;',
     'varying vec2 vUv;',
     'void main() {',
@@ -53,6 +55,15 @@
     '  col = mix(col, art, uArt);',
     '  float band = exp(-abs(h) * 16.0) * uHaze;',
     '  col = mix(col, uHorizon, band * 0.72);',
+    '  if (dir.y > 0.02) {',
+    '    vec2 cell = floor(dir.xz / max(dir.y, 0.02) * 55.0);',
+    '    float hsh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);',
+    '    float tw = 0.55 + 0.45 * sin(uTime * 2.6 + hsh * 45.0);',
+    '    col += vec3(0.82, 0.87, 1.0) * step(0.982, hsh) * tw * uNightAmt * 0.9;',
+    '  }',
+    '  vec3 moonDir = normalize(vec3(-0.35, 0.55, -0.45));',
+    '  float md = dot(dir, moonDir);',
+    '  col += vec3(0.95, 0.95, 0.86) * (smoothstep(0.9994, 0.9997, md) * 1.1 + pow(max(md, 0.0), 80.0) * 0.35) * uNightAmt;',
     '  gl_FragColor = vec4(col, 1.0);',
     '}'
   ].join('\n');
@@ -138,7 +149,9 @@
           uTop: { value: new THREE.Color(C.COLORS.skyTop) },
           uHorizon: { value: fogColor.clone() },
           uBottom: { value: fogColor.clone().multiplyScalar(0.7) },
-          uHaze: { value: 0.5 }
+          uHaze: { value: 0.5 },
+          uNightAmt: { value: 0 },
+          uTime: { value: 0 }
         },
         vertexShader: SKY_VERT,
         fragmentShader: SKY_FRAG,
@@ -192,6 +205,8 @@
       uniforms.uHorizon.value.copy(tmpHorizon);
       uniforms.uBottom.value.copy(tmpBottom);
       uniforms.uHaze.value = 0.36 + golden * 0.35 + dusk * 0.3 + rain * 0.18;
+      uniforms.uNightAmt.value = night;
+      uniforms.uTime.value = time || 0;
 
       // Blend the three baked sky paintings so the time-of-day sliders and the
       // automatic clock still cross-fade instead of hard-cutting at a phase.
