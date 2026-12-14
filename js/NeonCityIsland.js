@@ -236,11 +236,15 @@
         // Extra north + east gridded extension is open sea, not empty land.
         var A = (CC.C && CC.C.ASSET_WORLD) || null;
         if (A && (x < A.minX || x > A.maxX || z < A.minZ || z > A.maxZ)) return true;
+        // The open sea north of the mainland, between it and the island.
+        if (z < -360) return true;
         return originalIsWater(x, z);
       },
       distanceToWater: function (x, z) {
         var own = islandDistanceToWater(x, z);
         if (onIsland(x, z)) return own;
+        // In the northern sea, distance is measured from the island shore.
+        if (z < -360) return own;
         var other = originalDistanceToWater(x, z);
         return own > 0 ? Math.max(own, other) : other;
       }
@@ -1884,6 +1888,26 @@
       addLandmark('Massive Data Center ' + (idx + 1), x, z, 'DATA CENTER', 'dataCenter');
     });
     buildDataCenterTech(scene);
+
+    // Deep-water port pier on the south shore, at sea level. Cargo ships and
+    // tankers from the mainland port dock here.
+    var portPierX = cx + 22, portPierZ0 = cz + ISLAND.rz - 2, portPierLen = 34;
+    addBox(scene, 'ISLAND_PORT_PIER', portPierX, MISSILE_FLOOR + 0.3, portPierZ0 + portPierLen / 2, 14, 0.6, portPierLen, mat(0x8d8f8b), false);
+    for (var ppz = 4; ppz < portPierLen; ppz += 6) {
+      [-1, 1].forEach(function (ps) {
+        var pile = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 6, 8), mat(0x5d5a52));
+        pile.position.set(portPierX + ps * 6, MISSILE_FLOOR - 2.5, portPierZ0 + ppz);
+        scene.add(pile);
+      });
+    }
+    addBox(scene, 'ISLAND_PORT_SHED', portPierX - 4, MISSILE_FLOOR + 2.4, portPierZ0 + 8, 5, 4, 8, mat(0x6f765b, { roughness: 0.9 }), false);
+    addBox(scene, 'ISLAND_PORT_SHED_ROOF', portPierX - 4, MISSILE_FLOOR + 4.6, portPierZ0 + 8, 5.6, 0.4, 8.6, mat(0x4a4f45), false);
+    var portCrane = new THREE.Group();
+    portCrane.add(boxMesh(1.2, 12, 1.2, mat(0xd8b23a), 0, 6, 0));
+    portCrane.add(boxMesh(1.0, 1.0, 14, mat(0xd8b23a), 0, 11.5, 5));
+    portCrane.add(boxMesh(0.4, 2.5, 0.4, mat(0x30343a), 0, 9.8, 10.5));
+    portCrane.position.set(portPierX, MISSILE_FLOOR + 0.6, portPierZ0 + 20);
+    scene.add(portCrane);
 
     // Nature preserve on north side.
     for (var n = 0; n < 42; n++) {

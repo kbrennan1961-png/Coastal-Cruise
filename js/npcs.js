@@ -3343,6 +3343,22 @@
         this.group.add(gun);
         this.group.add(cylinder(0.8, 0.9, 1.6, 8, mat(0x4a5154), 0, 5.0, -3.5));
         this.group.add(box(2.6, 0.05, 4.0, mat(0x3d4447), 0, 1.95, -7.5));
+      } else if (kind === 'tanker') {
+        const hull = mat(0x7a4a3a);
+        this.group.add(box(6.0, 2.4, 17, hull, 0, 0.5, 0));
+        const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 3.0, 4.5, 4), hull);
+        bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4;
+        bow.position.set(0, 0.5, 10.5);
+        this.group.add(bow);
+        this.group.add(box(5.6, 0.2, 16, mat(0x6b6f6a), 0, 1.75, 0));
+        this.group.add(box(0.3, 0.3, 14, mat(0x9aa0a3), -1.2, 2.0, 0));
+        this.group.add(box(0.3, 0.3, 14, mat(0x9aa0a3), 1.2, 2.0, 0));
+        for (let i = 0; i < 5; i++) {
+          this.group.add(cylinder(1.1, 1.1, 0.5, 8, mat(0xb0a070), 0, 2.1, -5 + i * 2.6));
+        }
+        this.group.add(box(4.4, 2.6, 3, mat(0xe6e2d6), 0, 3.1, -6.6));
+        this.group.add(box(3.0, 0.4, 0.15, mat(0x22323a), 0, 3.9, -5.05));
+        this.group.add(cylinder(0.6, 0.7, 1.8, 8, mat(0x3b4145), 0, 5.0, -7.6));
       } else {
         const color = mat(U.pick(rng, [0xe8e3d4, 0x9fc3c9, 0xd7b27f, 0xd18f78]));
         this.group.add(box(2.0, 0.75, 4.8, color, 0, 0.3, 0));
@@ -3446,9 +3462,50 @@
       return true;
     }
 
+    // Port-to-port transit: sail a fixed sea route between the mainland port
+    // and the island deep-water pier, dwelling at each end.
+    beginTransit(route, offset) {
+      this.transit = { route: route, index: Math.abs(offset | 0) % route.length, dir: 1, dwell: 0 };
+      const p = route[this.transit.index];
+      this.pos = { x: p.x, z: p.z };
+      this.heading = 0;
+      this.speed = this.kind === 'warship' ? U.randRange(rng, 8, 11) : U.randRange(rng, 5, 7);
+      this.group.position.set(p.x, C.SEA_LEVEL + 0.22, p.z);
+    }
+
+    updateTransit(dt) {
+      const t = this.transit, route = t.route;
+      const target = route[t.index];
+      const dx = target.x - this.pos.x, dz = target.z - this.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (t.dwell > 0) {
+        t.dwell -= dt;
+      } else if (dist > 5) {
+        const desired = Math.atan2(dx, dz);
+        this.heading = U.angleLerp(this.heading, desired, 1 - Math.exp(-1.6 * Math.max(dt, 0.016)));
+        const step = Math.min(this.speed * dt, dist);
+        this.pos.x += Math.sin(this.heading) * step;
+        this.pos.z += Math.cos(this.heading) * step;
+      } else if (t.index >= route.length - 1) {
+        t.dwell = 18; t.dir = -1; t.index = route.length - 2;
+      } else if (t.index <= 0) {
+        t.dwell = 18; t.dir = 1; t.index = 1;
+      } else {
+        t.index += t.dir;
+      }
+      this.group.position.set(
+        this.pos.x,
+        CC.RetroWater ? CC.RetroWater.waterYFor(this.pos.x, this.pos.z, this.t, 0.22)
+          : C.SEA_LEVEL + 0.22 + Math.sin(this.t * 1.5 + this.phase) * 0.12,
+        this.pos.z);
+      this.group.rotation.y = this.heading;
+      this.group.rotation.z = Math.sin(this.t * 0.8 + this.phase) * 0.03;
+    }
+
     update(dt) {
       if (this.stolen) return;
       this.t += dt;
+      if (this.transit) { this.updateTransit(dt); return; }
       if (this.kind === 'ship') {
         if (this.shipState === 'roam') {
           this.roamTimer -= dt;
@@ -4784,6 +4841,27 @@
       for (let i = 0; i < 9; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'boat'));
       // Navy warships patrolling the shipping lanes.
       for (let i = 0; i < 4; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'warship'));
+      // Commercial traffic: container ships and fuel tankers transiting
+      // between the mainland port and the island's deep-water pier.
+      if (CC.port && CC.PortalIsland && CC.PortalIsland.ISLAND) {
+        const isl = CC.PortalIsland.ISLAND;
+        const seaRoute = [
+          { x: CC.port.berthX, z: CC.port.berthZ },
+          { x: 170, z: -230 },
+          { x: 200, z: -252 },
+          { x: 194, z: -290 },
+          { x: 178, z: -360 },
+          { x: 170, z: -450 },
+          { x: 130, z: -900 },
+          { x: 90, z: -1400 },
+          { x: isl.x + 33, z: isl.z + isl.rz + 15 }
+        ];
+        for (let i = 0; i < 6; i++) {
+          const v = new Watercraft(scene, i < 3 ? 'ship' : 'tanker');
+          v.beginTransit(seaRoute, i * 2);
+          NPCSystem.watercraft.push(v);
+        }
+      }
 
       // Add the downloaded animated villagers and higher-resolution PSX
       // citizens to a spread of ordinary townsfolk already placed across the
