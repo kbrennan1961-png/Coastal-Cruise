@@ -415,6 +415,17 @@
     return s.canvas;
   }
 
+  // Near-white tileable grain used as a global surface map so every flat
+  // material picks up subtle noise without per-surface art.
+  function surfaceGrainCanvas() {
+    const s = surface(128);
+    const g = s.ctx, n = s.canvas.width;
+    g.fillStyle = '#f4f2ee';
+    g.fillRect(0, 0, n, n);
+    grain(g, n, n, 9137, 26);
+    return s.canvas;
+  }
+
   const TextureGenerator = (CC.TextureGenerator = {
     textures: textures,
 
@@ -450,6 +461,12 @@
 
     corrugated() {
       return ensure('corrugated', corrugatedCanvas, { repeat: [2, 1], anisotropy: maxAnisotropy });
+    },
+
+    // Shared near-white grain map: every flat material gets subtle surface
+    // noise for free (one texture, tiled).
+    surfaceGrain() {
+      return ensure('surfaceGrain', surfaceGrainCanvas, { repeat: [4, 4], anisotropy: maxAnisotropy });
     },
 
     grassDirt() {

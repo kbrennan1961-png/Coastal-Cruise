@@ -242,7 +242,11 @@
   const CLS = { WATER: 1, GRASS: 2, ROAD: 3, BUILDING: 4, SAND: 5, FOREST: 6, MARSH: 7 };
 
   function mat(color, opts) {
-    return new THREE.MeshLambertMaterial(Object.assign({ color, flatShading: true }, opts || {}));
+    opts = opts || {};
+    if (!opts.map && CC.TextureGenerator && CC.TextureGenerator.surfaceGrain) {
+      opts.map = CC.TextureGenerator.surfaceGrain();
+    }
+    return new THREE.MeshLambertMaterial(Object.assign({ color, flatShading: true }, opts));
   }
   function getMat(key, color, opts) {
     if (!tmpMat[key]) {

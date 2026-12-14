@@ -41,6 +41,11 @@
 
   function mat(color, opts) {
     opts = opts || {};
+    // Global surface grain: every flat material gets subtle noise unless it
+    // already supplies its own map.
+    if (!opts.map && CC.TextureGenerator && CC.TextureGenerator.surfaceGrain) {
+      opts.map = CC.TextureGenerator.surfaceGrain();
+    }
     return new THREE.MeshLambertMaterial(Object.assign({ color, flatShading: true }, opts));
   }
   function getMat(key, color, opts) {

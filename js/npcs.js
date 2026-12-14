@@ -16,7 +16,13 @@
 
   function pace(kind) { return (CC.pace && CC.pace[kind]) || 1; }
 
-  function mat(hex) { return new THREE.MeshLambertMaterial({ color: hex, flatShading: true }); }
+  function mat(hex) {
+    return new THREE.MeshLambertMaterial({
+      color: hex, flatShading: true,
+      map: CC.TextureGenerator && CC.TextureGenerator.surfaceGrain
+        ? CC.TextureGenerator.surfaceGrain() : null
+    });
+  }
   function box(w, h, d, m, x, y, z) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     mesh.position.set(x || 0, y || 0, z || 0);

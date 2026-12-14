@@ -281,6 +281,8 @@
     opts = opts || {};
     return new THREE.MeshStandardMaterial({
       color: color,
+      map: opts.map || (CC.TextureGenerator && CC.TextureGenerator.surfaceGrain
+        ? CC.TextureGenerator.surfaceGrain() : null),
       roughness: opts.roughness == null ? 0.75 : opts.roughness,
       metalness: opts.metalness == null ? 0.25 : opts.metalness,
       emissive: opts.emissive || 0x000000,
