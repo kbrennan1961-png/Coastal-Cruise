@@ -1549,6 +1549,63 @@
     });
   }
 
+  // Extra roadside furniture: hydrants, jersey barriers and storm drains.
+  function buildStreetFurniture(scene) {
+    const hydrantMat = getMat('hydrantRed', 0xb23a2e);
+    const hydrantCap = getMat('hydrantCap', 0xd8d4c8);
+    const concreteMat = getMat('jerseyConcrete', 0xb9b7ac);
+    const drainMat = getMat('stormDrain', 0x22262a);
+    const onIsland = function (x, z) {
+      return !!(CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z));
+    };
+    CC.roadDefs.filter(function (r) { return r.type === 'paved'; }).forEach(function (road, ri) {
+      for (let s = 26; s < road._length - 10; s += 52) {
+        const p = CC.sampleRoad(road, s);
+        const side = ((Math.floor(s / 52) + ri) % 2) ? 1 : -1;
+        const off = road.width * 0.5 + 2.2;
+        const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
+        if (!dry(x, z) || onIsland(x, z)) continue;
+        const y = CC.heightAt(x, z);
+        const yaw = Math.atan2(-p.dx, -p.dz);
+        const roll = (ri * 7 + Math.floor(s / 52)) % 5;
+        if (roll === 0 || roll === 1) {
+          // Fire hydrant.
+          const g = new THREE.Group();
+          g.add(cylinder(0.17, 0.22, 0.85, 8, hydrantMat, 0, 0.42, 0));
+          g.add(box(0.52, 0.15, 0.15, hydrantMat, 0, 0.58, 0));
+          g.add(box(0.15, 0.15, 0.52, hydrantMat, 0, 0.58, 0));
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 5), hydrantCap);
+          cap.position.y = 0.88;
+          g.add(cap);
+          g.position.set(x, y, z);
+          g.rotation.y = yaw;
+          scene.add(g);
+          Details.hydrants = (Details.hydrants || 0) + 1;
+        } else if (roll === 2 || roll === 3) {
+          // Jersey barrier, offset a bit further out.
+          const bx = p.x + p.dz * side * (off + 1.6), bz = p.z - p.dx * side * (off + 1.6);
+          if (!dry(bx, bz)) continue;
+          const bar = box(3.0, 0.45, 0.7, concreteMat, 0, 0.22, 0);
+          const barTop = box(2.4, 0.55, 0.42, concreteMat, 0, 0.7, 0);
+          const grp = new THREE.Group();
+          grp.add(bar, barTop);
+          grp.position.set(bx, CC.heightAt(bx, bz), bz);
+          grp.rotation.y = yaw;
+          scene.add(grp);
+        } else {
+          // Storm drain grate at the road edge.
+          const dxp = p.x + p.dz * side * (road.width * 0.5 + 0.4);
+          const dzp = p.z - p.dx * side * (road.width * 0.5 + 0.4);
+          if (!dry(dxp, dzp)) continue;
+          const grate = box(1.4, 0.06, 0.7, drainMat, 0, 0.03, 0);
+          grate.position.set(dxp, CC.heightAt(dxp, dzp), dzp);
+          grate.rotation.y = yaw;
+          scene.add(grate);
+        }
+      }
+    });
+  }
+
   /* ---------- telephone poles and power lines ---------- */
   const wirePoints = [];
   const _wireScratch = { dist: 0, t: 0, x: 0, z: 0, dx: 0, dz: 0 };
@@ -7847,6 +7904,7 @@
     buildBusinesses(scene);
     buildCommunityServices(scene);
     buildStreetLamps(scene);
+    buildStreetFurniture(scene);
     buildTelephonePoles(scene);
     buildMarina(scene);
     buildCellTower(scene);
