@@ -1034,15 +1034,19 @@
         return U.distance2D(x, z, nx, nz) < r + 6;
       }
       let attempts = 0;
-      while (hills.length < 18 && attempts < 800) {
+      // Overlapping low rolling hills (1.5-5 m over 25-72 m radii) sited in
+      // the flat low interior so the town reads as gentle rises instead of
+      // one plateau, with road/zone/building clearances below keeping every
+      // corridor, the port, the underpass and footprints untouched.
+      while (hills.length < 18 && attempts < 6000) {
         attempts++;
         const x = U.randRange(rand, W.minX + 50, W.maxX - 50);
         const z = U.randRange(rand, W.minZ + 50, W.maxZ - 50);
         if (this.inWater(x, z)) continue;
         const cls = this.classify(x, z);
         if (cls === CLS.WATER || cls === CLS.MARSH || cls === CLS.SAND || cls === CLS.ROAD || cls === CLS.BUILDING) continue;
-        const r = U.randRange(rand, 26, 54);
-        const h = U.randRange(rand, 2.3, 6.2);
+        const r = U.randRange(rand, 25, 72);
+        const h = U.randRange(rand, 1.5, 5.0);
         if (nearZone('park', x, z, r) || nearZone('farm', x, z, r) ||
             nearZone('boardwalk', x, z, r) || nearZone('amusement', x, z, r) ||
             nearZone('gas', x, z, r) ||
@@ -1397,7 +1401,7 @@
         const isBeach = t === 'beach' || t === 'sand' || cls === 3 /* SAND */;
         // Editor-drawn land sits above the tallest wave crest.
         const isEditorLand = (t === 'land' || t === 'grass');
-        const minLand = isBeach ? 0.6 : (isEditorLand ? 2.6 : 1.0);
+        const minLand = isBeach ? 0.6 : (isEditorLand ? 2.6 : 1.2);
         return Math.max(h, minLand);
       };
       CC.heightAt = function (x, z) {
@@ -1408,7 +1412,7 @@
         const cls = (typeof map.classAt === 'function') ? map.classAt(x, z) : 0;
         const isBeach = t === 'beach' || t === 'sand' || cls === 3 /* SAND */;
         const isEditorLand = (t === 'land' || t === 'grass');
-        const minLand = isBeach ? 0.6 : (isEditorLand ? 2.6 : 1.0);
+        const minLand = isBeach ? 0.6 : (isEditorLand ? 2.6 : 1.2);
         return Math.max(h, minLand) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
       };
       CC.surfaceAt = function (x, z) { return map.surfaceAt(x, z); };

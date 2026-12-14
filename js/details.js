@@ -1782,6 +1782,19 @@
       rail.rotation.y = yaw;
       group.add(rail);
     });
+    // Fences are solid: register world-space circles along the run so
+    // pedestrians/vehicles slide along them instead of passing through.
+    if (CC.World && CC.World.obstacles) {
+      group.updateMatrixWorld(true);
+      const steps = Math.max(1, Math.round(len / 1.4));
+      const v = new THREE.Vector3();
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        v.set(U.lerp(ax, bx, t), 0, U.lerp(az, bz, t));
+        group.localToWorld(v);
+        CC.World.obstacles.push({ x: v.x, z: v.z, r: 0.6, type: 'fence' });
+      }
+    }
   }
 
   // Last-pass safety net: any ordinary fence mesh whose world footprint lands
@@ -6100,6 +6113,16 @@
       const g = new THREE.Group();
       g.position.set(12, 0, z);
       apron.add(g);
+      // Crane legs are solid (world space via the apron transform).
+      if (CC.World && CC.World.obstacles) {
+        [-4, 4].forEach(function (oz) {
+          [[9, z + oz], [17, z + oz]].forEach(function (lp) {
+            const v = new THREE.Vector3(lp[0], 0, lp[1]);
+            apron.localToWorld(v);
+            CC.World.obstacles.push({ x: v.x, z: v.z, r: 1.1, type: 'landmark' });
+          });
+        });
+      }
       [-4, 4].forEach(function (oz) {
         beamBetween(g, -3, 0, oz, -3, 14, oz, 0.34, crane);
         beamBetween(g, 5, 0, oz, 5, 14, oz, 0.34, crane);
@@ -6121,6 +6144,12 @@
           const c = getMat('portContainer' + ((i + row + level) % 4),
             containerColors[(i + row + level) % 4]);
           apron.add(box(3.6, 2.2, 6, c, x, 1.1 + level * 2.2, z));
+        }
+        // Solid stacks: register in world space (apron is offset/rotated).
+        if (CC.World && CC.World.obstacles) {
+          const v = new THREE.Vector3(x, 0, z);
+          apron.localToWorld(v);
+          CC.World.obstacles.push({ x: v.x, z: v.z, r: 3.4, type: 'landmark' });
         }
       });
     });
@@ -6364,16 +6393,14 @@
   // same wave equation used by buoyancy.
   function buildAnimatedWater(scene) {
     if (!CC.World.imageMode || !CC.RetroWater) return;
-    // Water-textured sea spans the ENTIRE map (including the extra north +
-    // east gridded extension and offshore islands) with a margin, so no bare
-    // grid ever shows; swells + occasional waves come from RetroWater.
-    const pad = 400;
-    const width = (C.WORLD.maxX - C.WORLD.minX) + pad * 2;
-    const height = (C.WORLD.maxZ - C.WORLD.minZ) + pad * 2;
-    const span = Math.max(width, height);
+    // The animated plane must match the WORLD rect exactly: the alpha masks
+    // are generated in WORLD coordinates (ImageMap pixels), so any padding
+    // stretches their UVs and shifts every shoreline (water rendered on
+    // land and dry sea — the classic misaligned-mask bug). Coverage beyond
+    // the WORLD rect comes from the unmasked 8 km skirt inside RetroWater.
     CC.RetroWater.createRetroWater(scene, {
-      width: width,
-      height: height,
+      width: C.WORLD.maxX - C.WORLD.minX,
+      height: C.WORLD.maxZ - C.WORLD.minZ,
       cx: (C.WORLD.minX + C.WORLD.maxX) * 0.5,
       cz: (C.WORLD.minZ + C.WORLD.maxZ) * 0.5,
       segments: 48

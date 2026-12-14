@@ -39,14 +39,15 @@
       const t = d / 14;
       f = t * t * (3 - 2 * t);
     }
-    // Fade the swell out near any shoreline so crests never climb onto land
-    // and troughs never expose the terrain grid at the coast.
+    // Fade the swell out across a narrow shoreline band (6 m offshore to
+    // 4 m inland) so crests dissipate at the beach edge instead of washing
+    // up the slope, and wave troughs never expose the terrain grid there.
+    // Beyond +4 m inland the factor is zero, and the alpha mask + terrain
+    // depth keep the interior dry wherever ground sits above the wash.
     if (CC.coast.distanceToWater) {
       const dw = CC.coast.distanceToWater(x, z);
-      if (dw > -18) {
-        const s = Math.max(0, Math.min(1, (dw + 18) / 18));
-        f *= s * s * (3 - 2 * s);
-      }
+      const t = Math.max(0, Math.min(1, (4 - dw) / 10));
+      f *= t * t * (3 - 2 * t);
     }
     return f;
   }
@@ -373,6 +374,25 @@
       allLayers.push(riverLayer);
       scene.add(riverLayer.mesh);
     }
+
+    // Horizon skirt: an unmasked 8 km sheet centred on the world so the
+    // horizon is water in every direction (no void/grid past the WORLD
+    // rect). It sits 1.25 m below sea level — under the deepest wave trough
+    // (waveSum min is about -1.09) — so it can never poke through the
+    // animated plane, and UVs are scaled to keep the same texel density.
+    const SKIRT = 8000;
+    const skirtGeo = new THREE.PlaneGeometry(SKIRT, SKIRT, 1, 1);
+    skirtGeo.rotateX(-Math.PI / 2);
+    const skirtUV = skirtGeo.attributes.uv;
+    for (let i = 0; i < skirtUV.count; i++) {
+      skirtUV.setXY(i, skirtUV.getX(i) * (SKIRT / width), skirtUV.getY(i) * (SKIRT / height));
+    }
+    planes.push({ geometry: skirtGeo });
+    const skirtLayer = makeLayer({ geometry: skirtGeo }, cx, cz, seaLevel() - 1.25,
+      makePixelWaterTexture(14, { phase: 5 }), null, 1, { x: 0, y: 0 }, 0, false);
+    skirtLayer.mesh.frustumCulled = false;
+    allLayers.push(skirtLayer);
+    scene.add(skirtLayer.mesh);
 
     state = {
       scene: scene, layers: [base, top], allLayers: allLayers, masks: masks,

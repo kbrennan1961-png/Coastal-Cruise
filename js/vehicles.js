@@ -1243,11 +1243,15 @@
         const ground = CC.underpassVehicleHeightAt
           ? CC.underpassVehicleHeightAt(this.pos.x, this.pos.z, this.heading, spec.wheelRadius)
           : CC.heightAt(this.pos.x, this.pos.z) + spec.wheelRadius;
-        if (this.pos.y <= ground + 0.06) {
+        // Tunnel exception: an entity already underground (portal/elevator
+        // entry) grounds on the missile-city floor, not the island surface.
+        const tunGround = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
+        const groundY = tunGround != null ? tunGround + spec.wheelRadius : ground;
+        if (this.pos.y <= groundY + 0.06) {
           if (this.airborne && this.vy < -6 && world && world.particles) {
-            world.particles.spawn(this.pos.x, ground, this.pos.z, 8, 0xe8d4a2, 0.7);
+            world.particles.spawn(this.pos.x, groundY, this.pos.z, 8, 0xe8d4a2, 0.7);
           }
-          this.pos.y = ground;
+          this.pos.y = groundY;
           this.vy = 0;
           this.airborne = false;
         } else {
@@ -1261,6 +1265,33 @@
           const ahead = CC.heightAt(this.pos.x + fwd.x * 2.5, this.pos.z + fwd.z * 2.5);
           const here = CC.heightAt(this.pos.x, this.pos.z);
           if (here - ahead > 0.55) { this.vy = (here - ahead) * 2.6; this.airborne = true; }
+        }
+
+        // Four-point terrain alignment: sample the ground under each wheel
+        // patch so the body pitches/rolls with slopes and hills instead of
+        // clipping a hillside with the downhill wheels. Targets are damped
+        // in syncMesh; airborne resets them to zero.
+        if (!this.airborne) {
+          const wb = Math.max(1.6, (spec.length || 4.6) * 0.64);
+          const track = Math.max(0.9, (spec.width || 1.8) * 0.8);
+          const hAt = (x, z) => {
+            const t = CC.tunnelGroundAt && CC.tunnelGroundAt(x, z, this.pos.y);
+            if (t != null) return t;
+            return CC.underpassVehicleHeightAt
+              ? CC.underpassVehicleHeightAt(x, z, this.heading, 0)
+              : CC.heightAt(x, z);
+          };
+          const fx2 = fwd.x * wb * 0.5, fz2 = fwd.z * wb * 0.5;
+          const rx2 = right.x * track * 0.5, rz2 = right.z * track * 0.5;
+          const hFL = hAt(this.pos.x + fx2 - rx2, this.pos.z + fz2 - rz2);
+          const hFR = hAt(this.pos.x + fx2 + rx2, this.pos.z + fz2 + rz2);
+          const hRL = hAt(this.pos.x - fx2 - rx2, this.pos.z - fz2 - rz2);
+          const hRR = hAt(this.pos.x - fx2 + rx2, this.pos.z - fz2 + rz2);
+          this._terrainPitch = U.clamp(-Math.atan2((hFL + hFR) * 0.5 - (hRL + hRR) * 0.5, wb), -0.35, 0.35);
+          this._terrainRoll = U.clamp(Math.atan2((hFR + hRR) * 0.5 - (hFL + hRL) * 0.5, track), -0.35, 0.35);
+        } else {
+          this._terrainPitch = 0;
+          this._terrainRoll = 0;
         }
 
         this.handleCollisions(world, speedAbs, surface);
@@ -1439,9 +1470,13 @@
       this.group.position.set(this.pos.x, this.pos.y + bounce, this.pos.z);
       this.group.rotation.y = this.heading;
       if (!this.inWater) {
-        const leanTarget = -(this.steerSmoothed || 0) * spec.lean * U.clamp((speedAbs || 0) / 16, 0, 1);
+        // Terrain alignment from the four wheel samples (damped, zero while
+        // airborne) blends with steering lean and throttle squat.
+        this._terrPitch = U.damp(this._terrPitch || 0, this._terrainPitch || 0, 8, dt);
+        this._terrRoll = U.damp(this._terrRoll || 0, this._terrainRoll || 0, 8, dt);
+        const leanTarget = -(this.steerSmoothed || 0) * spec.lean * U.clamp((speedAbs || 0) / 16, 0, 1) + this._terrRoll;
         this.tilt.rotation.z = U.damp(this.tilt.rotation.z, leanTarget, 8, dt);
-        const pitch = input && input.throttle < 0 ? 0.04 : input && input.throttle > 0 ? -0.025 : 0;
+        const pitch = (input && input.throttle < 0 ? 0.04 : input && input.throttle > 0 ? -0.025 : 0) + this._terrPitch;
         this.tilt.rotation.x = U.damp(this.tilt.rotation.x, pitch, 6, dt);
       }
       const spin = ((speedAbs || 0) / spec.wheelRadius) * dt;
@@ -1658,7 +1693,8 @@
         this.pos.y += this.vy * dt;
       }
 
-      const floor = CC.heightAt(this.pos.x, this.pos.z) + spec.minAltitude;
+      const tunF = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
+      const floor = (tunF != null ? tunF : CC.heightAt(this.pos.x, this.pos.z)) + spec.minAltitude;
       if (this.pos.y < floor) {
         this.pos.y = floor;
         this.vy = Math.max(0, this.vy);
@@ -2013,7 +2049,8 @@
       this.pos.x += this.velocity.x * dt;
       this.pos.z += this.velocity.z * dt;
       this.pos.y += this.vy * dt;
-      const floor = CC.heightAt(this.pos.x, this.pos.z) + spec.minAltitude;
+      const tunF = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
+      const floor = (tunF != null ? tunF : CC.heightAt(this.pos.x, this.pos.z)) + spec.minAltitude;
       if (this.pos.y < floor) {
         // Record the impact before the clamp erases the vertical speed. A
         // hard landing or a fast low pass detonates the explosive payload;
@@ -2375,12 +2412,14 @@
         if (waterDistNow > 0.8 && this.swimDepth < 0.9) {
           this.isSwimming = false;
           this.swimDepth = 0;
-          const lower = CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z);
+          const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
+          const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
           this.pos.y = lower == null ? CC.heightAt(this.pos.x, this.pos.z) : lower;
         }
       } else {
         this.swimDepth = U.damp(this.swimDepth, 0, 6, dt);
-        const lower = CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z);
+        const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
+        const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
         this.pos.y = lower == null ? CC.heightAt(this.pos.x, this.pos.z) : lower;
         if (waterDistNow > 1.5) this.lastSafe.copy(this.pos);
       }

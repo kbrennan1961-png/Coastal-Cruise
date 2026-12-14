@@ -476,6 +476,15 @@
     counts.trashCans = trash.length;
     counts.lightCones = streetCones.length;
     trash.forEach(function (t) { litterClusters.push({ x: t.x, z: t.z }); });
+    // Street furniture is solid: register colliders so vehicles/pedestrians
+    // slide around poles, palms and street hardware instead of through them.
+    if (CC.World && CC.World.obstacles) {
+      const obs = CC.World.obstacles;
+      lamps.forEach(function (s) { obs.push({ x: s.x, z: s.z, r: 0.4, type: 'lamp' }); });
+      palms.forEach(function (s) { obs.push({ x: s.x, z: s.z, r: 0.55, type: 'palm' }); });
+      hydrants.forEach(function (s) { obs.push({ x: s.x, z: s.z, r: 0.45, type: 'hydrant' }); });
+      trash.forEach(function (s) { obs.push({ x: s.x, z: s.z, r: 0.45, type: 'trash' }); });
+    }
   }
 
   // Small storytelling dressing that only adds decals and loose props: oil

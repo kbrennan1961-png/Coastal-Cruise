@@ -135,6 +135,17 @@
     return GROUND_Y;
   }
 
+  // Underground tunnel floor exception (the missile-city ring at y=2 sits
+  // far below the 76 m island surface). Returns the tunnel floor only when
+  // the entity's current height proves it is already underground, so
+  // surface traffic on the island above is never pulled down. Mirrors the
+  // Burger Bay underpass exception (CC.underpassGroundAt) one level down.
+  function tunnelGroundAt(x, z, currentY) {
+    if (currentY == null || !(currentY < GROUND_Y - 20)) return null;
+    if (islandN(x, z) >= 0.98) return null;
+    return MISSILE_FLOOR;
+  }
+
   // Walkable top of the drone airstrip at (x, z), or null when outside its
   // footprint. Pedestrians use CC.heightAt, so returning the deck height here
   // puts them on top of the strip instead of walking underneath it.
@@ -297,7 +308,7 @@
     mesh.scale.set(sx, sy, sz);
     scene.add(mesh);
     if (obstacle !== false && CC.World && CC.World.obstacles) {
-      CC.World.obstacles.push({ x: x, z: z, r: Math.max(sx, sz) * 0.5, type: name.toLowerCase() });
+      CC.World.obstacles.push({ x: x, z: z, r: Math.max(sx, sz) * 0.5, y: y - sy * 0.5, type: name.toLowerCase() });
     }
     return mesh;
   }
@@ -388,7 +399,7 @@
       wheel.rotation.x = Math.PI / 2; wheel.position.set(w[0], w[1], w[2]); g.add(wheel);
     });
     scene.add(g);
-    if (CC.World && CC.World.obstacles) CC.World.obstacles.push({ x: x, z: z, r: 2.3, type: 'military pickup truck' });
+    if (CC.World && CC.World.obstacles) CC.World.obstacles.push({ x: x, z: z, r: 2.3, y: ground, type: 'military pickup truck' });
     MILITARY_VEHICLES.push({ kind: 'pickup', name: name, x: x, z: z, heading: heading || 0, mesh: g });
     return g;
   }
@@ -425,7 +436,7 @@
     turret.add(boxMesh(0.5, 0.35, 0.5, track, -1.0, 0.5, 0));         // bustle
     g.add(turret);
     scene.add(g);
-    if (CC.World && CC.World.obstacles) CC.World.obstacles.push({ x: x, z: z, r: 3.2, type: 'tank' });
+    if (CC.World && CC.World.obstacles) CC.World.obstacles.push({ x: x, z: z, r: 3.2, y: ground, type: 'tank' });
     MILITARY_VEHICLES.push({ kind: 'tank', name: name, x: x, z: z, heading: heading || 0, mesh: g });
     return g;
   }
@@ -1556,6 +1567,14 @@
           wall.position.set(px + Math.cos(th) * side * 8, FY + 2.2, pz + Math.sin(th) * side * 8);
           wall.rotation.y = yaw;
           group.add(wall);
+          // Tunnel walls are solid registered colliders (gaps only at the
+          // cardinal cut openings where cross tunnels connect).
+          if (CC.World && CC.World.obstacles) {
+            CC.World.obstacles.push({
+              x: px + Math.cos(th) * side * 8, z: pz + Math.sin(th) * side * 8,
+              r: segLen * 0.58, y: FY, type: 'tunnelwall'
+            });
+          }
         });
       }
       if (i % 6 === 0) {
@@ -1592,6 +1611,15 @@
         var wl = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? len : 0.6, 4.4, axis === 'x' ? 0.6 : len), conc);
         wl.position.set(cx + (axis === 'x' ? 0 : side * w / 2), FY + 2.2, cz + (axis === 'x' ? side * w / 2 : 0));
         group.add(wl);
+        if (CC.World && CC.World.obstacles) {
+          for (var wd = -ext + 4; wd < ext - 2; wd += 8) {
+            CC.World.obstacles.push({
+              x: axis === 'x' ? cx + wd : cx + side * w / 2,
+              z: axis === 'x' ? cz + side * w / 2 : cz + wd,
+              r: 4.4, y: FY, type: 'tunnelwall'
+            });
+          }
+        }
       });
     });
 
@@ -1634,6 +1662,15 @@
       g.add(guard.group);
       MISSILE_SOLDIERS.push({ soldier: guard, fixed: true, phase: 0 });
       group.add(g);
+      // Portal pylons and booth are solid.
+      if (CC.World && CC.World.obstacles) {
+        g.updateMatrixWorld(true);
+        [[-6.5, 0, 1.3], [6.5, 0, 1.3], [-9, 3, 2.2]].forEach(function (lp) {
+          var v = new THREE.Vector3(lp[0], 0, lp[1]);
+          g.localToWorld(v);
+          CC.World.obstacles.push({ x: v.x, z: v.z, r: lp[2], type: 'landmark' });
+        });
+      }
     });
 
     // Storage bays: drones on sleds around the ring's outer wall.
@@ -1645,6 +1682,9 @@
       var tx = -Math.sin(da) * ringA, tz = Math.cos(da) * ringB;
       sled.rotation.y = Math.atan2(tx, tz);
       group.add(sled);
+      if (CC.World && CC.World.obstacles) {
+        CC.World.obstacles.push({ x: dx, z: dz2, r: 2.6, y: FY, type: 'landmark' });
+      }
     }
 
     // Missiles on cradles in the straight tunnels.
@@ -1659,6 +1699,9 @@
         cz + (mAxis ? side * 3.5 : side * dist));
       mm.rotation.y = mAxis ? Math.PI / 2 : 0;
       group.add(mm);
+      if (CC.World && CC.World.obstacles) {
+        CC.World.obstacles.push({ x: mm.position.x, z: mm.position.z, r: 3.0, y: FY, type: 'landmark' });
+      }
     }
 
     // Wall banners (Iranian colours, Arabic, Ayatollah portrait).
@@ -1687,6 +1730,9 @@
       var wall = new THREE.Mesh(new THREE.BoxGeometry(q[2], shaftH, q[3]), conc);
       wall.position.set(ex + q[0], FY + shaftH / 2, ez + q[1]);
       group.add(wall);
+      if (CC.World && CC.World.obstacles) {
+        CC.World.obstacles.push({ x: ex + q[0], z: ez + q[1], r: 3.0, y: FY, type: 'tunnelwall' });
+      }
     });
     var platform = new THREE.Mesh(new THREE.BoxGeometry(9, 0.6, 9), mat(0x6b7075, { metalness: 0.5 }));
     platform.position.set(ex, FY + 0.6, ez);
@@ -2531,7 +2577,9 @@
     },
     // Flat island surface only (terrain mesh under the airstrip).
     groundHeightAt: baseIslandHeight,
+    tunnelGroundAt: tunnelGroundAt,
     build: build,
     applyPatch: applyPatch
   };
+  CC.tunnelGroundAt = tunnelGroundAt;
 })();

@@ -686,6 +686,11 @@
     for (let pass = 0; pass < 2; pass++) {
       let moved = false;
       CC.forEachNearbyObstacle(pos.x, pos.z, radius + 24, function (o) {
+        // Height-aware colliders: underground tunnel walls (o.y = floor
+        // height) must not block surface traffic projected above them, and
+        // surface structures must not block entities already underground.
+        // Obstacles without y keep the original always-solid behaviour.
+        if (o.y != null && Math.abs((pos.y || 0) - o.y) > 3) return;
         if (o.type === 'tree') {
           // Trees never move, so the forest lookup is done once per object.
           if (o._inWoods == null) o._inWoods = CC.inWoods(o.x, o.z);

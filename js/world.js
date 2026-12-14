@@ -137,8 +137,9 @@
   // The old scrolling-noise shader is gone. Both the baked-map overlay and the
   // procedural-map ocean now come from the shared retro-water module.
   // The water-textured sea covers the ENTIRE map (including the extra north +
-  // east gridded extension and any offshore islands), not just the original
-  // town bounds, with a margin so no bare grid ever shows at the map edge.
+  // east gridded extension and any offshore islands). The masked animated
+  // plane matches the WORLD rect exactly (mask UV alignment); RetroWater
+  // adds an unmasked 8 km horizon skirt beyond it.
   function buildOcean(scene) {
     if (CC.RetroWater) {
       const W = C.WORLD;
@@ -585,6 +586,14 @@
     group.position.set(x, CC.heightAt(x, z), z);
     group.rotation.y = angle;
     scene.add(group);
+    // Chain-link yard fences are solid: register circles along the run
+    // (axis = local +X rotated by the fence yaw).
+    const fdx = Math.cos(angle), fdz = -Math.sin(angle);
+    const steps = Math.max(1, Math.round(length / 1.4));
+    for (let i = 0; i <= steps; i++) {
+      const t = -length / 2 + (length * i) / steps;
+      World.obstacles.push({ x: x + fdx * t, z: z + fdz * t, r: 0.6, type: 'fence' });
+    }
   }
 
   /* ---------- small destructible yard props ---------- */
@@ -693,7 +702,21 @@
           home.rotation.y = Math.atan2(-nx, -nz);
           scene.add(home);
           const b = home.userData.bounds;
-          World.obstacles.push({ x, z, r: Math.max(b.w, b.l) * 0.42, type: 'home' });
+          // Three circles along the (arbitrarily rotated) long axis so the
+          // long walls are covered, not just the inscribed centre circle.
+          {
+            const yaw = home.rotation.y;
+            const longIsZ = b.l >= b.w;
+            const axX = longIsZ ? Math.sin(yaw) : Math.cos(yaw);
+            const axZ = longIsZ ? Math.cos(yaw) : -Math.sin(yaw);
+            const hr = Math.min(b.w, b.l) * 0.52;
+            const hOff = Math.max(b.w, b.l) * 0.30;
+            World.obstacles.push({ x: x, z: z, r: hr, type: 'home' });
+            if (hOff > 0.6) {
+              World.obstacles.push({ x: x + axX * hOff, z: z + axZ * hOff, r: hr, type: 'home' });
+              World.obstacles.push({ x: x - axX * hOff, z: z - axZ * hOff, r: hr, type: 'home' });
+            }
+          }
           homes++;
 
           // Yard details.
@@ -862,7 +885,20 @@
         CC.EnvironmentManager.attachBlobShadow(group, b.w * 1.55, y + 0.075, b.l * 1.35);
       }
       scene.add(group);
-      World.obstacles.push({ x: b.x, z: b.z, r: Math.min(b.w, b.l) * 0.48, type: 'home' });
+      // Three circles along the long axis: a single inscribed circle left
+      // the long walls exposed (vehicle centre could end up inside the
+      // footprint approaching the long side).
+      {
+        const hw2 = swap ? b.l : b.w, hl2 = swap ? b.w : b.l;
+        const hr = Math.min(hw2, hl2) * 0.52;
+        const hOff = Math.max(hw2, hl2) * 0.30;
+        const alongX = hw2 >= hl2;
+        World.obstacles.push({ x: b.x, z: b.z, r: hr, type: 'home' });
+        if (hOff > 0.6) {
+          World.obstacles.push({ x: b.x + (alongX ? hOff : 0), z: b.z + (alongX ? 0 : hOff), r: hr, type: 'home' });
+          World.obstacles.push({ x: b.x - (alongX ? hOff : 0), z: b.z - (alongX ? 0 : hOff), r: hr, type: 'home' });
+        }
+      }
     });
 
     function addDetailInstances(list, color, name) {
