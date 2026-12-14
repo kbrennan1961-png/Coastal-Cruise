@@ -351,20 +351,30 @@
       staticGroup.add(box(0.13, 0.022, 0.02, lam(0x8c5a4c), 0, 1.71, 0.235));
 
       // Limbs are groups pivoting at shoulder / hip so walking looks natural.
+      // Each limb has a second joint (elbow / knee) so the shin and forearm can
+      // bend independently while the old single-pivot names keep working.
       function arm(side) {
         const g = new THREE.Group();
         g.position.set(side * 0.36, 1.52, 0);
         g.add(box(0.16, 0.4, 0.18, shirt, 0, -0.2, 0));
-        g.add(box(0.14, 0.32, 0.16, skin, 0, -0.55, 0));
-        g.add(box(0.16, 0.16, 0.18, skin, 0, -0.78, 0.02));
+        const elbow = new THREE.Group();
+        elbow.position.set(0, -0.4, 0);
+        elbow.add(box(0.14, 0.32, 0.16, skin, 0, -0.15, 0));
+        elbow.add(box(0.16, 0.16, 0.18, skin, 0, -0.38, 0.02));
+        g.add(elbow);
+        g.userData.elbow = elbow;
         return g;
       }
       function leg(side) {
         const g = new THREE.Group();
         g.position.set(side * 0.145, 0.76, 0);
         g.add(box(0.2, 0.4, 0.22, pants, 0, -0.2, 0));
-        g.add(box(0.18, 0.32, 0.2, pants, 0, -0.55, 0));
-        g.add(box(0.21, 0.13, 0.36, shoes, 0, -0.77, 0.07));
+        const knee = new THREE.Group();
+        knee.position.set(0, -0.4, 0);
+        knee.add(box(0.18, 0.32, 0.2, pants, 0, -0.15, 0));
+        knee.add(box(0.21, 0.13, 0.36, shoes, 0, -0.37, 0.07));
+        g.add(knee);
+        g.userData.knee = knee;
         return g;
       }
       const legL = leg(-1), legR = leg(1), armL = arm(-1), armR = arm(1);
@@ -383,7 +393,11 @@
 
       const blob = CC.EnvironmentManager
         ? CC.EnvironmentManager.attachBlobShadow(group, 1.15, 0.028, 1.05) : null;
-      return { group: group, head: head, legL: legL, legR: legR, armL: armL, armR: armR, blob: blob };
+      return {
+        group: group, head: head, legL: legL, legR: legR, armL: armL, armR: armR, blob: blob,
+        legLKnee: legL.userData.knee, legRKnee: legR.userData.knee,
+        armLElbow: armL.userData.elbow, armRElbow: armR.userData.elbow
+      };
     }
   };
 
@@ -2115,6 +2129,8 @@
       this.head = character.head;
       this.legL = character.legL; this.legR = character.legR;
       this.armL = character.armL; this.armR = character.armR;
+      this.legLKnee = character.legLKnee; this.legRKnee = character.legRKnee;
+      this.armLElbow = character.armLElbow; this.armRElbow = character.armRElbow;
       scene.add(this.group);
 
       this.pos = new THREE.Vector3();
@@ -2327,6 +2343,21 @@
       this.legR.rotation.x = -swing;
       this.armL.rotation.x = -swing * 0.85;
       this.armR.rotation.x = swing * 0.85;
+      // Second joints: knee bends as the leg swings back, elbow keeps a
+      // natural bend. Idle adds a slow breathing sway.
+      if (this.legLKnee) this.legLKnee.rotation.x = Math.max(0, -Math.sin(this.walkPhase)) * 0.6 * gait;
+      if (this.legRKnee) this.legRKnee.rotation.x = Math.max(0, Math.sin(this.walkPhase)) * 0.6 * gait;
+      if (this.armLElbow) this.armLElbow.rotation.x = -0.22 - Math.max(0, Math.sin(this.walkPhase)) * 0.3 * gait;
+      if (this.armRElbow) this.armRElbow.rotation.x = -0.22 - Math.max(0, -Math.sin(this.walkPhase)) * 0.3 * gait;
+      const idle = 1 - moving;
+      if (idle > 0.02 && !this.isSwimming) {
+        const breathe = Math.sin(this.walkPhase * 0.35) * 0.012 * idle;
+        this.group.scale.y = 1 + breathe;
+        this.armL.rotation.z = -0.04 * idle;
+        this.armR.rotation.z = 0.04 * idle;
+      } else {
+        this.group.scale.y = 1;
+      }
       this.group.position.set(this.pos.x, this.pos.y, this.pos.z);
       this.group.rotation.y = this.heading;
       if (this.isSwimming) {

@@ -1255,6 +1255,8 @@
       this.head = character.head;
       this.legL = character.legL; this.legR = character.legR;
       this.armL = character.armL; this.armR = character.armR;
+      this.legLKnee = character.legLKnee; this.legRKnee = character.legRKnee;
+      this.armLElbow = character.armLElbow; this.armRElbow = character.armRElbow;
 
       if (cop) {
         const badge = new THREE.Mesh(new THREE.CircleGeometry(0.11, 6), mat(0xe7c76a));
@@ -1897,6 +1899,13 @@
       this.legR.rotation.x = -swing;
       this.armL.rotation.x = -swing * 0.8;
       this.armR.rotation.x = swing * 0.8;
+      // Knee / elbow articulation plus idle breathing.
+      const gait = moving ? 1 : 0;
+      if (this.legLKnee) this.legLKnee.rotation.x = Math.max(0, -Math.sin(this.walkPhase)) * 0.6 * gait;
+      if (this.legRKnee) this.legRKnee.rotation.x = Math.max(0, Math.sin(this.walkPhase)) * 0.6 * gait;
+      if (this.armLElbow) this.armLElbow.rotation.x = -0.22 - Math.max(0, Math.sin(this.walkPhase)) * 0.3 * gait;
+      if (this.armRElbow) this.armRElbow.rotation.x = -0.22 - Math.max(0, -Math.sin(this.walkPhase)) * 0.3 * gait;
+      this.group.scale.y = moving ? 1 : 1 + Math.sin(performance.now() * 0.0012) * 0.01;
       this.group.rotation.z = this.fleeTimer > 0 ? Math.sin(this.walkPhase) * 0.18 : 0;
       if (this.downloaded) {
         this.downloaded.setMoving(moving);
