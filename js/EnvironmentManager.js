@@ -83,16 +83,32 @@
   const blobs = [];
   let blobMaterial = null;
   let blobGeometry = null;
+  let blobInstances = null;
+  const BLOB_CAPACITY = 2048;
+  const headlightBeams = [];
+  let beamInstances = null;
+  const BEAM_CAPACITY = 1024;
   let beamMaterial = null;        // headlight cones
   let streetBeamMaterial = null;  // street lamp cones
   let beamGeometry = null;
   let streetBeamMesh = null;
+  const litterClusters = [];
   const counts = {
     lamps: 0, palms: 0, hydrants: 0, trashCans: 0,
-    manholes: 0, skids: 0, crosswalkScuffs: 0, lightCones: 0
+    manholes: 0, skids: 0, crosswalkScuffs: 0, lightCones: 0,
+    oilStains: 0, litter: 0, crates: 0
   };
 
   function xzDist(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
+
+  // True when the object and every ancestor is visible. Instanced proxies are
+  // no longer part of the render graph, so they check this themselves.
+  function visibleInScene(o) {
+    for (let depth = 0; o && depth < 8; depth++, o = o.parent) {
+      if (o.visible === false) return false;
+    }
+    return true;
+  }
 
   let reservedZoneCache = null;
   function reservedZones() {
@@ -459,6 +475,79 @@
     counts.hydrants = hydrants.length;
     counts.trashCans = trash.length;
     counts.lightCones = streetCones.length;
+    trash.forEach(function (t) { litterClusters.push({ x: t.x, z: t.z }); });
+  }
+
+  // Small storytelling dressing that only adds decals and loose props: oil
+  // stains in the parking lane, litter around the bins and crates stacked on
+  // the port apron. Nothing here touches the road or building meshes.
+  function addStoryProps() {
+    const TG = CC.TextureGenerator;
+    if (!TG || !CC.roadDefs) return;
+    const rand = U.seededRandom ? U.seededRandom(9021) : Math.random;
+    const paving = CC.roadDefs.filter(function (r) { return r.type === 'paved'; });
+
+    const stains = [];
+    paving.forEach(function (road) {
+      for (let s = 16; s < road._length - 12; s += 29) {
+        if (rand() > 0.42) continue;
+        const p = CC.sampleRoad(road, s);
+        const lane = (rand() < 0.5 ? -1 : 1) * (0.12 + rand() * 0.34) * road.width;
+        const x = p.x + p.dz * lane, z = p.z - p.dx * lane;
+        if (!dryGround(x, z)) continue;
+        stains.push({ x: x, y: roadY(x, z, road) + 0.149, z: z,
+          r: rand() * Math.PI * 2, s: 0.5 + rand() * 0.6 });
+      }
+    });
+    const stainGeo = new THREE.PlaneGeometry(2.8, 2.8);
+    stainGeo.rotateX(-Math.PI / 2);
+    instanced(stainGeo, decalMaterial(TG.oilStain(), 0.62), stains, function (d, s) {
+      d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; d.scale.set(s.s, 1, s.s);
+    });
+
+    const litter = [];
+    litterClusters.forEach(function (c) {
+      const pieces = 3 + Math.floor(rand() * 3);
+      for (let i = 0; i < pieces; i++) {
+        const a = rand() * Math.PI * 2, r = 1.2 + rand() * 3.2;
+        const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
+        if (!dryGround(x, z)) continue;
+        litter.push({ x: x, y: CC.heightAt(x, z) + 0.06, z: z,
+          r: rand() * Math.PI * 2, s: 0.5 + rand() * 0.7 });
+      }
+    });
+    const litterGeo = new THREE.PlaneGeometry(1, 1);
+    litterGeo.rotateX(-Math.PI / 2);
+    instanced(litterGeo, decalMaterial(TG.litter(), 0.8), litter, function (d, s) {
+      d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; d.scale.set(s.s, 1, s.s);
+    });
+
+    const port = CC.port;
+    const crates = [];
+    if (port) {
+      for (let tries = 0; tries < 160 && crates.length < 30; tries++) {
+        const x = port.x + (rand() - 0.5) * port.w * 0.8;
+        const z = port.z + (rand() - 0.5) * port.h * 0.8;
+        if (!dryGround(x, z) || crowded(x, z, 2.4)) continue;
+        const y = CC.heightAt(x, z);
+        const stack = 1 + Math.floor(rand() * 3);
+        const yaw = rand() * Math.PI * 2;
+        for (let k = 0; k < stack; k++) {
+          crates.push({ x: x + (rand() - 0.5) * 0.15, y: y + 0.41 + k * 0.84,
+            z: z + (rand() - 0.5) * 0.15, r: yaw + (rand() - 0.5) * 0.12 });
+        }
+      }
+    }
+    const crateMat = new THREE.MeshStandardMaterial({
+      color: 0x8a6a43, roughness: 0.88, metalness: 0.04, flatShading: true
+    });
+    instanced(new THREE.BoxGeometry(0.82, 0.82, 0.82), crateMat, crates, function (d, s) {
+      d.position.set(s.x, s.y, s.z); d.rotation.y = s.r;
+    });
+
+    counts.oilStains = stains.length;
+    counts.litter = litter.length;
+    counts.crates = crates.length;
   }
 
   const EnvironmentManager = (CC.EnvironmentManager = {
@@ -477,8 +566,22 @@
         depthWrite: false, color: 0xffffff, side: THREE.DoubleSide,
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1
       });
+      // Every contact shadow shares one geometry and material, so they are
+      // drawn as a single dynamic InstancedMesh instead of hundreds of planes.
+      blobInstances = new THREE.InstancedMesh(blobGeometry, blobMaterial, BLOB_CAPACITY);
+      blobInstances.count = 0;
+      blobInstances.frustumCulled = false;
+      blobInstances.renderOrder = 1;
+      blobInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scene.add(blobInstances);
       beamMaterial = this.beamMaterial();
       beamGeometry = this.headlightBeamGeometry();
+      beamInstances = new THREE.InstancedMesh(beamGeometry, beamMaterial, BEAM_CAPACITY);
+      beamInstances.count = 0;
+      beamInstances.frustumCulled = false;
+      beamInstances.renderOrder = 3;
+      beamInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      scene.add(beamInstances);
       return this;
     },
 
@@ -487,6 +590,7 @@
       built = true;
       addRoadDecals();
       addInstancedClutter();
+      addStoryProps();
       this.setNight(nightAmount);
       return this;
     },
@@ -525,26 +629,26 @@
     },
 
     createHeadlightBeam(x, y, z) {
-      const beam = new THREE.Mesh(this.headlightBeamGeometry(), this.beamMaterial());
-      beam.position.set(x || 0, y || 1, (z || 2) + 0.1);
-      beam.castShadow = false;
-      beam.receiveShadow = false;
-      beam.visible = nightAmount > 0.12;
-      beam.renderOrder = 3;
-      return beam;
+      // Proxy node keeps position/visible semantics (callers add it to the
+      // vehicle tilt group) while all cones draw from one InstancedMesh.
+      const proxy = new THREE.Object3D();
+      proxy.position.set(x || 0, y || 1, (z || 2) + 0.1);
+      proxy.renderOrder = 3;
+      proxy.visible = nightAmount > 0.12;
+      headlightBeams.push(proxy);
+      return proxy;
     },
 
     attachBlobShadow(parent, width, localY, length) {
-      if (!parent || !blobGeometry) return null;
-      const mesh = new THREE.Mesh(blobGeometry, blobMaterial);
-      mesh.position.y = localY || 0.03;
-      mesh.scale.set(width || 2, 1, length || width || 2);
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      mesh.renderOrder = 1;
-      parent.add(mesh);
-      blobs.push({ mesh: mesh, parent: parent, localY: mesh.position.y });
-      return mesh;
+      if (!parent || !blobGeometry || !blobInstances) return null;
+      // A lightweight proxy keeps the userData API (forceHidden) without a
+      // renderable plane per shadow; update() writes the instance matrices.
+      const proxy = new THREE.Object3D();
+      proxy.position.y = localY || 0.03;
+      proxy.scale.set(width || 2, 1, length || width || 2);
+      blobs.push({ mesh: proxy, parent: parent, localY: proxy.position.y,
+        width: proxy.scale.x, length: proxy.scale.z });
+      return proxy;
     },
 
     updateVehicleLights(visual, braking, night) {
@@ -574,12 +678,23 @@
     update(dt, time, player) {
       if (beamMaterial) beamMaterial.uniforms.uTime.value = time || 0;
       if (streetBeamMaterial) streetBeamMaterial.uniforms.uTime.value = time || 0;
-      if (!blobs.length) return;
-      for (let i = 0; i < blobs.length; i++) {
+      if (beamInstances) {
+        let bn = 0;
+        for (let i = 0; i < headlightBeams.length && bn < BEAM_CAPACITY; i++) {
+          const proxy = headlightBeams[i];
+          if (!proxy.parent || !visibleInScene(proxy)) continue;
+          proxy.updateWorldMatrix(true, false);
+          beamInstances.setMatrixAt(bn++, proxy.matrixWorld);
+        }
+        beamInstances.count = bn;
+        beamInstances.instanceMatrix.needsUpdate = true;
+      }
+      if (!blobs.length || !blobInstances) return;
+      let n = 0;
+      const max = Math.min(blobs.length, BLOB_CAPACITY);
+      for (let i = 0; i < max; i++) {
         const b = blobs[i];
-        if (!b.parent || !b.mesh.parent) continue;
-        // Keep the gradient flat even when a pedestrian leans or a car tilts.
-        b.mesh.quaternion.copy(b.parent.quaternion).invert();
+        if (!b.parent) continue;
         b.parent.getWorldPosition(tmp);
         // Buildings never move, so their ground height only needs sampling
         // once. Vehicles/pedestrians re-sample when they actually change cell.
@@ -587,10 +702,17 @@
           b.ground = CC.heightAt ? CC.heightAt(tmp.x, tmp.z) : 0;
           b.lastX = tmp.x; b.lastZ = tmp.z;
         }
-        const height = tmp.y - b.ground;
-        b.mesh.visible = height < 9 && b.parent.visible !== false &&
-          !b.mesh.userData.forceHidden;
+        const height = tmp.y + b.localY - b.ground;
+        if (height >= 9 || !visibleInScene(b.parent) || b.mesh.userData.forceHidden) continue;
+        // Keep the gradient flat even when a pedestrian leans or a car tilts.
+        dummy.position.set(tmp.x, tmp.y + b.localY, tmp.z);
+        dummy.quaternion.identity();
+        dummy.scale.set(b.width, 1, b.length);
+        dummy.updateMatrix();
+        blobInstances.setMatrixAt(n++, dummy.matrix);
       }
+      blobInstances.count = n;
+      blobInstances.instanceMatrix.needsUpdate = true;
     }
   });
 })();

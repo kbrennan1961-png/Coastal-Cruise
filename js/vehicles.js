@@ -2137,6 +2137,7 @@
       this.heading = 0;
       this.speed = 0;
       this.walkPhase = 0;
+      this.runBlend = 0;
       this.stamina = 1;
       this.exhausted = false;
       this.sprinting = false;
@@ -2330,25 +2331,29 @@
      */
     syncMesh(dt, running) {
       const moving = U.clamp(Math.abs(this.speed) / 2.5, 0, 1);
+      // Sprinting is a boolean input, but blending it in over a few frames
+      // keeps the stride, lean and joint bends from snapping when it toggles.
+      this.runBlend = U.damp(this.runBlend || 0, running ? 1 : 0, 6, dt);
+      const run = this.runBlend;
       const stride = this.isSwimming ? 8 :
-        (running ? 8.5 : 5) + Math.abs(this.speed) * (running ? 1.8 : 1.5);
+        (5 + run * 3.5) + Math.abs(this.speed) * (1.5 + run * 0.3);
       this.walkPhase += dt * stride;
       // Fade the arm/leg swing out with speed. Previously the stride had a
       // constant 0.18 amplitude, so the arms and legs kept swinging in place
       // whenever the pedestrian stood still. `gait` reaches a full stride at
       // walking pace and drops to zero when stopped, so idle limbs rest.
       const gait = Math.min(1, moving * 3);
-      const swing = Math.sin(this.walkPhase) * (0.18 + moving * 0.5) * gait * (running ? 1.3 : 1);
+      const swing = Math.sin(this.walkPhase) * (0.18 + moving * 0.5) * gait * (1 + run * 0.3);
       this.legL.rotation.x = swing;
       this.legR.rotation.x = -swing;
       this.armL.rotation.x = -swing * 0.85;
       this.armR.rotation.x = swing * 0.85;
       // Second joints: knee bends as the leg swings back, elbow keeps a
       // natural bend. Idle adds a slow breathing sway.
-      if (this.legLKnee) this.legLKnee.rotation.x = Math.max(0, -Math.sin(this.walkPhase)) * 0.6 * gait;
-      if (this.legRKnee) this.legRKnee.rotation.x = Math.max(0, Math.sin(this.walkPhase)) * 0.6 * gait;
-      if (this.armLElbow) this.armLElbow.rotation.x = -0.22 - Math.max(0, Math.sin(this.walkPhase)) * 0.3 * gait;
-      if (this.armRElbow) this.armRElbow.rotation.x = -0.22 - Math.max(0, -Math.sin(this.walkPhase)) * 0.3 * gait;
+      if (this.legLKnee) this.legLKnee.rotation.x = Math.max(0, -Math.sin(this.walkPhase)) * (0.55 + run * 0.3) * gait;
+      if (this.legRKnee) this.legRKnee.rotation.x = Math.max(0, Math.sin(this.walkPhase)) * (0.55 + run * 0.3) * gait;
+      if (this.armLElbow) this.armLElbow.rotation.x = -0.22 - run * 0.2 - Math.max(0, Math.sin(this.walkPhase)) * 0.3 * gait;
+      if (this.armRElbow) this.armRElbow.rotation.x = -0.22 - run * 0.2 - Math.max(0, -Math.sin(this.walkPhase)) * 0.3 * gait;
       const idle = 1 - moving;
       if (idle > 0.02 && !this.isSwimming) {
         const breathe = Math.sin(this.walkPhase * 0.35) * 0.012 * idle;
@@ -2357,6 +2362,8 @@
         this.armR.rotation.z = 0.04 * idle;
       } else {
         this.group.scale.y = 1;
+        this.armL.rotation.z = 0;
+        this.armR.rotation.z = 0;
       }
       this.group.position.set(this.pos.x, this.pos.y, this.pos.z);
       this.group.rotation.y = this.heading;
@@ -2371,9 +2378,9 @@
         this.legL.rotation.x = -Math.sin(this.walkPhase * 0.8) * 0.55;
         this.legR.rotation.x = Math.sin(this.walkPhase * 0.8) * 0.55;
       } else {
-        this.group.position.y += Math.abs(Math.sin(this.walkPhase)) * 0.045 * moving;
-        this.group.rotation.x = U.damp(this.group.rotation.x, (running ? 0.12 : 0.03) * moving, 8, dt);
-        this.group.rotation.z = Math.sin(this.walkPhase) * 0.03 * moving;
+        this.group.position.y += Math.abs(Math.sin(this.walkPhase)) * (0.045 + run * 0.02) * moving;
+        this.group.rotation.x = U.damp(this.group.rotation.x, (0.03 + run * 0.09) * moving, 8, dt);
+        this.group.rotation.z = Math.sin(this.walkPhase) * (0.03 + run * 0.015) * moving;
       }
       if (this.downloaded) {
         this.downloaded.setMoving(!this.isSwimming && (moving > 0.05 || running));

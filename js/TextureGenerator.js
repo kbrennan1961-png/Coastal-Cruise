@@ -129,22 +129,22 @@
   }
 
   function concreteCanvas() {
-    const s = surface(256);
-    const g = s.ctx;
+    const s = surface(512);
+    const g = s.ctx, n = s.canvas.width, k = n / 256;
     g.fillStyle = '#9c9d96';
-    g.fillRect(0, 0, 256, 256);
-    grain(g, 256, 256, 4127, 38);
+    g.fillRect(0, 0, n, n);
+    grain(g, n, n, 4127, 38);
     const random = rng(991);
     for (let i = 0; i < 80; i++) {
       g.fillStyle = 'rgba(62,60,54,' + (0.03 + random() * 0.09).toFixed(2) + ')';
-      const x = random() * 256, y = random() * 256, r = 6 + random() * 24;
+      const x = random() * n, y = random() * n, r = (6 + random() * 24) * k;
       g.beginPath(); g.ellipse(x, y, r, r * 0.6, random() * 3, 0, Math.PI * 2); g.fill();
     }
     g.strokeStyle = 'rgba(38,39,37,0.42)';
-    g.lineWidth = 2;
-    for (let i = 0; i <= 256; i += 128) {
-      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
-      g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+    g.lineWidth = 2 * k;
+    for (let i = 0; i <= n; i += n / 2) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, n); g.stroke();
+      g.beginPath(); g.moveTo(0, i); g.lineTo(n, i); g.stroke();
     }
     return s.canvas;
   }
@@ -256,8 +256,9 @@
   }
 
   function leafCanvas() {
-    const s = surface(128);
+    const s = surface(256);
     const g = s.ctx;
+    g.scale(2, 2);
     g.clearRect(0, 0, 128, 128);
     g.translate(64, 64);
     const random = rng(3701);
@@ -284,8 +285,9 @@
   }
 
   function shadowCanvas() {
-    const s = surface(128);
+    const s = surface(256);
     const g = s.ctx;
+    g.scale(2, 2);
     const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
     grad.addColorStop(0, 'rgba(0,0,0,0.72)');
     grad.addColorStop(0.48, 'rgba(0,0,0,0.44)');
@@ -296,8 +298,9 @@
   }
 
   function manholeCanvas() {
-    const s = surface(128);
+    const s = surface(256);
     const g = s.ctx;
+    g.scale(2, 2);
     g.clearRect(0, 0, 128, 128);
     const grad = g.createRadialGradient(52, 46, 8, 64, 64, 62);
     grad.addColorStop(0, 'rgba(104,106,100,0.96)');
@@ -325,8 +328,9 @@
   }
 
   function skidCanvas() {
-    const s = surface(128, 32);
+    const s = surface(256, 64);
     const g = s.ctx;
+    g.scale(2, 2);
     g.clearRect(0, 0, 128, 32);
     const random = rng(882);
     for (let i = 0; i < 46; i++) {
@@ -338,8 +342,9 @@
   }
 
   function burnoutCanvas() {
-    const s = surface(128, 64);
+    const s = surface(256, 128);
     const g = s.ctx;
+    g.scale(2, 2);
     g.clearRect(0, 0, 128, 64);
     const random = rng(6613);
     // Dark layered rubber smears for burnouts.
@@ -364,8 +369,9 @@
   }
 
   function crosswalkGritCanvas() {
-    const s = surface(256, 128);
+    const s = surface(512, 256);
     const g = s.ctx;
+    g.scale(2, 2);
     g.clearRect(0, 0, 256, 128);
     const random = rng(1297);
     for (let stripe = 0; stripe < 5; stripe++) {
@@ -376,6 +382,60 @@
         g.fillStyle = 'rgba(20,22,21,' + (0.05 + random() * 0.26).toFixed(2) + ')';
         g.fillRect(x + random() * 34, 8 + random() * 112, 1 + random() * 6, 1 + random() * 3);
       }
+    }
+    return s.canvas;
+  }
+
+  function oilStainCanvas() {
+    const s = surface(256);
+    const g = s.ctx, n = s.canvas.width;
+    g.clearRect(0, 0, n, n);
+    const random = rng(5507);
+    // Overlapping dark puddle blobs with a faint petrol sheen.
+    for (let i = 0; i < 11; i++) {
+      const x = n * (0.5 + (random() - 0.5) * 0.55);
+      const y = n * (0.5 + (random() - 0.5) * 0.55);
+      const r = n * (0.1 + random() * 0.2);
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, 'rgba(9,9,11,0.62)');
+      grad.addColorStop(0.62, 'rgba(12,12,15,0.36)');
+      grad.addColorStop(1, 'rgba(12,12,15,0)');
+      g.fillStyle = grad;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 7; i++) {
+      const x = n * (0.5 + (random() - 0.5) * 0.4);
+      const y = n * (0.5 + (random() - 0.5) * 0.4);
+      const r = n * (0.08 + random() * 0.12);
+      const c = random() < 0.5 ? '86,120,140' : '120,86,130';
+      const grad = g.createRadialGradient(x, y, r * 0.3, x, y, r);
+      grad.addColorStop(0, 'rgba(' + c + ',0)');
+      grad.addColorStop(0.75, 'rgba(' + c + ',0.07)');
+      grad.addColorStop(1, 'rgba(' + c + ',0)');
+      g.fillStyle = grad;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.globalCompositeOperation = 'source-over';
+    return s.canvas;
+  }
+
+  function litterCanvas() {
+    const s = surface(128);
+    const g = s.ctx, n = s.canvas.width;
+    g.clearRect(0, 0, n, n);
+    const random = rng(4471);
+    const scraps = ['rgba(226,222,206,0.92)', 'rgba(196,186,160,0.9)',
+      'rgba(178,92,58,0.9)', 'rgba(120,132,110,0.85)'];
+    for (let i = 0; i < 16; i++) {
+      const x = 8 + random() * (n - 16), y = 8 + random() * (n - 16);
+      const w = 3 + random() * 9, h = 2 + random() * 5;
+      g.save();
+      g.translate(x, y);
+      g.rotate(random() * Math.PI);
+      g.fillStyle = scraps[Math.floor(random() * scraps.length)];
+      g.fillRect(-w / 2, -h / 2, w, h);
+      g.restore();
     }
     return s.canvas;
   }
@@ -397,7 +457,7 @@
 
   // Ribbed sheet metal with grime and rust streaks, tinted by the material.
   function corrugatedCanvas() {
-    const s = surface(128);
+    const s = surface(256);
     const g = s.ctx, n = s.canvas.width;
     g.fillStyle = '#9aa0a4';
     g.fillRect(0, 0, n, n);
@@ -418,7 +478,7 @@
   // Near-white tileable grain used as a global surface map so every flat
   // material picks up subtle noise without per-surface art.
   function surfaceGrainCanvas() {
-    const s = surface(128);
+    const s = surface(256);
     const g = s.ctx, n = s.canvas.width;
     g.fillStyle = '#f4f2ee';
     g.fillRect(0, 0, n, n);
@@ -499,6 +559,14 @@
       return ensure('crosswalkGrit', crosswalkGritCanvas, { clamp: true, anisotropy: maxAnisotropy });
     },
 
+    oilStain() {
+      return ensure('oilStain', oilStainCanvas, { clamp: true, anisotropy: maxAnisotropy });
+    },
+
+    litter() {
+      return ensure('litter', litterCanvas, { clamp: true, anisotropy: maxAnisotropy });
+    },
+
     sky() {
       return ensure('skyEquirect', skyCanvas, {
         clamp: true, anisotropy: 1, mapping: THREE.EquirectangularReflectionMapping
@@ -563,7 +631,7 @@
     // different speeds to read as moving texture without any external files.
     waterNoise() {
       return ensure('waterNoise', function () {
-        const s = surface(128);
+        const s = surface(256);
         const g = s.ctx;
         const n = s.canvas.width;
         const img = g.createImageData(n, n);
