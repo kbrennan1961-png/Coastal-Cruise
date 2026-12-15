@@ -328,19 +328,23 @@
         const w = t * t * (3 - 2 * t);
         return h + (terrY - h) * w;
       };
-      // Paved road carved from the bridge west end (188,-648) through the
-      // garage terrace, then continuing west past the garage's south face,
-      // north along the beach/inlet shore, around a gentle curve at
-      // (-198,-353), and south to join the existing town road at
-      // (-173,-256): sample the hill along a smooth curve, then
+      // Paved road carved from the bridge west end (188,-648): it bears
+      // left (south) off the bridge, loops around the hill's south
+      // shoulder clear of the garage and office building, then continues
+      // west and north along the beach/inlet shore, around a gentle curve
+      // at (-198,-353), and south to join the existing town road at
+      // (-173,-256). Sample the hill along a smooth curve, then
       // grade-limit the profile so the incline stays gentle and follows
-      // the hill's contour instead of cutting a straight ramp.
+      // the hill's contour instead of cutting a straight ramp. A short
+      // spur (built with the road ribbon) connects the garage south face.
       const roadCtrl = [
-        { x: 188, z: -648 }, { x: 168, z: -640 }, { x: 148, z: -631 }, { x: 134, z: -620 },
-        { x: 120, z: -646 }, { x: 60, z: -652 }, { x: 0, z: -658 }
+        { x: 188, z: -648 }, { x: 172, z: -640 }, { x: 158, z: -628 },
+        { x: 148, z: -612 }, { x: 135, z: -598 }, { x: 120, z: -590 },
+        { x: 60, z: -596 }, { x: 0, z: -604 }, { x: -80, z: -614 },
+        { x: -160, z: -622 }, { x: -215, z: -605 }
       ];
       try {
-        for (let wz = -640; wz >= -370; wz -= 45) {
+        for (let wz = -560; wz >= -370; wz -= 45) {
           const wx = (CC.coast && CC.coast.westLine) ? CC.coast.westLine(wz) + 38 : -240;
           roadCtrl.push({ x: Math.round(wx), z: wz });
         }
@@ -361,32 +365,37 @@
           const roadEndY = baseGround(roadCtrl[roadCtrl.length - 1].x, roadCtrl[roadCtrl.length - 1].z);
           roadSamples[0].y = roadSamples[0].y + 0.6;   // bridge deck end level
           roadSamples[roadSamples.length - 1].y = roadEndY; // existing-road level at (-173,-256)
-          // Smooth, then clamp the grade (max ~12%) and smooth again.
+          // Smooth, then clamp the grade (max ~12%) until converged over
+          // the whole route (long hill swings need many propagation passes).
           for (let pass = 0; pass < 3; pass++) {
             for (let i = 1; i < roadSamples.length - 1; i++) {
               roadSamples[i].y = (roadSamples[i - 1].y + roadSamples[i].y * 2 + roadSamples[i + 1].y) / 4;
             }
           }
-          for (let iter = 0; iter < 4; iter++) {
-            for (let i = 1; i < roadSamples.length; i++) {
+          // Endpoints stay fixed throughout (passes never write them), so
+          // convergence here means every segment truly satisfies the grade.
+          for (let iter = 0; iter < 500; iter++) {
+            let viol = 0;
+            for (let i = 1; i < roadSamples.length - 1; i++) {
               const dSeg = Math.hypot(roadSamples[i].x - roadSamples[i - 1].x, roadSamples[i].z - roadSamples[i - 1].z);
               const maxStep = Math.max(0.5, dSeg * 0.12);
               const dy = roadSamples[i].y - roadSamples[i - 1].y;
-              if (dy > maxStep) roadSamples[i].y = roadSamples[i - 1].y + maxStep;
-              else if (dy < -maxStep) roadSamples[i].y = roadSamples[i - 1].y - maxStep;
+              if (dy > maxStep) { roadSamples[i].y = roadSamples[i - 1].y + maxStep; viol = Math.max(viol, dy - maxStep); }
+              else if (dy < -maxStep) { roadSamples[i].y = roadSamples[i - 1].y - maxStep; viol = Math.max(viol, -maxStep - dy); }
             }
-            for (let i = roadSamples.length - 2; i >= 0; i--) {
+            for (let i = roadSamples.length - 2; i >= 1; i--) {
               const dSeg2 = Math.hypot(roadSamples[i + 1].x - roadSamples[i].x, roadSamples[i + 1].z - roadSamples[i].z);
               const maxStep2 = Math.max(0.5, dSeg2 * 0.12);
               const dy2 = roadSamples[i + 1].y - roadSamples[i].y;
-              if (dy2 > maxStep2) roadSamples[i].y = roadSamples[i + 1].y - maxStep2;
-              else if (dy2 < -maxStep2) roadSamples[i].y = roadSamples[i + 1].y + maxStep2;
+              if (dy2 > maxStep2) { roadSamples[i].y = roadSamples[i + 1].y - maxStep2; viol = Math.max(viol, dy2 - maxStep2); }
+              else if (dy2 < -maxStep2) { roadSamples[i].y = roadSamples[i + 1].y + maxStep2; viol = Math.max(viol, -maxStep2 - dy2); }
             }
-            roadSamples[0].y = baseGround(roadCtrl[0].x, roadCtrl[0].z) + 0.6;
-            roadSamples[roadSamples.length - 1].y = roadEndY;
-          }
-          for (let i2 = 1; i2 < roadSamples.length - 1; i2++) {
-            roadSamples[i2].y = (roadSamples[i2 - 1].y + roadSamples[i2].y * 2 + roadSamples[i2 + 1].y) / 4;
+            // Last segment (into the fixed end) checked explicitly.
+            const dLast = Math.hypot(roadSamples[roadSamples.length - 1].x - roadSamples[roadSamples.length - 2].x,
+              roadSamples[roadSamples.length - 1].z - roadSamples[roadSamples.length - 2].z);
+            const dyLast = Math.abs(roadSamples[roadSamples.length - 1].y - roadSamples[roadSamples.length - 2].y);
+            viol = Math.max(viol, dyLast - Math.max(0.5, dLast * 0.12));
+            if (viol < 1e-9) break;
           }
         }
       } catch (err) { roadSamples = []; }
@@ -1059,6 +1068,14 @@
             name: 'PLAYBACK FM GARAGE ROAD', type: 'paved', width: 7.5,
             points: roadPts.map(function (rp) { return [rp.x, rp.z]; }),
             _length: rLen2, _cum: rCum
+          });
+          // Spur from the main road north into the garage south face.
+          var spurPts = [{ x: 105, z: -592 }, { x: 105, z: -613 }];
+          buildTrailRibbon(g, spurPts, 6.5, asphaltMat);
+          CC.roadDefs.push({
+            name: 'GARAGE SPUR', type: 'paved', width: 6.5,
+            points: spurPts.map(function (rp) { return [rp.x, rp.z]; }),
+            _length: 21, _cum: [0, 21]
           });
           if (CC.buildRoadSegments) CC.buildRoadSegments();
         }
