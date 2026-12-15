@@ -1,0 +1,1182 @@
+/* Coastal Cruise - Northeast Land Expansion dressing.
+ *
+ * Self-contained builder for the north/east expansion sector (outside the
+ * original ASSET_WORLD, excluding the portal island): flattened summit
+ * plateau for the "Playback FM" broadcast compound, dirt trails between
+ * forest pockets, instanced PSX vegetation/rocks, and 132 wandering
+ * animals/stray dogs. All placements honour road/trail clearance and sit
+ * on the rendered terrain mesh.
+ *
+ * Two-phase hook into World.init (see world.js):
+ *   prepare() - runs before buildTerrain: picks the summit and wraps the
+ *               height functions with the plateau flattening.
+ *   build()   - runs before the vegetation flush: trails, forests,
+ *               meadows, rocks, compound, wildlife.
+ * update() is called from the main tick for wildlife + compound animation.
+ */
+(function () {
+  'use strict';
+
+  const CC = window.CC;
+  const C = CC.C;
+  const U = CC.util;
+  const rng = CC.rng ? CC.rng(90210) : Math.random;
+
+  const NE = (CC.NortheastExpansion = {
+    ready: false,
+    site: null,
+    trails: [],
+    entities: [],
+    _prepared: false
+  });
+
+  // ---------- helpers ----------
+
+  function groundY(x, z) {
+    const a = CC.heightAt(x, z);
+    return CC.meshAwareGround ? CC.meshAwareGround(x, z, a) : a;
+  }
+
+  function islandVicinity(x, z) {
+    const I = CC.PortalIsland && CC.PortalIsland.ISLAND;
+    if (!I) return false;
+    const dx = (x - I.x) / (I.rx + 170), dz = (z - I.z) / (I.rz + 170);
+    return dx * dx + dz * dz < 1.15;
+  }
+
+  function inExpansion(x, z) {
+    return (x > 430 || z < -360) && !islandVicinity(x, z);
+  }
+
+  function slopeAt(x, z) {
+    const h = CC.heightAt(x, z);
+    let m = 0;
+    m = Math.max(m, Math.abs(CC.heightAt(x + 3, z) - h));
+    m = Math.max(m, Math.abs(CC.heightAt(x - 3, z) - h));
+    m = Math.max(m, Math.abs(CC.heightAt(x, z + 3) - h));
+    m = Math.max(m, Math.abs(CC.heightAt(x, z - 3) - h));
+    return m / 3;
+  }
+
+  function trailDist(x, z) {
+    let best = Infinity;
+    for (const trail of NE.trails) {
+      const pts = trail.points;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const l2 = dx * dx + dz * dz || 1e-6;
+        let t = ((x - a.x) * dx + (z - a.z) * dz) / l2;
+        t = Math.max(0, Math.min(1, t));
+        const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+        if (d < best) best = d;
+      }
+    }
+    return best;
+  }
+
+  // CRITICAL placement rule: nothing spawns on roads (+ shoulder buffer)
+  // or on/near generated dirt trails.
+  function isClearOfPaths(x, z, radius) {
+    if (CC.roadClearance && CC.roadClearance(x, z, radius || 0) <= 2) return false;
+    if (trailDist(x, z) <= 4.5 + (radius || 0)) return false;
+    return true;
+  }
+  NE.isClearOfPaths = isClearOfPaths;
+
+  function landOK(x, z, minH) {
+    if (!inExpansion(x, z)) return false;
+    if (CC.coast.isWater(x, z)) return false;
+    return CC.heightAt(x, z) > (minH == null ? 2.2 : minH);
+  }
+
+  const matCache = {};
+  function lam(color) {
+    let m = matCache[color];
+    if (!m) {
+      m = new THREE.MeshLambertMaterial({ color: color, flatShading: true });
+      matCache[color] = m;
+    }
+    return m;
+  }
+
+  function beamBetween(parent, a, b, thickness, material) {
+    const dir = new THREE.Vector3().subVectors(b, a);
+    const len = dir.length() || 1;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(thickness, len, thickness), material);
+    mesh.position.copy(a).addScaledVector(dir, 0.5);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function addObstacle(x, z, r, type, y) {
+    if (CC.World && CC.World.obstacles) {
+      const o = { x: x, z: z, r: r, type: type };
+      if (y != null) o.y = y;
+      CC.World.obstacles.push(o);
+    }
+  }
+
+  // ---------- procedural pixel textures ----------
+
+  function pixelTexture(draw, size, repeat) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size || 64;
+    const g = c.getContext('2d');
+    draw(g, c.width);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    if (repeat) tex.repeat.set(repeat[0], repeat[1]);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function dirtTexture() {
+    return pixelTexture(function (g, n) {
+      const r = CC.rng(4711);
+      g.fillStyle = '#8a6f4d';
+      g.fillRect(0, 0, n, n);
+      for (let i = 0; i < 900; i++) {
+        const v = 90 + Math.floor(r() * 90);
+        g.fillStyle = 'rgb(' + v + ',' + Math.floor(v * 0.78) + ',' + Math.floor(v * 0.5) + ')';
+        g.fillRect(Math.floor(r() * n), Math.floor(r() * n), r() < 0.2 ? 3 : 1, r() < 0.2 ? 3 : 1);
+      }
+      for (let i = 0; i < 40; i++) {
+        g.fillStyle = 'rgba(60,44,28,0.5)';
+        g.fillRect(Math.floor(r() * n), Math.floor(r() * n), 2, 6 + Math.floor(r() * 8));
+      }
+    }, 64, [1, 1]);
+  }
+
+  function chainLinkTexture() {
+    return pixelTexture(function (g, n) {
+      g.clearRect(0, 0, n, n);
+      g.strokeStyle = 'rgba(190,198,204,0.95)';
+      g.lineWidth = 2;
+      const step = 16;
+      for (let i = -n; i < n * 2; i += step) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i + n, n); g.stroke();
+        g.beginPath(); g.moveTo(i + n, 0); g.lineTo(i, n); g.stroke();
+      }
+    }, 64, [10, 1]);
+  }
+
+  function neonSignTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#101216';
+    g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = '#274b5c';
+    g.lineWidth = 4;
+    g.strokeRect(6, 6, 500, 116);
+    g.font = 'bold 62px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.shadowColor = '#ff2e88';
+    g.shadowBlur = 18;
+    g.fillStyle = '#ff77b3';
+    g.fillText('PLAYBACK FM', 256, 66);
+    g.shadowBlur = 6;
+    g.fillStyle = '#ffd7ea';
+    g.fillText('PLAYBACK FM', 256, 66);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // ---------- phase 1: summit + plateau (before terrain build) ----------
+
+  function findSummit() {
+    let best = null;
+    for (let x = -420; x <= 1420; x += 25) {
+      for (let z = -2350; z <= 370; z += 25) {
+        if (!inExpansion(x, z)) continue;
+        const h = CC.heightAt(x, z);
+        if (h < 4) continue;
+        if (best && h <= best.y) continue;
+        if (CC.coast.isWater(x, z)) continue;
+        if (CC.roadClearance && CC.roadClearance(x, z, 0) < 22) continue;
+        const g0 = CC.groundHeightAt(x, z);
+        if (CC.bridgeLiftAt) {
+          if (CC.bridgeLiftAt(x, z, g0) > 0.5) continue;
+          let liftBad = false;
+          const ring = [[20, 0], [-20, 0], [0, 20], [0, -20]];
+          for (let ri = 0; ri < ring.length && !liftBad; ri++) {
+            const gx = x + ring[ri][0], gz = z + ring[ri][1];
+            if (CC.bridgeLiftAt(gx, gz, CC.groundHeightAt(gx, gz)) > 0.5) liftBad = true;
+          }
+          if (liftBad) continue;
+        }
+        best = { x: x, z: z, y: g0 };
+      }
+    }
+    return best;
+  }
+
+  NE.prepare = function () {
+    if (NE._prepared) return;
+    NE._prepared = true;
+    try {
+      const site = findSummit();
+      if (!site) return;
+      NE.site = site;
+      const FLAT_R = 21, BLEND_R = 32;
+      const baseGround = CC.groundHeightAt;
+      const baseHeight = CC.heightAt;
+      const platY = baseGround(site.x, site.z);
+      site.y = platY;
+      const flatten = function (x, z, h) {
+        const d = Math.hypot(x - site.x, z - site.z);
+        if (d >= BLEND_R) return h;
+        let w = 1;
+        if (d > FLAT_R) {
+          const t = 1 - (d - FLAT_R) / (BLEND_R - FLAT_R);
+          w = t * t * (3 - 2 * t);
+        }
+        return h + (platY - h) * w;
+      };
+      CC.groundHeightAt = function (x, z) { return flatten(x, z, baseGround(x, z)); };
+      CC.heightAt = function (x, z) {
+        // Plateau-flatten the ground part and re-add bridge lift computed
+        // against the unflattened ground (delta-preservation through the
+        // wrapper chain proved unreliable with the layers below). Island
+        // heights (airstrip deck etc.) keep their original wrapper.
+        if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) {
+          return baseHeight(x, z);
+        }
+        const g0 = baseGround(x, z);
+        const lift = CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, g0) : 0;
+        return flatten(x, z, g0) + lift;
+      };
+    } catch (err) { /* plateau is best-effort */ }
+  };
+
+  // ---------- trails ----------
+
+  function nearestRoadPoint(x, z) {
+    let best = null;
+    (CC.roadDefs || []).forEach(function (road) {
+      if (road.type === 'boardwalk') return;
+      const pts = road.points;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const dx = b[0] - a[0], dz = b[1] - a[1];
+        const l2 = dx * dx + dz * dz || 1e-6;
+        let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2;
+        t = Math.max(0, Math.min(1, t));
+        const px = a[0] + dx * t, pz = a[1] + dz * t;
+        const d = Math.hypot(x - px, z - pz);
+        if (!best || d < best.d) best = { x: px, z: pz, d: d };
+      }
+    });
+    return best;
+  }
+
+  function buildTrailRibbon(scene, points, width, material) {
+    const verts = [], uvs = [], indices = [];
+    let running = 0;
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const prev = points[Math.max(0, i - 1)], next = points[Math.min(points.length - 1, i + 1)];
+      let dx = next.x - prev.x, dz = next.z - prev.z;
+      const len = Math.hypot(dx, dz) || 1;
+      dx /= len; dz /= len;
+      if (i > 0) running += Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z);
+      const nx = dz, nz = -dx;
+      const hw = width / 2;
+      const lx = p.x + nx * hw, lz = p.z + nz * hw;
+      const rx = p.x - nx * hw, rz = p.z - nz * hw;
+      verts.push(lx, groundY(lx, lz) + 0.06, lz);
+      verts.push(rx, groundY(rx, rz) + 0.06, rz);
+      uvs.push(0, running / 4, 1, running / 4);
+      if (i < points.length - 1) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 1;
+    scene.add(mesh);
+    return mesh;
+  }
+
+  function trailPath(a, b, jitter) {
+    // Catmull-Rom through jittered intermediates, resampled every ~4 m.
+    const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    const nx = -dz / dl, nz = dx / dl;
+    const off = (rng() - 0.5) * 2 * jitter;
+    const pts = [
+      new THREE.Vector3(a.x, 0, a.z),
+      new THREE.Vector3((a.x + mx) / 2 + nx * off * 0.5, 0, (a.z + mz) / 2 + nz * off * 0.5),
+      new THREE.Vector3(mx + nx * off, 0, mz + nz * off),
+      new THREE.Vector3((b.x + mx) / 2 + nx * off * 0.5, 0, (b.z + mz) / 2 + nz * off * 0.5),
+      new THREE.Vector3(b.x, 0, b.z)
+    ];
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const spaced = curve.getSpacedPoints(Math.max(4, Math.round(curve.getLength() / 4)));
+    return spaced.map(function (p) { return { x: p.x, z: p.z }; });
+  }
+
+  // ---------- compound ----------
+
+  const anim = { beacons: [], searchMats: [], neonMat: null };
+
+  function buildCompound(scene) {
+    const site = NE.site;
+    if (!site) return;
+    const g = new THREE.Group();
+    g.name = 'PLAYBACK_FM_COMPOUND';
+    scene.add(g);
+    const cx = site.x, cz = site.z, baseY = site.y;
+    const HW = 23, HD = 17; // fence half extents
+
+    // Concrete pad over the plateau.
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 + 4, 0.35, HD * 2 + 4),
+      new THREE.MeshLambertMaterial({
+        map: CC.TextureGenerator ? CC.TextureGenerator.concrete() : null, flatShading: true
+      }));
+    pad.position.set(cx, baseY + 0.05, cz);
+    pad.receiveShadow = true;
+    g.add(pad);
+    const padY = baseY + 0.23;
+
+    // Fence: posts + chain-link planes + razor-wire coils; gate faces the
+    // nearest forest cluster / trail approach (south side by default).
+    const gateSide = NE._gateSide || 'south';
+    const linkMat = new THREE.MeshLambertMaterial({
+      map: chainLinkTexture(), transparent: true, alphaTest: 0.35,
+      side: THREE.DoubleSide, flatShading: true
+    });
+    const postMat = lam(0x8b959c);
+    const postGeo = new THREE.CylinderGeometry(0.07, 0.09, 2.7, 6);
+    postGeo.translate(0, 1.35, 0);
+    const fencePosts = [];
+    const fenceRuns = []; // {ax,az,bx,bz}
+    const sides = [
+      { name: 'north', ax: cx - HW, az: cz - HD, bx: cx + HW, bz: cz - HD },
+      { name: 'south', ax: cx - HW, az: cz + HD, bx: cx + HW, bz: cz + HD },
+      { name: 'west', ax: cx - HW, az: cz - HD, bx: cx - HW, bz: cz + HD },
+      { name: 'east', ax: cx + HW, az: cz - HD, bx: cx + HW, bz: cz + HD }
+    ];
+    sides.forEach(function (sd) {
+      const len = Math.hypot(sd.bx - sd.ax, sd.bz - sd.az);
+      const yaw = Math.atan2(-(sd.bz - sd.az), sd.bx - sd.ax);
+      const gateHalf = sd.name === gateSide ? 3 : 0;
+      const addRun = function (t0, t1) {
+        if (t1 - t0 < 0.5) return;
+        const ax = sd.ax + (sd.bx - sd.ax) * t0, az = sd.az + (sd.bz - sd.az) * t0;
+        const bx = sd.ax + (sd.bx - sd.ax) * t1, bz = sd.az + (sd.bz - sd.az) * t1;
+        const segLen = Math.hypot(bx - ax, bz - az);
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(segLen, 2.5), linkMat);
+        plane.position.set((ax + bx) / 2, padY + 1.3, (az + bz) / 2);
+        plane.rotation.y = yaw;
+        g.add(plane);
+        fenceRuns.push({ ax: ax, az: az, bx: bx, bz: bz });
+      };
+      if (gateHalf > 0) {
+        addRun(0, 0.5 - gateHalf / len);
+        addRun(0.5 + gateHalf / len, 1);
+      } else addRun(0, 1);
+      const n = Math.floor(len / 3);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const px = sd.ax + (sd.bx - sd.ax) * t, pz = sd.az + (sd.bz - sd.az) * t;
+        if (gateHalf > 0 && Math.abs(t - 0.5) * len < gateHalf + 0.5) continue;
+        fencePosts.push({ x: px, z: pz });
+        addObstacle(px, pz, 0.5, 'fence', padY);
+      }
+    });
+    const postMesh = new THREE.InstancedMesh(postGeo, postMat, fencePosts.length);
+    const dummy = new THREE.Object3D();
+    fencePosts.forEach(function (p, i) {
+      dummy.position.set(p.x, padY, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postMesh.setMatrixAt(i, dummy.matrix);
+    });
+    postMesh.instanceMatrix.needsUpdate = true;
+    postMesh.castShadow = true;
+    g.add(postMesh);
+
+    // Razor wire coils along the top of every run.
+    const razorGeo = new THREE.TorusGeometry(0.34, 0.045, 5, 12);
+    const razorMats = lam(0xb9c1c6);
+    const coils = [];
+    fenceRuns.forEach(function (run) {
+      const len = Math.hypot(run.bx - run.ax, run.bz - run.az);
+      const n = Math.floor(len / 1.15);
+      const yaw = Math.atan2(-(run.bz - run.az), run.bx - run.ax);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        coils.push({
+          x: run.ax + (run.bx - run.ax) * t, z: run.az + (run.bz - run.az) * t,
+          yaw: yaw, tilt: (i % 2 ? 0.5 : -0.5)
+        });
+      }
+    });
+    const razorMesh = new THREE.InstancedMesh(razorGeo, razorMats, coils.length);
+    coils.forEach(function (c, i) {
+      dummy.position.set(c.x, padY + 2.75, c.z);
+      dummy.rotation.set(c.tilt, c.yaw, 0.3);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      razorMesh.setMatrixAt(i, dummy.matrix);
+    });
+    razorMesh.instanceMatrix.needsUpdate = true;
+    g.add(razorMesh);
+
+    // Gate frame.
+    const gateDir = gateSide === 'north' ? { x: 0, z: -1 } : gateSide === 'south' ? { x: 0, z: 1 } :
+      gateSide === 'west' ? { x: -1, z: 0 } : { x: 1, z: 0 };
+    const gateC = gateSide === 'north' || gateSide === 'south'
+      ? { x: cx, z: cz + gateDir.z * HD } : { x: cx + gateDir.x * HW, z: cz };
+    NE.gatePoint = { x: gateC.x + gateDir.x * 4, z: gateC.z + gateDir.z * 4 };
+    [-3, 3].forEach(function (off) {
+      const px = gateC.x + (gateDir.z !== 0 ? off : 0);
+      const pz = gateC.z + (gateDir.x !== 0 ? off : 0);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.4, 0.35), postMat);
+      post.position.set(px, padY + 1.7, pz);
+      post.castShadow = true;
+      g.add(post);
+    });
+
+    // Lattice tower.
+    const tower = new THREE.Group();
+    const tx0 = cx - 8, tz0 = cz - 2;
+    tower.position.set(tx0, padY, tz0);
+    g.add(tower);
+    const steel = lam(0x7e8894);
+    const darkSteel = lam(0x4d565e);
+    const H = 30;
+    const halfAt = function (y) { return 3.2 - (3.2 - 1.1) * (y / H); };
+    const corner = function (sx, sz, y) { const w = halfAt(y); return new THREE.Vector3(sx * w, y, sz * w); };
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    corners.forEach(function (c) {
+      beamBetween(tower, corner(c[0], c[1], 0), corner(c[0], c[1], H), 0.22, steel);
+      addObstacle(tx0 + c[0] * 3.2, tz0 + c[1] * 3.2, 1.3, 'landmark', padY);
+    });
+    for (let y = 0; y <= H; y += 5) {
+      for (let f = 0; f < 4; f++) {
+        const a = corners[f], b = corners[(f + 1) % 4];
+        beamBetween(tower, corner(a[0], a[1], y), corner(b[0], b[1], y), 0.13, darkSteel);
+        if (y < H) {
+          beamBetween(tower, corner(a[0], a[1], y), corner(b[0], b[1], Math.min(H, y + 5)), 0.09, darkSteel);
+          beamBetween(tower, corner(b[0], b[1], y), corner(a[0], a[1], Math.min(H, y + 5)), 0.09, darkSteel);
+        }
+      }
+    }
+    [12, 24].forEach(function (y) {
+      const plat = new THREE.Mesh(new THREE.BoxGeometry(halfAt(y) * 2 + 1.2, 0.25, halfAt(y) * 2 + 1.2), darkSteel);
+      plat.position.y = y;
+      plat.castShadow = true;
+      tower.add(plat);
+    });
+    // Microwave drums + panel antennas.
+    [[18, 0], [26, 1]].forEach(function (cfg) {
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.5, 10), lam(0xd8dde0));
+      drum.rotation.z = Math.PI / 2;
+      drum.rotation.y = cfg[1] * Math.PI / 2;
+      drum.position.set(cfg[1] ? halfAt(cfg[0]) + 0.7 : 0, cfg[0], cfg[1] ? 0 : halfAt(cfg[0]) + 0.7);
+      drum.castShadow = true;
+      tower.add(drum);
+    });
+    for (let f = 0; f < 3; f++) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.4, 1.3), lam(0xb9c1c6));
+      const th = f * (Math.PI * 2 / 3);
+      panel.position.set(Math.cos(th) * (halfAt(27) + 0.5), 27, Math.sin(th) * (halfAt(27) + 0.5));
+      panel.rotation.y = -th;
+      panel.castShadow = true;
+      tower.add(panel);
+    }
+    // Red/white broadcast mast + beacons.
+    const mastMats = [lam(0xc23b30), lam(0xe8e4da)];
+    for (let i = 0; i < 4; i++) {
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.14 - i * 0.02, 0.17 - i * 0.02, 3, 6), mastMats[i % 2]);
+      seg.position.y = H + 1.5 + i * 3;
+      seg.castShadow = true;
+      tower.add(seg);
+    }
+    const beaconTipMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+    const beaconTip = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), beaconTipMat);
+    beaconTip.position.y = H + 12.3;
+    tower.add(beaconTip);
+    const beaconMidMat = new THREE.MeshBasicMaterial({ color: 0xff3333 });
+    [12, 24].forEach(function (y) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), beaconMidMat);
+      b.position.set(halfAt(y) + 0.4, y + 0.6, 0);
+      tower.add(b);
+    });
+    anim.beacons.push({ tip: beaconTipMat, mid: beaconMidMat });
+
+    // Searchlights at the tower base aimed up the structure.
+    const searchMatProto = new THREE.MeshBasicMaterial({
+      color: 0xfff2c0, transparent: true, opacity: 0.13,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
+    });
+    [[-5, -5], [5, -5], [-5, 5], [5, 5]].forEach(function (off, i) {
+      const fx = tx0 + off[0], fz = tz0 + off[1];
+      const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.7), darkSteel);
+      fixture.position.set(fx, padY + 0.4, fz);
+      g.add(fixture);
+      const mat = searchMatProto.clone();
+      const coneLen = 27;
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 0.35, coneLen, 12, 1, true), mat);
+      const from = new THREE.Vector3(fx, padY + 0.6, fz);
+      const to = new THREE.Vector3(tx0, padY + H - 4, tz0);
+      const dir = new THREE.Vector3().subVectors(to, from);
+      cone.position.copy(from).addScaledVector(dir, 0.5);
+      cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      cone.renderOrder = 6;
+      g.add(cone);
+      anim.searchMats.push({ mat: mat, phase: i * 1.7 });
+      addObstacle(fx, fz, 0.8, 'landmark', padY);
+    });
+
+    // Control building with AC units, conduit and the neon sign.
+    const bx = cx + 11, bz = cz + 7;
+    const bGroup = new THREE.Group();
+    bGroup.position.set(bx, padY, bz);
+    g.add(bGroup);
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(14, 4.6, 9), lam(0x9a958c));
+    walls.position.y = 2.3;
+    walls.castShadow = true; walls.receiveShadow = true;
+    bGroup.add(walls);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(14.6, 0.35, 9.6), lam(0x6e6a63));
+    roof.position.y = 4.75;
+    roof.castShadow = true;
+    bGroup.add(roof);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.6, 0.12), lam(0x3c4650));
+    door.position.set(-3, 1.3, 4.56);
+    bGroup.add(door);
+    for (let i = 0; i < 3; i++) {
+      const win = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0x2c3e46, emissive: 0xffc98a, emissiveIntensity: 0.7 }));
+      win.position.set(-5 + i * 4.2, 2.9, 4.56);
+      bGroup.add(win);
+    }
+    [[-4, -2], [3.5, -2.5]].forEach(function (ac) {
+      const unit = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 1.6), lam(0x8b959c));
+      unit.position.set(ac[0], 5.5, ac[1]);
+      unit.castShadow = true;
+      bGroup.add(unit);
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.15, 10), lam(0x4d565e));
+      fan.position.set(ac[0], 6.1, ac[1]);
+      bGroup.add(fan);
+    });
+    const conduit = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 12, 6), lam(0x707880));
+    conduit.rotation.z = Math.PI / 2;
+    conduit.position.set(0, 4.1, 4.62);
+    bGroup.add(conduit);
+    // Neon sign on the roof edge facing the gate side.
+    anim.neonMat = new THREE.MeshBasicMaterial({ map: neonSignTexture() });
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(11, 2.4, 0.35),
+      [lam(0x22262c), lam(0x22262c), lam(0x22262c), lam(0x22262c), anim.neonMat, lam(0x22262c)]);
+    sign.position.set(0, 6.4, 4.4);
+    sign.castShadow = true;
+    bGroup.add(sign);
+    [-4.4, 4.4].forEach(function (px) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.6, 0.25), lam(0x4d565e));
+      leg.position.set(px, 5.4, 4.4);
+      bGroup.add(leg);
+    });
+    addObstacle(bx, bz, 7.2, 'landmark', padY);
+
+    // Satellite dishes on concrete pedestals.
+    [[cx + 16, cz - 8, 0.7], [cx + 5, cz - 12, 2.2], [cx - 16, cz + 10, 4.0], [cx - 3, cz + 12, 5.3]].forEach(function (cfg) {
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.1, 1.7, 8), lam(0x9a958c));
+      ped.position.set(cfg[0], padY + 0.85, cfg[1]);
+      ped.castShadow = true;
+      g.add(ped);
+      const dish = new THREE.Mesh(new THREE.SphereGeometry(2.3, 14, 8, 0, Math.PI * 2, 0, 0.85),
+        new THREE.MeshLambertMaterial({ color: 0xe8e6e0, flatShading: true, side: THREE.DoubleSide }));
+      dish.position.set(cfg[0], padY + 2.1, cfg[1]);
+      dish.rotation.set(Math.PI * 0.78, cfg[2], 0);
+      dish.castShadow = true;
+      g.add(dish);
+      addObstacle(cfg[0], cfg[1], 2.1, 'landmark', padY);
+    });
+    NE.compound = { x: cx, z: cz, halfW: HW, halfD: HD, padY: padY };
+  }
+
+  function inCompound(x, z, pad) {
+    const c = NE.compound;
+    if (!c) return false;
+    return Math.abs(x - c.x) < c.halfW + pad && Math.abs(z - c.z) < c.halfD + pad;
+  }
+
+  // ---------- wildlife ----------
+
+  const geoCache = {};
+  function unitGeo(key, make) {
+    if (!geoCache[key]) geoCache[key] = make();
+    return geoCache[key];
+  }
+  function part(geoKey, make, matColor, x, y, z, sx, sy, sz, parent) {
+    const mesh = new THREE.Mesh(unitGeo(geoKey, make), lam(matColor));
+    mesh.position.set(x, y, z);
+    mesh.scale.set(sx || 1, sy || 1, sz || 1);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  }
+  const BOX = function () { return new THREE.BoxGeometry(1, 1, 1); };
+  const SPH = function () { return new THREE.SphereGeometry(0.5, 7, 5); };
+  const CYL = function () { return new THREE.CylinderGeometry(0.5, 0.5, 1, 6); };
+  const CONE = function () { return new THREE.ConeGeometry(0.5, 1, 6); };
+
+  function buildAnimal(kind, color) {
+    const g = new THREE.Group();
+    const head = new THREE.Group();
+    const legs = [];
+    const leg = function (x, z) {
+      const l = part('cyl', CYL, color, x, 0, z, 0.09, 0.5, 0.09, g);
+      l.position.y = 0.25;
+      legs.push(l);
+      return l;
+    };
+    let tail = null;
+    if (kind === 'deer') {
+      part('sph', SPH, color, 0, 0.95, 0, 0.62, 0.62, 1.5, g);
+      part('cyl', CYL, color, 0, 1.35, 0.72, 0.16, 0.55, 0.16, g);
+      head.position.set(0, 1.62, 0.95);
+      part('box', BOX, color, 0, 0, 0.1, 0.3, 0.32, 0.55, head);
+      [-1, 1].forEach(function (s) {
+        const ant = part('cyl', CYL, 0xd8cfc0, s * 0.14, 0.28, -0.05, 0.05, 0.55, 0.05, head);
+        ant.rotation.z = s * -0.4;
+        const tine = part('cyl', CYL, 0xd8cfc0, s * 0.26, 0.42, 0.05, 0.04, 0.35, 0.04, head);
+        tine.rotation.z = s * -0.9;
+      });
+      g.add(head);
+      leg(-0.18, 0.45); leg(0.18, 0.45); leg(-0.18, -0.45); leg(0.18, -0.45);
+      tail = part('cone', CONE, color, 0, 1.05, -0.78, 0.14, 0.35, 0.14, g);
+      tail.rotation.x = Math.PI * 0.8;
+    } else if (kind === 'boar') {
+      part('sph', SPH, color, 0, 0.62, 0, 0.72, 0.68, 1.25, g);
+      head.position.set(0, 0.72, 0.68);
+      part('box', BOX, color, 0, -0.05, 0.18, 0.4, 0.38, 0.5, head);
+      part('cone', CONE, 0xd9a08c, 0, -0.08, 0.48, 0.22, 0.3, 0.22, head).rotation.x = Math.PI / 2;
+      [-1, 1].forEach(function (s) {
+        const ear = part('cone', CONE, color, s * 0.16, 0.28, -0.05, 0.12, 0.25, 0.05, head);
+        ear.rotation.z = s * -0.3;
+      });
+      g.add(head);
+      leg(-0.22, 0.38); leg(0.22, 0.38); leg(-0.22, -0.38); leg(0.22, -0.38);
+      tail = part('cyl', CYL, color, 0, 0.78, -0.62, 0.05, 0.3, 0.05, g);
+    } else if (kind === 'fox') {
+      part('sph', SPH, color, 0, 0.52, 0, 0.45, 0.45, 1.0, g);
+      head.position.set(0, 0.72, 0.58);
+      part('cone', CONE, color, 0, -0.02, 0.22, 0.28, 0.5, 0.28, head).rotation.x = Math.PI / 2;
+      [-1, 1].forEach(function (s) {
+        const ear = part('cone', CONE, color, s * 0.12, 0.22, -0.02, 0.13, 0.3, 0.06, head);
+        ear.rotation.z = s * -0.25;
+      });
+      g.add(head);
+      leg(-0.13, 0.3); leg(0.13, 0.3); leg(-0.13, -0.3); leg(0.13, -0.3);
+      tail = part('cone', CONE, 0xe8e0d0, 0, 0.55, -0.58, 0.3, 0.8, 0.3, g);
+      tail.rotation.x = Math.PI * 0.75;
+    } else if (kind === 'rabbit') {
+      part('sph', SPH, color, 0, 0.3, 0, 0.4, 0.38, 0.62, g);
+      head.position.set(0, 0.45, 0.3);
+      part('sph', SPH, color, 0, 0, 0.05, 0.3, 0.28, 0.32, head);
+      [-1, 1].forEach(function (s) {
+        const ear = part('box', BOX, color, s * 0.08, 0.28, -0.02, 0.07, 0.42, 0.03, head);
+        ear.rotation.z = s * 0.15;
+      });
+      g.add(head);
+      part('sph', SPH, 0xf2ede2, 0, 0.32, -0.32, 0.16, 0.16, 0.16, g);
+    } else if (kind === 'squirrel') {
+      part('sph', SPH, color, 0, 0.22, 0, 0.26, 0.26, 0.45, g);
+      head.position.set(0, 0.36, 0.24);
+      part('sph', SPH, color, 0, 0, 0.03, 0.2, 0.2, 0.22, head);
+      [-1, 1].forEach(function (s) {
+        part('cone', CONE, color, s * 0.07, 0.16, -0.02, 0.07, 0.18, 0.04, head);
+      });
+      g.add(head);
+      tail = part('sph', SPH, color, 0, 0.42, -0.28, 0.16, 0.5, 0.16, g);
+      tail.rotation.x = 0.5;
+    } else { // dog
+      part('sph', SPH, color, 0, 0.55, 0, 0.48, 0.48, 1.05, g);
+      head.position.set(0, 0.78, 0.55);
+      part('box', BOX, color, 0, 0, 0.08, 0.34, 0.34, 0.5, head);
+      part('box', BOX, color, 0, -0.06, 0.42, 0.2, 0.2, 0.3, head);
+      [-1, 1].forEach(function (s) {
+        const ear = part('box', BOX, color, s * 0.2, 0.1, -0.05, 0.08, 0.3, 0.14, head);
+        ear.rotation.z = s * 0.35;
+      });
+      g.add(head);
+      leg(-0.15, 0.32); leg(0.15, 0.32); leg(-0.15, -0.32); leg(0.15, -0.32);
+      tail = part('cyl', CYL, color, 0, 0.7, -0.55, 0.07, 0.5, 0.07, g);
+      tail.rotation.x = -0.7;
+    }
+    g.userData.head = head;
+    g.userData.legs = legs;
+    g.userData.tail = tail;
+    return g;
+  }
+
+  const SPECIES = {
+    deer: { count: 24, speed: 3.2, hop: 0 },
+    boar: { count: 24, speed: 2.4, hop: 0 },
+    fox: { count: 24, speed: 3.8, hop: 0 },
+    rabbit: { count: 24, speed: 2.8, hop: 0.16 },
+    squirrel: { count: 24, speed: 2.2, hop: 0.05 }
+  };
+  const DOG_COATS = [0x8a6a45, 0x3a3430, 0xd9c9a8, 0x6e5136, 0xb09a80, 0x4a3b30];
+
+  function nearestTrailPoint(x, z) {
+    let best = null;
+    NE.trails.forEach(function (trail) {
+      trail.points.forEach(function (p) {
+        const d = Math.hypot(p.x - x, p.z - z);
+        if (!best || d < best.d) best = { x: p.x, z: p.z, d: d, trail: trail };
+      });
+    });
+    return best;
+  }
+
+  function spawnAnimal(scene, kind, color, nearTrail) {
+    let x = 0, z = 0, ok = false;
+    for (let tries = 0; tries < 300 && !ok; tries++) {
+      if (nearTrail && NE.trails.length) {
+        const tp = nearestTrailPoint(
+          CC.C.WORLD.minX + rng() * (CC.C.WORLD.maxX - CC.C.WORLD.minX),
+          CC.C.WORLD.minZ + rng() * (CC.C.WORLD.maxZ - CC.C.WORLD.minZ));
+        if (!tp) break;
+        const a = rng() * Math.PI * 2, r = 5 + rng() * 14;
+        x = tp.x + Math.cos(a) * r; z = tp.z + Math.sin(a) * r;
+      } else {
+        x = -420 + rng() * 1840;
+        z = -2350 + rng() * 2740;
+      }
+      if (!inExpansion(x, z) || !landOK(x, z, 1.6)) continue;
+      if (CC.roadClearance && CC.roadClearance(x, z, 1) < 2.5) continue;
+      if (trailDist(x, z) < 3.5) continue;
+      if (inCompound(x, z, 3)) continue;
+      ok = true;
+    }
+    if (!ok) return null;
+    const group = buildAnimal(kind, color);
+    const y = groundY(x, z);
+    group.position.set(x, y, z);
+    scene.add(group);
+    const ent = {
+      kind: kind, group: group, x: x, z: z,
+      heading: rng() * Math.PI * 2,
+      speed: (SPECIES[kind] ? SPECIES[kind].speed : 2.5) * (0.8 + rng() * 0.4),
+      mode: 'idle', timer: rng() * 4, tx: x, tz: z,
+      phase: rng() * Math.PI * 2, _acc: 0, _barkCd: 0, _pack: -1,
+      homeR: 30 + rng() * 55, hx: x, hz: z
+    };
+    group.rotation.y = ent.heading;
+    NE.entities.push(ent);
+    return ent;
+  }
+
+  function pickWanderTarget(ent) {
+    for (let tries = 0; tries < 12; tries++) {
+      let tx, tz;
+      if (ent.kind === 'dog' && NE.trails.length && rng() < 0.7) {
+        const tp = nearestTrailPoint(ent.x + (rng() - 0.5) * 160, ent.z + (rng() - 0.5) * 160);
+        if (!tp) continue;
+        tx = tp.x; tz = tp.z;
+      } else {
+        const a = rng() * Math.PI * 2, r = ent.homeR * Math.sqrt(rng());
+        tx = ent.hx + Math.cos(a) * r;
+        tz = ent.hz + Math.sin(a) * r;
+      }
+      if (!inExpansion(tx, tz) || !landOK(tx, tz, 1.4)) continue;
+      if (CC.roadClearance && CC.roadClearance(tx, tz, 1) < 1.5) continue;
+      if (inCompound(tx, tz, 4)) continue;
+      ent.tx = tx; ent.tz = tz;
+      return;
+    }
+    ent.tx = ent.hx; ent.tz = ent.hz;
+  }
+
+  function updateEntity(ent, dt, playerPos, t) {
+    ent._barkCd = Math.max(0, ent._barkCd - dt);
+    const dx = ent.tx - ent.x, dz = ent.tz - ent.z;
+    const dist = Math.hypot(dx, dz);
+    if (ent.mode === 'idle') {
+      ent.timer -= dt;
+      if (ent.timer <= 0) { pickWanderTarget(ent); ent.mode = 'walk'; }
+    } else if (dist < 1.2) {
+      ent.mode = 'idle';
+      ent.timer = 2 + rng() * 5;
+      ent.hx = ent.x; ent.hz = ent.z;
+    } else {
+      const want = Math.atan2(dx, dz);
+      let dh = want - ent.heading;
+      while (dh > Math.PI) dh -= Math.PI * 2;
+      while (dh < -Math.PI) dh += Math.PI * 2;
+      ent.heading += dh * Math.min(1, 3 * dt);
+      // Don't step onto paved roads (crossing briefly is unavoidable when
+      // the target lies beyond one; steer back instead of walking along).
+      const stepX = Math.sin(ent.heading) * ent.speed * dt;
+      const stepZ = Math.cos(ent.heading) * ent.speed * dt;
+      const nx = ent.x + stepX, nz = ent.z + stepZ;
+      const onRoadNow = CC.roadClearance && CC.roadClearance(ent.x, ent.z, 0) < 2;
+      if (!onRoadNow && CC.roadClearance && CC.roadClearance(nx, nz, 0) < 1.2) {
+        ent.mode = 'idle';
+        ent.timer = 0.5 + rng() * 1.5;
+        ent.hx = ent.x; ent.hz = ent.z;
+        pickWanderTarget(ent);
+      } else if (inCompound(nx, nz, 1.5) && !inCompound(ent.x, ent.z, 0)) {
+        ent.mode = 'idle';
+        ent.timer = 0.5 + rng() * 1.5;
+        ent.hx = ent.x; ent.hz = ent.z;
+        pickWanderTarget(ent);
+      } else {
+        const rise = Math.abs(groundY(nx, nz) - groundY(ent.x, ent.z));
+        if (rise > Math.max(1.4, ent.speed * dt * 2.2)) {
+          ent.mode = 'idle';
+          ent.timer = 0.5 + rng() * 1.5;
+          ent.hx = ent.x; ent.hz = ent.z;
+          pickWanderTarget(ent);
+        } else {
+          ent.x = nx; ent.z = nz;
+        }
+      }
+    }
+    // Dogs react to a close player: face them, alert head, occasional bark.
+    let alert = false;
+    if (ent.kind === 'dog' && playerPos) {
+      const pd = Math.hypot(playerPos.x - ent.x, playerPos.z - ent.z);
+      if (pd < 16) {
+        alert = true;
+        const want = Math.atan2(playerPos.x - ent.x, playerPos.z - ent.z);
+        let dh = want - ent.heading;
+        while (dh > Math.PI) dh -= Math.PI * 2;
+        while (dh < -Math.PI) dh += Math.PI * 2;
+        ent.heading += dh * Math.min(1, 4 * dt);
+        if (ent._barkCd <= 0 && CC.Audio && CC.Audio.bark) {
+          CC.Audio.bark(Math.max(0.15, 1 - pd / 16));
+          ent._barkCd = 3.5;
+        }
+      }
+    }
+    // Terrain following + slope alignment.
+    const hop = ent.mode === 'walk' ? Math.abs(Math.sin(ent.phase)) * (SPECIES[ent.kind] ? SPECIES[ent.kind].hop : 0) : 0;
+    const hC = groundY(ent.x, ent.z);
+    const fx = Math.sin(ent.heading), fz = Math.cos(ent.heading);
+    const rx2 = Math.cos(ent.heading), rz2 = -Math.sin(ent.heading);
+    const hF = groundY(ent.x + fx, ent.z + fz), hB = groundY(ent.x - fx, ent.z - fz);
+    const hR = groundY(ent.x + rx2 * 0.5, ent.z + rz2 * 0.5), hL = groundY(ent.x - rx2 * 0.5, ent.z - rz2 * 0.5);
+    const pitchT = ent.mode === 'walk' ? U.clamp(-Math.atan2(hF - hB, 2), -0.5, 0.5) : 0;
+    const rollT = ent.mode === 'walk' ? U.clamp(Math.atan2(hR - hL, 1), -0.5, 0.5) : 0;
+    ent._pitch = U.damp(ent._pitch || 0, pitchT, 6, dt);
+    ent._roll = U.damp(ent._roll || 0, rollT, 6, dt);
+    ent.phase += dt * (ent.mode === 'walk' ? ent.speed * 2.4 : 1.2);
+    ent.group.position.set(ent.x, hC + hop, ent.z);
+    ent.group.rotation.order = 'YXZ';
+    ent.group.rotation.y = ent.heading;
+    ent.group.rotation.x = ent._pitch;
+    ent.group.rotation.z = ent._roll;
+    const head = ent.group.userData.head;
+    if (head) {
+      const graze = ent.mode === 'idle' && ent.kind !== 'dog' && ent.kind !== 'rabbit';
+      head.rotation.x = U.damp(head.rotation.x, (graze ? 0.55 : alert ? -0.25 : 0), 5, dt);
+    }
+    const legs = ent.group.userData.legs;
+    if (legs && legs.length) {
+      const sw = ent.mode === 'walk' ? Math.sin(ent.phase) * 0.5 : 0;
+      for (let i = 0; i < legs.length; i++) legs[i].rotation.x = (i % 2 ? -sw : sw);
+    }
+    const tail = ent.group.userData.tail;
+    if (tail) tail.rotation.y = Math.sin(t * (ent.kind === 'dog' ? 9 : 2) + ent.phase) * (ent.kind === 'dog' ? (alert ? 0.7 : 0.35) : 0.18);
+  }
+
+  // ---------- build phase ----------
+
+  NE.build = function (scene) {
+    if (NE.ready || !scene) return;
+    NE.ready = true;
+    try { buildAll(scene); } catch (err) {
+      if (window.console) console.warn('[NortheastExpansion] build failed:', err);
+    }
+  };
+
+  function buildAll(scene) {
+    buildTrailsAndForests(scene);
+    buildCompound(scene);
+    buildMeadowsAndRocks(scene);
+    buildWildlife(scene);
+  }
+
+  function buildTrailsAndForests(scene) {
+    // Forest cluster centres.
+    const centres = [];
+    let guard = 0;
+    while (centres.length < 5 && guard++ < 4000) {
+      const x = -380 + rng() * 1780;
+      const z = -2320 + rng() * 2680;
+      if (!landOK(x, z, 3)) continue;
+      if (CC.roadClearance && CC.roadClearance(x, z, 0) < 20) continue;
+      if (slopeAt(x, z) > 0.55) continue;
+      if (centres.some(function (c) { return Math.hypot(c.x - x, c.z - z) < 280; })) continue;
+      centres.push({ x: x, z: z });
+    }
+    NE.clusterCentres = centres;
+
+    // Trail network: MST over clusters + compound gate, plus a tie-in
+    // from each cluster to its nearest paved road.
+    NE._gateSide = NE.site ? gateSideFor(NE.site, centres) : 'south';
+    if (NE.site) {
+      const gs = NE._gateSide, sx = NE.site.x, sz = NE.site.z;
+      NE.gatePoint = gs === 'north' ? { x: sx, z: sz - 17 - 4 }
+        : gs === 'south' ? { x: sx, z: sz + 17 + 4 }
+        : gs === 'west' ? { x: sx - 23 - 4, z: sz }
+        : { x: sx + 23 + 4, z: sz };
+    }
+    const nodes = centres.slice();
+    if (NE.site) nodes.push({ x: NE.site.x, z: NE.site.z, compound: true });
+    const edges = [];
+    if (nodes.length > 1) {
+      const inTree = [nodes[0]];
+      const rest = nodes.slice(1);
+      while (rest.length) {
+        let best = null;
+        inTree.forEach(function (a) {
+          rest.forEach(function (b) {
+            const d = Math.hypot(a.x - b.x, a.z - b.z);
+            if (!best || d < best.d) best = { d: d, a: a, b: b };
+          });
+        });
+        edges.push([best.a, best.b]);
+        inTree.push(best.b);
+        rest.splice(rest.indexOf(best.b), 1);
+      }
+    }
+    centres.forEach(function (c) {
+      const rp = nearestRoadPoint(c.x, c.z);
+      if (rp && rp.d < 700) edges.push([{ x: c.x, z: c.z }, rp]);
+    });
+    const dirtMat = new THREE.MeshLambertMaterial({ map: dirtTexture(), flatShading: true });
+    dirtMat.polygonOffset = true;
+    dirtMat.polygonOffsetFactor = -2;
+    dirtMat.polygonOffsetUnits = -2;
+    NE.trails = [];
+    edges.forEach(function (e) {
+      const pts = trailPath(e[0], e[1], 26);
+      // Keep the compound end aimed at the gate, not the tower centre.
+      if (e[1].compound && NE.gatePoint) pts[pts.length - 1] = { x: NE.gatePoint.x, z: NE.gatePoint.z };
+      if (e[0].compound && NE.gatePoint) pts[0] = { x: NE.gatePoint.x, z: NE.gatePoint.z };
+      NE.trails.push({ points: pts });
+      buildTrailRibbon(scene, pts, 3.4, dirtMat);
+    });
+
+    // Dense woodland pockets (queued instanced vegetation where available).
+    const themes = ['pine', 'oak', 'pine', 'birch', 'oak'];
+    const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
+    const fallbackTrees = [];
+    centres.forEach(function (c, ci) {
+      const theme = themes[ci % themes.length];
+      const count = 46 + Math.floor(rng() * 22);
+      let placed = 0, tries = 0;
+      while (placed < count && tries++ < count * 14) {
+        const a = rng() * Math.PI * 2;
+        const r = 62 * Math.sqrt(rng()) + 6;
+        const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
+        if (!landOK(x, z, 1.6)) continue;
+        if (!isClearOfPaths(x, z, 1.4)) continue;
+        if (slopeAt(x, z) > 0.6) continue;
+        if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 55) continue;
+        const roll = rng();
+        const kind = roll < 0.68 ? theme : (roll < 0.85 ? 'oak' : (roll < 0.95 ? 'pine' : 'birch'));
+        const model = kind === 'pine' ? 'pine' : kind === 'birch' ? 'birch' : (rng() < 0.7 ? 'oak' : 'birch');
+        const s = U.randRange(rng, 0.9, 1.6);
+        const y = groundY(x, z);
+        if (canQueue) CC.AssetVegetation.queue(model, x, y, z, s, rng() * Math.PI * 2);
+        else fallbackTrees.push({ kind: model, x: x, y: y, z: z, s: s, rot: rng() * Math.PI * 2 });
+        addObstacle(x, z, 0.55 * s, 'tree', y);
+        placed++;
+      }
+    });
+    if (fallbackTrees.length) buildFallbackTrees(scene, fallbackTrees);
+    NE.clusterCentres = centres;
+  }
+
+  function gateSideFor(site, centres) {
+    if (!centres.length) return 'south';
+    let best = null, bd = Infinity;
+    centres.forEach(function (c) {
+      const d = Math.hypot(c.x - site.x, c.z - site.z);
+      if (d < bd) { bd = d; best = c; }
+    });
+    const dx = best.x - site.x, dz = best.z - site.z;
+    if (Math.abs(dx) > Math.abs(dz)) return dx > 0 ? 'east' : 'west';
+    return dz > 0 ? 'south' : 'north';
+  }
+
+  function buildFallbackTrees(scene, trees) {
+    // Only used when the baked vegetation pack is unavailable: instanced
+    // trunk+canopy cones in the queue placements' stead.
+    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 2.6, 6);
+    trunkGeo.translate(0, 1.3, 0);
+    const coneGeo = new THREE.ConeGeometry(1.9, 5.2, 7);
+    coneGeo.translate(0, 5.2, 0);
+    const blobGeo = new THREE.IcosahedronGeometry(2.1, 0);
+    blobGeo.translate(0, 4.2, 0);
+    const byKind = { pine: [], oak: [], birch: [] };
+    trees.forEach(function (t) { (byKind[t.kind] || byKind.pine).push(t); });
+    const dummy = new THREE.Object3D();
+    Object.keys(byKind).forEach(function (kind) {
+      const list = byKind[kind];
+      if (!list.length) return;
+      const canopyGeo = kind === 'pine' ? coneGeo : blobGeo;
+      const canopyMat = lam(kind === 'birch' ? 0x7d9b4a : 0x3f6b34);
+      const trunks = new THREE.InstancedMesh(trunkGeo, lam(0x6e5136), list.length);
+      const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, list.length);
+      list.forEach(function (t, i) {
+        dummy.position.set(t.x, t.y, t.z);
+        dummy.rotation.set((rng() - 0.5) * 0.06, t.rot, (rng() - 0.5) * 0.06);
+        dummy.scale.set(t.s, t.s, t.s);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(i, dummy.matrix);
+        canopies.setMatrixAt(i, dummy.matrix);
+      });
+      trunks.instanceMatrix.needsUpdate = true;
+      canopies.instanceMatrix.needsUpdate = true;
+      trunks.castShadow = true; canopies.castShadow = true;
+      scene.add(trunks); scene.add(canopies);
+    });
+  }
+
+  function buildMeadowsAndRocks(scene) {
+    const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
+    // Meadow patches of tall grass + wildflowers between the woods.
+    let patches = 0, tries = 0;
+    while (patches < 12 && tries++ < 400) {
+      const x = -380 + rng() * 1780, z = -2320 + rng() * 2680;
+      if (!landOK(x, z, 1.8) || !isClearOfPaths(x, z, 2)) continue;
+      if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 60) continue;
+      patches++;
+      const n = 70 + Math.floor(rng() * 50);
+      for (let i = 0; i < n; i++) {
+        const a = rng() * Math.PI * 2, r = 24 * Math.sqrt(rng());
+        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        if (!landOK(px, pz, 1.4) || !isClearOfPaths(px, pz, 0.5)) continue;
+        if (NE.site && Math.hypot(px - NE.site.x, pz - NE.site.z) < 34) continue;
+        const model = rng() < 0.68 ? 'grass' : (rng() < 0.55 ? 'flowers' : 'fern');
+        if (canQueue) {
+          CC.AssetVegetation.queue(model, px, groundY(px, pz), pz,
+            U.randRange(rng, 1.1, 2.1), rng() * Math.PI * 2);
+        }
+      }
+    }
+    // Scattered rocks/boulders off-road.
+    const canRocks = CC.AssetRocks && CC.AssetRocks.queue;
+    let rocks = 0; tries = 0;
+    while (rocks < 64 && tries++ < 3000) {
+      const x = -400 + rng() * 1820, z = -2340 + rng() * 2700;
+      if (!landOK(x, z, 1.4) || !isClearOfPaths(x, z, 1.6)) continue;
+      if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 40) continue;
+      const name = 'downloadedRock' + Math.floor(rng() * 5);
+      const s = U.randRange(rng, 0.8, 2.4);
+      const y = groundY(x, z);
+      if (canRocks) CC.AssetRocks.queue(name, x, y - 0.25 * s, z, s, rng() * Math.PI * 2);
+      addObstacle(x, z, 0.9 * s, 'rock', y);
+      rocks++;
+    }
+  }
+
+  function buildWildlife(scene) {
+    NE.entities = [];
+    Object.keys(SPECIES).forEach(function (kind) {
+      const spec = SPECIES[kind];
+      const colors = { deer: 0xa08458, boar: 0x5d4c3e, fox: 0xc97a3e, rabbit: 0xb9aFA0, squirrel: 0x9a6a45 };
+      const base = colors[kind] || 0x8a7a63;
+      for (let i = 0; i < spec.count; i++) {
+        const shade = new THREE.Color(base).offsetHSL(0, 0, (rng() - 0.5) * 0.1).getHex();
+        spawnAnimal(scene, kind, shade, false);
+      }
+    });
+    // 12 stray dogs: 4 loose packs of 3, near trails / tower hill base.
+    for (let pack = 0; pack < 4; pack++) {
+      const leader = spawnAnimal(scene, 'dog', DOG_COATS[pack % DOG_COATS.length], true);
+      if (!leader) continue;
+      leader._pack = pack;
+      for (let i = 0; i < 2; i++) {
+        const d = spawnAnimal(scene, 'dog', DOG_COATS[(pack * 2 + i + 1) % DOG_COATS.length], true);
+        if (d) { d._pack = pack; d._packLeader = leader; }
+      }
+    }
+  }
+
+  // ---------- runtime update ----------
+
+  NE.update = function (dt, t, player) {
+    if (!NE.ready) return;
+    const px = player && player.pos ? player.pos.x : 0;
+    const pz = player && player.pos ? player.pos.z : 0;
+    // Compound animation.
+    if (anim.neonMat) {
+      const drop = Math.floor(t * 11);
+      const hsh = Math.abs(Math.sin(drop * 12.9898) * 43758.5453) % 1;
+      const pulse = 0.88 + 0.12 * Math.sin(t * 6.3);
+      const v = hsh > 0.93 ? 0.35 : pulse;
+      anim.neonMat.color.setRGB(v, v, v);
+    }
+    anim.beacons.forEach(function (b) {
+      const tipOn = Math.sin(t * 2.6) > 0.2;
+      const midOn = Math.sin(t * 2.6 + Math.PI) > 0.2;
+      b.tip.color.setRGB(tipOn ? 1.6 : 0.12, tipOn ? 0.12 : 0.02, tipOn ? 0.12 : 0.02);
+      b.mid.color.setRGB(midOn ? 1.4 : 0.1, midOn ? 0.1 : 0.02, midOn ? 0.1 : 0.02);
+    });
+    anim.searchMats.forEach(function (s) {
+      s.mat.opacity = 0.11 + 0.045 * (0.5 + 0.5 * Math.sin(t * 1.7 + s.phase));
+    });
+    // Wildlife: full-rate near the player, quarter-rate mid-range, frozen
+    // far away (and hidden beyond 260 m).
+    for (const ent of NE.entities) {
+      const dx = ent.x - px, dz = ent.z - pz;
+      const d2 = dx * dx + dz * dz;
+      const vis = d2 < 260 * 260;
+      if (ent.group.visible !== vis) ent.group.visible = vis;
+      if (!vis) continue;
+      ent._acc += dt;
+      const near = d2 < 120 * 120;
+      if (!near) {
+        ent._tick = (ent._tick || 0) + 1;
+        if (ent._tick % 4 !== 0) continue;
+      }
+      const stepDt = ent._acc;
+      ent._acc = 0;
+      if (ent._packLeader && ent._packLeader.mode === 'walk') {
+        ent.tx = ent._packLeader.tx + (ent._packOff || 0);
+        ent.tz = ent._packLeader.tz + (ent._packOffZ || 0);
+        ent.mode = 'walk';
+      }
+      updateEntity(ent, stepDt, player ? player.pos : null, t);
+    }
+  };
+
+  // Dog pack offsets assigned after spawn (stable per member).
+  const _spawnAnimal = spawnAnimal;
+  spawnAnimal = function (scene, kind, color, nearTrail) {
+    const ent = _spawnAnimal(scene, kind, color, nearTrail);
+    if (ent && kind === 'dog') {
+      ent._packOff = (rng() - 0.5) * 6;
+      ent._packOffZ = (rng() - 0.5) * 6;
+    }
+    return ent;
+  };
+})();

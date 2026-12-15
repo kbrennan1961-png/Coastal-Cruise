@@ -4349,6 +4349,7 @@
         updateFpvCombat(v, CC.World);
       }
       CC.EnvironmentManager.update(dt, Game.time, v);
+      if (CC.NortheastExpansion) CC.NortheastExpansion.update(dt, Game.time, v);
       CC.InteriorSystem.update(dt, Game.time);
       CC.CrimeSystem.update(dt);
       if (CC.DeliverySystem) CC.DeliverySystem.update(dt, v);

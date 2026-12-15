@@ -2097,6 +2097,7 @@
 
   World.init = function (scene) {
     World.scene = scene;
+    if (CC.NortheastExpansion && CC.NortheastExpansion.prepare) CC.NortheastExpansion.prepare();
     if (!World.imageMode) buildOcean(scene);
     buildTerrain(scene);
     buildRoads(scene);
@@ -2111,6 +2112,7 @@
     buildGates(scene);
     buildParticles(scene);
     if (CC.Details) CC.Details.init(scene);
+    if (CC.NortheastExpansion && CC.NortheastExpansion.build) CC.NortheastExpansion.build(scene);
     if (CC.AssetBuildings) CC.AssetBuildings.flush(scene);
     if (CC.AssetVegetation) CC.AssetVegetation.flush(scene);
     if (CC.AssetRocks) CC.AssetRocks.flush(scene);
