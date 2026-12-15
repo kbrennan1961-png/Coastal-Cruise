@@ -410,6 +410,22 @@
     pts.push(source[source.length - 1]);
     const verts = [], indices = [], uvs = [];
     let running = 0;
+    // Hill roads get a 5-column cross-section, every vertex draped on the
+    // terrain mesh: a single ruled strip lets diagonal mesh triangles bulge
+    // through at crests/bends (green poke-through); per-vertex draping with
+    // centre rows keeps the pavement glued to the visible surface.
+    const cols = road._hillExpansion ? [1, 0.8, 0.6, 0.4, 0.2, 0, -0.2, -0.4, -0.6, -0.8, -1] : [1, -1];
+    const baseAt = function (x, z) {
+      let base = CC.roadSurfaceHeightAt
+        ? CC.roadSurfaceHeightAt(x, z, road)
+        : (CC.groundHeightAt ? CC.groundHeightAt(x, z) : CC.heightAt(x, z)) +
+          CC.bridgeLiftAt(x, z);
+      if (CC.meshGroundHeightAt && !(CC.inUnderpassZone && CC.inUnderpassZone(x, z))) {
+        const mg = CC.meshGroundHeightAt(x, z);
+        if (mg != null) base = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
+      }
+      return base;
+    };
     for (let i = 0; i < pts.length; i++) {
       const p = pts[i];
       const prev = pts[Math.max(0, i - 1)];
@@ -419,24 +435,19 @@
       dx /= len; dz /= len;
       const nx = dz, nz = -dx;
       if (i > 0) running += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-      let base = CC.roadSurfaceHeightAt
-        ? CC.roadSurfaceHeightAt(p[0], p[1], road)
-        : (CC.groundHeightAt ? CC.groundHeightAt(p[0], p[1]) : CC.heightAt(p[0], p[1])) +
-          CC.bridgeLiftAt(p[0], p[1]);
-      // Drape the ribbon on the rendered terrain mesh so no grass triangle
-      // can poke through the pavement (analytic grade vs coarse mesh left
-      // green patches showing at crests/bends). Underpass keeps analytic.
-      if (CC.meshGroundHeightAt && !(CC.inUnderpassZone && CC.inUnderpassZone(p[0], p[1]))) {
-        const mg = CC.meshGroundHeightAt(p[0], p[1]);
-        if (mg != null) base = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(p[0], p[1], mg) : 0);
+      for (let c = 0; c < cols.length; c++) {
+        const frac = cols[c];
+        const vx = p[0] + nx * halfWidth * frac;
+        const vz = p[1] + nz * halfWidth * frac;
+        verts.push(vx, baseAt(vx, vz) + lift, vz);
+        uvs.push((1 - frac) / 2, running / 8);
       }
-      const y = base + lift;
-      verts.push(p[0] + nx * halfWidth, y, p[1] + nz * halfWidth);
-      verts.push(p[0] - nx * halfWidth, y, p[1] - nz * halfWidth);
-      uvs.push(0, running / 8, 1, running / 8);
       if (i < pts.length - 1) {
-        const a = i * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        const a = i * cols.length;
+        for (let c = 0; c < cols.length - 1; c++) {
+          indices.push(a + c, a + c + 1, a + cols.length + c,
+            a + c + 1, a + cols.length + c + 1, a + cols.length + c);
+        }
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -594,7 +605,7 @@
       // (rails sit at +1.1 m), leaving only a sliver of shoulder.
       const surfHalf = road.width * 0.5 + (road._hillExpansion ? 0.9 : 0);
       const surface = new THREE.Mesh(
-        ribbonGeometry(road, surfHalf, 0.11),
+        ribbonGeometry(road, surfHalf, road._hillExpansion ? 0.3 : 0.11),
         surfaceMat
       );
       surface.receiveShadow = true;

@@ -128,7 +128,7 @@
       this.assaults++;
       if (CC.NPCSystem && CC.NPCSystem.reportCrime && !victim._crimeReported) {
         victim._crimeReported = true;
-        CC.NPCSystem.reportCrime('Beat up pedestrian');
+        CC.NPCSystem.reportCrime('Beat up pedestrian', { delay: 20 });
       }
       if (victim._crimeHealth <= 0) {
         this.message('The pedestrian is down — press E to steal their cash');
@@ -151,7 +151,7 @@
       this.robberies++;
       this.addMoney(cash);
       if (CC.NPCSystem && CC.NPCSystem.reportCrime) {
-        CC.NPCSystem.reportCrime('Steal money from pedestrian');
+        CC.NPCSystem.reportCrime('Steal money from pedestrian', { delay: 35 });
       }
       this.message('Stole $' + cash + ' — cash on hand $' + this.money);
       return true;

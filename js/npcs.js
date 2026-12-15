@@ -1076,7 +1076,7 @@
             this.crashCooldown = 1.6;
             if (target.registerCrash) target.registerCrash(impactSpeed);
             if (CC.NPCSystem && CC.NPCSystem.reportCrime) {
-              CC.NPCSystem.reportCrime('Hit a police car');
+              CC.NPCSystem.reportCrime('Hit a police car', { instant: true });
             }
           }
         }
@@ -1180,7 +1180,7 @@
       this.blueMat.emissiveIntensity = pulse ? 0.05 : 3;
 
       const dist = U.distance2D(this.pos.x, this.pos.z, px, pz);
-      if (dist < 190) CC.NPCSystem.policeSeen();
+      if (dist < 120) CC.NPCSystem.policeSeen();
       if (dist < 120 && this.fireCooldown <= 0 && CC.NPCSystem.policeFire) {
         this.fireCooldown = U.randRange(rng, 0.65, 1.25);
         const f = { x: Math.sin(this.heading), z: Math.cos(this.heading) };
@@ -1582,7 +1582,8 @@
         this.fleeZ = this.fleeZ / fl * 8;
         if (this.role !== 'dog') this.vy = 5;
         if (CC.NPCSystem && CC.NPCSystem.reportCrime) {
-          CC.NPCSystem.reportCrime(this.role === 'cop' ? 'Hit a police officer' : 'Hit a pedestrian');
+          CC.NPCSystem.reportCrime(this.role === 'cop' ? 'Hit a police officer' : 'Hit a pedestrian',
+            this.role === 'cop' ? { instant: true } : { delay: 20 });
         }
       }
 
@@ -3800,7 +3801,8 @@
     evadeTimer: 0,
     policeSighting: false,
     MAX_WANTED_STARS: 5,
-    EVADE_SECONDS: 180,
+    EVADE_SECONDS: 60,
+    _pendingReports: [],
 
     setWantedStars(stars) {
       const next = U.clamp(Math.round(stars), 0, this.MAX_WANTED_STARS);
@@ -3819,12 +3821,19 @@
       return changed;
     },
 
-    reportCrime(reason) {
+    reportCrime(reason, opts) {
       if (!reason || this.arrestCooldown > 0) return;
-      // Every crime opens the first star. While already wanted, further stars
-      // need a breather so one collision chain does not jump to five stars.
-      let stars = this.wantedStars > 0 ? this.wantedStars : 1;
-      if (this.wantedStars > 0 && this.wantedGainCooldown <= 0) stars += 1;
+      opts = opts || {};
+      if (opts.delay) { this.reportCrimeDelayed(reason, opts.delay); return; }
+      // Cop crimes (instant) escalate immediately and ignore the gain
+      // cooldown; everything else opens at one star and trickles up.
+      let stars;
+      if (opts.instant) {
+        stars = Math.min(this.MAX_WANTED_STARS, this.wantedStars === 0 ? 2 : this.wantedStars + 1);
+      } else {
+        stars = this.wantedStars > 0 ? this.wantedStars : 1;
+        if (this.wantedStars > 0 && this.wantedGainCooldown <= 0) stars += 1;
+      }
       if (stars > this.wantedStars) {
         this.setWantedStars(stars);
         this.wantedGainCooldown = this.STAR_COOLDOWN + (stars - 1) * 3;
@@ -3833,6 +3842,18 @@
       if (CC.Game && CC.Game.showMessage) {
         CC.Game.showMessage(reason + ' — ' + this.wantedStars + '★ wanted', 3);
       }
+    },
+
+    // Delayed reports (car theft, civilian crimes): the star only lands
+    // after the delay, so a quiet getaway usually keeps the slate clean
+    // for a while. Pending reports are dropped by clearWanted().
+    reportCrimeDelayed(reason, delay) {
+      if (!reason || this.arrestCooldown > 0) return;
+      if (!this._pendingReports) this._pendingReports = [];
+      for (const p of this._pendingReports) {
+        if (p.reason === reason) { p.t = Math.min(p.t, delay); return; }
+      }
+      this._pendingReports.push({ reason: reason, t: delay });
     },
 
     policeSeen() {
@@ -3961,7 +3982,7 @@
       source.stolen = true;
       source._stealType = type;
       this.stolenCar = source;
-      this.reportCrime(target.crime || 'Car theft');
+      this.reportCrimeDelayed(target.crime || 'Car theft', 60);
       return {
         source: source, type: type, key: key, kind: key,
         label: target.label || CC.vehicleSpecs[key].label, pose: pose
@@ -4177,6 +4198,7 @@
     },
 
     clearWanted() {
+      this._pendingReports = [];
       this.setWantedStars(0);
       this.policeSighting = false;
       this.arrestCooldown = 2.5;
@@ -5036,6 +5058,16 @@
       this.policeSighting = false;
       this.arrestCooldown = Math.max(0, this.arrestCooldown - dt);
       this.wantedGainCooldown = Math.max(0, this.wantedGainCooldown - dt);
+      if (this._pendingReports && this._pendingReports.length) {
+        for (let i = this._pendingReports.length - 1; i >= 0; i--) {
+          const pending = this._pendingReports[i];
+          pending.t -= dt;
+          if (pending.t <= 0) {
+            this._pendingReports.splice(i, 1);
+            this.reportCrime(pending.reason);
+          }
+        }
+      }
       this._animBudget = (this._animBudget || 0) + dt;
       const doAnim = this._animBudget >= 0.05;
       if (doAnim) this._animBudget = 0;
@@ -5296,16 +5328,24 @@
         }
       }
 
-      // Three full minutes without a sighting clears the whole wanted level.
-      // During a time trial, pause the evade timer so the suspension doesn't
+      // Staying unseen sheds one star at a time (EVADE_SECONDS each);
+      // losing the last star clears the wanted level entirely. During a
+      // time trial, pause the evade timer so the suspension doesn't
       // accidentally clear wanted stars the player still needs to deal with.
       const trialActive = !!(CC.Game && CC.Game.activeChallenge && !CC.Game.freeRoam);
       if (this.wanted) {
         if (!this.policeSighting && !trialActive) this.evadeTimer += dt;
         this.crimeTimer = Math.max(0, this.EVADE_SECONDS - this.evadeTimer);
         if (!trialActive && this.evadeTimer >= this.EVADE_SECONDS) {
-          this.clearWanted();
-          if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('You lost the police — wanted level cleared', 3);
+          const left = this.wantedStars - 1;
+          this.setWantedStars(left);
+          this.evadeTimer = 0;
+          if (left <= 0) {
+            this.clearWanted();
+            if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('You lost the police — wanted level cleared', 3);
+          } else if (CC.Game && CC.Game.showMessage) {
+            CC.Game.showMessage('You lost them — wanted level dropping', 3);
+          }
         }
       }
     }

@@ -592,7 +592,7 @@ html, body {
 }
 .fpsHud {
   position: absolute;
-  top: 36px;
+  top: 68px;
   right: 18px;
   z-index: 3;
   padding: 0;
@@ -1362,7 +1362,7 @@ html, body {
   .vehList { grid-template-columns: repeat(3, 1fr); }
   #gaugeWrap { transform: scale(0.78); transform-origin: bottom left; }
   .moneyHud { left: 150px; bottom: 66px; padding: 0; font-size: 12px; }
-  .fpsHud { left: 150px; top: 28px; font-size: 11px; }
+  .fpsHud { right: 18px; left: auto; top: 68px; font-size: 11px; }
   #minimapWrap { transform: scale(0.78); transform-origin: top left; }
   #help { width: 92vw; }
   #settings { width: 92vw; }
