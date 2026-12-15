@@ -2390,7 +2390,18 @@
       warmLight.position.set(0, -398, 0);
       warm.add(warmLight);
       scene.add(warm);
-      if (renderer.compile) renderer.compile(scene, camera);
+      // Non-blocking compile: boot must not stall on ~180 shader programs.
+      // compileAsync finishes chunked across splash frames; the warm group
+      // is only removed/disposed once both passes have settled.
+      const warmPromises = [];
+      const compileWarm = function () {
+        if (renderer.compileAsync) {
+          warmPromises.push(renderer.compileAsync(scene, camera).catch(function () {}));
+        } else if (renderer.compile) {
+          renderer.compile(scene, camera);
+        }
+      };
+      compileWarm();
       // Second pass with the distance-gated site lights hidden, so the
       // reduced point-light-count program variants are also compiled now
       // (Details gates Walmart/chapel lights by distance at runtime).
@@ -2402,13 +2413,20 @@
         }
       }
       gatedLights.forEach(function (l) { l.visible = false; });
-      if (renderer.compile) renderer.compile(scene, camera);
+      compileWarm();
       gatedLights.forEach(function (l) { l.visible = true; });
-      scene.remove(warm);
-      warmGeo.dispose();
-      warmLineGeo.dispose();
-      warmMats.forEach(function (m) { m.dispose(); });
-      warm.traverse(function (o) { if (o.material && o.material.isLineBasicMaterial) o.material.dispose(); });
+      const cleanupWarm = function () {
+        scene.remove(warm);
+        warmGeo.dispose();
+        warmLineGeo.dispose();
+        warmMats.forEach(function (m) { m.dispose(); });
+        warm.traverse(function (o) { if (o.material && o.material.isLineBasicMaterial) o.material.dispose(); });
+      };
+      if (warmPromises.length && typeof Promise !== 'undefined' && Promise.allSettled) {
+        Promise.allSettled(warmPromises).then(cleanupWarm, cleanupWarm);
+      } else {
+        cleanupWarm();
+      }
     } catch (e) { /* warm-up is best-effort; gameplay must not depend on it */ }
     mark('scene/compiled');
 

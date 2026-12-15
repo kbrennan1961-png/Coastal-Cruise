@@ -382,22 +382,36 @@
     const IM = CC.ImageMap;
     if (IM && IM.editorTerrainType && IM.W && IM.H && CC.C && CC.C.WORLD) {
       const W = CC.C.WORLD, et = IM.editorTerrainType;
-      const markHill = function (hx, hz, r) {
+      const markHill = function (hx, hz, r, height) {
         const rad = Math.max(1, Number(r) || 25);
-        const x0 = Math.max(0, Math.floor((hx - rad - W.minX) / (W.maxX - W.minX) * IM.W));
-        const x1 = Math.min(IM.W - 1, Math.ceil((hx + rad - W.minX) / (W.maxX - W.minX) * IM.W));
-        const z0 = Math.max(0, Math.floor((hz - rad - W.minZ) / (W.maxZ - W.minZ) * IM.H));
-        const z1 = Math.min(IM.H - 1, Math.ceil((hz + rad - W.minZ) / (W.maxZ - W.minZ) * IM.H));
+        // Direct disc test for a single bump: bump>0.5 iff d < r*(1-sqrt(0.5/h)).
+        // (Sums of neighbours can only widen this, so the raster is a hair
+        // conservative at overlaps — the isWater patch below uses extra().)
+        let rEff = rad;
+        if (height != null) {
+          const hgt = Number(height) || 0;
+          if (hgt <= 0.5) return;
+          rEff = rad * (1 - Math.sqrt(0.5 / hgt));
+          if (rEff <= 0) return;
+        }
+        const x0 = Math.max(0, Math.floor((hx - rEff - W.minX) / (W.maxX - W.minX) * IM.W));
+        const x1 = Math.min(IM.W - 1, Math.ceil((hx + rEff - W.minX) / (W.maxX - W.minX) * IM.W));
+        const z0 = Math.max(0, Math.floor((hz - rEff - W.minZ) / (W.maxZ - W.minZ) * IM.H));
+        const z1 = Math.min(IM.H - 1, Math.ceil((hz + rEff - W.minZ) / (W.maxZ - W.minZ) * IM.H));
+        const rEff2 = rEff * rEff;
         for (let py = z0; py <= z1; py++) {
           const wz = W.minZ + (py + 0.5) / IM.H * (W.maxZ - W.minZ);
           for (let px = x0; px <= x1; px++) {
             const wx = W.minX + (px + 0.5) / IM.W * (W.maxX - W.minX);
-            if (extra(wx, wz) > 0.5) et[py * IM.W + px] = 1;
+            const dx = wx - hx, dz = wz - hz;
+            if (height != null ? (dx * dx + dz * dz < rEff2) : (extra(wx, wz) > 0.5)) {
+              et[py * IM.W + px] = 1;
+            }
           }
         }
       };
-      hills.forEach(function (h) { markHill(h.x, h.z, h.r); });
-      points.forEach(function (h) { markHill(h.x, h.z, h.r || 25); });
+      hills.forEach(function (h) { markHill(h.x, h.z, h.r, h.h); });
+      points.forEach(function (h) { markHill(h.x, h.z, h.r || 25, h.h); });
       if (grid && Array.isArray(grid.values) && grid.width > 0 && grid.height > 0) {
         const cell = Number(grid.cell) || 1;
         for (let gz = 0; gz < grid.height; gz++) {

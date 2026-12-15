@@ -13,8 +13,9 @@
   <video id="loadingVideo" class="loadingVideo hidden" playsinline preload="auto" muted autoplay></video>
   <audio id="loadingAudio" preload="auto"></audio>
 
-  <!-- Intro cutscene displayed via iframe -->
-  <iframe id="introIframe" src="intro-cutscene.html" class="introIframe hidden"></iframe>
+  <!-- Intro cutscene displayed via iframe (src set when shown, so it does
+       not build a second scene in parallel with the main boot) -->
+  <iframe id="introIframe" data-src="intro-cutscene.html" class="introIframe hidden"></iframe>
 
   <div id="splash" class="splash splashLoading">
     <span id="splashStatus" class="splashStatus"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">loading</span></span>
@@ -40,9 +41,15 @@
           splash.classList.add('splashGone');
           setTimeout(function() {
             splash.style.display = 'none';
+            if (!introIframe.getAttribute('src')) {
+              introIframe.setAttribute('src', introIframe.getAttribute('data-src'));
+            }
             introIframe.classList.remove('hidden');
           }, 500); // Match the splash transition duration
         } else if (introIframe) {
+          if (!introIframe.getAttribute('src')) {
+            introIframe.setAttribute('src', introIframe.getAttribute('data-src'));
+          }
           introIframe.classList.remove('hidden');
         }
       }
@@ -64,7 +71,10 @@
       // Handle postMessage from cutscene
       window.addEventListener('message', function(e) {
         if (e.data && e.data.type === 'cutsceneFinished') {
-          // Cutscene finished, ensure game starts
+          // Game is already loaded behind the cutscene: drop the iframe
+          // and start in place (no reload / second boot).
+          if (introIframe) introIframe.remove();
+          if (window.CC && CC.Game && CC.Game.finishStart) CC.Game.finishStart();
         }
       });
     })();

@@ -1452,8 +1452,9 @@ function startGame() {
   hideStartOverlay();
 
   if (window.parent !== window) {
+    // Embedded: let the parent start the already-loaded game in place.
+    // Redirecting caused a second full boot after the cutscene.
     window.parent.postMessage({ type: 'cutsceneFinished' }, '*');
-    window.parent.location.href = 'index.html?start=1&autostart=1';
   } else {
     window.location.href = 'index.html?start=1&autostart=1';
   }
