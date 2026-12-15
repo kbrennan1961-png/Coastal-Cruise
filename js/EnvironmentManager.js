@@ -373,7 +373,7 @@
         const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
         const nearCoast = CC.coast && CC.coast.distanceToWater(x, z) < 165;
         if (!nearCoast || !yardSpot(x, z, 2.2)) continue;
-        palms.push({ x: x, y: CC.heightAt(x, z), z: z, r: Math.random() * Math.PI * 2 });
+        palms.push({ x: x, y: CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : CC.heightAt(x, z), z: z, r: Math.random() * Math.PI * 2 });
       }
     });
 

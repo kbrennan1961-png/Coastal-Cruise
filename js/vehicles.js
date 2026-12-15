@@ -21,6 +21,17 @@
     color: 0xfff3c4, emissive: 0xffdf9a, emissiveIntensity: 0.8
   });
 
+  // Ground height on the rendered terrain: road surfaces follow the mesh
+  // exactly, off-road surfaces use the mesh when it agrees with analytic.
+  function groundedY(x, z, surfaceType) {
+    const analytic = CC.heightAt(x, z);
+    if (CC.roadMeshGround) {
+      const r = CC.roadMeshGround(x, z, analytic, surfaceType);
+      if (r !== analytic) return r;
+    }
+    return CC.meshAwareGround ? CC.meshAwareGround(x, z, analytic) : analytic;
+  }
+
   /**
    * Creates a rectangular box mesh with optional position offset.
    * @param {number} w - Width of the box.
@@ -1239,10 +1250,21 @@
         const PW = C.WORLD, edge = 2;
         this.pos.x = U.clamp(this.pos.x, PW.minX + edge, PW.maxX - edge);
         this.pos.z = U.clamp(this.pos.z, PW.minZ + edge, PW.maxZ - edge);
-        // Ground, suspension and jumps.
-        const ground = CC.underpassVehicleHeightAt
+        // Ground, suspension and jumps. The analytic surface is refined to
+        // the rendered terrain mesh where they agree (slopes differ by up
+        // to ~0.6 m on coarse hill cells); bridge lift is part of both.
+        let ground = CC.underpassVehicleHeightAt
           ? CC.underpassVehicleHeightAt(this.pos.x, this.pos.z, this.heading, spec.wheelRadius)
           : CC.heightAt(this.pos.x, this.pos.z) + spec.wheelRadius;
+        if (CC.roadMeshGround && (surface === 'paved' || surface === 'gravel' || surface === 'dirt')) {
+          ground = CC.roadMeshGround(this.pos.x, this.pos.z, ground - spec.wheelRadius, surface) + spec.wheelRadius;
+        } else if (CC.meshAwareGround && !(CC.inUnderpassZone && CC.inUnderpassZone(this.pos.x, this.pos.z))) {
+          const mg = CC.meshGroundHeightAt ? CC.meshGroundHeightAt(this.pos.x, this.pos.z) : null;
+          if (mg != null) {
+            const cand = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(this.pos.x, this.pos.z, mg) : 0) + spec.wheelRadius;
+            if (Math.abs(cand - ground) <= 2.0) ground = cand;
+          }
+        }
         // Tunnel exception: an entity already underground (portal/elevator
         // entry) grounds on the missile-city floor, not the island surface.
         const tunGround = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
@@ -1277,9 +1299,16 @@
           const hAt = (x, z) => {
             const t = CC.tunnelGroundAt && CC.tunnelGroundAt(x, z, this.pos.y);
             if (t != null) return t;
-            return CC.underpassVehicleHeightAt
+            const analytic = CC.underpassVehicleHeightAt
               ? CC.underpassVehicleHeightAt(x, z, this.heading, 0)
               : CC.heightAt(x, z);
+            if (CC.roadMeshGround && (surface === 'paved' || surface === 'gravel' || surface === 'dirt')) {
+              return CC.roadMeshGround(x, z, analytic, surface);
+            }
+            if (CC.meshAwareGround && !(CC.inUnderpassZone && CC.inUnderpassZone(x, z))) {
+              return CC.meshAwareGround(x, z, analytic);
+            }
+            return analytic;
           };
           const fx2 = fwd.x * wb * 0.5, fz2 = fwd.z * wb * 0.5;
           const rx2 = right.x * track * 0.5, rz2 = right.z * track * 0.5;
@@ -2343,7 +2372,7 @@
       const spec = this.spec;
       const onBridge = !!(CC.coast.onBridge && CC.coast.onBridge(this.pos.x, this.pos.z, 1.5));
       const waterDist = CC.coast.distanceToWater(this.pos.x, this.pos.z);
-      const inWater = !onBridge && waterDist < -0.6;
+      const inWater = !onBridge && waterDist < -0.6 && CC.coast.isWater(this.pos.x, this.pos.z);
       if (inWater) this.isSwimming = true;
       else if (!onBridge && waterDist > 0.8 && this.swimDepth < 0.9) this.isSwimming = false;
 
@@ -2414,13 +2443,13 @@
           this.swimDepth = 0;
           const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
           const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
-          this.pos.y = lower == null ? CC.heightAt(this.pos.x, this.pos.z) : lower;
+          this.pos.y = lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower;
         }
       } else {
         this.swimDepth = U.damp(this.swimDepth, 0, 6, dt);
         const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
         const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
-        this.pos.y = lower == null ? CC.heightAt(this.pos.x, this.pos.z) : lower;
+        this.pos.y = lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower;
         if (waterDistNow > 1.5) this.lastSafe.copy(this.pos);
       }
 

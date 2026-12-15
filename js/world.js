@@ -134,6 +134,11 @@
   }
 
   /* ---------- ocean ---------- */
+  // Placement height on the rendered terrain mesh (falls back to analytic).
+  function groundYAt(x, z) {
+    const a = CC.heightAt(x, z);
+    return CC.meshAwareGround ? CC.meshAwareGround(x, z, a) : a;
+  }
   // The old scrolling-noise shader is gone. Both the baked-map overlay and the
   // procedural-map ocean now come from the shared retro-water module.
   // The water-textured sea covers the ENTIRE map (including the extra north +
@@ -174,7 +179,7 @@
       if (groundTex && CC.TextureGenerator) groundTex.anisotropy = CC.TextureGenerator.anisotropy();
       if (groundTex && THREE.SRGBColorSpace) groundTex.colorSpace = THREE.SRGBColorSpace;
       const groundMat = new THREE.MeshStandardMaterial({
-        map: groundTex, roughness: 1, metalness: 0
+        map: groundTex, roughness: 1, metalness: 0, vertexColors: true
       });
       function remapUV(geo, rect) {
         const uv = geo.attributes.uv;
@@ -200,6 +205,44 @@
         }
         pos.needsUpdate = true;
         geo.computeVertexNormals();
+        // Height/slope tint so hills read against the flat painted texture:
+        // strong 6 m contour bands, altitude brightening toward pale
+        // summits, and rockier brown-grey on steep faces. Multiplies the
+        // ground texture (values may exceed 1 to brighten high ground).
+        {
+          const nrm = geo.attributes.normal;
+          const tint = new Float32Array(pos.count * 3);
+          for (let i = 0; i < pos.count; i++) {
+            const h = pos.getY(i);
+            const slope = 1 - nrm.getY(i); // 0 flat -> larger on steep faces
+            const bandPos = ((h / 6) % 1 + 1) % 1;
+            const band = 0.80 + 0.20 * Math.abs(bandPos - 0.5) * 2;
+            const alt = Math.min(1, Math.max(0, h / 40));
+            let r = band * (0.82 + alt * 0.38);
+            let g = band * (0.92 + alt * 0.20);
+            let b = band * (0.88 + alt * 0.05);
+            const rock = Math.min(1, Math.max(0, (slope - 0.04) / 0.16));
+            if (rock > 0) {
+              r += (0.58 - r) * rock * 0.9;
+              g += (0.52 - g) * rock * 0.9;
+              b += (0.45 - b) * rock * 0.9;
+            }
+            tint[i * 3] = r; tint[i * 3 + 1] = g; tint[i * 3 + 2] = b;
+          }
+          geo.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+        }
+        // Remember the exact grid so entities can ground on the rendered
+        // mesh (barycentric) instead of the analytic height, which differs
+        // from the coarse mesh by up to ~0.6 m on hill slopes.
+        {
+          const heights = new Float32Array(pos.count);
+          for (let i = 0; i < pos.count; i++) heights[i] = pos.getY(i);
+          World.terrainGrid = {
+            minX: rect.minX, minZ: rect.minZ,
+            cellW: (rect.maxX - rect.minX) / segX, cellH: (rect.maxZ - rect.minZ) / segZ,
+            segX: segX, segZ: segZ, heights: heights
+          };
+        }
         remapUV(geo, rect);
         const mesh = new THREE.Mesh(geo, groundMat);
         mesh.position.set(cx, 0, cz);
@@ -210,7 +253,9 @@
       const A = C.ASSET_WORLD;
       // Render ground for the full world so editor-drawn land outside the
       // baked town bounds (north/east expansions) has a terrain surface.
-      World.terrain = groundStrip(W, 220, 200);
+      // 5 m cells so editor hills (r=80 peaks) and roads sit on the visible
+      // mesh instead of cutting through coarse 8.5x13.7 m cells.
+      World.terrain = groundStrip(W, 372, 548);
       World.terrainExtension = [];
       return;
     }
@@ -241,6 +286,14 @@
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
+    {
+      const heights = new Float32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) heights[i] = pos.getY(i);
+      World.terrainGrid = {
+        minX: -450, minZ: -390, cellW: 900 / 130, cellH: 800 / 116,
+        segX: 130, segZ: 116, heights: heights
+      };
+    }
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
       vertexColors: true, map: CC.TextureGenerator ? CC.TextureGenerator.grassDirt() : null,
       roughness: 1, metalness: 0, flatShading: false
@@ -250,6 +303,45 @@
     scene.add(mesh);
     World.terrain = mesh;
   }
+
+  // Exact height of the rendered terrain mesh at (x, z) via barycentric
+  // interpolation on the same grid/triangulation used to build it. Returns
+  // null outside the grid (or before the terrain is built). Entities that
+  // ground on this walk/drive exactly on the visible surface instead of the
+  // analytic heightfield, which can differ by ~0.6 m on coarse hill slopes.
+  CC.meshGroundHeightAt = function (x, z) {
+    const g = World.terrainGrid;
+    if (!g) return null;
+    const gx = (x - g.minX) / g.cellW, gz = (z - g.minZ) / g.cellH;
+    if (gx < 0 || gz < 0 || gx > g.segX || gz > g.segZ) return null;
+    const ix = Math.min(g.segX - 1, Math.floor(gx)), iz = Math.min(g.segZ - 1, Math.floor(gz));
+    const fx = gx - ix, fz = gz - iz, w = g.segX + 1;
+    const h00 = g.heights[iz * w + ix], h10 = g.heights[iz * w + ix + 1];
+    const h01 = g.heights[(iz + 1) * w + ix], h11 = g.heights[(iz + 1) * w + ix + 1];
+    if (fx + fz <= 1) return h00 * (1 - fx - fz) + h10 * fx + h01 * fz;
+    return h10 * (1 - fz) + h11 * (fx + fz - 1) + h01 * (1 - fx);
+  };
+
+  // Mesh ground corrected by bridge lift, falling back to the analytic
+  // height when the mesh is unavailable or disagrees strongly (raised
+  // decks such as the island airstrip, where the analytic height is right).
+  CC.meshAwareGround = function (x, z, analyticY) {
+    const mg = CC.meshGroundHeightAt ? CC.meshGroundHeightAt(x, z) : null;
+    if (mg == null) return analyticY;
+    const cand = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
+    return Math.abs(cand - analyticY) <= 2.0 ? cand : analyticY;
+  };
+
+  // Road surfaces follow the visible terrain exactly: on paved/gravel/dirt
+  // the mesh height (+ bridge lift) is authoritative, no agreement guard.
+  // Off-road callers get the analytic height back unchanged.
+  CC.roadMeshGround = function (x, z, analyticY, surface) {
+    if (surface !== 'paved' && surface !== 'gravel' && surface !== 'dirt') return analyticY;
+    if (CC.inUnderpassZone && CC.inUnderpassZone(x, z)) return analyticY;
+    const mg = CC.meshGroundHeightAt ? CC.meshGroundHeightAt(x, z) : null;
+    if (mg == null) return analyticY;
+    return mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
+  };
 
   /* ---------- roads ---------- */
   let asphaltMat = null;
@@ -304,9 +396,12 @@
     // the visible deck would not match the drivable height.
     const source = road.points;
     const pts = [];
+    // Hill roads in the expansions get 1 m sampling so the pavement edges
+    // stay smooth through bends instead of saw-toothing at 2 m chords.
+    const stepLen = road._hillExpansion ? 1 : 2;
     for (let i = 0; i < source.length - 1; i++) {
       const a = source[i], b = source[i + 1];
-      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2));
+      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / stepLen));
       for (let k = 0; k < steps; k++) {
         const t = k / steps;
         pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
@@ -324,10 +419,17 @@
       dx /= len; dz /= len;
       const nx = dz, nz = -dx;
       if (i > 0) running += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-      const base = CC.roadSurfaceHeightAt
+      let base = CC.roadSurfaceHeightAt
         ? CC.roadSurfaceHeightAt(p[0], p[1], road)
         : (CC.groundHeightAt ? CC.groundHeightAt(p[0], p[1]) : CC.heightAt(p[0], p[1])) +
           CC.bridgeLiftAt(p[0], p[1]);
+      // Drape the ribbon on the rendered terrain mesh so no grass triangle
+      // can poke through the pavement (analytic grade vs coarse mesh left
+      // green patches showing at crests/bends). Underpass keeps analytic.
+      if (CC.meshGroundHeightAt && !(CC.inUnderpassZone && CC.inUnderpassZone(p[0], p[1]))) {
+        const mg = CC.meshGroundHeightAt(p[0], p[1]);
+        if (mg != null) base = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(p[0], p[1], mg) : 0);
+      }
       const y = base + lift;
       verts.push(p[0] + nx * halfWidth, y, p[1] + nz * halfWidth);
       verts.push(p[0] - nx * halfWidth, y, p[1] - nz * halfWidth);
@@ -343,6 +445,97 @@
     geo.setIndex(indices);
     geo.computeVertexNormals();
     return geo;
+  }
+
+  // Continuous guardrails along both edges of paved/gravel roads (outer
+  // edge through curves, both edges on straights), broken only where other
+  // roads join. One instanced post mesh + one instanced rail mesh total.
+  function buildGuardrails(scene) {
+    const segs = CC.roadSegments || [];
+    if (!segs.length) return;
+    const nearOtherRoad = function (x, z, ownIndex) {
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        if (s.roadIndex === ownIndex) continue;
+        const lim = s.width * 0.5 + 4.5;
+        if (x < Math.min(s.ax, s.bx) - lim || x > Math.max(s.ax, s.bx) + lim ||
+            z < Math.min(s.az, s.bz) - lim || z > Math.max(s.az, s.bz) + lim) continue;
+        const dx = s.bx - s.ax, dz = s.bz - s.az;
+        const l2 = dx * dx + dz * dz || 1e-6;
+        let t = ((x - s.ax) * dx + (z - s.az) * dz) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = s.ax + dx * t, pz = s.az + dz * t;
+        if ((x - px) * (x - px) + (z - pz) * (z - pz) < lim * lim) return true;
+      }
+      return false;
+    };
+    const edgeY = function (x, z, road) {
+      const analytic = CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(x, z, road) : CC.heightAt(x, z);
+      return CC.roadMeshGround ? CC.roadMeshGround(x, z, analytic, road.type || 'paved') : analytic;
+    };
+    const posts = [], rails = [];
+    const smp = {};
+    CC.roadDefs.forEach(function (road) {
+      if (road.type === 'boardwalk' || road.type === 'dirt' || road.dirt) return;
+      // Guardrails only where they are asked for: roads through the hills
+      // of the north/east expansions (outside ASSET_WORLD with real relief).
+      if (!road._hillExpansion) return;
+      const step = 4;
+      for (const side of [-1, 1]) {
+        let prev = null;
+        for (let s = 0; s <= road._length; s += step) {
+          const p = CC.sampleRoad(road, s, smp);
+          const nx = p.dz * side, nz = -p.dx * side;
+          const ex = p.x + nx * (road.width * 0.5 + 1.1);
+          const ez = p.z + nz * (road.width * 0.5 + 1.1);
+          if (nearOtherRoad(ex, ez, road._index)) { prev = null; continue; }
+          const post = { x: ex, y: edgeY(ex, ez, road), z: ez };
+          posts.push(post);
+          if (prev) rails.push({ a: prev, b: post });
+          prev = post;
+        }
+      }
+    });
+    if (!posts.length) return;
+    const postGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.85, 6);
+    postGeo.translate(0, 0.42, 0);
+    const postMesh = new THREE.InstancedMesh(postGeo, getMat('guardrailPost', 0x6d757c), posts.length);
+    const dummy = new THREE.Object3D();
+    posts.forEach(function (p, i) {
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postMesh.setMatrixAt(i, dummy.matrix);
+    });
+    postMesh.instanceMatrix.needsUpdate = true;
+    postMesh.castShadow = false;
+    postMesh.receiveShadow = true;
+    postMesh.frustumCulled = false;
+    scene.add(postMesh);
+
+    const railGeo = new THREE.BoxGeometry(1, 0.16, 0.07);
+    const railMesh = new THREE.InstancedMesh(railGeo, getMat('guardrailSteel', 0xa7b0b6), rails.length);
+    const xAxis = new THREE.Vector3(1, 0, 0);
+    const dirV = new THREE.Vector3();
+    rails.forEach(function (r, i) {
+      const top = 0.62;
+      const ax = r.a.x, ay = r.a.y + top, az = r.a.z;
+      const bx = r.b.x, by = r.b.y + top, bz = r.b.z;
+      dirV.set(bx - ax, by - ay, bz - az);
+      const len = dirV.length() || 1;
+      dummy.position.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+      dummy.quaternion.setFromUnitVectors(xAxis, dirV.normalize());
+      dummy.scale.set(len, 1, 1);
+      dummy.updateMatrix();
+      railMesh.setMatrixAt(i, dummy.matrix);
+    });
+    railMesh.instanceMatrix.needsUpdate = true;
+    railMesh.castShadow = false;
+    railMesh.receiveShadow = true;
+    railMesh.frustumCulled = false;
+    scene.add(railMesh);
+    World.guardrailPosts = posts.length;
   }
 
   function buildRoads(scene) {
@@ -380,17 +573,34 @@
       }
       const isGravel = road.type === 'gravel';
       const isDirt = road.type === 'dirt' || road.dirt;
+      // Hill road in the expansions? (shared with guardrails below)
+      {
+        let inExp = false, hMin = Infinity, hMax = -Infinity;
+        const smp = {};
+        for (let s2 = 0; s2 <= road._length; s2 += 12) {
+          const pp = CC.sampleRoad(road, s2, smp);
+          if (pp.z < -360 || pp.x > 430) inExp = true;
+          const hh = CC.heightAt(pp.x, pp.z);
+          if (hh < hMin) hMin = hh;
+          if (hh > hMax) hMax = hh;
+        }
+        road._hillExpansion = !!(inExp && hMax - hMin >= 4);
+      }
       const shoulder = new THREE.Mesh(ribbonGeometry(road, road.width * 0.5 + 1.8, 0.05), shoulderMat);
       shoulder.receiveShadow = true;
       scene.add(shoulder);
       const surfaceMat = isDirt ? dirtRoadMaterial() : (isGravel ? gravelMat : roadMat);
+      // On hill roads the pavement runs almost to the guardrail line
+      // (rails sit at +1.1 m), leaving only a sliver of shoulder.
+      const surfHalf = road.width * 0.5 + (road._hillExpansion ? 0.9 : 0);
       const surface = new THREE.Mesh(
-        ribbonGeometry(road, road.width * 0.5, 0.11),
+        ribbonGeometry(road, surfHalf, 0.11),
         surfaceMat
       );
       surface.receiveShadow = true;
       scene.add(surface);
     });
+    buildGuardrails(scene);
 
     // Dashed center lines for paved roads, batched into one InstancedMesh.
     // The picture map already draws its own road markings, so skip these.
@@ -478,7 +688,7 @@
   }
   function placeTree(scene, type, x, z) {
 
-    const y = CC.heightAt(x, z);
+    const y = groundYAt(x, z);
     const rotation = rng() * Math.PI * 2;
     let s = U.randRange(rng, 0.8, 1.25);
     const useBakedVegetation = !(CC.perfQuality && CC.perfQuality < 0.75);
@@ -1126,7 +1336,7 @@
         const scale = model === 'boulder' ? U.randRange(rng, 0.6, 1.4)
           : model === 'stump' ? U.randRange(rng, 0.7, 1.1)
             : U.randRange(rng, 0.85, 1.6);
-        CC.AssetVegetation.queue(model, x, CC.heightAt(x, z), z, scale, rng() * Math.PI * 2);
+        CC.AssetVegetation.queue(model, x, groundYAt(x, z), z, scale, rng() * Math.PI * 2);
         cover++;
       }
       World.assetGroundCover = cover;
@@ -1175,10 +1385,10 @@
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 2) continue;
       if (dw > 12 && cacti < 20 && rng() < 0.5) {
-        scene.add(makeCactus(x, CC.heightAt(x, z), z, U.randRange(rng, 0.8, 1.3)));
+        scene.add(makeCactus(x, groundYAt(x, z), z, U.randRange(rng, 0.8, 1.3)));
         cacti++;
       } else if (dw >= 0 && dw < 9 && reeds < 40) {
-        scene.add(makeReeds(x, CC.heightAt(x, z), z));
+        scene.add(makeReeds(x, groundYAt(x, z), z));
         reeds++;
       }
     }
@@ -1212,7 +1422,7 @@
         const scale = U.randRange(rng, 0.85, 1.45);
         const footprint = bounds ? Math.max(bounds.w, bounds.l) * 0.5 * scale : 1;
         if (!farFromObstacles(x, z, footprint + 1.6)) continue;
-        CC.AssetRocks.queue(name, x, CC.heightAt(x, z), z, scale, rng() * Math.PI * 2);
+        CC.AssetRocks.queue(name, x, groundYAt(x, z), z, scale, rng() * Math.PI * 2);
         World.obstacles.push({ x: x, z: z, r: Math.max(0.55, footprint * 0.8), type: 'rock' });
         rocks++;
       }

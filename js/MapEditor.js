@@ -17,7 +17,7 @@
     building: 'Building: drag to size a rectangle, or click for the default size.',
     bridge: 'Bridge: drag across the water; adds a road plus a bridge deck.',
     tree: 'Tree: click to place one at the current brush scale.',
-    paint: 'Paint brush: drag to stamp trees or baked models. Adjust size, spacing, scatter and scale in the Brush panel.',
+    paint: 'Paint brush: drag to paint trees, pines, oaks, bushes, ferns, grass, wildflowers or rocks. Pick a kind, then adjust size, spacing, scatter and scale in the Brush panel.',
     assetErase: 'Erase asset: click a building, landmark or custom asset to remove it.',
     model: 'Model: click to place a baked Blender/baked model from the brush list.',
     trailer: 'Trailer: click a start point, then a finish point to script a road-following or straight-flight shot.',
@@ -147,6 +147,20 @@
   }
 
   let paintSerial = 0;
+  // Paint-brush presets: kind -> baked vegetation model + sensible brush
+  // defaults (size/spacing/scale) applied when the kind is picked.
+  const BRUSH_PRESETS = {
+    tree: { size: 14, spacing: 10, scale: 1 },
+    pine: { size: 10, spacing: 9, scale: 1.2 },
+    oak: { size: 10, spacing: 9, scale: 1.2 },
+    birch: { size: 10, spacing: 8, scale: 1.1 },
+    bush: { size: 8, spacing: 5, scale: 1 },
+    fern: { size: 6, spacing: 3, scale: 1 },
+    grass: { size: 8, spacing: 3, scale: 1.4 },
+    flowers: { size: 8, spacing: 3, scale: 1.2 },
+    rocks: { size: 8, spacing: 7, scale: 1 },
+    boulder: { size: 8, spacing: 9, scale: 1.2 }
+  };
   function brushSettings() {
     const num = function (id, fallback) {
       const el = $(id);
@@ -189,10 +203,12 @@
       rot: b.randomRot ? brushNoise(stampIndex, 4) * Math.PI * 2 : 0,
       description: ''
     };
-    if (b.kind === 'model' && MODEL_RECORDS[b.model]) {
+    const presetModel = BRUSH_PRESETS[b.kind] && b.kind !== 'tree' ? b.kind : null;
+    const modelKey = presetModel || (b.kind === 'model' ? b.model : null);
+    if (modelKey && MODEL_RECORDS[modelKey]) {
       asset.type = 'model';
-      asset.model = b.model;
-      asset.name = 'Painted ' + modelLabel(b.model);
+      asset.model = modelKey;
+      asset.name = 'Painted ' + modelLabel(modelKey);
       const fp = modelFootprint(asset);
       if (fp) { asset.w = fp.w; asset.l = fp.l; asset.h = fp.h; }
     } else {
@@ -514,15 +530,30 @@
     const items = (state.elevation.hills || []).concat(state.elevation.points || []);
     if (!items.length) return;
     ctx.save();
-    ctx.strokeStyle = 'rgba(242,179,92,0.42)';
-    ctx.lineWidth = 1;
     items.forEach(function (h) {
       const p = worldToScreen(h.x, h.z);
       const r = Math.max(3, (h.r || 25) * state.view.scale);
+      // Translucent filled disc so hills read at full-map zoom, not just
+      // as faint rings.
+      ctx.fillStyle = 'rgba(242,179,92,0.16)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(242,179,92,0.75)';
+      ctx.lineWidth = 1.2;
       for (let i = 1; i <= 3; i++) {
         ctx.beginPath();
         ctx.arc(p.x, p.y, r * i / 3, 0, Math.PI * 2);
         ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,214,150,0.95)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (state.view.scale > 0.12) {
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('+' + Math.round(Number(h.h) || 0) + 'm', p.x, p.y - r - 4);
       }
     });
     ctx.restore();
@@ -4233,6 +4264,15 @@
   $('modelScale').addEventListener('input', function () { $('modelScaleOut').textContent = Number($('modelScale').value).toFixed(2); });
   $('paintKind').addEventListener('change', function () {
     $('paintModelRow').hidden = $('paintKind').value !== 'model';
+    const p = BRUSH_PRESETS[$('paintKind').value];
+    if (p) {
+      $('paintSize').value = p.size;
+      $('paintSizeOut').textContent = p.size;
+      $('paintSpacing').value = p.spacing;
+      $('paintSpacingOut').textContent = p.spacing;
+      $('paintScale').value = p.scale;
+      $('paintScaleOut').textContent = Number(p.scale).toFixed(2);
+    }
   });
   $('paintSize').addEventListener('input', function () {
     $('paintSizeOut').textContent = $('paintSize').value;

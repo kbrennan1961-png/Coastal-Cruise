@@ -14,6 +14,8 @@
     robberies: 0,
     lastVictim: null,
     hud: null,
+    fpsHud: null,
+    _fpsTimer: 0,
 
     init: function () {
       this.ensureHud();
@@ -31,6 +33,17 @@
         (hudRoot || document.body).appendChild(this.hud);
       }
       this.updateHud();
+      // FPS counter directly under the balance.
+      this.fpsHud = document.getElementById('fpsHud');
+      if (!this.fpsHud) {
+        this.fpsHud = document.createElement('div');
+        this.fpsHud.id = 'fpsHud';
+        this.fpsHud.className = 'fpsHud';
+        this.fpsHud.textContent = '— FPS';
+        if (this.hud.parentNode) this.hud.parentNode.insertBefore(this.fpsHud, this.hud.nextSibling);
+        else document.body.appendChild(this.fpsHud);
+      }
+      this.updateFpsHud();
     },
 
     updateHud: function () {
@@ -38,6 +51,17 @@
       const value = Math.max(0, Math.round(this.money));
       const padded = String(value).padStart(8, '0');
       if (this.hud) this.hud.textContent = '$' + padded;
+    },
+
+    updateFpsHud: function () {
+      if (!this.fpsHud) this.fpsHud = document.getElementById('fpsHud');
+      if (!this.fpsHud) return;
+      // Game.frameAvg is the smoothed real frame time (also correct under
+      // the trailer harness's deterministic stepping).
+      const avg = CC.Game && CC.Game.frameAvg;
+      const fps = avg > 0 ? Math.max(1, Math.round(1 / avg)) : 0;
+      this.fpsHud.textContent = fps > 0 ? fps + ' FPS' : '— FPS';
+      this.fpsHud.style.color = fps >= 50 || fps === 0 ? '' : (fps >= 25 ? '#ffb020' : '#ff4545');
     },
 
     addMoney: function (amount) {
@@ -50,6 +74,17 @@
       this.money -= amount;
       this.updateHud();
       return true;
+    },
+
+    // Involuntary fine (busted/wasted): deducts up to the amount on hand
+    // and returns what was actually taken, so a broke player bottoms out
+    // at $0 instead of going negative or dodging the fine entirely.
+    chargeFine: function (amount) {
+      const taken = Math.min(Math.max(0, Math.round(this.money)), Math.max(0, Math.round(amount)));
+      if (taken <= 0) return 0;
+      this.money -= taken;
+      this.updateHud();
+      return taken;
     },
 
     message: function (text) {
@@ -129,6 +164,12 @@
     },
 
     update: function (dt) {
+      // Refresh the FPS counter 4x/sec from sim time (cheap DOM write).
+      this._fpsTimer = (this._fpsTimer || 0) + (dt || 0);
+      if (this._fpsTimer >= 0.25) {
+        this._fpsTimer = 0;
+        this.updateFpsHud();
+      }
       const people = (CC.NPCSystem && CC.NPCSystem.pedestrians) || [];
       const now = (CC.Game && CC.Game.time) || 0;
       for (let i = 0; i < people.length; i++) {

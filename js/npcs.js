@@ -734,9 +734,12 @@
       const rx = -tz, rz = tx;
       const x = p.x + rx * this.laneOffset, z = p.z + rz * this.laneOffset;
       const roadHeading = Math.atan2(tx, tz);
-      const y = CC.underpassVehicleHeightAt
+      let y = CC.underpassVehicleHeightAt
         ? CC.underpassVehicleHeightAt(x, z, roadHeading, this.visual.spec.wheelRadius)
         : CC.heightAt(x, z) + this.visual.spec.wheelRadius;
+      if (CC.roadMeshGround) {
+        y = CC.roadMeshGround(x, z, y - this.visual.spec.wheelRadius, 'paved') + this.visual.spec.wheelRadius;
+      }
       this.group.position.set(x, y, z);
       const latRate = (this.laneOffset - prevLane) / Math.max(dt, 1e-4);
       const vLat = U.clamp(latRate / Math.max(this.speed, 2), -0.55, 0.55);
@@ -932,9 +935,12 @@
       const rx = -tz, rz = tx;
       const x = p.x + rx * this.lane, z = p.z + rz * this.lane;
       const roadHeading = Math.atan2(tx, tz);
-      const y = CC.underpassVehicleHeightAt
+      let y = CC.underpassVehicleHeightAt
         ? CC.underpassVehicleHeightAt(x, z, roadHeading, this.visual.spec.wheelRadius)
         : CC.heightAt(x, z) + this.visual.spec.wheelRadius;
+      if (CC.roadMeshGround) {
+        y = CC.roadMeshGround(x, z, y - this.visual.spec.wheelRadius, 'paved') + this.visual.spec.wheelRadius;
+      }
       this.pos.set(x, y, z);
       this.heading = U.angleLerp(this.heading, roadHeading, 1);
       this.group.position.copy(this.pos);
@@ -1602,7 +1608,7 @@
         if (this.role !== 'dog') {
           this.vy -= C.GRAVITY * dt;
           this.position.y += this.vy * dt;
-          const ground = CC.heightAt(this.position.x, this.position.z);
+          const ground = CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z);
           if (this.position.y <= ground) { this.position.y = ground; this.vy = 0; }
         }
         this.heading = Math.atan2(this.fleeX, this.fleeZ);
@@ -1900,7 +1906,7 @@
       }
 
       const groundY = this.deckY != null ? this.deckY :
-        CC.heightAt(this.position.x, this.position.z) + this.deckOffset;
+        (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z)) + this.deckOffset;
       if (roachFlying) {
         // The flight arc above owns altitude until the roach lands.
       } else if (this.role === 'dog') {
@@ -2491,7 +2497,7 @@
     update(dt, x, z, yaw, moving, time) {
       this.x = x; this.z = z;
       const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
-      this.group.position.set(x, CC.heightAt(x, z) + bob, z);
+      this.group.position.set(x, (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : CC.heightAt(x, z)) + bob, z);
       this.heading = U.angleLerp(this.heading, yaw, dt > 0 ? 1 - Math.exp(-7 * dt) : 1);
       this.group.rotation.y = this.heading;
       const swing = moving ? Math.sin(this.walkPhase) * 0.44 : 0;

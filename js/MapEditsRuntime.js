@@ -290,6 +290,17 @@
         };
         CC.coast._terrainAreaPatched = true;
       }
+      if (CC.coast && !CC.coast._terrainAreaDistPatched && typeof CC.coast.distanceToWater === 'function') {
+        const baseCoastDist = CC.coast.distanceToWater.bind(CC.coast);
+        CC.coast.distanceToWater = function (x, z) {
+          const t = terrainAreaAt(x, z);
+          const d = baseCoastDist(x, z);
+          if (t === 'water') return Math.min(d, -1.5);
+          if (t === 'land' || t === 'grass' || t === 'beach' || t === 'sand') return Math.max(d, 1.5);
+          return d;
+        };
+        CC.coast._terrainAreaDistPatched = true;
+      }
       IM._terrainAreaPatched = true;
     }
 
@@ -325,8 +336,14 @@
       // through it (it still shapes the terrain outside the island).
       if (inIsland(x, z)) return 0;
       let add = 0;
-      hills.forEach(function (h) { add += bump(x, z, h.x, h.z, h.h, h.r); });
-      points.forEach(function (h) { add += bump(x, z, h.x, h.z, h.h, h.r || 25); });
+      hills.forEach(function (h) {
+        const r = Math.max(1, Number(h.r) || 25);
+        if (Math.abs(x - h.x) < r && Math.abs(z - h.z) < r) add += bump(x, z, h.x, h.z, h.h, r);
+      });
+      points.forEach(function (h) {
+        const r = Math.max(1, Number(h.r) || 25);
+        if (Math.abs(x - h.x) < r && Math.abs(z - h.z) < r) add += bump(x, z, h.x, h.z, h.h, r);
+      });
       if (grid && Array.isArray(grid.values) && grid.width > 0 && grid.height > 0 &&
           x >= grid.minX && z >= grid.minZ &&
           x <= grid.minX + (grid.width - 1) * (Number(grid.cell) || 1) &&
@@ -356,6 +373,278 @@
         return baseGround(x, z) + extra(x, z);
       };
     }
+
+    // Raised elevation is land: hills painted over open sea in the expanded
+    // sections must not stay sea-classified (that left them as disconnected
+    // bumps in the ocean with water washing between them). Rasterize hill
+    // footprints into the editor terrain-type grid (drives water masks and
+    // land height clamps) and teach the water tests about the new land.
+    const IM = CC.ImageMap;
+    if (IM && IM.editorTerrainType && IM.W && IM.H && CC.C && CC.C.WORLD) {
+      const W = CC.C.WORLD, et = IM.editorTerrainType;
+      const markHill = function (hx, hz, r) {
+        const rad = Math.max(1, Number(r) || 25);
+        const x0 = Math.max(0, Math.floor((hx - rad - W.minX) / (W.maxX - W.minX) * IM.W));
+        const x1 = Math.min(IM.W - 1, Math.ceil((hx + rad - W.minX) / (W.maxX - W.minX) * IM.W));
+        const z0 = Math.max(0, Math.floor((hz - rad - W.minZ) / (W.maxZ - W.minZ) * IM.H));
+        const z1 = Math.min(IM.H - 1, Math.ceil((hz + rad - W.minZ) / (W.maxZ - W.minZ) * IM.H));
+        for (let py = z0; py <= z1; py++) {
+          const wz = W.minZ + (py + 0.5) / IM.H * (W.maxZ - W.minZ);
+          for (let px = x0; px <= x1; px++) {
+            const wx = W.minX + (px + 0.5) / IM.W * (W.maxX - W.minX);
+            if (extra(wx, wz) > 0.5) et[py * IM.W + px] = 1;
+          }
+        }
+      };
+      hills.forEach(function (h) { markHill(h.x, h.z, h.r); });
+      points.forEach(function (h) { markHill(h.x, h.z, h.r || 25); });
+      if (grid && Array.isArray(grid.values) && grid.width > 0 && grid.height > 0) {
+        const cell = Number(grid.cell) || 1;
+        for (let gz = 0; gz < grid.height; gz++) {
+          for (let gx = 0; gx < grid.width; gx++) {
+            if (!(Number(grid.values[gz * grid.width + gx]) > 0.5)) continue;
+            markHill(grid.minX + gx * cell, grid.minZ + gz * cell, cell * 0.75);
+          }
+        }
+      }
+    }
+    if (CC.coast && typeof CC.coast.isWater === 'function' && !CC.coast._elevationLandPatched) {
+      const baseCoastIsWater = CC.coast.isWater;
+      CC.coast.isWater = function (x, z) {
+        if (extra(x, z) > 0.5) return false;
+        return baseCoastIsWater(x, z);
+      };
+      CC.coast._elevationLandPatched = true;
+    }
+    if (CC.coast && typeof CC.coast.distanceToWater === 'function' && !CC.coast._elevationDistPatched) {
+      const baseCoastDist = CC.coast.distanceToWater;
+      CC.coast.distanceToWater = function (x, z) {
+        const d = baseCoastDist(x, z);
+        return extra(x, z) > 0.5 ? Math.max(d, 2) : d;
+      };
+      CC.coast._elevationDistPatched = true;
+    }
+    if (IM && typeof IM.inWater === 'function' && !IM._elevationLandPatched) {
+      const baseInWater = IM.inWater;
+      IM.inWater = function (x, z) {
+        if (extra(x, z) > 0.5) return false;
+        return baseInWater(x, z);
+      };
+      IM._elevationLandPatched = true;
+    }
+
+    // Road corridor carving: flatten the ground across each road to a
+    // smoothed centreline grade so roads cut cleanly through hills (level
+    // across the carriageway, smooth along it) instead of the ribbon
+    // slicing/jagging over raw terrain bumps. Applied to both height
+    // functions; bridge decks keep their lift via the height delta.
+    try {
+      const preFlatGround = CC.groundHeightAt;
+      const preFlatHeight = CC.heightAt;
+      const roadsForFlat = (IM.roads && IM.roads.length ? IM.roads : CC.roadDefs) || [];
+      const buckets = new Map();
+      const CELL = 16;
+      const cellKey = function (x, z) { return Math.floor(x / CELL) + ',' + Math.floor(z / CELL); };
+      const profiles = [];
+      roadsForFlat.forEach(function (road) {
+        const pts = road.points;
+        if (!pts || pts.length < 2) return;
+        const samples = [];
+        const segs = [];
+        for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i], pts[i + 1]]);
+        if (road.closed) segs.push([pts[pts.length - 1], pts[0]]);
+        let dist = 0;
+        segs.forEach(function (seg) {
+          const a = seg[0], b = seg[1];
+          const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const n = Math.max(1, Math.round(len / 4));
+          for (let k = 0; k < n; k++) {
+            const t = k / n;
+            const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+            samples.push({
+              x: x, z: z, s: dist + len * t, g: preFlatGround(x, z),
+              bridge: !!(CC.coast && CC.coast.onBridge && CC.coast.onBridge(x, z, 1))
+            });
+          }
+          dist += len;
+        });
+        const lastPt = pts[pts.length - 1];
+        samples.push({ x: lastPt[0], z: lastPt[1], s: dist, g: preFlatGround(lastPt[0], lastPt[1]), bridge: false });
+        for (let pass = 0; pass < 2; pass++) {
+          const src = samples.map(function (sm) { return sm.g; });
+          samples.forEach(function (sm, i) {
+            let sum = 0, cnt = 0;
+            for (let k = i - 2; k <= i + 2; k++) {
+              const j = Math.max(0, Math.min(samples.length - 1, k));
+              if (!samples[j].bridge) { sum += src[j]; cnt++; }
+            }
+            if (cnt) sm.g = sum / cnt;
+          });
+        }
+        const prof = { road: road, width: road.width || 10, samples: samples, segs: segs };
+        profiles.push(prof);
+      });
+      // Junction grade sharing: where roads cross (or a hairpin meets
+      // itself), give both profiles the same elevation at the meeting
+      // samples, then re-smooth the approaches. Without this the two
+      // independently-smoothed grades disagree by ~1 m at the junction
+      // and the higher grade pokes through the lower road's pavement.
+      {
+        const tmpBuckets = new Map();
+        profiles.forEach(function (prof) {
+          prof.samples.forEach(function (sm) {
+            const key = cellKey(sm.x, sm.z);
+            let arr = tmpBuckets.get(key);
+            if (!arr) { arr = []; tmpBuckets.set(key, arr); }
+            arr.push({ prof: prof, sm: sm });
+          });
+        });
+        const adjust = new Map();
+        const addAdj = function (sm, v) {
+          const e = adjust.get(sm) || { sum: 0, n: 0 };
+          e.sum += v; e.n++;
+          adjust.set(sm, e);
+        };
+        profiles.forEach(function (prof) {
+          prof.samples.forEach(function (sm) {
+            const cx = Math.floor(sm.x / CELL), cz = Math.floor(sm.z / CELL);
+            for (let gx = cx - 1; gx <= cx + 1; gx++) {
+              for (let gz = cz - 1; gz <= cz + 1; gz++) {
+                const arr = tmpBuckets.get(gx + ',' + gz);
+                if (!arr) continue;
+                for (const other of arr) {
+                  if (other.sm === sm) continue;
+                  if (other.prof === prof && Math.abs(other.sm.s - sm.s) < 40) continue;
+                  if (Math.hypot(sm.x - other.sm.x, sm.z - other.sm.z) >= 14) continue;
+                  const avg = (sm.g + other.sm.g) * 0.5;
+                  addAdj(sm, avg);
+                  addAdj(other.sm, avg);
+                  sm.junction = true;
+                  other.sm.junction = true;
+                }
+              }
+            }
+          });
+        });
+        adjust.forEach(function (e, sm) { sm.g = e.sum / e.n; });
+        // Final smoothing pass (junction samples keep their shared grade).
+        profiles.forEach(function (prof) {
+          const src = prof.samples.map(function (sm) { return sm.g; });
+          prof.samples.forEach(function (sm, i) {
+            if (sm.junction) return;
+            let sum = 0, cnt = 0;
+            for (let k = i - 2; k <= i + 2; k++) {
+              const j = Math.max(0, Math.min(prof.samples.length - 1, k));
+              if (!prof.samples[j].bridge) { sum += src[j]; cnt++; }
+            }
+            if (cnt) sm.g = sum / cnt;
+          });
+        });
+        // Fill the query buckets only now that grades are final.
+        profiles.forEach(function (prof) {
+          prof.samples.forEach(function (sm) {
+            const key = cellKey(sm.x, sm.z);
+            let arr = buckets.get(key);
+            if (!arr) { arr = []; buckets.set(key, arr); }
+            arr.push({ prof: prof, s: sm.s });
+          });
+        });
+      }
+      // Samples are ~4 m apart but not exactly; interpolate by true arc
+      // length (binary search on stored s) or the grade reads from the
+      // wrong station and the corridor stops being level.
+      const sampleAtS = function (prof, s) {
+        const sm = prof.samples;
+        if (!sm.length) return null;
+        if (s <= sm[0].s) return sm[0];
+        let lo = 0, hi = sm.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (sm[mid].s < s) lo = mid + 1; else hi = mid;
+        }
+        const b = sm[lo], a = sm[Math.max(0, lo - 1)];
+        const span = (b.s - a.s) || 1;
+        const t = Math.max(0, Math.min(1, (s - a.s) / span));
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, g: a.g + (b.g - a.g) * t };
+      };
+      const gradeAtS = function (prof, s) {
+        const r = sampleAtS(prof, s);
+        return r ? r.g : null;
+      };
+      const flattenGround = function (x, z, h) {
+        if (inIsland(x, z)) return h;
+        if (CC.coast && CC.coast.onBridge && CC.coast.onBridge(x, z, 1)) return h;
+        const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+        // Collect candidate profiles nearby (remembering each one's nearest
+        // sample station), then project exactly within a +-24 m window of
+        // that station so a hairpin's far arm cannot steal the grade.
+        const candMap = new Map();
+        let nearSample = false;
+        for (let gx = cx - 1; gx <= cx + 1; gx++) {
+          for (let gz = cz - 1; gz <= cz + 1; gz++) {
+            const arr = buckets.get(gx + ',' + gz);
+            if (!arr) continue;
+            for (const cand of arr) {
+              const sm = profSample(cand.prof, cand.s);
+              const d = Math.hypot(x - sm.x, z - sm.z);
+              if (d < 24) nearSample = true;
+              const prev = candMap.get(cand.prof);
+              if (!prev || d < prev.d) candMap.set(cand.prof, { s: cand.s, d: d });
+            }
+          }
+        }
+        if (!nearSample || !candMap.size) return h;
+        // Blend candidate grades distance-weighted: at junctions where two
+        // roads cross, the nearer centreline dominates but the other grade
+        // still feathers in, avoiding a cross-slope step on either road.
+        let sumW = 0, sumH = 0;
+        candMap.forEach(function (cand, prof) {
+          let bd = Infinity, bs = cand.s, acc = 0;
+          const s0 = cand.s;
+          for (const seg of prof.segs) {
+            const a = seg[0], b = seg[1];
+            const dx = b[0] - a[0], dz = b[1] - a[1];
+            const l2 = dx * dx + dz * dz || 1e-6;
+            const segLen = Math.sqrt(l2);
+            if (!prof.road.closed && (acc + segLen < s0 - 24 || acc > s0 + 24)) { acc += segLen; continue; }
+            let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2;
+            t = Math.max(0, Math.min(1, t));
+            const px = a[0] + dx * t, pz = a[1] + dz * t;
+            const d = Math.hypot(x - px, z - pz);
+            if (d < bd) { bd = d; bs = acc + segLen * t; }
+            acc += segLen;
+          }
+          // Flat well beyond the pavement/shoulder/guardrail line (+8 m):
+          // terrain triangles near the edge must have all vertices inside
+          // the flat zone or they slice up through the pavement (green
+          // patches at crests). Blend out over the next 6 m.
+          const halfW = (prof.width || 10) * 0.5 + 8;
+          if (bd >= halfW + 6) return;
+          const grade = gradeAtS(prof, bs);
+          if (grade == null) return;
+          const t = bd <= halfW ? 1 : 1 - (bd - halfW) / 6;
+          const w = t * t * (3 - 2 * t);
+          const candH = h + (grade - h) * w;
+          const weight = w / (1 + bd);
+          sumW += weight;
+          sumH += candH * weight;
+        });
+        return sumW > 0 ? sumH / sumW : h;
+      };
+      function profSample(prof, s) {
+        const r = sampleAtS(prof, s);
+        return r || { x: 0, z: 0 };
+      }
+      if (profiles.length) {
+        CC.groundHeightAt = function (x, z) { return flattenGround(x, z, preFlatGround(x, z)); };
+        CC.heightAt = function (x, z) {
+          const base = preFlatHeight(x, z);
+          if (inIsland(x, z)) return base;
+          return base + (CC.groundHeightAt(x, z) - preFlatGround(x, z));
+        };
+        CC._roadFlatteningApplied = true;
+      }
+    } catch (err) { /* road flattening is best-effort */ }
     CC._mapElevationApplied = true;
   };
 
@@ -643,7 +932,8 @@
   });
 
   function groundY(x, z) {
-    return CC.heightAt ? CC.heightAt(x, z) : 0;
+    const a = CC.heightAt ? CC.heightAt(x, z) : 0;
+    return CC.meshAwareGround ? CC.meshAwareGround(x, z, a) : a;
   }
 
   function material(color, opts) {

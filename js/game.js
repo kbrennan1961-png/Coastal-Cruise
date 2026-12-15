@@ -2130,8 +2130,15 @@
     if (Game.ride) finishAmusementRide(Game.vehicles.pedestrian);
     selectVehicle('pedestrian', { x: spawn.x, z: spawn.z, h: spawn.heading, s: 0 });
     if (CC.NPCSystem && CC.NPCSystem.clearWanted) CC.NPCSystem.clearWanted();
+    // Booking and hospital both cost the player $100 (or whatever cash is
+    // on hand when the balance is lower).
+    let fineNote = '';
+    if ((kind === 'busted' || kind === 'wasted') && CC.CrimeSystem && CC.CrimeSystem.chargeFine) {
+      const taken = CC.CrimeSystem.chargeFine(100);
+      if (taken > 0) fineNote = ' $' + taken + ' deducted.';
+    }
     bigMessage(title, kind, 3.4);
-    toast(detail, 4.2);
+    toast(detail + fineNote, 4.2);
   }
 
   Game.busted = function () {
@@ -4110,6 +4117,15 @@
     const heading = old && old.heading != null ? old.heading : 0;
     const dest = { x: U.clamp(wp.x, C.WORLD.minX, C.WORLD.maxX), z: U.clamp(wp.z, C.WORLD.minZ, C.WORLD.maxZ) };
     if (!selectVehicle('pedestrian', { x: dest.x, z: dest.z, h: heading, s: 0 })) return false;
+    // Teleport lands on TOP of the terrain anywhere (hilltops included),
+    // never buried under a mesh/hill whose analytic height differs.
+    const ped = Game.vehicles.pedestrian;
+    if (ped) {
+      const gy = CC.heightAt(dest.x, dest.z);
+      const topY = CC.meshAwareGround ? CC.meshAwareGround(dest.x, dest.z, gy) : gy;
+      ped.pos.y = Math.max(gy, topY);
+      if (ped.group) ped.group.position.copy(ped.pos);
+    }
     if (Game.mapOpen) toggleFullMap(false);
     clearWaypoint(true);
     Game.camMode = 0;

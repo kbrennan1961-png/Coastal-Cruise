@@ -244,16 +244,27 @@
       onBridge: baseCoast.onBridge,
       isWater: function (x, z) {
         if (onIsland(x, z)) return false;
+        // Editor land wins over the northern-sea blanket: when the original
+        // coast carries the terrain-area/elevation land patches, their dry
+        // verdict stands (expanded-section land+hills stay dry).
+        var orig = originalIsWater(x, z);
+        if (!orig && (baseCoast._elevationLandPatched || baseCoast._terrainAreaPatched)) return false;
         // Extra north + east gridded extension is open sea, not empty land.
         var A = (CC.C && CC.C.ASSET_WORLD) || null;
         if (A && (x < A.minX || x > A.maxX || z < A.minZ || z > A.maxZ)) return true;
         // The open sea north of the mainland, between it and the island.
         if (z < -360) return true;
-        return originalIsWater(x, z);
+        return orig;
       },
       distanceToWater: function (x, z) {
         var own = islandDistanceToWater(x, z);
         if (onIsland(x, z)) return own;
+        // Editor land (terrain polygons + raised hills rasterized into the
+        // terrain-type grid) is dry: report a positive land distance there
+        // instead of the northern-sea island distance.
+        if (CC.editorTerrainTypeAt && CC.editorTerrainTypeAt(x, z) === 1) {
+          return Math.max(originalDistanceToWater(x, z), 2);
+        }
         // In the northern sea, distance is measured from the island shore.
         if (z < -360) return own;
         var other = originalDistanceToWater(x, z);

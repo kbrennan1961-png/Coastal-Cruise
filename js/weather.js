@@ -93,7 +93,7 @@
       scene.add(this.moonLight);
 
       // Stars (only visible at night).
-      const starCount = 260;
+      const starCount = 140;
       const starPos = new Float32Array(starCount * 3);
       for (let i = 0; i < starCount; i++) {
         const a = Math.random() * Math.PI * 2;
@@ -106,7 +106,7 @@
       const starGeo = new THREE.BufferGeometry();
       starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
       this.starMat = new THREE.PointsMaterial({
-        color: 0xeaf4ff, size: 1.8, sizeAttenuation: false,
+        color: 0xeaf4ff, size: 1.4, sizeAttenuation: false,
         transparent: true, opacity: 0, depthWrite: false, fog: false
       });
       this.stars = new THREE.Points(starGeo, this.starMat);
@@ -300,7 +300,7 @@
       this.sunDisc.visible = sunY > -0.05;
 
       this.stars.position.set(px, 0, pz);
-      this.starMat.opacity = this.night * (1 - this.rain * 0.8);
+      this.starMat.opacity = this.night * (1 - this.rain * 0.8) * 0.55;
       this.stars.visible = this.starMat.opacity > 0.02;
 
       // Clouds drift overhead, blown along a little faster during a storm.

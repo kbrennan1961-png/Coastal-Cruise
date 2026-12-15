@@ -79,7 +79,7 @@
     '    vec2 cell = floor(dir.xz / max(dir.y, 0.02) * 55.0);',
     '    float hsh = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);',
     '    float tw = 0.55 + 0.45 * sin(uTime * 2.6 + hsh * 45.0);',
-    '    col += vec3(0.82, 0.87, 1.0) * step(0.982, hsh) * tw * uNightAmt * 0.9;',
+    '    col += vec3(0.82, 0.87, 1.0) * step(0.993, hsh) * tw * uNightAmt * 0.45;',
     '  }',
     '  vec3 moonDir = normalize(vec3(-0.35, 0.55, -0.45));',
     '  float md = dot(dir, moonDir);',
