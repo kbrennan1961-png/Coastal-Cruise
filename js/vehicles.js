@@ -1265,10 +1265,37 @@
             if (Math.abs(cand - ground) <= 2.0) ground = cand;
           }
         }
-        // Tunnel exception: an entity already underground (portal/elevator
-        // entry) grounds on the missile-city floor, not the island surface.
+        // Four-wheel planting: sample the ground under each wheel patch and
+        // ground on their average, so front AND back wheels sit on the road
+        // over crests/slopes instead of the body staying level on a centre
+        // sample (downhill wheels floating, uphill wheels buried).
         const tunGround = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
-        const groundY = tunGround != null ? tunGround + spec.wheelRadius : ground;
+        const wb = Math.max(1.6, (spec.length || 4.6) * 0.64);
+        const track = Math.max(0.9, (spec.width || 1.8) * 0.8);
+        const hAt = (x, z) => {
+          const t = CC.tunnelGroundAt && CC.tunnelGroundAt(x, z, this.pos.y);
+          if (t != null) return t;
+          const analytic = CC.underpassVehicleHeightAt
+            ? CC.underpassVehicleHeightAt(x, z, this.heading, 0)
+            : CC.heightAt(x, z);
+          if (CC.roadMeshGround && (surface === 'paved' || surface === 'gravel' || surface === 'dirt')) {
+            return CC.roadMeshGround(x, z, analytic, surface);
+          }
+          if (CC.meshAwareGround && !(CC.inUnderpassZone && CC.inUnderpassZone(x, z))) {
+            return CC.meshAwareGround(x, z, analytic);
+          }
+          return analytic;
+        };
+        const fx2 = fwd.x * wb * 0.5, fz2 = fwd.z * wb * 0.5;
+        const rx2 = right.x * track * 0.5, rz2 = right.z * track * 0.5;
+        const hFL = hAt(this.pos.x + fx2 - rx2, this.pos.z + fz2 - rz2);
+        const hFR = hAt(this.pos.x + fx2 + rx2, this.pos.z + fz2 + rz2);
+        const hRL = hAt(this.pos.x - fx2 - rx2, this.pos.z - fz2 - rz2);
+        const hRR = hAt(this.pos.x - fx2 + rx2, this.pos.z - fz2 + rz2);
+        let groundY = tunGround != null ? tunGround + spec.wheelRadius : ground;
+        if (surface !== 'water') {
+          groundY = (hFL + hFR + hRL + hRR) * 0.25 + spec.wheelRadius;
+        }
         if (this.pos.y <= groundY + 0.06) {
           if (this.airborne && this.vy < -6 && world && world.particles) {
             world.particles.spawn(this.pos.x, groundY, this.pos.z, 8, 0xe8d4a2, 0.7);
@@ -1289,35 +1316,11 @@
           if (here - ahead > 0.55) { this.vy = (here - ahead) * 2.6; this.airborne = true; }
         }
 
-        // Four-point terrain alignment: sample the ground under each wheel
-        // patch so the body pitches/rolls with slopes and hills instead of
-        // clipping a hillside with the downhill wheels. Targets are damped
-        // in syncMesh; airborne resets them to zero.
+        // Pitch/roll targets from the wheel samples (damped in syncMesh;
+        // airborne resets them to zero).
         if (!this.airborne) {
-          const wb = Math.max(1.6, (spec.length || 4.6) * 0.64);
-          const track = Math.max(0.9, (spec.width || 1.8) * 0.8);
-          const hAt = (x, z) => {
-            const t = CC.tunnelGroundAt && CC.tunnelGroundAt(x, z, this.pos.y);
-            if (t != null) return t;
-            const analytic = CC.underpassVehicleHeightAt
-              ? CC.underpassVehicleHeightAt(x, z, this.heading, 0)
-              : CC.heightAt(x, z);
-            if (CC.roadMeshGround && (surface === 'paved' || surface === 'gravel' || surface === 'dirt')) {
-              return CC.roadMeshGround(x, z, analytic, surface);
-            }
-            if (CC.meshAwareGround && !(CC.inUnderpassZone && CC.inUnderpassZone(x, z))) {
-              return CC.meshAwareGround(x, z, analytic);
-            }
-            return analytic;
-          };
-          const fx2 = fwd.x * wb * 0.5, fz2 = fwd.z * wb * 0.5;
-          const rx2 = right.x * track * 0.5, rz2 = right.z * track * 0.5;
-          const hFL = hAt(this.pos.x + fx2 - rx2, this.pos.z + fz2 - rz2);
-          const hFR = hAt(this.pos.x + fx2 + rx2, this.pos.z + fz2 + rz2);
-          const hRL = hAt(this.pos.x - fx2 - rx2, this.pos.z - fz2 - rz2);
-          const hRR = hAt(this.pos.x - fx2 + rx2, this.pos.z - fz2 + rz2);
-          this._terrainPitch = U.clamp(-Math.atan2((hFL + hFR) * 0.5 - (hRL + hRR) * 0.5, wb), -0.35, 0.35);
-          this._terrainRoll = U.clamp(Math.atan2((hFR + hRR) * 0.5 - (hFL + hRL) * 0.5, track), -0.35, 0.35);
+          this._terrainPitch = U.clamp(-Math.atan2((hFL + hFR) * 0.5 - (hRL + hRR) * 0.5, wb), -0.45, 0.45);
+          this._terrainRoll = U.clamp(Math.atan2((hFR + hRR) * 0.5 - (hFL + hRL) * 0.5, track), -0.45, 0.45);
         } else {
           this._terrainPitch = 0;
           this._terrainRoll = 0;

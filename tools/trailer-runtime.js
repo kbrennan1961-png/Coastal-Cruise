@@ -125,10 +125,12 @@
   }
 
   function inputFor(v) {
-    if (!T.active) return originalRead ? originalRead({}, v) : makeInput();
+    if (!T.active) return originalRead ? originalRead({}, v) : (G.readInput ? G.readInput({}, v) : makeInput());
     if (T.mode === 'ground') return groundInput(v);
     if (T.mode === 'air') return airInput(v);
-    return makeInput(T.manual);
+    if (T.manual) return makeInput(T.manual);
+    // When T.active is true but mode is unset, use player input.
+    return originalRead ? originalRead({}, v) : makeInput();
   }
 
   function wait(ms) {

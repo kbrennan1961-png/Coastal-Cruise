@@ -737,6 +737,7 @@
     updateSearchlights(time);
     updateMissileCity(time);
     updateDeepWaterPort(time);
+    updateSmugglingRun(time);
     // Waving flags: a travelling wave across each flag's vertices.
     for (var fi = 0; fi < DC_FLAGS.length; fi++) {
       var fg = DC_FLAGS[fi];
@@ -1906,7 +1907,7 @@
     var metal = mat(0x8b9295, { metalness: 0.5, roughness: 0.6 });
     var darkMetal = mat(0x4a5154);
     var containerColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0x8a5a9c];
-    var anim = { boats: [], jeeps: [], platoons: [], workers: [], missile: null };
+    var anim = { boats: [], jeeps: [], platoons: [], workers: [], missile: null, runwayLights: [] };
     // Road, lights and pipelines stay in world space (they connect to the
     // eastern tunnel); everything else rotates with the facility.
     var roadG = new THREE.Group();
@@ -2015,7 +2016,8 @@
       return s;
     }
     g.add(dockedShip(px - half - 8, pz - 28, 'container'));
-    g.add(dockedShip(px - half - 8, pz + 24, 'tanker'));
+    // (The static tanker berth is replaced by the long fuel pier below,
+    // served by moving tankers on the transit route.)
 
     // IRGC armed speedboat fleet on a floating dock.
     g.add(boxMesh(4, 0.6, 40, darkMetal, px - half - 14, 0.4, pz + 62));
@@ -2124,6 +2126,121 @@
         roadG.add(lampHead);
       });
     }
+
+    // Long tanker pier (world space, extends east from the quay into open
+    // water): deck on pilings, bollards, lamps and fuel loading arms on
+    // the south face where tankers berth to offload fuel.
+    (function buildTankerPier() {
+      var deckX0 = 408, deckX1 = 578, deckZ = -1876, deckTop = gy + 1.4;
+      var deck = new THREE.Mesh(new THREE.BoxGeometry(deckX1 - deckX0, 1.3, 14), conc);
+      deck.position.set((deckX0 + deckX1) / 2, deckTop - 0.65, deckZ);
+      deck.castShadow = true; deck.receiveShadow = true;
+      roadG.add(deck);
+      var pileMat = mat(0x4a3f34, { roughness: 0.9 });
+      for (var px2 = deckX0 + 6; px2 <= deckX1 - 4; px2 += 15) {
+        [-6, 6].forEach(function (oz) {
+          var pile = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 8, 8), pileMat);
+          pile.position.set(px2, deckTop - 4.2, deckZ + oz);
+          roadG.add(pile);
+        });
+        // South fender piles where tankers tie up.
+        var fender = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.4, 1.4), pileMat);
+        fender.position.set(px2, deckTop - 1.6, deckZ - 7.6);
+        roadG.add(fender);
+      }
+      for (var bx2 = deckX0 + 10; bx2 <= deckX1 - 6; bx2 += 22) {
+        var bol2 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 1.4, 8), darkMetal);
+        bol2.position.set(bx2, deckTop + 0.7, deckZ + 5.5);
+        roadG.add(bol2);
+      }
+      // Lamps along the north edge.
+      for (var lx2 = deckX0 + 14; lx2 <= deckX1 - 10; lx2 += 44) {
+        var lp2 = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 6, 6), darkMetal);
+        lp2.position.set(lx2, deckTop + 3, deckZ + 6);
+        roadG.add(lp2);
+        var lh = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.4, 0.5),
+          new THREE.MeshBasicMaterial({ color: 0xffd98a }));
+        lh.position.set(lx2, deckTop + 6.1, deckZ + 5.2);
+        roadG.add(lh);
+      }
+      // Fuel loading arms reaching south over the tanker berth.
+      [448, 498, 548].forEach(function (ax) {
+        var riser = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 6, 8), mat(0xb0503a, { metalness: 0.4 }));
+        riser.position.set(ax, deckTop + 3, deckZ - 6.2);
+        riser.castShadow = true;
+        roadG.add(riser);
+        var boom = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 10), mat(0xb0503a, { metalness: 0.4 }));
+        boom.position.set(ax, deckTop + 5.2, deckZ - 10.5);
+        boom.rotation.x = 0.42;
+        roadG.add(boom);
+        var hose = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 3.2, 6), darkMetal);
+        hose.position.set(ax, deckTop + 3.4, deckZ - 14.2);
+        roadG.add(hose);
+      });
+      // Breast dolphin clusters at the pier head.
+      [-12, 0, 12].forEach(function (oz) {
+        var dol = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 9, 8), pileMat);
+        dol.position.set(deckX1 + 2, deckTop - 3.4, deckZ + oz);
+        roadG.add(dol);
+      });
+      if (CC.World) {
+        CC.World.obstacles = CC.World.obstacles || [];
+        for (var ox2 = deckX0 + 8; ox2 <= deckX1; ox2 += 17) {
+          CC.World.obstacles.push({ x: ox2, z: deckZ, r: 8, y: 0, type: 'tanker pier' });
+        }
+        CC.World.noBoatZones = CC.World.noBoatZones || [];
+        CC.World.noBoatZones.push({ x: (deckX0 + deckX1) / 2, z: deckZ - 6, hw: 95, hz: 20, label: 'TANKER PIER' });
+      }
+      CC.World.tankerPier = { x0: deckX0, x1: deckX1, z: deckZ, berth: { x: 490, z: -1890 } };
+    })();
+
+    // East-west airstrip on the terminal gravel (world space), used by the
+    // smuggler Cessna to land and pick up contraband. White edge lines and
+    // centre dashes; sequenced blue lights on both edges (chased in
+    // updateDeepWaterPort).
+    (function buildTerminalAirstrip() {
+      var SX0 = 278, SX1 = 392, SZ = -1870, SY = gy + 0.15;
+      var len = SX1 - SX0, cxm = (SX0 + SX1) / 2;
+      var deck = new THREE.Mesh(new THREE.BoxGeometry(len, 0.3, 18),
+        mat(0x2e3236, { roughness: 0.95 }));
+      deck.position.set(cxm, SY - 0.15, SZ);
+      deck.receiveShadow = true;
+      roadG.add(deck);
+      var paintMat = new THREE.MeshBasicMaterial({ color: 0xf2f2ea });
+      [-8.2, 8.2].forEach(function (oz) {
+        var edge = new THREE.Mesh(new THREE.BoxGeometry(len - 1, 0.06, 0.7), paintMat);
+        edge.position.set(cxm, SY + 0.04, SZ + oz);
+        roadG.add(edge);
+      });
+      for (var dx2 = SX0 + 8; dx2 < SX1 - 6; dx2 += 12) {
+        var dash = new THREE.Mesh(new THREE.BoxGeometry(6, 0.06, 0.55), paintMat);
+        dash.position.set(dx2, SY + 0.05, SZ);
+        roadG.add(dash);
+      }
+      [SX0 + 3.5, SX1 - 3.5].forEach(function (tx) {
+        [-5.4, -1.8, 1.8, 5.4].forEach(function (oz) {
+          var bar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 1.1), paintMat);
+          bar.position.set(tx, SY + 0.05, SZ + oz);
+          roadG.add(bar);
+        });
+      });
+      // Moving blue edge lights: a chase head runs east->west along both sides.
+      var dimB = new THREE.Color(0x0b2c4d), litB = new THREE.Color(0x5fc4ff);
+      var li = 0;
+      for (var lx3 = SX0 + 2; lx3 <= SX1 - 2; lx3 += 10, li++) {
+        [-9.8, 9.8].forEach(function (oz) {
+          var post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 0.7, 6), darkMetal);
+          post.position.set(lx3, SY + 0.35, SZ + oz);
+          roadG.add(post);
+          var lm = new THREE.MeshBasicMaterial({ color: dimB.clone() });
+          var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), lm);
+          bulb.position.set(lx3, SY + 0.85, SZ + oz);
+          roadG.add(bulb);
+          anim.runwayLights.push({ mat: lm, i: li, dim: dimB, lit: litB });
+        });
+      }
+      CC.World.islandStrip = { x: cxm, z: SZ, y: SY, x0: SX0, x1: SX1, w: 18 };
+    })();
 
     // Amber floodlight towers.
     [[px - 40, pz - 50], [px + 30, pz - 30], [px + 30, pz + 30], [px - 30, pz + 50]].forEach(function (q) {
@@ -2265,6 +2382,21 @@
       bt.group.rotation.z = Math.cos(time * 1.1 + bt.phase) * 0.05;
     }
     var loop = { x0: px - 62, x1: px + 62, z0: pz - 62, z1: pz + 62 };
+    // Airstrip blue-light chase along both edges.
+    if (anim.runwayLights && anim.runwayLights.length) {
+      var nL = 0;
+      for (var li2 = 0; li2 < anim.runwayLights.length; li2++) {
+        if (anim.runwayLights[li2].i > nL) nL = anim.runwayLights[li2].i;
+      }
+      nL += 1;
+      var head = ((time % 2.2) / 2.2) * nL;
+      for (var li3 = 0; li3 < anim.runwayLights.length; li3++) {
+        var bl3 = anim.runwayLights[li3];
+        var dd = (head - bl3.i + nL) % nL;
+        var bb = dd < 0.7 ? 1 : Math.max(0, 1 - (dd - 0.7) / 2.2);
+        bl3.mat.color.copy(bl3.dim).lerp(bl3.lit, bb);
+      }
+    }
     // Jeep patrols.
     for (var j = 0; j < anim.jeeps.length; j++) {
       var jp = anim.jeeps[j];
@@ -2328,6 +2460,458 @@
     }
   }
 
+  /* ---------- smuggling run: Cessna, bales, retrieval boats ----------
+     Cycle: take off from the mainland airport (runway at the airport zone),
+     fly low to Neon City island, orbit it 3 times while the island loads
+     bales, return and slow to a low pass 5 m over the water near Beacon
+     Seafood to drop them, land back at the airport, taxi back, wait two
+     minutes on the ground, and go again. Beacon dock boats recover the
+     bales from the water between drops. */
+  var SMUGGLE = null;
+
+  function smuggleIsWater(x, z) {
+    return (CC.coast && CC.coast.isWater(x, z)) ||
+      (CC.RetroWater && CC.RetroWater.gridSeaAt && CC.RetroWater.gridSeaAt(x, z));
+  }
+  function smuggleFindWater(cx, cz) {
+    for (var r = 0; r <= 160; r += 10) {
+      var steps = Math.max(4, Math.floor(r / 6));
+      for (var i = 0; i < steps; i++) {
+        var a = i / steps * Math.PI * 2;
+        var x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        if (smuggleIsWater(x, z)) return { x: x, z: z };
+      }
+    }
+    return { x: cx, z: cz };
+  }
+  function smuggleWaterY(x, z, t) {
+    return CC.RetroWater ? CC.RetroWater.waterYFor(x, z, t, 0) : 0.25;
+  }
+  function smuggleAngleDelta(a, b) {
+    var d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function buildCessnaModel() {
+    var g = new THREE.Group();
+    g.name = 'SMUGGLER_CESSNA';
+    var white = mat(0xe9eae5, { metalness: 0.3, roughness: 0.5 });
+    var accent = mat(0xc75040, { metalness: 0.3 });
+    var glass = mat(0x9fc4d4, { metalness: 0.4, roughness: 0.15 });
+    var fus = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.8, 8.5, 12), white);
+    fus.rotation.x = Math.PI / 2; fus.castShadow = true;
+    g.add(fus);
+    var nose = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 8), accent);
+    nose.position.z = 4.25;
+    g.add(nose);
+    var wing = boxMesh(11, 0.22, 1.9, white, 0, 1.0, 0.4);   // high wing
+    g.add(wing);
+    g.add(boxMesh(4.6, 0.2, 1.3, white, 0, 0.75, -3.8));      // tailplane
+    g.add(boxMesh(0.22, 2.4, 1.8, accent, 0, 1.7, -4.0));     // fin
+    var canopy = new THREE.Mesh(new THREE.SphereGeometry(0.78, 12, 8), glass);
+    canopy.scale.set(0.9, 0.62, 1.7); canopy.position.set(0, 0.62, 1.5);
+    g.add(canopy);
+    var prop = new THREE.Group();
+    prop.add(boxMesh(0.16, 3.2, 0.1, mat(0x2c3134), 0, 0, 0));
+    prop.add(boxMesh(3.2, 0.16, 0.1, mat(0x2c3134), 0, 0, 0));
+    prop.position.z = 5.0;
+    g.add(prop);
+    var wheelGeo = new THREE.CylinderGeometry(0.44, 0.44, 0.3, 10);
+    var tyre = mat(0x1e2124);
+    [[0, -1.18, 3.1], [-1.25, -1.18, 0.2], [1.25, -1.18, 0.2]].forEach(function (wp) {
+      var w = new THREE.Mesh(wheelGeo, tyre);
+      w.rotation.z = Math.PI / 2;
+      w.position.set(wp[0], wp[1], wp[2]);
+      g.add(w);
+    });
+    // Cargo bales slung under the belly, revealed as the island loads them.
+    var belly = new THREE.Group();
+    var bellyBales = [];
+    for (var i = 0; i < 6; i++) {
+      var bale = makeSmuggleBale(i % 2 === 0 ? 'cocaine' : 'weed', 0.85);
+      bale.position.set(i % 2 === 0 ? -0.55 : 0.55, -1.45, -1.6 + Math.floor(i / 2) * 1.7);
+      bale.rotation.y = Math.PI / 2;
+      bale.visible = false;
+      belly.add(bale);
+      bellyBales.push(bale);
+    }
+    g.add(belly);
+    g.rotation.order = 'YXZ';
+    return { group: g, prop: prop, bellyBales: bellyBales };
+  }
+
+  function makeSmuggleBale(kind, scale) {
+    var b = new THREE.Group();
+    var col = kind === 'cocaine' ? 0xe8e2d4 : 0x51683c;
+    var main = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.75, 1.05), mat(col, { roughness: 0.85 }));
+    main.castShadow = true;
+    b.add(main);
+    var strapMat = mat(kind === 'cocaine' ? 0x8a7a5c : 0x33402a);
+    [-0.6, 0.6].forEach(function (ox) {
+      var strap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.8, 1.1), strapMat);
+      strap.position.x = ox;
+      b.add(strap);
+    });
+    if (scale && scale !== 1) b.scale.setScalar(scale);
+    return b;
+  }
+
+  function buildRetrieverBoat(colorHex) {
+    var b = new THREE.Group();
+    var hullMat = mat(colorHex, { roughness: 0.6, metalness: 0.2 });
+    var hull = boxMesh(2.4, 1.0, 6.2, hullMat, 0, 0.55, 0);
+    b.add(hull);
+    var bow = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.4, 4), hullMat);
+    bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4;
+    bow.position.set(0, 0.55, 4.1);
+    b.add(bow);
+    b.add(boxMesh(2.0, 0.15, 5.6, mat(0xd9c8a4), 0, 1.1, 0));
+    var cab = boxMesh(1.9, 1.25, 2.1, mat(0xf1eee2), 0, 1.8, -0.4);
+    b.add(cab);
+    b.add(boxMesh(1.95, 0.6, 0.1, mat(0x2e566b), 0, 1.95, 0.68));
+    // Deck stack slots where recovered bales are piled.
+    var deckBales = [];
+    for (var i = 0; i < 3; i++) {
+      var db = makeSmuggleBale(i % 2 === 0 ? 'cocaine' : 'weed', 0.8);
+      db.position.set(0, 1.5 + i * 0.62, -1.9);
+      db.visible = false;
+      b.add(db);
+      deckBales.push(db);
+    }
+    b.rotation.order = 'YXZ';
+    return { group: b, deckBales: deckBales };
+  }
+
+  function buildSmugglingRun(scene) {
+    if (SMUGGLE || !scene) return;
+    var zones = (CC.ImageMap && CC.ImageMap.zones) || {};
+    var az = zones.airport || { x: 20, z: -320 };
+    var bz = zones.beaconSeafood || { x: -300, z: 216 };
+    var runway = { x: az.x, z: az.z - 8 };
+    var runwayY = CC.heightAt ? CC.heightAt(runway.x, runway.z) : 2;
+    var dockEnds = (CC.Details && CC.Details.beaconDockEnds && CC.Details.beaconDockEnds.length)
+      ? CC.Details.beaconDockEnds
+      : [{ x: bz.x - 7, z: bz.z + 47 }, { x: bz.x + 7, z: bz.z + 47 }];
+    var drop = smuggleFindWater(bz.x - 45, bz.z + 95);
+    var cessna = buildCessnaModel();
+    var startX = runway.x - 55;
+    cessna.group.position.set(startX, runwayY + 1.55, runway.z);
+    cessna.group.rotation.y = Math.PI / 2;
+    scene.add(cessna.group);
+    var boats = [];
+    [0x2e7f9c, 0xc75040].forEach(function (col, i) {
+      var rb = buildRetrieverBoat(col);
+      var slot = dockEnds[i % dockEnds.length];
+      rb.group.position.set(slot.x, smuggleWaterY(slot.x, slot.z, 0) + 0.1, slot.z);
+      scene.add(rb.group);
+      boats.push({
+        group: rb.group, deckBales: rb.deckBales,
+        x: slot.x, z: slot.z, heading: Math.PI, state: 'idle',
+        slot: { x: slot.x, z: slot.z }, load: 0, bale: null, phase: i * 2.1
+      });
+    });
+    var strip = (CC.World && CC.World.islandStrip) || { x: 335, z: -1870, y: 2.15, x0: 278, x1: 392 };
+    SMUGGLE = {
+      scene: scene, group: cessna.group, prop: cessna.prop, bellyBales: cessna.bellyBales,
+      boats: boats, bales: [], strip: strip,
+      runway: runway, runwayY: runwayY, drop: drop,
+      state: 'dwell', timer: 16, groundT: 120, speed: 0,
+      heading: Math.PI / 2, pitch: 0, bank: 0,
+      wpIndex: 0, orbitA: 0, orbitTotal: 0, turnT: 0, turnFrom: 0,
+      lastT: -1, delivered: 0, drops: 0
+    };
+  }
+
+  function smuggleSeek(S, wp, speed, dt, altRate) {
+    var p = S.group.position;
+    var dx = wp.x - p.x, dz = wp.z - p.z;
+    var dist = Math.hypot(dx, dz);
+    var desired = Math.atan2(dx, dz);
+    var dh = smuggleAngleDelta(desired, S.heading);
+    S.heading += dh * Math.min(1, dt * 1.6);
+    p.x += Math.sin(S.heading) * speed * dt;
+    p.z += Math.cos(S.heading) * speed * dt;
+    var dy = wp.y - p.y;
+    p.y += Math.max(-altRate * dt, Math.min(altRate * dt, dy));
+    S.pitch = Math.max(-0.22, Math.min(0.3, -dy * 0.012));
+    return dist;
+  }
+
+  function smuggleDropBales(S, time) {
+    var p = S.group.position;
+    var fx = Math.sin(S.heading), fz = Math.cos(S.heading);
+    for (var i = 0; i < 6; i++) {
+      var kind = i % 2 === 0 ? 'cocaine' : 'weed';
+      var mesh = makeSmuggleBale(kind, 1);
+      mesh.position.set(p.x - fx * i * 4, Math.max(1, p.y - 1.6), p.z - fz * i * 4);
+      mesh.rotation.y = S.heading + (i % 2 ? 0.25 : -0.2);
+      S.scene.add(mesh);
+      S.bales.push({
+        mesh: mesh, kind: kind, state: 'fall',
+        vx: fx * S.speed * 0.55, vz: fz * S.speed * 0.55, vy: -1,
+        claimedBy: null, phase: i * 1.7
+      });
+    }
+    S.bellyBales.forEach(function (b) { b.visible = false; });
+    S.drops++;
+  }
+
+  function updateSmugglingRun(time) {
+    var S = SMUGGLE;
+    if (!S) return;
+    var dt = S.lastT < 0 ? 0 : Math.max(0, Math.min(0.05, time - S.lastT));
+    S.lastT = time;
+    var p = S.group.position;
+    var RY = S.runwayY, RW = S.runway;
+    var ORBIT_R = 215, ORBIT_Y = GROUND_Y + 42;
+
+    // --- state machine ---
+    if (S.state === 'dwell') {
+      S.groundT += dt;
+      S.timer -= dt;
+      if (S.timer <= 0) { S.state = 'takeoff'; S.speed = 0; }
+    } else if (S.state === 'takeoff') {
+      S.speed = Math.min(42, S.speed + 13 * dt);
+      p.x += S.speed * dt;
+      p.y = RY + 1.55;
+      S.heading = Math.PI / 2; S.pitch = 0;
+      if (p.x > RW.x + 45) { p.y += 3.5 * dt; S.pitch = 0.2; }
+      if (p.x >= RW.x + 90) { S.state = 'outbound'; S.wpIndex = 0; }
+    } else if (S.state === 'outbound') {
+      var outWps = [
+        { x: RW.x + 170, z: RW.z - 170, y: RY + 58 },
+        { x: ISLAND.x + 340, z: ISLAND.z + 30, y: ORBIT_Y + 8 },
+        { x: ISLAND.x + ORBIT_R, z: ISLAND.z, y: ORBIT_Y }
+      ];
+      S.speed = 44;
+      if (smuggleSeek(S, outWps[S.wpIndex], S.speed, dt, 13) < 28) {
+        S.wpIndex++;
+        if (S.wpIndex >= outWps.length) {
+          S.state = 'orbit'; S.orbitA = 0; S.orbitTotal = 0;
+        }
+      }
+    } else if (S.state === 'orbit') {
+      S.speed = 36;
+      var step = S.speed * dt / ORBIT_R;
+      S.orbitA += step; S.orbitTotal += step;
+      p.x = ISLAND.x + Math.cos(S.orbitA) * ORBIT_R;
+      p.z = ISLAND.z + Math.sin(S.orbitA) * ORBIT_R;
+      p.y += (ORBIT_Y - p.y) * Math.min(1, dt * 1.5);
+      S.heading = Math.atan2(-Math.sin(S.orbitA), Math.cos(S.orbitA));
+      S.bank = -0.42; S.pitch = 0;
+      // Bales are picked up on the ground at the terminal airstrip after
+      // the third orbit, not loaded in flight.
+      if (S.orbitTotal >= Math.PI * 6) { S.state = 'islandApproach'; S.wpIndex = 0; S.bank = 0; }
+    } else if (S.state === 'islandApproach') {
+      // Head for the approach fix west of the terminal airstrip, aligned
+      // eastbound with the strip centreline.
+      var ST = S.strip;
+      S.speed = 30;
+      var apWps = [
+        { x: ST.x - 170, z: ST.z, y: ST.y + 34 },
+        { x: ST.x - 85, z: ST.z, y: ST.y + 13 }
+      ];
+      if (smuggleSeek(S, apWps[S.wpIndex], S.speed, dt, 13) < 20) {
+        S.wpIndex++;
+        if (S.wpIndex >= apWps.length) S.state = 'islandFinal';
+      }
+    } else if (S.state === 'islandFinal') {
+      var ST2 = S.strip;
+      S.speed = Math.max(15, S.speed - 5 * dt);
+      var iDist = smuggleSeek(S, { x: ST2.x - 42, z: ST2.z, y: ST2.y + 1.55 }, S.speed, dt, 8);
+      var iAligned = Math.abs(p.z - ST2.z) < 10;
+      if ((p.x >= ST2.x - 42 && iAligned) || (iDist < 7 && iAligned)) {
+        S.state = 'islandRollout';
+        p.y = ST2.y + 1.55; S.pitch = 0;
+      } else if (p.x > ST2.x1 + 25 || (p.x > ST2.x - 90 && Math.abs(p.z - ST2.z) > 45)) {
+        // Overshot or off-axis: go around and re-join the approach.
+        S.state = 'islandApproach'; S.wpIndex = 0; S.speed = 30;
+      }
+    } else if (S.state === 'islandRollout') {
+      var ST3 = S.strip;
+      S.speed = Math.max(0, S.speed - 9 * dt);
+      p.x += Math.sin(S.heading) * S.speed * dt;
+      p.z += Math.cos(S.heading) * S.speed * dt;
+      p.y = ST3.y + 1.55; S.pitch = 0;
+      if (S.speed <= 0.6) { S.state = 'islandLoad'; S.timer = 18; }
+    } else if (S.state === 'islandLoad') {
+      // On the ground at the terminal: island crews load the bales
+      // (two every six seconds) while the engine idles.
+      S.timer -= dt;
+      var elapsed = 18 - S.timer;
+      var loadedN = Math.min(6, Math.floor(elapsed / 6) * 2);
+      for (var li4 = 0; li4 < S.bellyBales.length; li4++) S.bellyBales[li4].visible = li4 < loadedN;
+      if (S.timer <= 0) {
+        for (var li5 = 0; li5 < S.bellyBales.length; li5++) S.bellyBales[li5].visible = true;
+        S.state = 'islandTakeoff'; S.speed = 0;
+      }
+    } else if (S.state === 'islandTakeoff') {
+      var ST4 = S.strip;
+      S.speed = Math.min(40, S.speed + 13 * dt);
+      p.x += S.speed * dt;
+      p.y = ST4.y + 1.55; S.pitch = 0;
+      S.heading = Math.PI / 2;
+      if (p.x > ST4.x - 12) { p.y += 4 * dt; S.pitch = 0.2; }
+      if (p.x >= ST4.x1 + 18) { S.state = 'return1'; S.wpIndex = 0; }
+    } else if (S.state === 'return1') {
+      var retWps = [
+        { x: S.drop.x - 170, z: S.drop.z, y: 60 },
+        { x: S.drop.x - 60, z: S.drop.z, y: 18 }
+      ];
+      S.speed = Math.max(26, S.speed - 6 * dt);
+      if (smuggleSeek(S, retWps[S.wpIndex], S.speed, dt, 14) < 26) {
+        S.wpIndex++;
+        if (S.wpIndex >= retWps.length) S.state = 'dropRun';
+      }
+    } else if (S.state === 'dropRun') {
+      // Slow to a low pass five metres over the water and drop the load.
+      S.speed = Math.max(13, S.speed - 11 * dt);
+      var dDist = smuggleSeek(S, { x: S.drop.x, z: S.drop.z, y: 5.2 }, S.speed, dt, 9);
+      if (dDist < 13 && Math.abs(p.y - 5.2) < 3.5) {
+        smuggleDropBales(S, time);
+        S.state = 'return2'; S.wpIndex = 0; S.speed = 26;
+      }
+    } else if (S.state === 'return2') {
+      var appWps = [
+        { x: RW.x - 200, z: RW.z, y: RY + 44 },
+        { x: RW.x - 115, z: RW.z, y: RY + 16 }
+      ];
+      S.speed = Math.min(34, S.speed + 8 * dt);
+      if (smuggleSeek(S, appWps[S.wpIndex], S.speed, dt, 15) < 22) {
+        S.wpIndex++;
+        if (S.wpIndex >= appWps.length) S.state = 'final';
+      }
+    } else if (S.state === 'final') {
+      S.speed = Math.max(16, S.speed - 6 * dt);
+      var fDist = smuggleSeek(S, { x: RW.x - 38, z: RW.z, y: RY + 1.55 }, S.speed, dt, 9);
+      var aligned = Math.abs(p.z - RW.z) < 12;
+      if ((p.x >= RW.x - 38 && aligned) || (fDist < 7 && aligned)) {
+        S.state = 'rollout'; S.groundT = 0;
+        p.y = RY + 1.55; S.pitch = 0;
+      } else if (p.x > RW.x + 40 || (p.x > RW.x - 110 && Math.abs(p.z - RW.z) > 55)) {
+        // Overshot or badly off-axis: go around and re-join the approach.
+        S.state = 'return2'; S.wpIndex = 0; S.speed = 30;
+      }
+    } else if (S.state === 'rollout') {
+      S.groundT += dt;
+      S.speed = Math.max(0, S.speed - 10 * dt);
+      p.x += Math.sin(S.heading) * S.speed * dt;
+      p.z += Math.cos(S.heading) * S.speed * dt;
+      p.y = RY + 1.55; S.pitch = 0;
+      if (S.speed <= 0.6) { S.state = 'taxiTurn'; S.turnT = 0; S.turnFrom = S.heading; }
+    } else if (S.state === 'taxiTurn') {
+      S.groundT += dt;
+      S.turnT += dt;
+      var tu = Math.min(1, S.turnT / 1.4);
+      S.heading = S.turnFrom + smuggleAngleDelta(-Math.PI / 2, S.turnFrom) * (tu * tu * (3 - 2 * tu));
+      if (tu >= 1) S.state = 'taxiBack';
+    } else if (S.state === 'taxiBack') {
+      S.groundT += dt;
+      S.speed = 7;
+      p.x += Math.sin(S.heading) * S.speed * dt;
+      p.z += Math.cos(S.heading) * S.speed * dt;
+      p.y = RY + 1.55;
+      if (p.x <= RW.x - 55) { S.state = 'turnEast'; S.turnT = 0; S.turnFrom = S.heading; }
+    } else if (S.state === 'turnEast') {
+      S.groundT += dt;
+      S.turnT += dt;
+      var tu2 = Math.min(1, S.turnT / 1.4);
+      S.heading = S.turnFrom + smuggleAngleDelta(Math.PI / 2, S.turnFrom) * (tu2 * tu2 * (3 - 2 * tu2));
+      if (tu2 >= 1) { S.state = 'dwell'; S.timer = Math.max(0, 120 - S.groundT); }
+    }
+
+    // Apply attitude + prop.
+    if (S.state !== 'orbit') {
+      var wantBank = 0;
+      S.bank += (wantBank - S.bank) * Math.min(1, dt * 2);
+    }
+    S.group.rotation.set(-S.pitch, S.heading, S.bank);
+    var propRate = (S.state === 'dwell' ? 3 : 6 + S.speed * 0.9);
+    S.prop.rotation.z += propRate * dt * 3;
+
+    // --- bales in the water ---
+    for (var bi = 0; bi < S.bales.length; bi++) {
+      var bale = S.bales[bi];
+      if (bale.state !== 'fall' && bale.state !== 'float') continue;
+      var bp = bale.mesh.position;
+      var wy = smuggleWaterY(bp.x, bp.z, time);
+      if (bale.state === 'fall') {
+        bale.vy -= 7 * dt;
+        bp.x += bale.vx * dt; bp.z += bale.vz * dt; bp.y += bale.vy * dt;
+        if (bp.y <= wy + 0.35) { bp.y = wy + 0.35; bale.state = 'float'; }
+      } else {
+        bp.y = wy + 0.32 + Math.sin(time * 2 + bale.phase) * 0.07;
+        bale.mesh.rotation.x = Math.sin(time * 1.7 + bale.phase) * 0.1;
+      }
+    }
+
+    // --- retrieval boats ---
+    for (var bo = 0; bo < S.boats.length; bo++) {
+      var boat = S.boats[bo];
+      var bg = boat.group;
+      bg.position.y = smuggleWaterY(boat.x, boat.z, time) + 0.12 + Math.sin(time * 1.8 + boat.phase) * 0.05;
+      if (boat.state === 'idle') {
+        bg.position.x += (boat.slot.x - bg.position.x) * Math.min(1, dt * 0.5);
+        bg.position.z += (boat.slot.z - bg.position.z) * Math.min(1, dt * 0.5);
+        boat.x = bg.position.x; boat.z = bg.position.z;
+        // Claim the nearest floating bale.
+        var best = null, bestD = 1e9;
+        for (var i2 = 0; i2 < S.bales.length; i2++) {
+          var bl = S.bales[i2];
+          if (bl.state !== 'float' || bl.claimedBy) continue;
+          var dd = Math.hypot(bl.mesh.position.x - boat.x, bl.mesh.position.z - boat.z);
+          if (dd < bestD) { bestD = dd; best = bl; }
+        }
+        if (best) { boat.bale = best; best.claimedBy = boat; boat.state = 'seek'; }
+      } else {
+        var tgt = boat.state === 'seek' && boat.bale
+          ? boat.bale.mesh.position : boat.slot;
+        var bdx = tgt.x - boat.x, bdz = tgt.z - boat.z;
+        var bdist = Math.hypot(bdx, bdz);
+        var bdes = Math.atan2(bdx, bdz);
+        var bdh = smuggleAngleDelta(bdes, boat.heading);
+        boat.heading += bdh * Math.min(1, dt * 2.2);
+        var nx = boat.x + Math.sin(boat.heading) * 8 * dt;
+        var nz = boat.z + Math.cos(boat.heading) * 8 * dt;
+        if (smuggleIsWater(nx, nz)) { boat.x = nx; boat.z = nz; }
+        bg.position.x = boat.x; bg.position.z = boat.z;
+        bg.rotation.y = boat.heading;
+        if (boat.state === 'seek' && boat.bale && bdist < 4) {
+          if (boat.load >= boat.deckBales.length) {
+            // Deck full: leave this bale floating for the next trip.
+            boat.bale.claimedBy = null;
+            boat.bale = null;
+            boat.state = 'return';
+          } else {
+            boat.bale.state = 'loaded';
+            boat.bale.mesh.visible = false;
+            boat.deckBales[boat.load++].visible = true;
+            boat.bale = null;
+            // Chain to the next floating bale if any remain.
+            var nb = null, nd = 1e9;
+            for (var i3 = 0; i3 < S.bales.length; i3++) {
+              var bl2 = S.bales[i3];
+              if (bl2.state !== 'float' || bl2.claimedBy) continue;
+              var d3 = Math.hypot(bl2.mesh.position.x - boat.x, bl2.mesh.position.z - boat.z);
+              if (d3 < nd) { nd = d3; nb = bl2; }
+            }
+            if (nb && boat.load < boat.deckBales.length) { boat.bale = nb; nb.claimedBy = boat; }
+            else boat.state = 'return';
+          }
+        } else if (boat.state === 'return') {
+          if (bdist < 3.5) {
+            boat.state = 'idle';
+            boat.deckBales.forEach(function (db) { db.visible = false; });
+            S.delivered += boat.load;
+            boat.load = 0;
+          }
+        }
+      }
+    }
+  }
+
   function build(scene) {
     if (!scene || built) return;
     built = true;
@@ -2376,6 +2960,8 @@
     buildMissileCity(scene);
     // Deep water port, power plant and missile launch complex east of the island.
     buildDeepWaterPort(scene);
+    // Scripted Cessna smuggling run (airport <-> island <-> Beacon drop).
+    buildSmugglingRun(scene);
 
     // Russian jets on the runway.
     addJet(scene, 'RUSSIAN_JET_A', cx - 45, cz - 12, 0.04);
@@ -2590,7 +3176,9 @@
     groundHeightAt: baseIslandHeight,
     tunnelGroundAt: tunnelGroundAt,
     build: build,
-    applyPatch: applyPatch
+    applyPatch: applyPatch,
+    smuggle: function () { return SMUGGLE; },
+    smuggleUpdate: updateSmugglingRun
   };
   CC.tunnelGroundAt = tunnelGroundAt;
 })();

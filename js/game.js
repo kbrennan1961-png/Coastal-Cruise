@@ -4473,6 +4473,11 @@
       $('surface').textContent = Game.mapOpen ? 'Paused' :
         surface.charAt(0).toUpperCase() + surface.slice(1);
       $('camMode').textContent = Game.camModes[Game.camMode];
+      const coordEl = $('playerCoords');
+      if (coordEl && v && v.pos) {
+        const ct = 'X ' + Math.round(v.pos.x) + ' · Z ' + Math.round(v.pos.z);
+        if (coordEl.textContent !== ct) coordEl.textContent = ct;
+      }
       const padEl = $('padStatus');
       if (padEl) {
         const on = CC.Gamepad.connected;

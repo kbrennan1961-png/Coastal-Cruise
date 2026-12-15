@@ -27,6 +27,7 @@
     site: null,
     trails: [],
     entities: [],
+    workers: [],
     _prepared: false
   });
 
@@ -193,6 +194,70 @@
     return tex;
   }
 
+  function harborSignTexture() {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 160;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0d1116';
+    g.fillRect(0, 0, 1024, 160);
+    g.strokeStyle = '#2ec5e8';
+    g.lineWidth = 5;
+    g.shadowColor = '#2ec5e8';
+    g.shadowBlur = 14;
+    g.strokeRect(10, 10, 1004, 140);
+    g.font = 'bold 72px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.shadowColor = '#ff2e88';
+    g.shadowBlur = 22;
+    g.fillStyle = '#ff77b3';
+    g.fillText('HARBOR MEDIA GROUP', 512, 84);
+    g.shadowBlur = 7;
+    g.fillStyle = '#ffe3f0';
+    g.fillText('HARBOR MEDIA GROUP', 512, 84);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function parkingLotTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 512;
+    const g = c.getContext('2d');
+    const r = CC.rng(9025);
+    g.fillStyle = '#3f4448';
+    g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2600; i++) {
+      const v = 52 + Math.floor(r() * 34);
+      g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 6) + ')';
+      g.fillRect(Math.floor(r() * 512), Math.floor(r() * 512), 2, 2);
+    }
+    // Stall rows along the two long edges (top/bottom of texture).
+    g.strokeStyle = 'rgba(235,235,225,0.85)';
+    g.lineWidth = 3;
+    for (let x = 16; x < 512; x += 42) {
+      g.beginPath(); g.moveTo(x, 6); g.lineTo(x, 92); g.stroke();
+      g.beginPath(); g.moveTo(x, 506); g.lineTo(x, 420); g.stroke();
+    }
+    g.beginPath(); g.moveTo(8, 96); g.lineTo(504, 96); g.stroke();
+    g.beginPath(); g.moveTo(8, 416); g.lineTo(504, 416); g.stroke();
+    // Centre driving lane dashes.
+    g.strokeStyle = 'rgba(240,200,80,0.8)';
+    g.lineWidth = 4;
+    g.setLineDash([26, 20]);
+    g.beginPath(); g.moveTo(10, 256); g.lineTo(502, 256); g.stroke();
+    g.setLineDash([]);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   // ---------- phase 1: summit + plateau (before terrain build) ----------
 
   function findSummit() {
@@ -232,7 +297,9 @@
       const FLAT_R = 21, BLEND_R = 32;
       const baseGround = CC.groundHeightAt;
       const baseHeight = CC.heightAt;
-      const platY = baseGround(site.x, site.z);
+      let platY = baseGround(site.x, site.z);
+      // Lower the hilltop by 8 meters to make room for access roads
+      platY = platY - 8;
       site.y = platY;
       const flatten = function (x, z, h) {
         const d = Math.hypot(x - site.x, z - site.z);
@@ -244,7 +311,102 @@
         }
         return h + (platY - h) * w;
       };
-      CC.groundHeightAt = function (x, z) { return flatten(x, z, baseGround(x, z)); };
+      // Parking terrace carved into the hill on the south (gate) side: a
+      // level pad at the surrounding ground-plane height for the three
+      // level garage. The gate side is forced south in buildTrailsAndForests
+      // so this rectangle always meets the trail end at the compound gate.
+      const terrY = U.clamp(baseGround(site.x, site.z + 66), 2, platY - 30);
+      const terr = { x: site.x, z: site.z + 49, y: terrY, hw: 32, hd: 17 };
+      NE.parkingTerrace = terr;
+      const lotFlatten = function (x, z, h) {
+        const qx = Math.abs(x - terr.x) - terr.hw;
+        const qz = Math.abs(z - terr.z) - terr.hd;
+        const dEdge = Math.max(qx, qz);
+        if (dEdge >= 8) return h;
+        if (dEdge <= 0) return terrY;
+        const t = 1 - dEdge / 8;
+        const w = t * t * (3 - 2 * t);
+        return h + (terrY - h) * w;
+      };
+      // Paved road carved from the bridge west end (188,-648) through the
+      // garage terrace, then continuing west past the garage's south face,
+      // north along the beach/inlet shore, around a gentle curve at
+      // (-198,-353), and south to join the existing town road at
+      // (-173,-256): sample the hill along a smooth curve, then
+      // grade-limit the profile so the incline stays gentle and follows
+      // the hill's contour instead of cutting a straight ramp.
+      const roadCtrl = [
+        { x: 188, z: -648 }, { x: 168, z: -640 }, { x: 148, z: -631 }, { x: 134, z: -620 },
+        { x: 120, z: -646 }, { x: 60, z: -652 }, { x: 0, z: -658 }
+      ];
+      try {
+        for (let wz = -640; wz >= -370; wz -= 45) {
+          const wx = (CC.coast && CC.coast.westLine) ? CC.coast.westLine(wz) + 38 : -240;
+          roadCtrl.push({ x: Math.round(wx), z: wz });
+        }
+      } catch (err2) { /* shore offset is best-effort */ }
+      roadCtrl.push(
+        { x: -198, z: -353 }, { x: -190, z: -310 }, { x: -182, z: -278 }, { x: -173, z: -256 }
+      );
+      NE.garageRoadCtrl = roadCtrl;
+      let roadSamples = [];
+      try {
+        const curvePts = roadCtrl.map(function (p) { return new THREE.Vector3(p.x, 0, p.z); });
+        const roadCurve = new THREE.CatmullRomCurve3(curvePts);
+        const rLen = roadCurve.getLength();
+        const rN = Math.max(6, Math.round(rLen / 6));
+        const spaced = roadCurve.getSpacedPoints(rN);
+        roadSamples = spaced.map(function (p) { return { x: p.x, z: p.z, y: baseGround(p.x, p.z) }; });
+        if (roadSamples.length > 1) {
+          const roadEndY = baseGround(roadCtrl[roadCtrl.length - 1].x, roadCtrl[roadCtrl.length - 1].z);
+          roadSamples[0].y = roadSamples[0].y + 0.6;   // bridge deck end level
+          roadSamples[roadSamples.length - 1].y = roadEndY; // existing-road level at (-173,-256)
+          // Smooth, then clamp the grade (max ~12%) and smooth again.
+          for (let pass = 0; pass < 3; pass++) {
+            for (let i = 1; i < roadSamples.length - 1; i++) {
+              roadSamples[i].y = (roadSamples[i - 1].y + roadSamples[i].y * 2 + roadSamples[i + 1].y) / 4;
+            }
+          }
+          for (let iter = 0; iter < 4; iter++) {
+            for (let i = 1; i < roadSamples.length; i++) {
+              const dSeg = Math.hypot(roadSamples[i].x - roadSamples[i - 1].x, roadSamples[i].z - roadSamples[i - 1].z);
+              const maxStep = Math.max(0.5, dSeg * 0.12);
+              const dy = roadSamples[i].y - roadSamples[i - 1].y;
+              if (dy > maxStep) roadSamples[i].y = roadSamples[i - 1].y + maxStep;
+              else if (dy < -maxStep) roadSamples[i].y = roadSamples[i - 1].y - maxStep;
+            }
+            for (let i = roadSamples.length - 2; i >= 0; i--) {
+              const dSeg2 = Math.hypot(roadSamples[i + 1].x - roadSamples[i].x, roadSamples[i + 1].z - roadSamples[i].z);
+              const maxStep2 = Math.max(0.5, dSeg2 * 0.12);
+              const dy2 = roadSamples[i + 1].y - roadSamples[i].y;
+              if (dy2 > maxStep2) roadSamples[i].y = roadSamples[i + 1].y - maxStep2;
+              else if (dy2 < -maxStep2) roadSamples[i].y = roadSamples[i + 1].y + maxStep2;
+            }
+            roadSamples[0].y = baseGround(roadCtrl[0].x, roadCtrl[0].z) + 0.6;
+            roadSamples[roadSamples.length - 1].y = roadEndY;
+          }
+          for (let i2 = 1; i2 < roadSamples.length - 1; i2++) {
+            roadSamples[i2].y = (roadSamples[i2 - 1].y + roadSamples[i2].y * 2 + roadSamples[i2 + 1].y) / 4;
+          }
+        }
+      } catch (err) { roadSamples = []; }
+      NE.garageRoad = roadSamples;
+      const roadFlatten = function (x, z, h) {
+        if (!roadSamples.length) return h;
+        if (x < -265 || x > 202 || z < -672 || z > -238) return h;
+        let best = null, bestD = 1e9;
+        for (let i = 0; i < roadSamples.length; i++) {
+          const d = Math.hypot(x - roadSamples[i].x, z - roadSamples[i].z);
+          if (d < bestD) { bestD = d; best = roadSamples[i]; }
+        }
+        if (!best || bestD >= 10) return h;
+        if (bestD <= 4.5) return best.y;
+        const t = 1 - (bestD - 4.5) / 5.5;
+        const w = t * t * (3 - 2 * t);
+        return h + (best.y - h) * w;
+      };
+      const applyAll = function (x, z, h) { return roadFlatten(x, z, lotFlatten(x, z, flatten(x, z, h))); };
+      CC.groundHeightAt = function (x, z) { return applyAll(x, z, baseGround(x, z)); };
       CC.heightAt = function (x, z) {
         // Plateau-flatten the ground part and re-add bridge lift computed
         // against the unflattened ground (delta-preservation through the
@@ -255,7 +417,7 @@
         }
         const g0 = baseGround(x, z);
         const lift = CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, g0) : 0;
-        return flatten(x, z, g0) + lift;
+        return applyAll(x, z, g0) + lift;
       };
     } catch (err) { /* plateau is best-effort */ }
   };
@@ -336,7 +498,7 @@
 
   // ---------- compound ----------
 
-  const anim = { beacons: [], searchMats: [], neonMat: null };
+  const anim = { beacons: [], searchMats: [], neonMat: null, extraNeon: [], winMesh: null, winTimer: 0, lampMats: [], elev: null };
 
   function buildCompound(scene) {
     const site = NE.site;
@@ -345,7 +507,8 @@
     g.name = 'PLAYBACK_FM_COMPOUND';
     scene.add(g);
     const cx = site.x, cz = site.z, baseY = site.y;
-    const HW = 23, HD = 17; // fence half extents
+    // Use hill blend radius (32m) so compound matches hilltop size
+    const HW = 32, HD = 32; // fence half extents matching hill blend radius
 
     // Concrete pad over the plateau.
     const pad = new THREE.Mesh(new THREE.BoxGeometry(HW * 2 + 4, 0.35, HD * 2 + 4),
@@ -416,6 +579,34 @@
     postMesh.castShadow = true;
     g.add(postMesh);
 
+    // Worker parking area: spaces along the compound perimeter.
+    const parkMat = new THREE.MeshLambertMaterial({ color: 0x5a5a5a, flatShading: true });
+    const parkSpotSize = 4;
+    const parkSpots = [];
+    // Parking on north side
+    for (let i = -2; i <= 2; i++) {
+      parkSpots.push({ x: cx - HW + i * (parkSpotSize + 1), z: cz + HD + parkSpotSize + 1, rot: 0 });
+    }
+    // Parking on south side
+    for (let i = -2; i <= 2; i++) {
+      parkSpots.push({ x: cx - HW + i * (parkSpotSize + 1), z: cz - HD - parkSpotSize - 1, rot: Math.PI });
+    }
+    // Parking on east side
+    for (let i = -2; i <= 2; i++) {
+      parkSpots.push({ x: cx + HW + parkSpotSize + 1, z: cz - HD + i * (parkSpotSize + 1), rot: Math.PI / 2 });
+    }
+    // Parking on west side
+    for (let i = -2; i <= 2; i++) {
+      parkSpots.push({ x: cx - HW - parkSpotSize - 1, z: cz - HD + i * (parkSpotSize + 1), rot: -Math.PI / 2 });
+    }
+    parkSpots.forEach(function (spot) {
+      const sx = Math.cos(spot.rot) * parkSpotSize, sz = Math.sin(spot.rot) * parkSpotSize;
+      const spotMesh = new THREE.Mesh(new THREE.BoxGeometry(parkSpotSize, 0.1, parkSpotSize), parkMat);
+      spotMesh.position.set(spot.x + sx, groundY(spot.x + sx, spot.z + sz) + 0.03, spot.z + sz);
+      spotMesh.castShadow = true;
+      g.add(spotMesh);
+    });
+
     // Razor wire coils along the top of every run.
     const razorGeo = new THREE.TorusGeometry(0.34, 0.045, 5, 12);
     const razorMats = lam(0xb9c1c6);
@@ -457,6 +648,422 @@
       post.castShadow = true;
       g.add(post);
     });
+
+    // Office building under the compound: four walls at the complex edges
+    // running from the pad down past ground level, so the hilltop station
+    // sits on a tall tower block. Windows are one instanced mesh whose
+    // per-instance colours are randomized after dark (see NE.update).
+    (function buildUnderBuilding() {
+      const wx0 = HW - 2, wz0 = HD - 2;
+      const DEPTH = 42, topY = padY + 0.1, cy = topY - DEPTH / 2;
+      const wallMat = lam(0x979da2);
+      const mkWall = function (w, d, x, z) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, DEPTH, d), wallMat);
+        m.position.set(x, cy, z);
+        m.castShadow = true; m.receiveShadow = true;
+        g.add(m);
+        return m;
+      };
+      mkWall(wx0 * 2 + 1.2, 1.2, cx, cz + wz0);       // south wall
+      mkWall(wx0 * 2 + 1.2, 1.2, cx, cz - wz0);       // north wall
+      mkWall(1.2, wz0 * 2 + 1.2, cx + wx0, cz);       // east wall
+      mkWall(1.2, wz0 * 2 + 1.2, cx - wx0, cz);       // west wall
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (c) {
+        addObstacle(cx + c[0] * wx0, cz + c[1] * wz0, 1.2, 'landmark', padY);
+      });
+      // Window grid on all four faces (sign band skipped on the gate face).
+      const faces = [
+        { rot: 0, axis: 'x', fixed: wz0 + 0.62, gate: gateDir.z > 0 },
+        { rot: Math.PI, axis: 'x', fixed: -(wz0 + 0.62), gate: gateDir.z < 0 },
+        { rot: Math.PI / 2, axis: 'z', fixed: wx0 + 0.62, gate: gateDir.x > 0 },
+        { rot: -Math.PI / 2, axis: 'z', fixed: -(wx0 + 0.62), gate: gateDir.x < 0 }
+      ];
+      const transforms = [];
+      faces.forEach(function (f) {
+        for (let y = topY - 4; y > topY - DEPTH + 3; y -= 3.2) {
+          for (let off = -27.2; off <= 27.2; off += 3.4) {
+            if (f.gate && y > topY - 10.5 && Math.abs(off) < 22) continue; // neon sign band
+            let px, pz;
+            if (f.axis === 'x') { px = cx + off; pz = cz + f.fixed; }
+            else { px = cx + f.fixed; pz = cz + off; }
+            transforms.push({ x: px, y: y, z: pz, rot: f.rot });
+          }
+        }
+      });
+      const winMesh = new THREE.InstancedMesh(
+        new THREE.PlaneGeometry(2.2, 1.6),
+        new THREE.MeshBasicMaterial({ color: 0xffffff }),
+        transforms.length);
+      const dummy2 = new THREE.Object3D();
+      const dayCol = new THREE.Color(0x22303c);
+      transforms.forEach(function (tr, i) {
+        dummy2.position.set(tr.x, tr.y, tr.z);
+        dummy2.rotation.set(0, tr.rot, 0);
+        dummy2.updateMatrix();
+        winMesh.setMatrixAt(i, dummy2.matrix);
+        winMesh.setColorAt(i, dayCol.clone().offsetHSL(0, 0, (rng() - 0.5) * 0.05));
+      });
+      winMesh.instanceMatrix.needsUpdate = true;
+      if (winMesh.instanceColor) winMesh.instanceColor.needsUpdate = true;
+      g.add(winMesh);
+      anim.winMesh = winMesh;
+      anim.winTimer = 0;
+      // Large neon sign on the gate-facing wall.
+      const signMat = new THREE.MeshBasicMaterial({ map: harborSignTexture() });
+      anim.extraNeon.push(signMat);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(44, 7), signMat);
+      if (gateDir.z > 0) { sign.position.set(cx, topY - 6.5, cz + wz0 + 0.85); }
+      else if (gateDir.z < 0) { sign.position.set(cx, topY - 6.5, cz - wz0 - 0.85); sign.rotation.y = Math.PI; }
+      else if (gateDir.x > 0) { sign.position.set(cx + wx0 + 0.85, topY - 6.5, cz); sign.rotation.y = Math.PI / 2; }
+      else { sign.position.set(cx - wx0 - 0.85, topY - 6.5, cz); sign.rotation.y = -Math.PI / 2; }
+      g.add(sign);
+    })();
+
+    // Three-level parking garage on the carved terrace south of the gate.
+    // The dirt trail ends at the gate point on the terrace's north edge, so
+    // trail traffic rolls onto the garage ground floor; an elevator shaft
+    // at the garage's north-west corner lifts people to the station pad.
+    (function buildParkingGarage() {
+      const terr = NE.parkingTerrace || { x: cx, z: cz + 49, y: padY - 40, hw: 32, hd: 17 };
+      const TY = terr.y;
+      const GW = 56, GD = 26, FH = 3.4;
+      const gx = terr.x, gz = terr.z;
+      NE.parkingLot = { x: gx, z: gz, w: GW, d: GD, levels: 3, terraceY: TY };
+      const slabMat = lam(0x8f959a);
+      const fasciaMat = lam(0x5f666d);
+      const floorMat = new THREE.MeshLambertMaterial({ map: parkingLotTexture(), flatShading: true });
+      floorMat.polygonOffset = true; floorMat.polygonOffsetFactor = -1;
+      const colMat = lam(0x7c838a);
+      // Floor slabs: ground (asphalt), L2, L3 and the roof.
+      for (let lvl = 0; lvl <= 3; lvl++) {
+        const y = TY + lvl * FH;
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(GW + 2, 0.35, GD + 2),
+          lvl === 0 ? floorMat : slabMat);
+        slab.position.set(gx, y - 0.05, gz);
+        slab.receiveShadow = true; slab.castShadow = lvl > 0;
+        g.add(slab);
+        if (lvl > 0) {
+          const fascia = new THREE.Mesh(new THREE.BoxGeometry(GW + 2.3, 0.85, GD + 2.3), fasciaMat);
+          fascia.position.set(gx, y - 0.32, gz);
+          fascia.castShadow = true;
+          g.add(fascia);
+          // Painted stall texture on the driving surfaces too.
+          if (lvl < 3) {
+            const surf = new THREE.Mesh(new THREE.BoxGeometry(GW - 3, 0.06, GD - 3), floorMat);
+            surf.position.set(gx, y + 0.16, gz);
+            surf.receiveShadow = true;
+            g.add(surf);
+          }
+        }
+      }
+      const roofY = TY + 3 * FH;
+      // Columns (skip the mid row where ramps run).
+      const colGeo = new THREE.BoxGeometry(0.55, FH * 3, 0.55);
+      for (let px = -GW / 2 + 3; px <= GW / 2 - 2; px += 8) {
+        [-GD / 2 + 1.2, GD / 2 - 1.2].forEach(function (pz) {
+          const col = new THREE.Mesh(colGeo, colMat);
+          col.position.set(gx + px, TY + FH * 1.5, gz + pz);
+          col.castShadow = true;
+          g.add(col);
+          addObstacle(gx + px, gz + pz, 0.7, 'landmark', TY);
+        });
+      }
+      // Roof guard walls.
+      const railMat = lam(0x9aa0a5);
+      const mkRail = function (w, d, x, z) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, 0.3), railMat);
+        m.position.set(x, roofY + 0.65, z);
+        m.castShadow = true;
+        g.add(m);
+      };
+      mkRail(GW, 0.3, gx, gz + GD / 2 - 0.2);
+      mkRail(GW, 0.3, gx, gz - GD / 2 + 0.2);
+      mkRail(0.3, GD, gx - GW / 2 + 0.2, gz);
+      mkRail(0.3, GD, gx + GW / 2 - 0.2, gz);
+      // Internal ramps between levels (west end up, east end up again).
+      const rampMat = lam(0x6e747a);
+      const mkRamp = function (xOff, y0) {
+        const ramp = new THREE.Mesh(new THREE.BoxGeometry(6, 0.3, 17), rampMat);
+        ramp.position.set(gx + xOff, y0 + FH / 2, gz);
+        ramp.rotation.x = (xOff < 0 ? 1 : -1) * Math.atan2(FH, 17);
+        ramp.castShadow = true; ramp.receiveShadow = true;
+        g.add(ramp);
+      };
+      mkRamp(-GW / 2 + 7, TY);
+      mkRamp(GW / 2 - 7, TY + FH);
+      // Parked cars on each level.
+      const carCols = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0xd8d5cc, 0x4a4f55, 0x7a4a6e, 0x2e6e8e];
+      const glassMat = lam(0x22323a);
+      const tyreMat = lam(0x1c1e20);
+      const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10);
+      const mkCar = function (x, y, z, rotY, ci) {
+        const car = new THREE.Group();
+        const bodyM = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.95, 1.95), lam(carCols[ci % carCols.length]));
+        bodyM.position.y = 0.82; bodyM.castShadow = true;
+        car.add(bodyM);
+        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.75, 1.75), glassMat);
+        cab.position.set(-0.2, 1.55, 0); cab.castShadow = true;
+        car.add(cab);
+        [[-1.5, -0.95], [1.5, -0.95], [-1.5, 0.95], [1.5, 0.95]].forEach(function (wp) {
+          const wh = new THREE.Mesh(wheelGeo, tyreMat);
+          wh.rotation.x = Math.PI / 2;
+          wh.position.set(wp[0], 0.42, wp[1]);
+          car.add(wh);
+        });
+        car.position.set(x, y, z);
+        car.rotation.y = rotY;
+        g.add(car);
+      };
+      for (let lvl = 0; lvl < 3; lvl++) {
+        const fy = TY + lvl * FH + 0.2;
+        for (let i = 0; i < 7; i++) {
+          const px = -GW / 2 + 6 + i * 7.5;
+          if (lvl === 0 && px < -GW / 2 + 14) continue;   // west ramp zone
+          if (lvl === 1 && px > GW / 2 - 16) continue;    // east ramp zone
+          mkCar(gx + px, fy, gz - GD / 2 + 3.4, 0, lvl * 3 + i);
+          if (i % 2 === 0) mkCar(gx + px + 2.5, fy, gz + GD / 2 - 3.4, Math.PI, lvl * 5 + i);
+        }
+      }
+      // Corner obstacles so vehicles treat the garage as solid structure.
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (cnr) {
+        addObstacle(gx + cnr[0] * GW / 2, gz + cnr[1] * GD / 2, 1.4, 'landmark', TY);
+      });
+      // Dirt connector from the terrace south edge toward the approaching
+      // trail side: a short ribbon continuing the trail line downhill.
+      const dirtMat = new THREE.MeshLambertMaterial({ map: dirtTexture(), flatShading: true });
+      dirtMat.polygonOffset = true; dirtMat.polygonOffsetFactor = -2; dirtMat.polygonOffsetUnits = -2;
+      const connPts = [];
+      for (let i = 0; i <= 10; i++) connPts.push({ x: gx, z: gz + GD / 2 + i * 4 });
+      buildTrailRibbon(g, connPts, 5, dirtMat);
+
+      // Elevator shaft at the garage north-west corner, rising from the
+      // terrace (ground level) to the station pad, with a bridge landing
+      // through the south gate. The cab (with passengers) ping-pongs.
+      const shaftX = gx - GW / 2 + 3, shaftZ = gz - GD / 2 - 2.5;
+      const botY = TY + 0.3, topY = padY - 0.2;
+      const shaftH = topY - botY;
+      const steelMat2 = lam(0x707880);
+      const glassMat2 = new THREE.MeshLambertMaterial({
+        color: 0x9fd4e8, transparent: true, opacity: 0.32, flatShading: true
+      });
+      const core = new THREE.Mesh(new THREE.BoxGeometry(3.4, shaftH, 3.4), glassMat2);
+      core.position.set(shaftX, botY + shaftH / 2, shaftZ);
+      g.add(core);
+      [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function (cnr) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, shaftH + 2, 0.45), steelMat2);
+        col.position.set(shaftX + cnr[0] * 1.8, botY + shaftH / 2, shaftZ + cnr[1] * 1.8);
+        col.castShadow = true;
+        g.add(col);
+        addObstacle(shaftX + cnr[0] * 1.8, shaftZ + cnr[1] * 1.8, 0.7, 'landmark', botY);
+      });
+      for (let y = botY + 3; y < topY; y += 6) {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.4, 4.1), steelMat2);
+        band.position.set(shaftX, y, shaftZ);
+        g.add(band);
+      }
+      const machineRoom = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 4.4), lam(0x565e66));
+      machineRoom.position.set(shaftX, topY + 1.4, shaftZ);
+      machineRoom.castShadow = true;
+      g.add(machineRoom);
+      // Cab with two passengers (children of the cab, so they ride along).
+      const cab = new THREE.Group();
+      const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(3, 0.25, 3), lam(0x3c4248));
+      cabFloor.position.y = 0.12;
+      cab.add(cabFloor);
+      const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.3, 3.2), lam(0x8b959c));
+      cabRoof.position.y = 3.1;
+      cab.add(cabRoof);
+      const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(2.9, 2.5, 2.9),
+        new THREE.MeshLambertMaterial({ color: 0xbfe6f2, transparent: true, opacity: 0.45, flatShading: true }));
+      cabGlass.position.y = 1.6;
+      cab.add(cabGlass);
+      const mkPassenger = function (lx, lz, shirtCol) {
+        const p = new THREE.Group();
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, 0.35), lam(shirtCol));
+        torso.position.y = 1.15;
+        p.add(torso);
+        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), lam(0xc9a184));
+        hd.position.y = 1.85;
+        p.add(hd);
+        const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.32), lam(0x3c4048));
+        legs.position.y = 0.45;
+        p.add(legs);
+        p.position.set(lx, 0.25, lz);
+        cab.add(p);
+      };
+      mkPassenger(-0.7, 0, 0xb75043);
+      mkPassenger(0.7, 0.3, 0x3f7f9c);
+      cab.position.set(shaftX, botY, shaftZ);
+      g.add(cab);
+      anim.elev = { cab: cab, botY: botY, topY: topY - 3.2 };
+      // Landing bridge from the shaft top into the compound south gate.
+      const bridgeLen = Math.abs((shaftZ) - (cz + HD - 4));
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(4, 0.3, bridgeLen + 6), lam(0x7c838a));
+      bridge.position.set(shaftX, padY + 0.1, (shaftZ + cz + HD - 4) / 2 + 1.5);
+      bridge.castShadow = true; bridge.receiveShadow = true;
+      g.add(bridge);
+      [-1.9, 1.9].forEach(function (off) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.9, bridgeLen + 6), lam(0x565e66));
+        rail.position.set(shaftX + off, padY + 0.7, (shaftZ + cz + HD - 4) / 2 + 1.5);
+        g.add(rail);
+      });
+      NE.elevator = { x: shaftX, z: shaftZ, botY: botY, topY: topY, cab: cab };
+    })();
+
+    // Raised bridge replacing the dirt trail (188,-648) -> (382,-566):
+    // the deck curve is tangent to the carved garage road at the west end
+    // and extends into both banks, so bridge and road line up with no
+    // step or block in the traffic path. Abutments sit UNDER the deck
+    // ends (top below the road surface). Arched midspan clears fishing
+    // boats; guard rails follow the deck contour. The paved road continues
+    // west from the garage along the beach to the town road network.
+    (function buildBridgeAndGarageRoad() {
+      var A = { x: 188, z: -648 }, B = { x: 382, z: -566 };
+      var ctrl = [
+        { x: 158, z: -636 }, { x: 176, z: -645 }, A,
+        { x: 228, z: -661 }, { x: 305, z: -615 }, B, { x: 398, z: -558 }
+      ];
+      var curve = new THREE.CatmullRomCurve3(ctrl.map(function (cp) {
+        return new THREE.Vector3(cp.x, 0, cp.z);
+      }));
+      var NJ = 36;
+      var jpts = curve.getSpacedPoints(NJ);
+      var yW = groundY(ctrl[0].x, ctrl[0].z) + 0.12;
+      var yE = groundY(ctrl[ctrl.length - 1].x, ctrl[ctrl.length - 1].z) + 0.12;
+      var arch = 8;
+      for (var si2 = 0.2; si2 <= 0.8; si2 += 0.05) {
+        var sp2 = curve.getPointAt(si2);
+        var need2 = (groundY(sp2.x, sp2.z) + 11) - (yW + (yE - yW) * si2);
+        arch = Math.max(arch, need2 / Math.sin(Math.PI * si2));
+      }
+      arch = Math.max(8, Math.min(18, arch));
+      var deckTopAt = function (t) { return yW + (yE - yW) * t + arch * Math.sin(Math.PI * t); };
+      var joints = jpts.map(function (pt, i) {
+        var t = i / NJ;
+        return { x: pt.x, y: deckTopAt(t), z: pt.z, t: t };
+      });
+      var tangentAt = function (i) {
+        var a = joints[Math.max(0, i - 1)], b = joints[Math.min(NJ, i + 1)];
+        var dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+        return { x: dx / l, z: dz / l };
+      };
+      var perpAt = function (i) { var tg = tangentAt(i); return { x: -tg.z, z: tg.x }; };
+      var deckMat = lam(0x6a7076);
+      var edgeMat = lam(0x3f4449);
+      var railMat = lam(0xb9c1c6);
+      var pierMat = lam(0x8f959a);
+      var segLenAt = function (i) {
+        var a = joints[i], b = joints[i + 1];
+        return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      };
+      for (var i = 0; i < NJ; i++) {
+        var p0 = joints[i], p1 = joints[i + 1];
+        var pq = perpAt(i);
+        var segLen = segLenAt(i);
+        var mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2, mz = (p0.z + p1.z) / 2;
+        var deck = new THREE.Mesh(new THREE.BoxGeometry(9, 0.85, segLen + 0.5), deckMat);
+        deck.position.set(mx, my - 0.42, mz);
+        deck.lookAt(p1.x, p1.y - 0.42, p1.z);
+        deck.castShadow = true; deck.receiveShadow = true;
+        g.add(deck);
+        [-4.3, 4.3].forEach(function (off) {
+          var beam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.2, segLen + 0.5), edgeMat);
+          beam.position.set(mx + pq.x * off, my - 0.4, mz + pq.z * off);
+          beam.lookAt(p1.x + pq.x * off, p1.y - 0.4, p1.z + pq.z * off);
+          beam.castShadow = true;
+          g.add(beam);
+        });
+      }
+      // Guard rails following the deck contour.
+      [-4.35, 4.35].forEach(function (off) {
+        for (var j = 0; j <= NJ; j++) {
+          var jp = joints[j], pq2 = perpAt(j);
+          var post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 0.18), railMat);
+          post.position.set(jp.x + pq2.x * off, jp.y + 0.57, jp.z + pq2.z * off);
+          post.castShadow = true;
+          g.add(post);
+          if (j < NJ) {
+            var q0 = joints[j], q1 = joints[j + 1];
+            var pq3 = perpAt(j + 1);
+            [1.12, 0.62].forEach(function (rh) {
+              var rail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, segLenAt(j) + 0.25), railMat);
+              rail.position.set((q0.x + q1.x) / 2 + pq2.x * off, (q0.y + q1.y) / 2 + rh, (q0.z + q1.z) / 2 + pq2.z * off);
+              rail.lookAt(q1.x + pq3.x * off, q1.y + rh, q1.z + pq3.z * off);
+              g.add(rail);
+            });
+          }
+        }
+      });
+      // Piers with crossbeams, standing in the water.
+      [0.25, 0.5, 0.75].forEach(function (sf) {
+        var ji = Math.round(sf * NJ);
+        var pc = joints[ji], pq4 = perpAt(ji);
+        [-3.2, 3.2].forEach(function (off) {
+          var pxp = pc.x + pq4.x * off, pzp = pc.z + pq4.z * off;
+          var gy2 = groundY(pxp, pzp) - 2;
+          var top2 = pc.y - 0.85;
+          var hgt = Math.max(2, top2 - gy2);
+          var pile = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.4, hgt, 10), pierMat);
+          pile.position.set(pxp, gy2 + hgt / 2, pzp);
+          pile.castShadow = true;
+          g.add(pile);
+          addObstacle(pxp, pzp, 1.6, 'landmark', gy2);
+        });
+        var beam2 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 9.6), pierMat);
+        beam2.position.set(pc.x, pc.y - 1.25, pc.z);
+        beam2.lookAt(pc.x + pq4.x * 10, pc.y - 1.25, pc.z + pq4.z * 10);
+        beam2.castShadow = true;
+        g.add(beam2);
+      });
+      // Proper abutments: single blocks UNDER each deck end (top flush
+      // with the deck underside, below traffic level), inset from the
+      // deck ends which extend into the banks. Nothing sits on the road.
+      [[0, 1], [NJ, -1]].forEach(function (cfg) {
+        var ji2 = cfg[0];
+        var inward = cfg[1];
+        var tg2 = tangentAt(ji2);
+        var ej = joints[ji2];
+        var acx = ej.x + tg2.x * inward * 1.8, acz = ej.z + tg2.z * inward * 1.8;
+        var baseY = groundY(acx, acz) - 2;
+        var topY = ej.y - 0.85;
+        var ah = Math.max(1.5, topY - baseY);
+        var ab = new THREE.Mesh(new THREE.BoxGeometry(12, ah, 4), pierMat);
+        ab.position.set(acx, baseY + ah / 2, acz);
+        ab.lookAt(acx + tg2.x * inward * 10, baseY + ah / 2, acz + tg2.z * inward * 10);
+        ab.castShadow = true; ab.receiveShadow = true;
+        g.add(ab);
+      });
+      NE.bridge = { ax: A.x, az: A.z, bx: B.x, bz: B.z, deckYMid: deckTopAt(0.5), arch: arch };
+
+      // Paved road on the carved profile: bridge west end -> garage ->
+      // west along the beach/inlet -> curve at (-198,-353) -> south to the
+      // existing town road at (-173,-256).
+      var roadPts = (NE.garageRoad && NE.garageRoad.length)
+        ? NE.garageRoad.map(function (sp) { return { x: sp.x, z: sp.z }; })
+        : (NE.garageRoadCtrl || []).map(function (sp) { return { x: sp.x, z: sp.z }; });
+      if (roadPts.length > 1) {
+        var asphaltMat = lam(0x3f4448);
+        asphaltMat.polygonOffset = true;
+        asphaltMat.polygonOffsetFactor = -2;
+        asphaltMat.polygonOffsetUnits = -2;
+        buildTrailRibbon(g, roadPts, 7.5, asphaltMat);
+        // Register the full road in the road graph (segments rebuild picks
+        // up the junction with the existing town road at its west end).
+        var rLen2 = 0, rCum = [0];
+        for (var ri = 1; ri < roadPts.length; ri++) {
+          rLen2 += Math.hypot(roadPts[ri].x - roadPts[ri - 1].x, roadPts[ri].z - roadPts[ri - 1].z);
+          rCum.push(rLen2);
+        }
+        if (CC.roadDefs) {
+          CC.roadDefs.push({
+            name: 'PLAYBACK FM GARAGE ROAD', type: 'paved', width: 7.5,
+            points: roadPts.map(function (rp) { return [rp.x, rp.z]; }),
+            _length: rLen2, _cum: rCum
+          });
+          if (CC.buildRoadSegments) CC.buildRoadSegments();
+        }
+      }
+    })();
 
     // Lattice tower.
     const tower = new THREE.Group();
@@ -622,6 +1229,132 @@
     return Math.abs(x - c.x) < c.halfW + pad && Math.abs(z - c.z) < c.halfD + pad;
   }
 
+  // ---------- compound workers (animated staff patrolling the fence line) ----------
+
+  const WORKER_SHIRTS = [0x3a6ea5, 0x8a4a3a, 0x4a7a52, 0x6e5a8a, 0xb08850, 0x44484e, 0x2e7a7a, 0x9a6a9a];
+  let workerParts = null;
+
+  function workerLoopPoints(c) {
+    // Perimeter patrol just inside the fence: corners + edge midpoints.
+    const ix = c.halfW - 4, iz = c.halfD - 4;
+    return [
+      { x: c.x - ix, z: c.z - iz }, { x: c.x, z: c.z - iz }, { x: c.x + ix, z: c.z - iz },
+      { x: c.x + ix, z: c.z }, { x: c.x + ix, z: c.z + iz }, { x: c.x, z: c.z + iz },
+      { x: c.x - ix, z: c.z + iz }, { x: c.x - ix, z: c.z }
+    ];
+  }
+
+  function buildWorkers(scene) {
+    NE.workers = [];
+    const c = NE.compound;
+    if (!c || !scene) return;
+    if (!workerParts) {
+      workerParts = {
+        torsoGeo: new THREE.BoxGeometry(0.6, 0.85, 0.4),
+        headGeo: new THREE.SphereGeometry(0.23, 8, 6),
+        limbGeo: new THREE.BoxGeometry(0.16, 0.8, 0.18),
+        hatGeo: new THREE.CylinderGeometry(0.26, 0.28, 0.16, 8),
+        skin: lam(0xc9a184),
+        pants: lam(0x3c4048),
+        hat: lam(0xd8c84a)
+      };
+    }
+    const loop = workerLoopPoints(c);
+    NE._workerLoop = loop;
+    for (let i = 0; i < 8; i++) {
+      const shirt = lam(WORKER_SHIRTS[i % WORKER_SHIRTS.length]);
+      const group = new THREE.Group();
+      const torso = new THREE.Mesh(workerParts.torsoGeo, shirt);
+      torso.position.y = 1.22; torso.castShadow = true;
+      group.add(torso);
+      const head = new THREE.Mesh(workerParts.headGeo, workerParts.skin);
+      head.position.y = 1.82; head.castShadow = true;
+      group.add(head);
+      const hat = new THREE.Mesh(workerParts.hatGeo, workerParts.hat);
+      hat.position.y = 2.0;
+      group.add(hat);
+      const mkLimb = function (x, y, mat) {
+        const pivot = new THREE.Group();
+        pivot.position.set(x, y, 0);
+        const m = new THREE.Mesh(workerParts.limbGeo, mat);
+        m.position.y = -0.4; m.castShadow = true;
+        pivot.add(m); group.add(pivot);
+        return pivot;
+      };
+      const armL = mkLimb(-0.38, 1.55, shirt);
+      const armR = mkLimb(0.38, 1.55, shirt);
+      const legL = mkLimb(-0.16, 0.82, workerParts.pants);
+      const legR = mkLimb(0.16, 0.82, workerParts.pants);
+      const wp = i % loop.length;
+      const dir = rng() < 0.5 ? 1 : -1;
+      const start = loop[wp];
+      const ent = {
+        group: group, armL: armL, armR: armR, legL: legL, legR: legR,
+        x: start.x, z: start.z, heading: 0, speed: 1.1 + rng() * 0.7,
+        phase: rng() * Math.PI * 2, timer: rng() * 3, idle: 0,
+        wp: wp, dir: dir
+      };
+      group.position.set(ent.x, groundY(ent.x, ent.z), ent.z);
+      scene.add(group);
+      NE.workers.push(ent);
+    }
+  }
+
+  function updateWorkers(dt, px, pz) {
+    const loop = NE._workerLoop;
+    if (!loop || !NE.workers.length) return;
+    for (let wi = 0; wi < NE.workers.length; wi++) {
+      const w = NE.workers[wi];
+      const dxP = w.x - px, dzP = w.z - pz;
+      const vis = (dxP * dxP + dzP * dzP) < 260 * 260;
+      if (w.group.visible !== vis) w.group.visible = vis;
+      if (!vis) continue;
+      let moving = false;
+      if (w.idle > 0) {
+        w.idle -= dt;
+        if (w.idle <= 0) {
+          // Head for the next patrol point once the pause ends.
+          if (rng() < 0.15) w.dir = -w.dir;
+          w.wp = ((w.wp + w.dir) % loop.length + loop.length) % loop.length;
+        }
+      } else {
+        const target = loop[w.wp];
+        const dx = target.x - w.x, dz = target.z - w.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.8) {
+          w.idle = 0.5 + rng() * 2.5; // brief pause at each patrol point
+        } else {
+          moving = true;
+          const want = Math.atan2(dx, dz);
+          let dh = want - w.heading;
+          while (dh > Math.PI) dh -= Math.PI * 2;
+          while (dh < -Math.PI) dh += Math.PI * 2;
+          w.heading += dh * Math.min(1, dt * 4);
+          const step = Math.min(dist, w.speed * dt);
+          w.x += Math.sin(w.heading) * step;
+          w.z += Math.cos(w.heading) * step;
+        }
+      }
+      w.timer += dt;
+      w.phase += dt * (moving ? w.speed * 4.2 : 0.8);
+      const swing = moving ? Math.sin(w.phase) * 0.55 : Math.sin(w.phase) * 0.06;
+      w.armL.rotation.x = swing;
+      w.armR.rotation.x = -swing;
+      w.legL.rotation.x = -swing;
+      w.legR.rotation.x = swing;
+      const bob = moving ? Math.abs(Math.sin(w.phase)) * 0.05 : 0;
+      w.group.position.set(w.x, groundY(w.x, w.z) + bob, w.z);
+      // Face the player when they come close.
+      const dPlayer = Math.hypot(dxP, dzP);
+      let ry = w.heading;
+      if (dPlayer < 25 && dPlayer > 0.01) ry = Math.atan2(px - w.x, pz - w.z);
+      let dh2 = ry - w.group.rotation.y;
+      while (dh2 > Math.PI) dh2 -= Math.PI * 2;
+      while (dh2 < -Math.PI) dh2 += Math.PI * 2;
+      w.group.rotation.y += dh2 * Math.min(1, dt * 5);
+    }
+  }
+
   // ---------- wildlife ----------
 
   const geoCache = {};
@@ -646,11 +1379,19 @@
     const g = new THREE.Group();
     const head = new THREE.Group();
     const legs = [];
-    const leg = function (x, z) {
-      const l = part('cyl', CYL, color, x, 0, z, 0.09, 0.5, 0.09, g);
-      l.position.y = 0.25;
-      legs.push(l);
-      return l;
+    // Hip-pivot legs with a knee joint, like the town critters: the hip
+    // swings from the shoulder/hip, the knee folds during the swing phase.
+    const leg = function (x, z, hipY, len) {
+      const hip = new THREE.Group();
+      hip.position.set(x, hipY, z);
+      part('cyl', CYL, color, 0, -len * 0.27, 0, 0.1, len * 0.55, 0.1, hip);
+      const knee = new THREE.Group();
+      knee.position.set(0, -len * 0.55, 0);
+      part('cyl', CYL, color, 0, -len * 0.22, 0, 0.08, len * 0.45, 0.08, knee);
+      hip.add(knee);
+      g.add(hip);
+      legs.push({ hip: hip, knee: knee });
+      return hip;
     };
     let tail = null;
     if (kind === 'deer') {
@@ -665,7 +1406,7 @@
         tine.rotation.z = s * -0.9;
       });
       g.add(head);
-      leg(-0.18, 0.45); leg(0.18, 0.45); leg(-0.18, -0.45); leg(0.18, -0.45);
+      leg(-0.18, 0.45, 0.85, 0.85); leg(0.18, 0.45, 0.85, 0.85); leg(-0.18, -0.45, 0.85, 0.85); leg(0.18, -0.45, 0.85, 0.85);
       tail = part('cone', CONE, color, 0, 1.05, -0.78, 0.14, 0.35, 0.14, g);
       tail.rotation.x = Math.PI * 0.8;
     } else if (kind === 'boar') {
@@ -678,7 +1419,7 @@
         ear.rotation.z = s * -0.3;
       });
       g.add(head);
-      leg(-0.22, 0.38); leg(0.22, 0.38); leg(-0.22, -0.38); leg(0.22, -0.38);
+      leg(-0.22, 0.38, 0.45, 0.45); leg(0.22, 0.38, 0.45, 0.45); leg(-0.22, -0.38, 0.45, 0.45); leg(0.22, -0.38, 0.45, 0.45);
       tail = part('cyl', CYL, color, 0, 0.78, -0.62, 0.05, 0.3, 0.05, g);
     } else if (kind === 'fox') {
       part('sph', SPH, color, 0, 0.52, 0, 0.45, 0.45, 1.0, g);
@@ -689,7 +1430,7 @@
         ear.rotation.z = s * -0.25;
       });
       g.add(head);
-      leg(-0.13, 0.3); leg(0.13, 0.3); leg(-0.13, -0.3); leg(0.13, -0.3);
+      leg(-0.13, 0.3, 0.42, 0.42); leg(0.13, 0.3, 0.42, 0.42); leg(-0.13, -0.3, 0.42, 0.42); leg(0.13, -0.3, 0.42, 0.42);
       tail = part('cone', CONE, 0xe8e0d0, 0, 0.55, -0.58, 0.3, 0.8, 0.3, g);
       tail.rotation.x = Math.PI * 0.75;
     } else if (kind === 'rabbit') {
@@ -701,6 +1442,8 @@
         ear.rotation.z = s * 0.15;
       });
       g.add(head);
+      leg(-0.12, 0.22, 0.3, 0.3); leg(0.12, 0.22, 0.3, 0.3);
+      leg(-0.16, -0.24, 0.34, 0.34); leg(0.16, -0.24, 0.34, 0.34);
       part('sph', SPH, 0xf2ede2, 0, 0.32, -0.32, 0.16, 0.16, 0.16, g);
     } else if (kind === 'squirrel') {
       part('sph', SPH, color, 0, 0.22, 0, 0.26, 0.26, 0.45, g);
@@ -710,8 +1453,46 @@
         part('cone', CONE, color, s * 0.07, 0.16, -0.02, 0.07, 0.18, 0.04, head);
       });
       g.add(head);
+      leg(-0.1, 0.14, 0.18, 0.18); leg(0.1, 0.14, 0.18, 0.18);
+      leg(-0.1, -0.14, 0.18, 0.18); leg(0.1, -0.14, 0.18, 0.18);
       tail = part('sph', SPH, color, 0, 0.42, -0.28, 0.16, 0.5, 0.16, g);
       tail.rotation.x = 0.5;
+    } else if (kind === 'raccoon') {
+      part('sph', SPH, color, 0, 0.5, 0, 0.52, 0.5, 0.95, g);
+      head.position.set(0, 0.62, 0.5);
+      part('sph', SPH, 0xb8b2a4, 0, 0, 0.05, 0.34, 0.32, 0.4, head);
+      part('box', BOX, 0x2e2a26, 0, 0.04, 0.22, 0.34, 0.1, 0.1, head); // face mask band
+      part('cone', CONE, 0x6e5a4a, 0, -0.04, 0.32, 0.16, 0.3, 0.16, head).rotation.x = Math.PI / 2;
+      [-1, 1].forEach(function (s) {
+        part('cone', CONE, color, s * 0.13, 0.2, -0.05, 0.11, 0.22, 0.05, head);
+      });
+      g.add(head);
+      leg(-0.16, 0.3, 0.4, 0.4); leg(0.16, 0.3, 0.4, 0.4); leg(-0.16, -0.3, 0.4, 0.4); leg(0.16, -0.3, 0.4, 0.4);
+      tail = new THREE.Group();
+      tail.position.set(0, 0.55, -0.5);
+      for (let i = 0; i < 4; i++) {
+        part('cyl', CYL, i % 2 ? 0x4a443c : color, 0, 0, -0.12 - i * 0.16, 0.13 - i * 0.015, 0.18, 0.13 - i * 0.015, tail)
+          .rotation.x = Math.PI / 2 - i * 0.18;
+      }
+      g.add(tail);
+    } else if (kind === 'possum') {
+      part('sph', SPH, color, 0, 0.42, 0, 0.44, 0.42, 0.85, g);
+      head.position.set(0, 0.52, 0.45);
+      part('sph', SPH, 0xe8e2d4, 0, 0, 0.05, 0.28, 0.26, 0.34, head);
+      part('cone', CONE, 0xc9a0a0, 0, -0.03, 0.3, 0.16, 0.34, 0.16, head).rotation.x = Math.PI / 2;
+      [-1, 1].forEach(function (s) {
+        const ear = part('sph', SPH, 0xd9b8b0, s * 0.14, 0.16, -0.03, 0.12, 0.14, 0.04, head);
+        ear.rotation.z = s * 0.3;
+      });
+      g.add(head);
+      leg(-0.14, 0.26, 0.35, 0.35); leg(0.14, 0.26, 0.35, 0.35); leg(-0.14, -0.26, 0.35, 0.35); leg(0.14, -0.26, 0.35, 0.35);
+      tail = new THREE.Group();
+      tail.position.set(0, 0.5, -0.45);
+      const t1 = part('cyl', CYL, 0xc9a8a0, 0, 0.08, -0.18, 0.045, 0.4, 0.045, tail);
+      t1.rotation.x = Math.PI / 2 - 0.5;
+      const t2 = part('cyl', CYL, 0xc9a8a0, 0, 0.26, -0.34, 0.04, 0.34, 0.04, tail);
+      t2.rotation.x = Math.PI / 2 - 1.1;
+      g.add(tail);
     } else { // dog
       part('sph', SPH, color, 0, 0.55, 0, 0.48, 0.48, 1.05, g);
       head.position.set(0, 0.78, 0.55);
@@ -722,7 +1503,7 @@
         ear.rotation.z = s * 0.35;
       });
       g.add(head);
-      leg(-0.15, 0.32); leg(0.15, 0.32); leg(-0.15, -0.32); leg(0.15, -0.32);
+      leg(-0.15, 0.32, 0.5, 0.5); leg(0.15, 0.32, 0.5, 0.5); leg(-0.15, -0.32, 0.5, 0.5); leg(0.15, -0.32, 0.5, 0.5);
       tail = part('cyl', CYL, color, 0, 0.7, -0.55, 0.07, 0.5, 0.07, g);
       tail.rotation.x = -0.7;
     }
@@ -732,12 +1513,21 @@
     return g;
   }
 
+  // 120 procedural animals (deer/fox/rabbit/raccoon/possum/squirrel/dog),
+  // all rigged with hip-pivot legs; the only GLB animals in the expansion
+  // are the 3 demo deer at the Walmart lot (see buildWildlife).
   const SPECIES = {
-    deer: { count: 24, speed: 3.2, hop: 0 },
-    boar: { count: 24, speed: 2.4, hop: 0 },
-    fox: { count: 24, speed: 3.8, hop: 0 },
-    rabbit: { count: 24, speed: 2.8, hop: 0.16 },
-    squirrel: { count: 24, speed: 2.2, hop: 0.05 }
+    deer: { count: 35, speed: 3.2, hop: 0 },
+    fox: { count: 35, speed: 3.8, hop: 0 },
+    rabbit: { count: 30, speed: 2.8, hop: 0.16 },
+    raccoon: { count: 25, speed: 2.0, hop: 0 },
+    possum: { count: 20, speed: 1.6, hop: 0 },
+    squirrel: { count: 20, speed: 2.2, hop: 0.05 },
+    dog: { count: 30, speed: 2.8, hop: 0 },
+    wolf: { count: 8, speed: 3.0, hop: 0 },
+    bear: { count: 6, speed: 2.5, hop: 0 },
+    moose: { count: 5, speed: 2.0, hop: 0 },
+    coyote: { count: 6, speed: 3.2, hop: 0 }
   };
   const DOG_COATS = [0x8a6a45, 0x3a3430, 0xd9c9a8, 0x6e5136, 0xb09a80, 0x4a3b30];
 
@@ -752,8 +1542,78 @@
     return best;
   }
 
-  function spawnAnimal(scene, kind, color, nearTrail) {
+  // GLB species shared with the original landmass animals (AnimalSystem):
+  // only the Walmart demo deer use GLB models now (see buildWildlife);
+  // every expansion animal is procedural with hip-pivot rigs.
+  const NE_TEMPLATES = {};
+  let neTplPromise = null;
+  function loadNETemplates() {
+    if (neTplPromise) return neTplPromise;
+    const wanted = ['Stag'];
+    neTplPromise = Promise.all(wanted.map(function (key) {
+      return new Promise(function (resolve) {
+        const b64 = CC.AnimalAssets && CC.AnimalAssets[key];
+        if (!b64 || !THREE.GLTFLoader) { resolve(null); return; }
+        try {
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          new THREE.GLTFLoader().parse(bytes.buffer, '', function (gltf) {
+            const sc = gltf.scene || new THREE.Group();
+            sc.traverse(function (o) {
+              if (o.isMesh) {
+                o.castShadow = true;
+                o.receiveShadow = true;
+                if (o.material) {
+                  const mats = Array.isArray(o.material) ? o.material : [o.material];
+                  mats.forEach(function (m) { m.side = THREE.FrontSide; m.needsUpdate = true; });
+                }
+              }
+            });
+            const box = new THREE.Box3().setFromObject(sc);
+            const size = new THREE.Vector3(); box.getSize(size);
+            const center = new THREE.Vector3(); box.getCenter(center);
+            sc.position.sub(center);
+            sc.position.y += size.y * 0.5;
+            resolve({ key: key, scene: sc, size: size });
+          }, function () { resolve(null); });
+        } catch (err) { resolve(null); }
+      });
+    })).then(function (items) {
+      items.forEach(function (it) { if (it) NE_TEMPLATES[it.key] = it; });
+      return NE_TEMPLATES;
+    });
+    return neTplPromise;
+  }
+  function cloneGLB(tpl) {
+    const root = tpl.scene.clone(true);
+    root.traverse(function (o) {
+      if (o.isMesh && o.material) {
+        o.material = Array.isArray(o.material) ? o.material.map(function (m) { return m.clone(); }) : o.material.clone();
+      }
+    });
+    return root;
+  }
+  function attachGLB(ent) {
+    const tpl = NE_TEMPLATES[ent.pendingGLB.key];
+    if (!tpl) {
+      const fb = buildAnimal(ent.kind, ent.color);
+      ent.group.add(fb);
+      ent.glb = false;
+      ent.group.userData.head = fb.userData.head;
+      ent.group.userData.legs = fb.userData.legs;
+      ent.group.userData.tail = fb.userData.tail;
+      return;
+    }
+    const model = cloneGLB(tpl);
+    model.scale.setScalar(ent.pendingGLB.height / Math.max(0.001, tpl.size.y || 1));
+    ent.group.add(model);
+    ent.glb = true;
+  }
+
+  function spawnAnimal(scene, kind, color, nearTrail, variant, opts) {
     let x = 0, z = 0, ok = false;
+    if (opts && opts.pos) { x = opts.pos.x; z = opts.pos.z; ok = true; }
     for (let tries = 0; tries < 300 && !ok; tries++) {
       if (nearTrail && NE.trails.length) {
         const tp = nearestTrailPoint(
@@ -773,16 +1633,18 @@
       ok = true;
     }
     if (!ok) return null;
-    const group = buildAnimal(kind, color);
+    const glbSpec = (opts && opts.glb) ? { key: 'Stag', height: 2.2 } : null;
+    const group = glbSpec ? new THREE.Group() : buildAnimal(kind, color);
     const y = groundY(x, z);
     group.position.set(x, y, z);
     scene.add(group);
     const ent = {
-      kind: kind, group: group, x: x, z: z,
+      kind: kind, group: group, x: x, z: z, color: color,
+      pendingGLB: glbSpec, glb: false,
       heading: rng() * Math.PI * 2,
       speed: (SPECIES[kind] ? SPECIES[kind].speed : 2.5) * (0.8 + rng() * 0.4),
       mode: 'idle', timer: rng() * 4, tx: x, tz: z,
-      phase: rng() * Math.PI * 2, _acc: 0, _barkCd: 0, _pack: -1,
+      phase: rng() * Math.PI * 2, animTime: rng() * 10, _acc: 0, _barkCd: 0, _pack: -1,
       homeR: 30 + rng() * 55, hx: x, hz: z
     };
     group.rotation.y = ent.heading;
@@ -874,7 +1736,13 @@
       }
     }
     // Terrain following + slope alignment.
-    const hop = ent.mode === 'walk' ? Math.abs(Math.sin(ent.phase)) * (SPECIES[ent.kind] ? SPECIES[ent.kind].hop : 0) : 0;
+    let hop = ent.mode === 'walk' ? Math.abs(Math.sin(ent.phase)) * (SPECIES[ent.kind] ? SPECIES[ent.kind].hop : 0) : 0;
+    if (ent.glb && ent.mode === 'walk') {
+      // Originals' gait: stride bob while moving (excited bounce on alert).
+      hop += Math.sin(ent.animTime * 8 + ent.phase) * (alert ? 0.05 : 0.03);
+    } else if (!ent.glb && ent.mode === 'walk') {
+      hop += Math.sin(ent.phase * 2) * 0.025;
+    }
     const hC = groundY(ent.x, ent.z);
     const fx = Math.sin(ent.heading), fz = Math.cos(ent.heading);
     const rx2 = Math.cos(ent.heading), rz2 = -Math.sin(ent.heading);
@@ -884,6 +1752,7 @@
     const rollT = ent.mode === 'walk' ? U.clamp(Math.atan2(hR - hL, 1), -0.5, 0.5) : 0;
     ent._pitch = U.damp(ent._pitch || 0, pitchT, 6, dt);
     ent._roll = U.damp(ent._roll || 0, rollT, 6, dt);
+    ent.animTime += dt;
     ent.phase += dt * (ent.mode === 'walk' ? ent.speed * 2.4 : 1.2);
     ent.group.position.set(ent.x, hC + hop, ent.z);
     ent.group.rotation.order = 'YXZ';
@@ -897,8 +1766,18 @@
     }
     const legs = ent.group.userData.legs;
     if (legs && legs.length) {
-      const sw = ent.mode === 'walk' ? Math.sin(ent.phase) * 0.5 : 0;
-      for (let i = 0; i < legs.length; i++) legs[i].rotation.x = (i % 2 ? -sw : sw);
+      // Diagonal-pair gait: FL+HR together, FR+HL opposite; knees fold
+      // through the swing-forward half of each stride.
+      const gaitOff = [0, Math.PI, Math.PI, 0];
+      const walking = ent.mode === 'walk';
+      for (let i = 0; i < legs.length; i++) {
+        const L = legs[i];
+        if (!L || !L.hip) continue;
+        const ph = ent.phase + (gaitOff[i % 4] || 0);
+        const sw = walking ? Math.sin(ph) * 0.5 : 0;
+        L.hip.rotation.x = sw;
+        if (L.knee) L.knee.rotation.x = walking ? -Math.max(0, Math.sin(ph)) * 0.55 : 0;
+      }
     }
     const tail = ent.group.userData.tail;
     if (tail) tail.rotation.y = Math.sin(t * (ent.kind === 'dog' ? 9 : 2) + ent.phase) * (ent.kind === 'dog' ? (alert ? 0.7 : 0.35) : 0.18);
@@ -917,8 +1796,102 @@
   function buildAll(scene) {
     buildTrailsAndForests(scene);
     buildCompound(scene);
+    buildWorkers(scene);
     buildMeadowsAndRocks(scene);
     buildWildlife(scene);
+  }
+
+  // Clip a generated trail path into drawable runs: segments never cross
+  // paved roads (a run ends at the road edge), a run terminates at the
+  // fuel depot's north edge instead of crossing its grounds, and sandy
+  // beach connectors at run ends are trimmed off.
+  const FUEL_DEPOT = { x0: 333, x1: 427, z0: 58, z1: 142 }; // zone (380,100) 90x80, +2 m
+  // User-marked erase boundary at (445, 184): the east-west beach trail
+  // terminates there; everything southwest of the point is removed.
+  const ERASE_SW = { x: 445, z: 184 };
+  // Trail segments removed by the bridge/garage-road works (world coords).
+  const BRIDGE_ERASE = [
+    { ax: 188, az: -648, bx: 382, bz: -566, w: 10 },
+    { ax: 136, az: -665, bx: 188, bz: -648, w: 7 }
+  ];
+
+  function clipAndBuildTrail(scene, pts, material) {
+    const runs = [];
+    let cur = [];
+    let stoppedAtDepot = false;
+    for (const p of pts) {
+      if (stoppedAtDepot) break;
+      if (p.x < ERASE_SW.x && p.z > ERASE_SW.z) {
+        if (cur.length) runs.push(cur);
+        cur = [];
+        NE._trailClip.southWestErased = (NE._trailClip.southWestErased || 0) + 1;
+        break;
+      }
+      if (p.x > FUEL_DEPOT.x0 && p.x < FUEL_DEPOT.x1 && p.z > FUEL_DEPOT.z0 && p.z < FUEL_DEPOT.z1) {
+        if (cur.length) runs.push(cur);
+        cur = [];
+        stoppedAtDepot = true;
+        NE._trailClip.depotTruncated++;
+        break;
+      }
+      // Erase the dirt trail where the new bridge replaces it (188,-648 ->
+      // 382,-566) and the spur west of the bridge end (136,-665 -> 188,-648).
+      let inErasedSeg = false;
+      for (let ei = 0; ei < BRIDGE_ERASE.length; ei++) {
+        const es = BRIDGE_ERASE[ei];
+        const edx = es.bx - es.ax, edz = es.bz - es.az;
+        const el2 = edx * edx + edz * edz || 1e-6;
+        let et = ((p.x - es.ax) * edx + (p.z - es.az) * edz) / el2;
+        et = Math.max(0, Math.min(1, et));
+        const ed = Math.hypot(p.x - (es.ax + edx * et), p.z - (es.az + edz * et));
+        if (ed < es.w) { inErasedSeg = true; break; }
+      }
+      if (inErasedSeg) {
+        if (cur.length) runs.push(cur);
+        cur = [];
+        NE._trailClip.bridgeErased = (NE._trailClip.bridgeErased || 0) + 1;
+        continue;
+      }
+      const onRoad = CC.roadClearance && CC.roadClearance(p.x, p.z, 1.7) < 0.5;
+      if (onRoad) {
+        if (cur.length) runs.push(cur);
+        cur = [];
+        NE._trailClip.roadPoints++;
+        continue;
+      }
+      cur.push(p);
+    }
+    if (cur.length && !stoppedAtDepot) runs.push(cur);
+    const SAND = CC.ImageMap && CC.ImageMap.CLS ? CC.ImageMap.CLS.SAND : 3;
+    runs.forEach(function (run) {
+      let a = 0, b = run.length - 1;
+      while (a <= b && CC.ImageMap.classify(run[a].x, run[a].z) === SAND) { a++; NE._trailClip.sandTrimmed++; }
+      while (b >= a && CC.ImageMap.classify(run[b].x, run[b].z) === SAND) { b--; NE._trailClip.sandTrimmed++; }
+      if (b - a < 1) return;
+      const trimmed = run.slice(a, b + 1);
+      // Where the dirt trail runs alongside the new paved garage road,
+      // shift it 5 m to its left so it stays parallel and clear of traffic.
+      const rSamples = NE.garageRoad || [];
+      if (rSamples.length) {
+        trimmed.forEach(function (p, pi) {
+          let bd = 1e9;
+          for (let si = 0; si < rSamples.length; si++) {
+            const dd = Math.hypot(p.x - rSamples[si].x, p.z - rSamples[si].z);
+            if (dd < bd) bd = dd;
+          }
+          if (bd < 30) {
+            const pa = trimmed[Math.max(0, pi - 1)], pb = trimmed[Math.min(trimmed.length - 1, pi + 1)];
+            let tdx = pb.x - pa.x, tdz = pb.z - pa.z;
+            const tl = Math.hypot(tdx, tdz) || 1;
+            tdx /= tl; tdz /= tl;
+            p.x += tdz * 5;   // left of the trail's direction of travel
+            p.z += -tdx * 5;
+          }
+        });
+      }
+      NE.trails.push({ points: trimmed });
+      buildTrailRibbon(scene, trimmed, 3.4, material);
+    });
   }
 
   function buildTrailsAndForests(scene) {
@@ -938,13 +1911,15 @@
 
     // Trail network: MST over clusters + compound gate, plus a tie-in
     // from each cluster to its nearest paved road.
-    NE._gateSide = NE.site ? gateSideFor(NE.site, centres) : 'south';
+    // Gate is forced south: the parking terrace is pre-carved into the hill
+    // on that side in prepare(), and the garage sits below the gate.
+    NE._gateSide = NE.site ? 'south' : 'south';
     if (NE.site) {
       const gs = NE._gateSide, sx = NE.site.x, sz = NE.site.z;
-      NE.gatePoint = gs === 'north' ? { x: sx, z: sz - 17 - 4 }
-        : gs === 'south' ? { x: sx, z: sz + 17 + 4 }
-        : gs === 'west' ? { x: sx - 23 - 4, z: sz }
-        : { x: sx + 23 + 4, z: sz };
+      NE.gatePoint = gs === 'north' ? { x: sx, z: sz - 32 - 4 }
+        : gs === 'south' ? { x: sx, z: sz + 32 + 4 }
+        : gs === 'west' ? { x: sx - 32 - 4, z: sz }
+        : { x: sx + 32 + 4, z: sz };
     }
     const nodes = centres.slice();
     if (NE.site) nodes.push({ x: NE.site.x, z: NE.site.z, compound: true });
@@ -974,13 +1949,13 @@
     dirtMat.polygonOffsetFactor = -2;
     dirtMat.polygonOffsetUnits = -2;
     NE.trails = [];
+    NE._trailClip = { roadPoints: 0, depotTruncated: 0, sandTrimmed: 0 };
     edges.forEach(function (e) {
       const pts = trailPath(e[0], e[1], 26);
       // Keep the compound end aimed at the gate, not the tower centre.
       if (e[1].compound && NE.gatePoint) pts[pts.length - 1] = { x: NE.gatePoint.x, z: NE.gatePoint.z };
       if (e[0].compound && NE.gatePoint) pts[0] = { x: NE.gatePoint.x, z: NE.gatePoint.z };
-      NE.trails.push({ points: pts });
-      buildTrailRibbon(scene, pts, 3.4, dirtMat);
+      clipAndBuildTrail(scene, pts, dirtMat);
     });
 
     // Dense woodland pockets (queued instanced vegetation where available).
@@ -1062,23 +2037,29 @@
 
   function buildMeadowsAndRocks(scene) {
     const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
-    // Meadow patches of tall grass + wildflowers between the woods.
+    // Meadow patches of tall grass + wildflowers covering open fields.
     let patches = 0, tries = 0;
-    while (patches < 12 && tries++ < 400) {
-      const x = -380 + rng() * 1780, z = -2320 + rng() * 2680;
-      if (!landOK(x, z, 1.8) || !isClearOfPaths(x, z, 2)) continue;
-      if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 60) continue;
-      patches++;
-      const n = 70 + Math.floor(rng() * 50);
-      for (let i = 0; i < n; i++) {
-        const a = rng() * Math.PI * 2, r = 24 * Math.sqrt(rng());
-        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-        if (!landOK(px, pz, 1.4) || !isClearOfPaths(px, pz, 0.5)) continue;
-        if (NE.site && Math.hypot(px - NE.site.x, pz - NE.site.z) < 34) continue;
-        const model = rng() < 0.68 ? 'grass' : (rng() < 0.55 ? 'flowers' : 'fern');
-        if (canQueue) {
-          CC.AssetVegetation.queue(model, px, groundY(px, pz), pz,
-            U.randRange(rng, 1.1, 2.1), rng() * Math.PI * 2);
+    // Cover the entire expansion area with meadow patches (approx 4x original)
+    const allX = [-420, -380, -200, 0, 200, 380];
+    const allZ = [-2350, -2300, -2200, -2100, -2000, -1900, -1800, -1700];
+    for (const sx of allX) {
+      for (const sz of allZ) {
+        if (patches >= 48) break;
+        const x = sx + rng() * 40, z = sz + rng() * 40;
+        if (!landOK(x, z, 1.8) || !isClearOfPaths(x, z, 2)) continue;
+        if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 60) continue;
+        patches++;
+        const n = 50 + Math.floor(rng() * 30);
+        for (let i = 0; i < n; i++) {
+          const a = rng() * Math.PI * 2, r = 18 * Math.sqrt(rng());
+          const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+          if (!landOK(px, pz, 1.4) || !isClearOfPaths(px, pz, 0.5)) continue;
+          if (NE.site && Math.hypot(px - NE.site.x, pz - NE.site.z) < 34) continue;
+          const model = rng() < 0.6 ? 'grass' : (rng() < 0.8 ? 'flowers' : 'fern');
+          if (canQueue) {
+            CC.AssetVegetation.queue(model, px, groundY(px, pz), pz,
+              U.randRange(rng, 1.0, 1.8), rng() * Math.PI * 2);
+          }
         }
       }
     }
@@ -1100,25 +2081,43 @@
 
   function buildWildlife(scene) {
     NE.entities = [];
+    const colors = { deer: 0xa08458, fox: 0xc97a3e, rabbit: 0xb9aFA0, raccoon: 0x8a8578, possum: 0xa8a29a, squirrel: 0x9a6a45, dog: 0x8a6a45 };
     Object.keys(SPECIES).forEach(function (kind) {
+      if (kind === 'dog') return; // dogs spawn in packs below
       const spec = SPECIES[kind];
-      const colors = { deer: 0xa08458, boar: 0x5d4c3e, fox: 0xc97a3e, rabbit: 0xb9aFA0, squirrel: 0x9a6a45 };
       const base = colors[kind] || 0x8a7a63;
       for (let i = 0; i < spec.count; i++) {
         const shade = new THREE.Color(base).offsetHSL(0, 0, (rng() - 0.5) * 0.1).getHex();
         spawnAnimal(scene, kind, shade, false);
       }
     });
-    // 12 stray dogs: 4 loose packs of 3, near trails / tower hill base.
-    for (let pack = 0; pack < 4; pack++) {
+    // 20 stray dogs in loose packs of 3 near trails (last pack has 2).
+    let dogIdx = 0;
+    for (let pack = 0; pack < 7 && dogIdx < 20; pack++) {
       const leader = spawnAnimal(scene, 'dog', DOG_COATS[pack % DOG_COATS.length], true);
       if (!leader) continue;
       leader._pack = pack;
-      for (let i = 0; i < 2; i++) {
-        const d = spawnAnimal(scene, 'dog', DOG_COATS[(pack * 2 + i + 1) % DOG_COATS.length], true);
+      dogIdx++;
+      for (let i = 0; i < 2 && dogIdx < 20; i++) {
+        const d = spawnAnimal(scene, 'dog', DOG_COATS[i % DOG_COATS.length], true);
+        dogIdx++;
         if (d) { d._pack = pack; d._packLeader = leader; }
       }
     }
+    // Demo: three animated GLB deer in the Walmart parking lot (385,-70),
+    // same Stag model + bob animation as the original landmass animals.
+    [[-8, -6], [0, 4], [9, -3]].forEach(function (off) {
+      spawnAnimal(scene, 'deer', 0xa08458, false, 0, {
+        pos: { x: 385 + off[0], z: -70 + off[1] },
+        glb: true
+      });
+    });
+    // Attach GLB models asynchronously; procedural fallbacks fill gaps.
+    loadNETemplates().then(function () {
+      NE.entities.forEach(function (ent) {
+        if (ent.pendingGLB) attachGLB(ent);
+      });
+    });
   }
 
   // ---------- runtime update ----------
@@ -1134,6 +2133,34 @@
       const pulse = 0.88 + 0.12 * Math.sin(t * 6.3);
       const v = hsh > 0.93 ? 0.35 : pulse;
       anim.neonMat.color.setRGB(v, v, v);
+      for (let i = 0; i < anim.extraNeon.length; i++) anim.extraNeon[i].color.setRGB(v, v, v);
+    }
+    // Office windows + parking lamps: random lit windows after dark.
+    {
+      const nightF = CC.Weather ? U.clamp(CC.Weather.night || 0, 0, 1) : 0;
+      anim.winTimer -= dt;
+      if (anim.winMesh && anim.winTimer <= 0) {
+        anim.winTimer = 0.7;
+        const mesh = anim.winMesh;
+        const col = new THREE.Color();
+        const n = mesh.count;
+        for (let i = 0; i < n; i++) {
+          if (nightF > 0.15 && rng() < nightF * 0.45) {
+            col.setRGB(1.0, 0.8 + rng() * 0.12, 0.45 + rng() * 0.2);
+          } else {
+            const sh = 0.1 + ((i * 37) % 10) * 0.008;
+            col.setRGB(sh * 0.75, sh, sh * 1.25);
+          }
+          mesh.setColorAt(i, col);
+        }
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+      if (anim.lampMats.length) {
+        const lv = 0.22 + nightF * 1.1;
+        for (let i = 0; i < anim.lampMats.length; i++) {
+          anim.lampMats[i].color.setRGB(lv, lv * 0.94, lv * 0.78);
+        }
+      }
     }
     anim.beacons.forEach(function (b) {
       const tipOn = Math.sin(t * 2.6) > 0.2;
@@ -1144,6 +2171,20 @@
     anim.searchMats.forEach(function (s) {
       s.mat.opacity = 0.11 + 0.045 * (0.5 + 0.5 * Math.sin(t * 1.7 + s.phase));
     });
+    // Elevator: cab (with passengers) ping-pongs between the garage
+    // terrace and the station pad, dwelling at each end.
+    if (anim.elev) {
+      const e = anim.elev;
+      const cyc = t % 18;
+      let u = 0;
+      const smooth = function (v) { return v * v * (3 - 2 * v); };
+      if (cyc < 2.5) u = 0;
+      else if (cyc < 8) u = smooth((cyc - 2.5) / 5.5);
+      else if (cyc < 10.5) u = 1;
+      else if (cyc < 16) u = 1 - smooth((cyc - 10.5) / 5.5);
+      else u = 0;
+      e.cab.position.y = e.botY + (e.topY - e.botY) * u;
+    }
     // Wildlife: full-rate near the player, quarter-rate mid-range, frozen
     // far away (and hidden beyond 260 m).
     for (const ent of NE.entities) {
@@ -1167,12 +2208,14 @@
       }
       updateEntity(ent, stepDt, player ? player.pos : null, t);
     }
+    // Workers: animated staff walking around the compound.
+    updateWorkers(dt, px, pz);
   };
 
   // Dog pack offsets assigned after spawn (stable per member).
   const _spawnAnimal = spawnAnimal;
-  spawnAnimal = function (scene, kind, color, nearTrail) {
-    const ent = _spawnAnimal(scene, kind, color, nearTrail);
+  spawnAnimal = function (scene, kind, color, nearTrail, variant, opts) {
+    const ent = _spawnAnimal(scene, kind, color, nearTrail, variant, opts);
     if (ent && kind === 'dog') {
       ent._packOff = (rng() - 0.5) * 6;
       ent._packOffZ = (rng() - 0.5) * 6;

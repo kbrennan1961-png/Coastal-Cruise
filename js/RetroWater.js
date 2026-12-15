@@ -218,7 +218,23 @@
     const IM = CC.ImageMap;
     if (!CC.World || !CC.World.imageMode || !IM || !IM.classes || !IM.W || !IM.H) return null;
     const n = IM.W * IM.H;
-    const calm = new Uint8Array(n), river = new Uint8Array(n);
+    const calm = new Uint8Array(n), river = new Uint8Array(n), gridSea = new Uint8Array(n);
+    // Coarse 2x2-block terrain-height cache for the grid-sea test below:
+    // pure grid cells sit at the 1.2 m land clamp, while genuine raised
+    // land (editor elevation crests) is far higher.
+    const BW = Math.ceil(IM.W / 2), BH = Math.ceil(IM.H / 2);
+    const blockH = new Float32Array(BW * BH);
+    const blockDone = new Uint8Array(BW * BH);
+    function coarseHeight(bx, by) {
+      const bi = by * BW + bx;
+      if (!blockDone[bi]) {
+        blockDone[bi] = 1;
+        const wx = IM.toWorldX(Math.min(IM.W - 1, bx * 2) + 0.5);
+        const wz = IM.toWorldZ(Math.min(IM.H - 1, by * 2) + 0.5);
+        blockH[bi] = CC.groundHeightAt ? CC.groundHeightAt(wx, wz) : 0;
+      }
+      return blockH[bi];
+    }
     const hasRiver = !!(CC.coast && typeof CC.coast.riverDepth === 'function');
     const A = (CC.C && CC.C.ASSET_WORLD) || null;
     const islandOn = (CC.PortalIsland && CC.PortalIsland.onIsland) || null;
@@ -248,12 +264,24 @@
         // (kept cheap: explicit water class + off-town bounds + island check
         //  are enough; we do NOT call CC.coast.isWater per cell on load)
         if (isSea && islandOn && islandOn(wx, wz)) isSea = false;
+        // Grid-sea: gridded extension cells that are not genuine land.
+        // Editor land/beach paint (ov 1/2, which includes rasterized raised
+        // elevation) and anything taller than the flat 1.2 m grid clamp
+        // plus a small shoreline allowance stays dry land; everything else
+        // outside town gets the water-textured overlay sheet.
+        if (outsideTown && ov !== 1 && ov !== 2 && !(islandOn && islandOn(wx, wz))) {
+          if (ov === 3 || coarseHeight(x >> 1, y >> 1) <= 1.5) gridSea[i] = 1;
+        }
         if (!isSea) continue;
         if (hasRiver && inCalmRiver(wx, wz)) river[i] = 1;
         else calm[i] = 1;
       }
     }
-    return { calm: maskTexture(IM.W, IM.H, calm), river: maskTexture(IM.W, IM.H, river) };
+    return {
+      calm: maskTexture(IM.W, IM.H, calm),
+      river: maskTexture(IM.W, IM.H, river),
+      gridSea: maskTexture(IM.W, IM.H, gridSea)
+    };
   }
 
   /* ---------- animated water planes ---------- */
@@ -314,6 +342,53 @@
     return { mesh: mesh, texture: tex, scroll: scroll };
   }
 
+  /* Grid-sea test for one world point (mirrors the gridSea mask built in
+     makeWaterMasks): outside the baked town and not editor land/island,
+     with terrain no higher than the flat grid clamp + shore allowance. */
+  function gridSeaAt(wx, wz) {
+    const A = (CC.C && CC.C.ASSET_WORLD) || null;
+    if (!A) return false;
+    if (!(wx < A.minX || wx > A.maxX || wz < A.minZ || wz > A.maxZ)) return false;
+    if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(wx, wz)) return false;
+    const IM = CC.ImageMap;
+    if (IM && IM.editorTerrainType && IM.W && IM.H && CC.C && CC.C.WORLD) {
+      const W = CC.C.WORLD;
+      const ix = Math.floor((wx - W.minX) / (W.maxX - W.minX) * IM.W);
+      const iy = Math.floor((wz - W.minZ) / (W.maxZ - W.minZ) * IM.H);
+      if (ix >= 0 && iy >= 0 && ix < IM.W && iy < IM.H) {
+        const ov = IM.editorTerrainType[iy * IM.W + ix] || 0;
+        if (ov === 1 || ov === 2) return false;
+        if (ov === 3) return true;
+      }
+    }
+    const h = CC.groundHeightAt ? CC.groundHeightAt(wx, wz) : 0;
+    return h <= 1.5;
+  }
+
+  /* Water-textured sheet draped just above the gridded extension so the
+     survey grid reads as open sea. Vertices outside grid-sea cells drop
+     10 m below the surface (and the alpha mask gates fragments), so dry
+     land is never covered. */
+  function makeGridSeaGeometry(width, height, cx, cz) {
+    const geo = new THREE.PlaneGeometry(width, height, 110, 140);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    const baseY = seaLevel();
+    for (let i = 0; i < pos.count; i++) {
+      const wx = cx + pos.getX(i);
+      const wz = cz + pos.getZ(i);
+      if (gridSeaAt(wx, wz)) {
+        const gy = CC.groundHeightAt ? CC.groundHeightAt(wx, wz) : baseY;
+        pos.setY(i, Math.max(gy + 0.35, baseY) - baseY);
+      } else {
+        pos.setY(i, -10);
+      }
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    return { geometry: geo };
+  }
+
   /* Create (or replace) the retro water surface.
      size may be { width, height, cx, cz, segments }. */
   function createRetroWater(scene, size) {
@@ -326,6 +401,7 @@
       if (state.masks) {
         state.masks.calm.dispose();
         if (state.masks.river) state.masks.river.dispose();
+        if (state.masks.gridSea) state.masks.gridSea.dispose();
       }
       state.planes.forEach(function (p) { p.geometry.dispose(); });
       state = null;
@@ -375,6 +451,22 @@
       scene.add(riverLayer.mesh);
     }
 
+    // Grid-sea overlay: water texture over the gridded extension cells
+    // (the flat survey plane sits above the sea-level sheet, so without
+    // this drape the grid shows through the open ocean). Masked to
+    // grid-sea cells only — genuine land stays dry.
+    let gridLayer = null;
+    if (masks && masks.gridSea) {
+      const gridPlane = makeGridSeaGeometry(width, height, cx, cz);
+      planes.push(gridPlane);
+      gridLayer = makeLayer(gridPlane, cx, cz, seaLevel(),
+        makePixelWaterTexture(14, { phase: 11 }), masks.gridSea, 1,
+        { x: 0.016, y: 0.010 }, 1.8, false);
+      gridLayer.mesh.frustumCulled = false;
+      allLayers.push(gridLayer);
+      scene.add(gridLayer.mesh);
+    }
+
     // Horizon skirt: an unmasked 8 km sheet centred on the world so the
     // horizon is water in every direction (no void/grid past the WORLD
     // rect). It sits 1.25 m below sea level — under the deepest wave trough
@@ -396,7 +488,7 @@
 
     state = {
       scene: scene, layers: [base, top], allLayers: allLayers, masks: masks,
-      riverLayer: riverLayer, plane: plane, planes: planes,
+      riverLayer: riverLayer, gridLayer: gridLayer, plane: plane, planes: planes,
       width: width, height: height, lastVertTime: -1
     };
     if (CC.World) CC.World.ocean = base.mesh;
@@ -417,6 +509,11 @@
       const l = state.layers[li];
       l.texture.offset.x = (l.texture.offset.x + l.scroll.x * dt) % 1;
       l.texture.offset.y = (l.texture.offset.y + l.scroll.y * dt) % 1;
+    }
+    if (state.gridLayer) {
+      const gl = state.gridLayer;
+      gl.texture.offset.x = (gl.texture.offset.x + gl.scroll.x * dt) % 1;
+      gl.texture.offset.y = (gl.texture.offset.y + gl.scroll.y * dt) % 1;
     }
     if (state.lastVertTime >= 0 && t - state.lastVertTime < 1 / 30) return;
     state.lastVertTime = t;
@@ -535,6 +632,7 @@
     if (state.masks) {
       if (state.masks.calm) state.masks.calm.dispose();
       if (state.masks.river) state.masks.river.dispose();
+      if (state.masks.gridSea) state.masks.gridSea.dispose();
     }
     state.masks = masks;
     // Update calm/sea layers (base + top)
@@ -552,6 +650,11 @@
       state.riverLayer.mesh.material.alphaTest = 0.42;
       state.riverLayer.mesh.material.needsUpdate = true;
     }
+    if (state.gridLayer && state.gridLayer.mesh && state.gridLayer.mesh.material) {
+      state.gridLayer.mesh.material.alphaMap = masks.gridSea;
+      state.gridLayer.mesh.material.alphaTest = 0.42;
+      state.gridLayer.mesh.material.needsUpdate = true;
+    }
     return true;
   }
 
@@ -562,6 +665,7 @@
     applyBuoyancy: applyBuoyancy,
     waterYFor: waterYFor,
     refreshMasks: refreshMasks,
+    gridSeaAt: gridSeaAt,
     state: null
   };
 })();

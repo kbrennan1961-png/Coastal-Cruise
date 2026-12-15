@@ -38,6 +38,30 @@
     mesh.castShadow = true;
     return mesh;
   }
+  // Four-wheel pose: ground height at the average of the wheel patches plus
+  // pitch/roll from front-rear / left-right samples, so traffic wheels sit
+  // on the road over hill crests instead of the body staying level.
+  function vehicleWheelPose(x, z, heading, spec) {
+    const wb = Math.max(1.6, ((spec && spec.length) || 4.6) * 0.64);
+    const track = Math.max(0.9, ((spec && spec.width) || 1.8) * 0.8);
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    const rx = Math.cos(heading), rz = -Math.sin(heading);
+    const sg = function (px, pz) {
+      const a = CC.underpassVehicleHeightAt
+        ? CC.underpassVehicleHeightAt(px, pz, heading, 0)
+        : CC.heightAt(px, pz);
+      return CC.roadMeshGround ? CC.roadMeshGround(px, pz, a, 'paved') : a;
+    };
+    const hFL = sg(x + fx * wb * 0.5 - rx * track * 0.5, z + fz * wb * 0.5 - rz * track * 0.5);
+    const hFR = sg(x + fx * wb * 0.5 + rx * track * 0.5, z + fz * wb * 0.5 + rz * track * 0.5);
+    const hRL = sg(x - fx * wb * 0.5 - rx * track * 0.5, z - fz * wb * 0.5 - rz * track * 0.5);
+    const hRR = sg(x - fx * wb * 0.5 + rx * track * 0.5, z - fz * wb * 0.5 + rz * track * 0.5);
+    return {
+      groundY: (hFL + hFR + hRL + hRR) * 0.25 + ((spec && spec.wheelRadius) || 0.4),
+      pitch: U.clamp(-Math.atan2((hFL + hFR) * 0.5 - (hRL + hRR) * 0.5, wb), -0.45, 0.45),
+      roll: U.clamp(Math.atan2((hFR + hRR) * 0.5 - (hFL + hRL) * 0.5, track), -0.45, 0.45)
+    };
+  }
   function cylinder(rt, rb, h, segs, m, x, y, z) {
     const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segs), m);
     mesh.position.set(x || 0, y || 0, z || 0);
@@ -734,17 +758,18 @@
       const rx = -tz, rz = tx;
       const x = p.x + rx * this.laneOffset, z = p.z + rz * this.laneOffset;
       const roadHeading = Math.atan2(tx, tz);
-      let y = CC.underpassVehicleHeightAt
-        ? CC.underpassVehicleHeightAt(x, z, roadHeading, this.visual.spec.wheelRadius)
-        : CC.heightAt(x, z) + this.visual.spec.wheelRadius;
-      if (CC.roadMeshGround) {
-        y = CC.roadMeshGround(x, z, y - this.visual.spec.wheelRadius, 'paved') + this.visual.spec.wheelRadius;
-      }
+      const pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec);
+      const y = pose.groundY;
       this.group.position.set(x, y, z);
       const latRate = (this.laneOffset - prevLane) / Math.max(dt, 1e-4);
       const vLat = U.clamp(latRate / Math.max(this.speed, 2), -0.55, 0.55);
+      this.group.rotation.order = 'YXZ';
       this.group.rotation.y = U.angleLerp(this.group.rotation.y,
         Math.atan2(tx + rx * vLat, tz + rz * vLat), 1 - Math.exp(-9 * dt));
+      this._pitch = U.damp(this._pitch || 0, pose.pitch, 6, dt);
+      this._roll = U.damp(this._roll || 0, pose.roll, 6, dt);
+      this.group.rotation.x = this._pitch;
+      this.group.rotation.z = this._roll;
       const spin = (this.speed / this.visual.spec.wheelRadius) * dt;
       for (let i = 0; i < this.visual.wheels.length; i++) this.visual.wheels[i].rotation.y += spin;
       const braking = this.target < this.speed - 1.2;
@@ -935,16 +960,15 @@
       const rx = -tz, rz = tx;
       const x = p.x + rx * this.lane, z = p.z + rz * this.lane;
       const roadHeading = Math.atan2(tx, tz);
-      let y = CC.underpassVehicleHeightAt
-        ? CC.underpassVehicleHeightAt(x, z, roadHeading, this.visual.spec.wheelRadius)
-        : CC.heightAt(x, z) + this.visual.spec.wheelRadius;
-      if (CC.roadMeshGround) {
-        y = CC.roadMeshGround(x, z, y - this.visual.spec.wheelRadius, 'paved') + this.visual.spec.wheelRadius;
-      }
+      const pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec);
+      const y = pose.groundY;
       this.pos.set(x, y, z);
       this.heading = U.angleLerp(this.heading, roadHeading, 1);
       this.group.position.copy(this.pos);
+      this.group.rotation.order = 'YXZ';
       this.group.rotation.y = this.heading;
+      this.group.rotation.x = pose.pitch;
+      this.group.rotation.z = pose.roll;
     }
 
     leaveRoad(atEnd) {
@@ -1016,12 +1040,16 @@
           else if (this.isSafe(b.x, b.z)) { nx = b.x; nz = b.z; }
           else { nx = this.pos.x; nz = this.pos.z; this.heading += Math.PI * 0.5 * dt * 4; }
         }
-        const y = CC.underpassVehicleHeightAt
-          ? CC.underpassVehicleHeightAt(nx, nz, this.heading, this.visual.spec.wheelRadius)
-          : CC.heightAt(nx, nz) + this.visual.spec.wheelRadius;
+        const pose = vehicleWheelPose(nx, nz, this.heading, this.visual.spec);
+        const y = pose.groundY;
         this.pos.set(nx, y, nz);
         this.group.position.copy(this.pos);
+        this.group.rotation.order = 'YXZ';
         this.group.rotation.y = this.heading;
+        this._pitch = U.damp(this._pitch || 0, pose.pitch, 6, dt);
+        this._roll = U.damp(this._roll || 0, pose.roll, 6, dt);
+        this.group.rotation.x = this._pitch;
+        this.group.rotation.z = this._roll;
       }
       const spin = (this.speed / this.visual.spec.wheelRadius) * dt;
       for (let i = 0; i < this.visual.wheels.length; i++) this.visual.wheels[i].rotation.y += spin;
@@ -3329,9 +3357,18 @@
     for (let i = 0; i < 300; i++) {
       const x = U.randRange(rng, C.WORLD.minX + 12, -300);
       const z = U.randRange(rng, -60, 300);
-      if (CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) < -10) return { x, z };
+      if (CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) < -28) return { x, z };
     }
     return { x: C.WORLD.minX + 28, z: 100 };
+  }
+
+  // Signed shore distance for marine traffic: negative in open water
+  // (more negative = farther from shore), positive on land. The gridded
+  // extension counts as deep water where the grid-sea overlay covers it.
+  function marineDepth(x, z) {
+    if (CC.coast.isWater(x, z)) return CC.coast.distanceToWater(x, z);
+    if (CC.RetroWater && CC.RetroWater.gridSeaAt && CC.RetroWater.gridSeaAt(x, z)) return -999;
+    return 999;
   }
 
   // Cargo ships and small motor boats drifting around the bay.
@@ -3357,7 +3394,13 @@
         this.heading = rng() * Math.PI * 2;
       }
       this.stolen = false;
-      this.clearance = kind === 'ship' ? 10 : kind === 'warship' ? 14 : 6;
+      // Shore clearance the CENTRE must keep (m), and the hull footprint
+      // half-extents sampled every move so bows/sterns never cross land.
+      this.clearance = kind === 'ship' ? 24 : kind === 'warship' ? 26 : kind === 'tanker' ? 24 : 12;
+      this.halfLen = kind === 'ship' ? 11 : kind === 'warship' ? 13 : kind === 'tanker' ? 11.5 : 3.6;
+      this.halfBeam = kind === 'ship' ? 3.4 : kind === 'warship' ? 3.8 : kind === 'tanker' ? 3.6 : 1.5;
+      this._stuckT = 0;
+      this._skipT = 0;
       this.speed = kind === 'ship' ? U.randRange(rng, 5, 7)
         : kind === 'warship' ? U.randRange(rng, 7, 10) : U.randRange(rng, 4, 9);
       this.roamTimer = 0;
@@ -3449,6 +3492,45 @@
       return false;
     }
 
+    // True when every hull sample point (centre, bow, stern, both beams and
+    // bow/stern quarters) is in water at least minDepth metres from shore:
+    // marineDepth < -minDepth. minDepth 0 = merely floating in water.
+    footprintOk(x, z, heading, minDepth) {
+      const fx = Math.sin(heading), fz = Math.cos(heading);
+      const rx = Math.cos(heading), rz = -Math.sin(heading);
+      const hl = this.halfLen, hb = this.halfBeam;
+      const pts = [
+        [0, 0], [hl, 0], [-hl, 0], [0, hb], [0, -hb],
+        [hl * 0.7, hb * 0.7], [hl * 0.7, -hb * 0.7],
+        [-hl * 0.7, hb * 0.7], [-hl * 0.7, -hb * 0.7]
+      ];
+      // Inside the port basin the berth sits right at the bank, so hull
+      // samples may touch the quay edge (<=6 m past the shoreline metric);
+      // everywhere else the footprint must stay strictly in water.
+      const port = CC.port;
+      for (let i = 0; i < pts.length; i++) {
+        const sx = x + fx * pts[i][0] + rx * pts[i][1];
+        const sz = z + fz * pts[i][0] + rz * pts[i][1];
+        let lim = -minDepth;
+        if (port && Math.abs(sx - port.berthX) < 55 && Math.abs(sz - port.berthZ) < 65) lim = 6;
+        if (marineDepth(sx, sz) > lim) return false;
+      }
+      return true;
+    }
+
+    // Turn toward whichever heading leads to the deepest water ahead.
+    steerToOpenWater(dt) {
+      let bestH = this.heading, bestD = -Infinity;
+      for (let k = 0; k < 8; k++) {
+        const h = (k / 8) * Math.PI * 2;
+        const d = marineDepth(
+          this.pos.x + Math.sin(h) * (this.halfLen + 22),
+          this.pos.z + Math.cos(h) * (this.halfLen + 22));
+        if (bestD === -Infinity || d < bestD) { bestD = d; bestH = h; }
+      }
+      this.heading = U.angleLerp(this.heading, bestH, 1 - Math.exp(-2.4 * Math.max(dt, 0.016)));
+    }
+
     // Cargo ships run a precomputed lane from the ocean to the container
     // berth, dwell while cranes work, then sail back out and loop. They do not
     // travel north of the berth (no top-of-map / North Cross passage).
@@ -3490,8 +3572,23 @@
         }
         if (!hold) {
           const step = Math.min(this.speed * dt, dist);
-          this.pos.x += Math.sin(this.heading) * step;
-          this.pos.z += Math.cos(this.heading) * step;
+          const nx = this.pos.x + Math.sin(this.heading) * step;
+          const nz = this.pos.z + Math.cos(this.heading) * step;
+          // Never cross beach/land: the whole hull footprint must stay in
+          // water. If the next step would beach the bow, hold station and
+          // steer onto the lane; skip ahead only after a long stall.
+          if (this.footprintOk(nx, nz, this.heading, 0)) {
+            this.pos.x = nx; this.pos.z = nz;
+            this._stuckT = 0;
+          } else {
+            this._stuckT += dt;
+            this.heading = U.angleLerp(this.heading, desired,
+              1 - Math.exp(-3 * Math.max(dt, 0.016)));
+            if (this._stuckT > 8) {
+              this._stuckT = 0;
+              this.routeIndex = U.clamp(this.routeIndex + this.routeDir, 1, route.length - 1);
+            }
+          }
         }
       }
       if (dist < 7) {
@@ -3546,8 +3643,35 @@
         const desired = Math.atan2(dx, dz);
         this.heading = U.angleLerp(this.heading, desired, 1 - Math.exp(-1.6 * Math.max(dt, 0.016)));
         const step = Math.min(this.speed * dt, dist);
-        this.pos.x += Math.sin(this.heading) * step;
-        this.pos.z += Math.cos(this.heading) * step;
+        const nx = this.pos.x + Math.sin(this.heading) * step;
+        const nz = this.pos.z + Math.cos(this.heading) * step;
+        // Same hard rule as the lane ships: hull footprint stays in water.
+        if (this.footprintOk(nx, nz, this.heading, 0)) {
+          this.pos.x = nx; this.pos.z = nz;
+          this._stuckT = 0;
+          this._skipT = 0;
+        } else {
+          this._stuckT += dt;
+          this._skipT += dt;
+          if (this._stuckT > 18) {
+            // Long stall (e.g. grazing a headland the lane clips): creep
+            // toward the deepest sampled water with a small shore slack,
+            // then resume the route once clear.
+            this.steerToOpenWater(dt);
+            const ex = this.pos.x + Math.sin(this.heading) * this.speed * dt * 0.5;
+            const ez = this.pos.z + Math.cos(this.heading) * this.speed * dt * 0.5;
+            if (this.footprintOk(ex, ez, this.heading, -6)) {
+              this.pos.x = ex; this.pos.z = ez;
+            }
+          } else {
+            this.heading = U.angleLerp(this.heading, desired,
+              1 - Math.exp(-3 * Math.max(dt, 0.016)));
+          }
+          if (this._skipT > 10) {
+            this._skipT = 0;
+            t.index = U.clamp(t.index + t.dir, 0, route.length - 1);
+          }
+        }
       } else if (t.index >= route.length - 1) {
         t.dwell = 18; t.dir = -1; t.index = route.length - 2;
       } else if (t.index <= 0) {
@@ -3615,8 +3739,13 @@
       const nx = this.pos.x + f.x * this.speed * dt;
       const nz = this.pos.z + f.z * this.speed * dt;
       const W = C.WORLD;
+      // Far-from-shore rule for free traffic: centre keeps the full
+      // clearance, and every hull sample stays in water well off the
+      // beach line, so bows can never nose onto sand or land.
+      const sampleMin = Math.max(2, this.clearance - this.halfLen);
       const ok = nx > W.minX + 6 && nx < W.maxX - 6 && nz > W.minZ + 6 && nz < W.maxZ - 6 &&
-        CC.coast.isWater(nx, nz) && CC.coast.distanceToWater(nx, nz) < -this.clearance &&
+        marineDepth(nx, nz) < -this.clearance &&
+        this.footprintOk(nx, nz, heading, sampleMin) &&
         !this.insidePier(nx, nz, 4);
       if (ok) {
         this.pos.x = nx; this.pos.z = nz;
@@ -3636,11 +3765,19 @@
         } else {
           this.heading = heading;
         }
+      } else if (marineDepth(this.pos.x, this.pos.z) > 0) {
+        // Recovery (e.g. a stolen ship beached by the player): turn toward
+        // the deepest sampled water and creep back off the beach.
+        this.steerToOpenWater(dt);
+        this.pos.x += Math.sin(this.heading) * this.speed * dt * 0.5;
+        this.pos.z += Math.cos(this.heading) * this.speed * dt * 0.5;
       } else {
         if (this.pierAvoid && this.insidePier(nx, nz, 10)) {
           this.heading = Math.atan2(Math.sin(heading), this.pierAvoid.side);
         } else {
-          this.heading += U.randRange(rng, 1.9, 4.3) * (rng() < 0.5 ? -1 : 1);
+          // Blocked by the shore-clearance rule: steer for deeper water
+          // instead of spinning randomly along the beach.
+          this.steerToOpenWater(dt);
         }
       }
       this.group.position.set(
@@ -4948,21 +5085,32 @@
       // Commercial traffic: container ships and fuel tankers transiting
       // between the mainland port and the island's deep-water pier.
       if (CC.port && CC.PortalIsland && CC.PortalIsland.ISLAND) {
-        const isl = CC.PortalIsland.ISLAND;
-        const seaRoute = [
-          { x: CC.port.berthX, z: CC.port.berthZ },
-          { x: 170, z: -230 },
-          { x: 200, z: -252 },
-          { x: 194, z: -290 },
-          { x: 178, z: -360 },
-          { x: 170, z: -450 },
-          { x: 130, z: -900 },
-          { x: 90, z: -1400 },
-          { x: 424, z: -1852 }
+        // Sail out of the berth along the marked river lane to open ocean,
+        // north up the west ocean, then east across the open north water
+        // to the island pier. (The old direct north leg cut across the
+        // land band at z=-360 and grazed the NE landmass spit.)
+        const laneBack = (CC.shipRoute || []).slice(0, (CC.shipBerthIndex || 0) + 1).reverse();
+        const westOcean = [
+          { x: -415, z: 60 },
+          { x: -415, z: -350 },
+          { x: -415, z: -800 },
+          { x: -400, z: -1250 },
+          { x: -80, z: -1400 },
+          { x: 320, z: -1420 }
         ];
+        const seaRoute = laneBack.concat(westOcean, [{ x: 424, z: -1852 }]);
+        // Tankers finish eastbound alongside the long fuel pier at the
+        // island marine terminal (berth point matches the pier build).
+        const pierBerth = (CC.World && CC.World.tankerPier && CC.World.tankerPier.berth) || { x: 490, z: -1890 };
+        const tankerRoute = laneBack.concat(westOcean, [
+          { x: 430, z: -1620 },
+          { x: pierBerth.x - 30, z: pierBerth.z },
+          { x: pierBerth.x, z: pierBerth.z }
+        ]);
         for (let i = 0; i < 6; i++) {
-          const v = new Watercraft(scene, i < 3 ? 'ship' : 'tanker');
-          v.beginTransit(seaRoute, i * 2);
+          const kind = i < 3 ? 'ship' : 'tanker';
+          const v = new Watercraft(scene, kind);
+          v.beginTransit(kind === 'tanker' ? tankerRoute : seaRoute, i * 2);
           NPCSystem.watercraft.push(v);
         }
       }

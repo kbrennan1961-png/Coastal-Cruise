@@ -183,6 +183,15 @@ html, body {
 #gaugeWrap { bottom: 18px; left: 18px; padding: 4px; border-radius: 50%; }
 #gauge { display: block; }
 
+/* player coordinates, next to the speedometer */
+#playerCoords {
+  left: 186px; bottom: 18px;
+  padding: 7px 10px; border-radius: 8px;
+  font-size: 13px; font-weight: 700; letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* minimap */
 #minimapWrap {
   top: 8px; left: 8px; bottom: auto; right: auto;
@@ -1361,6 +1370,7 @@ html, body {
   #vehiclePanel { width: 205px; }
   .vehList { grid-template-columns: repeat(3, 1fr); }
   #gaugeWrap { transform: scale(0.78); transform-origin: bottom left; }
+  #playerCoords { left: 148px; transform: scale(0.82); transform-origin: bottom left; }
   .moneyHud { left: 150px; bottom: 66px; padding: 0; font-size: 12px; }
   .fpsHud { right: 18px; left: auto; top: 68px; font-size: 11px; }
   #minimapWrap { transform: scale(0.78); transform-origin: top left; }

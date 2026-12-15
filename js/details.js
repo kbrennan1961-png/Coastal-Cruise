@@ -2291,49 +2291,6 @@
       mesh.castShadow = false; g.add(mesh);
     });
 
-    // Farm animals.
-    function animal(kind, x, z) {
-      const a = new THREE.Group();
-      const bodyColor = {
-        cow: 0xf2efe6, sheep: 0xe8e4d8, pig: 0xe6a6a0,
-        chicken: 0xf6f2e8, horse: 0x8b5e3c, goat: 0xd9d2bf
-      }[kind];
-      const body = box(kind === 'chicken' ? 0.9 : 1.9, kind === 'chicken' ? 0.8 : 1.2,
-        kind === 'chicken' ? 1.1 : 1.0, getMat('animal' + kind, bodyColor), 0, 0.95, 0);
-      a.add(body);
-      if (kind === 'cow') {
-        [[-0.6, 0.35], [0.6, -0.3]].forEach(function (p) {
-          a.add(box(0.6, 0.5, 1.02, getMat('cowSpot', 0x2d2b29), p[0], 1.05, p[1]));
-        });
-      }
-      const head = box(0.8, 0.75, 0.8, getMat('animal' + kind, bodyColor), 0, kind === 'chicken' ? 1.65 : 1.5, 0.9);
-      a.add(head);
-      a.add(box(0.45, 0.16, 0.3, getMat('snout', kind === 'pig' ? 0xd88f88 : 0xc9b8a0), 0, 1.35, 1.35));
-      [-0.3, 0.3].forEach(function (hx) {
-        [-0.35, 0.35].forEach(function (hz) {
-          a.add(box(0.18, kind === 'chicken' ? 0.45 : 0.8, 0.18,
-            getMat('hoof', 0x4a4238), hx, kind === 'chicken' ? 0.25 : 0.4, hz));
-        });
-      });
-      if (kind === 'chicken') {
-        a.add(new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.4, 4), getMat('beak', 0xe8a13c)));
-        a.children[a.children.length - 1].position.set(0, 1.6, 1.35);
-        a.children[a.children.length - 1].rotation.x = Math.PI / 2;
-      }
-      a.position.set(x, 0, z);
-      a.rotation.y = rng() * Math.PI * 2;
-      a.userData.baseY = 0;
-      a.userData.phase = rng() * 6.28;
-      g.add(a);
-      Details.farmAnimals.push(a);
-    }
-    for (let i = 0; i < 5; i++) animal('cow', U.randRange(rng, -35, -8), U.randRange(rng, -3, 11));
-    for (let i = 0; i < 4; i++) animal('sheep', U.randRange(rng, -35, -8), U.randRange(rng, -3, 11));
-    for (let i = 0; i < 3; i++) animal('pig', U.randRange(rng, -35, -8), U.randRange(rng, -3, 11));
-    for (let i = 0; i < 6; i++) animal('chicken', U.randRange(rng, -35, -8), U.randRange(rng, -3, 11));
-    animal('horse', 12, -5);
-    animal('goat', 30, -8);
-
     // Windmill and farm sign.
     const windM = farmModel('Windmill', { height: 14, x: 42, z: -40, yaw: 0 });
     if (windM) {
@@ -4320,6 +4277,85 @@
     Details.runwayLightStations = station;
   }
 
+  // Large gate sign: "New World Order Airbase" in big letters flanked by
+  // the US flag (left) and the Israeli flag (right), drawn on one canvas.
+  function newWorldOrderSignTexture() {
+    const c = document.createElement('canvas');
+    c.width = 1536; c.height = 256;
+    const g2 = c.getContext('2d');
+    g2.fillStyle = '#10151d'; g2.fillRect(0, 0, 1536, 256);
+    g2.strokeStyle = '#d8b23a'; g2.lineWidth = 8; g2.strokeRect(8, 8, 1520, 240);
+    // US flag (left): stripes + blue canton with star dots.
+    const fx = 34, fy = 58, fw = 190, fh = 140;
+    g2.save();
+    g2.beginPath(); g2.rect(fx, fy, fw, fh); g2.clip();
+    for (let i = 0; i < 13; i++) {
+      g2.fillStyle = i % 2 === 0 ? '#b22234' : '#f5f0e6';
+      g2.fillRect(fx, fy + i * (fh / 13), fw, fh / 13 + 1);
+    }
+    g2.fillStyle = '#3c3b6e';
+    g2.fillRect(fx, fy, fw * 0.42, fh * 7 / 13);
+    g2.fillStyle = '#ffffff';
+    for (let r = 0; r < 5; r++) for (let s = 0; s < 6; s++) {
+      g2.beginPath();
+      g2.arc(fx + 8 + s * 12, fy + 8 + r * 13, 2.4, 0, Math.PI * 2);
+      g2.fill();
+    }
+    g2.restore();
+    g2.strokeStyle = '#8a929c'; g2.lineWidth = 3; g2.strokeRect(fx, fy, fw, fh);
+    // Israeli flag (right): white, blue stripes, Star of David.
+    const ix = 1536 - 34 - 190;
+    g2.fillStyle = '#ffffff'; g2.fillRect(ix, fy, fw, fh);
+    g2.fillStyle = '#0038b8';
+    g2.fillRect(ix, fy + 14, fw, 20);
+    g2.fillRect(ix, fy + fh - 34, fw, 20);
+    g2.strokeStyle = '#0038b8'; g2.lineWidth = 7;
+    const cx = ix + fw / 2, cy = fy + fh / 2, R = 34;
+    const tri = function (rot) {
+      g2.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const a = rot + k * Math.PI * 2 / 3;
+        const px = cx + Math.cos(a) * R, py = cy + Math.sin(a) * R;
+        if (k === 0) g2.moveTo(px, py); else g2.lineTo(px, py);
+      }
+      g2.closePath(); g2.stroke();
+    };
+    tri(-Math.PI / 2); tri(Math.PI / 2);
+    g2.strokeRect(ix, fy, fw, fh);
+    // Big centre lettering.
+    const text = 'New World Order Airbase';
+    let size = 92;
+    g2.textAlign = 'center'; g2.textBaseline = 'middle';
+    while (size > 40) {
+      g2.font = '800 ' + size + 'px Arial, sans-serif';
+      if (g2.measureText(text).width <= 1060) break;
+      size -= 4;
+    }
+    g2.fillStyle = '#f5f2e8';
+    g2.fillText(text, 768, 134);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.LinearFilter;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  function buildNWOAirbaseSign(g) {
+    const x = -80, z = 31;
+    const postMat = getMat('nwoSignPost', 0x5b6064);
+    [-19, 19].forEach(function (dx) {
+      g.add(cylinder(0.35, 0.45, 10, 8, postMat, x + dx, 5, z));
+    });
+    const board = box(46, 7.7, 0.7, getMat('nwoSignBack', 0x232930), x, 8.6, z);
+    g.add(board);
+    const faceMat = new THREE.MeshBasicMaterial({ map: newWorldOrderSignTexture() });
+    [0, Math.PI].forEach(function (rot) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(45.4, 7.15), faceMat);
+      face.position.set(x, 8.6, z + (rot === 0 ? 0.37 : -0.37));
+      face.rotation.y = rot;
+      g.add(face);
+    });
+  }
+
   function buildAirport() {
     const site = serviceSite('airport');
     if (!site) return;
@@ -4388,7 +4424,7 @@
     sock.rotation.z = Math.PI / 2; sock.position.set(windX + 1.3, 6.7, windZ); g.add(sock);
     // Keep the airport sign beside the perimeter gate, clear of the Army
     // compound that occupies the north-west apron.
-    servicePylon(g, 'AIRPORT', -80, 31, 0x22577a, 0xffffff, 9);
+    buildNWOAirbaseSign(g);
     serviceObstacle(site, -58, 19, 16);
     serviceObstacle(site, 48, 18, 18);
     serviceObstacle(site, -4, 20, 6);
