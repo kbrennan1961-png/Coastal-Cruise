@@ -1,8 +1,9 @@
 /* Coastal Cruise - raised coastal causeway (PSX style).
  *
  * buildRaisedCoastalRoad(scene, getTerrainHeight, worldAssets)
- *   Bridge at (399,-258) -> south/east shoreline run -> gentle curve at
- *   (259,373) -> merge with the existing road at (263,305).
+ *   Radio-station bridge east end (398,-558) -> south along the east
+ *   shoreline past (399,-258) -> gentle curve at (259,373) -> merge with
+ *   the existing road at (263,305).
  * Level cross-section spline ribbon (dense CatmullRom sampling), terrain
  * cut/fill grading via coastalRoadSamples() (consumed by
  * NortheastExpansion.prepare so the terrain mesh and height queries agree
@@ -15,6 +16,7 @@
   var CC = (window.CC = window.CC || {});
 
   var CTRL = [
+    { x: 398, z: -558 }, { x: 408, z: -515 }, { x: 410, z: -455 }, { x: 405, z: -380 },
     { x: 399, z: -258 }, { x: 408, z: -190 }, { x: 415, z: -110 }, { x: 419, z: -20 },
     { x: 417, z: 70 }, { x: 411, z: 155 }, { x: 400, z: 225 }, { x: 368, z: 285 },
     { x: 312, z: 340 }, { x: 259, z: 373 }, { x: 256, z: 338 }, { x: 263, z: 305 }
@@ -159,7 +161,9 @@
       return { x: p.x, z: p.z, y: Math.max(raw + 0.8, raise) };
     });
     if (samples.length > 1) {
-      samples[0].y = getH(CTRL[0].x, CTRL[0].z) + 0.8;
+      // Start flush with the radio bridge east deck end (its deck top sits
+      // ~0.12 above local ground at (398,-558)).
+      samples[0].y = getH(CTRL[0].x, CTRL[0].z) + 0.15;
       samples[samples.length - 1].y = getH(CTRL[CTRL.length - 1].x, CTRL[CTRL.length - 1].z) + 0.3;
       var endY = samples[samples.length - 1].y, startY = samples[0].y;
       for (var pass = 0; pass < 3; pass++) {
@@ -559,7 +563,7 @@
 
     return {
       group: group,
-      bounds: { minX: 240, maxX: 430, minZ: -275, maxZ: 385 },
+      bounds: { minX: 240, maxX: 430, minZ: -575, maxZ: 385 },
       colliders: colliders,
       cleared: cleared,
       samples: samples,
