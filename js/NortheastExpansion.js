@@ -1536,6 +1536,7 @@
         phase: rng() * Math.PI * 2, timer: rng() * 3, idle: 0,
         wp: wp, dir: dir
       };
+      group.traverse(function (o) { o.userData.dynamic = true; });
       group.position.set(ent.x, groundY(ent.x, ent.z), ent.z);
       scene.add(group);
       NE.workers.push(ent);
@@ -1752,6 +1753,8 @@
     g.userData.head = head;
     g.userData.legs = legs;
     g.userData.tail = tail;
+    // Animated: never let the StaticBatcher merge/freeze these meshes.
+    g.traverse(function (o) { o.userData.dynamic = true; });
     return g;
   }
 
@@ -1885,7 +1888,7 @@
       pendingGLB: glbSpec, glb: false,
       heading: rng() * Math.PI * 2,
       speed: (SPECIES[kind] ? SPECIES[kind].speed : 2.5) * (0.8 + rng() * 0.4),
-      mode: 'idle', timer: rng() * 4, tx: x, tz: z,
+      mode: 'idle', timer: rng() * 1.5, tx: x, tz: z,
       phase: rng() * Math.PI * 2, animTime: rng() * 10, _acc: 0, _barkCd: 0, _pack: -1,
       homeR: 30 + rng() * 55, hx: x, hz: z
     };
@@ -1924,7 +1927,7 @@
       if (ent.timer <= 0) { pickWanderTarget(ent); ent.mode = 'walk'; }
     } else if (dist < 1.2) {
       ent.mode = 'idle';
-      ent.timer = 2 + rng() * 5;
+      ent.timer = 1 + rng() * 2.5;
       ent.hx = ent.x; ent.hz = ent.z;
     } else {
       const want = Math.atan2(dx, dz);

@@ -2539,6 +2539,7 @@
     }
     g.add(belly);
     g.rotation.order = 'YXZ';
+    g.traverse(function (o) { o.userData.dynamic = true; });
     return { group: g, prop: prop, bellyBales: bellyBales };
   }
 
@@ -2555,6 +2556,7 @@
       b.add(strap);
     });
     if (scale && scale !== 1) b.scale.setScalar(scale);
+    b.traverse(function (o) { o.userData.dynamic = true; });
     return b;
   }
 
@@ -2581,6 +2583,7 @@
       deckBales.push(db);
     }
     b.rotation.order = 'YXZ';
+    b.traverse(function (o) { o.userData.dynamic = true; });
     return { group: b, deckBales: deckBales };
   }
 
