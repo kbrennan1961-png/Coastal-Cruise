@@ -453,23 +453,43 @@
   }
 
   function buildTrailRibbon(scene, points, width, material) {
+    // Subdivide long segments (<=2.5 m steps) so the ribbon hugs uneven
+    // ground instead of bridging/clipping across slopes, and clamp each
+    // edge height near the centre height so cross-slope tilt stays sane
+    // rather than flipping into near-vertical quads on steep hillsides.
+    const pts = [];
+    for (let i = 0; i < points.length; i++) {
+      if (i > 0) {
+        const a2 = points[i - 1], b2 = points[i];
+        const segL = Math.hypot(b2.x - a2.x, b2.z - a2.z);
+        const steps = Math.max(1, Math.ceil(segL / 2.5));
+        for (let sIdx = 1; sIdx < steps; sIdx++) {
+          const tt = sIdx / steps;
+          pts.push({ x: a2.x + (b2.x - a2.x) * tt, z: a2.z + (b2.z - a2.z) * tt });
+        }
+      }
+      pts.push(points[i]);
+    }
     const verts = [], uvs = [], indices = [];
     let running = 0;
-    for (let i = 0; i < points.length; i++) {
-      const p = points[i];
-      const prev = points[Math.max(0, i - 1)], next = points[Math.min(points.length - 1, i + 1)];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const prev = pts[Math.max(0, i - 1)], next = pts[Math.min(pts.length - 1, i + 1)];
       let dx = next.x - prev.x, dz = next.z - prev.z;
       const len = Math.hypot(dx, dz) || 1;
       dx /= len; dz /= len;
-      if (i > 0) running += Math.hypot(p.x - points[i - 1].x, p.z - points[i - 1].z);
+      if (i > 0) running += Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z);
       const nx = dz, nz = -dx;
       const hw = width / 2;
       const lx = p.x + nx * hw, lz = p.z + nz * hw;
       const rx = p.x - nx * hw, rz = p.z - nz * hw;
-      verts.push(lx, groundY(lx, lz) + 0.06, lz);
-      verts.push(rx, groundY(rx, rz) + 0.06, rz);
+      const cy = groundY(p.x, p.z);
+      const ly = Math.max(cy - 1.2, Math.min(cy + 1.2, groundY(lx, lz))) + 0.08;
+      const ry = Math.max(cy - 1.2, Math.min(cy + 1.2, groundY(rx, rz))) + 0.08;
+      verts.push(lx, ly, lz);
+      verts.push(rx, ry, rz);
       uvs.push(0, running / 4, 1, running / 4);
-      if (i < points.length - 1) {
+      if (i < pts.length - 1) {
         const a = i * 2;
         indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
       }
@@ -1826,10 +1846,17 @@
   // User-marked erase boundary at (445, 184): the east-west beach trail
   // terminates there; everything southwest of the point is removed.
   const ERASE_SW = { x: 445, z: 184 };
-  // Trail segments removed by the bridge/garage-road works (world coords).
+  // Trail segments removed by the bridge/garage-road works (world coords),
+  // plus the dirt road crossing the airport (runway/hangar/south border)
+  // and the long west dirt road (-170,-257) -> (-244,-521).
   const BRIDGE_ERASE = [
     { ax: 188, az: -648, bx: 382, bz: -566, w: 10 },
-    { ax: 136, az: -665, bx: 188, bz: -648, w: 7 }
+    { ax: 136, az: -665, bx: 188, bz: -648, w: 7 },
+    { ax: 17, az: -503, bx: 9, bz: -460, w: 7 },
+    { ax: 9, az: -460, bx: 35, bz: -340, w: 7 },
+    { ax: 35, az: -340, bx: 68, bz: -302, w: 7 },
+    { ax: 68, az: -302, bx: 68, bz: -268, w: 7 },
+    { ax: -170, az: -257, bx: -244, bz: -521, w: 8 }
   ];
 
   function clipAndBuildTrail(scene, pts, material) {
@@ -1876,6 +1903,17 @@
         NE._trailClip.roadPoints++;
         continue;
       }
+      // Drop near-vertical trail segments: a dirt trail that climbs at
+      // more than ~31 degrees renders as a wall and is unusable.
+      if (cur.length) {
+        const prevP = cur[cur.length - 1];
+        const segD = Math.hypot(p.x - prevP.x, p.z - prevP.z);
+        if (segD > 1 && Math.abs(groundY(p.x, p.z) - groundY(prevP.x, prevP.z)) / segD > 0.6) {
+          runs.push(cur);
+          cur = [];
+          NE._trailClip.steepErased = (NE._trailClip.steepErased || 0) + 1;
+        }
+      }
       cur.push(p);
     }
     if (cur.length && !stoppedAtDepot) runs.push(cur);
@@ -1888,6 +1926,8 @@
       const trimmed = run.slice(a, b + 1);
       // Where the dirt trail runs alongside the new paved garage road,
       // shift it 5 m to its left so it stays parallel and clear of traffic.
+      // The offset tapers in/out with distance to the road so the trail
+      // does not kink where the shift starts/stops.
       const rSamples = NE.garageRoad || [];
       if (rSamples.length) {
         trimmed.forEach(function (p, pi) {
@@ -1897,17 +1937,36 @@
             if (dd < bd) bd = dd;
           }
           if (bd < 30) {
+            const offAmt = 5 * Math.max(0, Math.min(1, (30 - bd) / 15));
             const pa = trimmed[Math.max(0, pi - 1)], pb = trimmed[Math.min(trimmed.length - 1, pi + 1)];
             let tdx = pb.x - pa.x, tdz = pb.z - pa.z;
             const tl = Math.hypot(tdx, tdz) || 1;
             tdx /= tl; tdz /= tl;
-            p.x += tdz * 5;   // left of the trail's direction of travel
-            p.z += -tdx * 5;
+            p.x += tdz * offAmt;   // left of the trail's direction of travel
+            p.z += -tdx * offAmt;
           }
         });
       }
-      NE.trails.push({ points: trimmed });
-      buildTrailRibbon(scene, trimmed, 3.4, material);
+      // Re-split by grade after offsetting (the shift can push points
+      // onto steeper ground), then store/build each sub-run.
+      const subRuns = [];
+      let sub = [trimmed[0]];
+      for (let gi = 1; gi < trimmed.length; gi++) {
+        const gp = trimmed[gi], gq = sub[sub.length - 1];
+        const gd = Math.hypot(gp.x - gq.x, gp.z - gq.z);
+        if (gd > 1 && Math.abs(groundY(gp.x, gp.z) - groundY(gq.x, gq.z)) / gd > 0.6) {
+          subRuns.push(sub);
+          sub = [gp];
+          NE._trailClip.steepErased = (NE._trailClip.steepErased || 0) + 1;
+        } else sub.push(gp);
+      }
+      subRuns.push(sub);
+      subRuns.forEach(function (sr) {
+        if (sr.length > 1) {
+          NE.trails.push({ points: sr });
+          buildTrailRibbon(scene, sr, 3.4, material);
+        }
+      });
     });
   }
 
