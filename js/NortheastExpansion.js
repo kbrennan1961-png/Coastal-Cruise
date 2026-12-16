@@ -85,6 +85,17 @@
   }
   NE.isClearOfPaths = isClearOfPaths;
 
+  // Beach sand (baked-map SAND class or editor beach paint): no trees,
+  // rocks, brush or wildflowers are planted here.
+  function onSand(x, z) {
+    try {
+      if (CC.ImageMap && CC.ImageMap.classify && CC.ImageMap.CLS &&
+          CC.ImageMap.classify(x, z) === CC.ImageMap.CLS.SAND) return true;
+    } catch (err) { /* classify unavailable */ }
+    if (CC.editorTerrainTypeAt && CC.editorTerrainTypeAt(x, z) === 2) return true;
+    return false;
+  }
+
   // The carved garage road is registered in roadDefs only later (during
   // buildCompound), so placements made earlier must check its sampled
   // centreline directly. Samples are ~6 m apart; +3 covers the gaps.
@@ -2043,6 +2054,7 @@
   // roadway, on the new garage road, or on a dirt trail.
   function clearRoadsideTreesAndRocks() {
     const roadBad = function (x, z) {
+      if (inExpansion(x, z) && onSand(x, z)) return true;
       if (CC.roadClearance && CC.roadClearance(x, z, 0) < 2.5) return true;
       if (nearGarageRoad(x, z, 6)) return true;
       if (NE.trails && NE.trails.length && trailDist(x, z) < 4.5) return true;
@@ -2083,6 +2095,7 @@
       }
     }
     clearRoadsideTreesAndRocks();
+    buildMarshGrass(scene);
   }
 
   // Clip a generated trail path into drawable runs: segments never cross
@@ -2287,7 +2300,7 @@
     const fallbackTrees = [];
     centres.forEach(function (c, ci) {
       const theme = themes[ci % themes.length];
-      const count = 92 + Math.floor(rng() * 44);
+      const count = 276 + Math.floor(rng() * 132);
       let placed = 0, tries = 0;
       while (placed < count && tries++ < count * 14) {
         const a = rng() * Math.PI * 2;
@@ -2296,6 +2309,7 @@
         if (!landOK(x, z, 1.6)) continue;
         if (!isClearOfPaths(x, z, 1.4)) continue;
         if (nearGarageRoad(x, z, 6)) continue;
+        if (onSand(x, z)) continue;
         if (slopeAt(x, z) > 0.6) continue;
         if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 55) continue;
         const roll = rng();
@@ -2312,11 +2326,12 @@
       // bush models where available), held off roads/trails like the trees.
       if (canQueue) {
         let bPlaced = 0, bTries = 0;
-        while (bPlaced < 38 && bTries++ < 38 * 10) {
+        while (bPlaced < 114 && bTries++ < 114 * 10) {
           const ba = rng() * Math.PI * 2;
           const br2 = 70 * Math.sqrt(rng()) + 4;
           const bx = c.x + Math.cos(ba) * br2, bz = c.z + Math.sin(ba) * br2;
           if (!landOK(bx, bz, 1.5)) continue;
+          if (onSand(bx, bz)) continue;
           if (!isClearOfPaths(bx, bz, 1)) continue;
           if (nearGarageRoad(bx, bz, 5.5)) continue;
           if (slopeAt(bx, bz) > 0.65) continue;
@@ -2387,10 +2402,11 @@
     // (fixed seed grids mostly land on the flat grid-sea, which fails
     // landOK): up to ~90 patches, ~2x plants per patch, wildflowers the
     // majority where a patch takes hold.
-    for (let seedTries = 0; seedTries < 3000 && patches < 90; seedTries++) {
+    for (let seedTries = 0; seedTries < 9000 && patches < 270; seedTries++) {
         const x = -380 + rng() * 1800, z = -2320 + rng() * 2690;
         if (!landOK(x, z, 1.8) || !isClearOfPaths(x, z, 2)) continue;
         if (nearGarageRoad(x, z, 8)) continue;
+        if (onSand(x, z)) continue;
         if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 60) continue;
         patches++;
         const n = 110 + Math.floor(rng() * 60);
@@ -2399,6 +2415,7 @@
           const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
           if (!landOK(px, pz, 1.4) || !isClearOfPaths(px, pz, 0.5)) continue;
           if (nearGarageRoad(px, pz, 6)) continue;
+          if (onSand(px, pz)) continue;
           if (NE.site && Math.hypot(px - NE.site.x, pz - NE.site.z) < 34) continue;
           const model = rng() < 0.42 ? 'grass' : (rng() < 0.88 ? 'flowers' : 'fern');
           if (canQueue) {
@@ -2411,10 +2428,11 @@
     // Scattered rocks/boulders off-road.
     const canRocks = CC.AssetRocks && CC.AssetRocks.queue;
     let rocks = 0; tries = 0;
-    while (rocks < 64 && tries++ < 3000) {
+    while (rocks < 192 && tries++ < 9000) {
       const x = -400 + rng() * 1820, z = -2340 + rng() * 2700;
       if (!landOK(x, z, 1.4) || !isClearOfPaths(x, z, 1.6)) continue;
       if (nearGarageRoad(x, z, 6.5)) continue;
+      if (onSand(x, z)) continue;
       if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 40) continue;
       const name = 'downloadedRock' + Math.floor(rng() * 5);
       const s = U.randRange(rng, 0.8, 2.4);
@@ -2423,6 +2441,61 @@
       addObstacle(x, z, 0.9 * s, 'rock', y);
       rocks++;
     }
+  }
+
+  // Tall marsh grass along the west coastal shore and the small inlet
+  // south-east of the radio station: dense tufts at the waterline mudflat
+  // (shallow points where land meets water), held off roads/trails.
+  // Runs after the roadside/sand sweep, so shoreline tufts survive it.
+  function buildMarshGrass(scene) {
+    const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
+    if (!canQueue) return;
+    let placed = 0;
+    const tuft = function (x, z) {
+      if (nearGarageRoad(x, z, 6)) return;
+      if (!isClearOfPaths(x, z, 1)) return;
+      if (CC.roadClearance && CC.roadClearance(x, z, 0) < 3) return;
+      const model = rng() < 0.65 ? 'grass' : 'fern';
+      const s = model === 'grass' ? U.randRange(rng, 2.2, 3.4) : U.randRange(rng, 1.5, 2.4);
+      CC.AssetVegetation.queue(model, x, groundY(x, z), z, s, rng() * Math.PI * 2);
+      placed++;
+    };
+    // West shore: step down the coast, tufts just inland of the waterline.
+    if (CC.coast && CC.coast.westLine) {
+      for (let z = -2350; z <= -380; z += 11) {
+        const wl = CC.coast.westLine(z);
+        for (const off of [3, 9, 16]) {
+          const x = wl + off + (rng() - 0.5) * 4;
+          const zz = z + (rng() - 0.5) * 8;
+          const h = CC.heightAt(x, zz);
+          if (!inExpansion(x, zz) || h < -0.6 || h > 2.4) continue;
+          tuft(x, zz);
+          if (rng() < 0.5) tuft(x + (rng() - 0.5) * 5, zz + (rng() - 0.5) * 5);
+        }
+      }
+    }
+    // Inlet near the radio station: shoreline scan of the low ground
+    // south/east of the site (any point within ±6 m of a wet/dry edge).
+    const isWet = function (x, z) {
+      return CC.coast.isWater(x, z) ||
+        (CC.RetroWater && CC.RetroWater.gridSeaAt && CC.RetroWater.gridSeaAt(x, z));
+    };
+    for (let x = 110; x <= 340; x += 9) {
+      for (let z = -730; z <= -520; z += 9) {
+        const h = CC.heightAt(x, z);
+        if (h < -0.8 || h > 1.8) continue;
+        const wet = isWet(x, z);
+        let edge = false;
+        const nb = [[7, 0], [-7, 0], [0, 7], [0, -7]];
+        for (let ni = 0; ni < nb.length; ni++) {
+          if (isWet(x + nb[ni][0], z + nb[ni][1]) !== wet) { edge = true; break; }
+        }
+        if (!edge) continue;
+        tuft(x + (rng() - 0.5) * 4, z + (rng() - 0.5) * 4);
+        if (rng() < 0.6) tuft(x + (rng() - 0.5) * 6, z + (rng() - 0.5) * 6);
+      }
+    }
+    NE._marshTufts = placed;
   }
 
   function buildWildlife(scene) {
