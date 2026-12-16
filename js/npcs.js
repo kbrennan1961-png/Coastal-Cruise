@@ -2833,36 +2833,173 @@
     return true;
   }
 
-  // Shared launch depot: drones line up on the airbase ring road, take off up
-  // the sloped airstrip, and are teleported to the main map at the portal.
-  const droneDepot = { queue: [], cooldown: 2, slots: null };
+  // SHAHED-136 LAUNCH SYSTEM — Neon City Island
+  // Drones launch conventionally from the runway, circle the island until
+  // three are airborne, then fly in formation to the main map for missions.
+  // Commercial marine traffic (ships, tankers) are legitimate targets.
 
-  function droneQueueSlots() {
-    if (droneDepot.slots) return droneDepot.slots;
-    const I = (CC.PortalIsland && CC.PortalIsland.ISLAND) || { x: 73, z: -1856, rx: 150, rz: 115 };
-    const a = I.rx * 0.84, b = I.rz * 0.84;   // ring road radii
-    const slots = [];
-    const step = 9 / ((a + b) / 2);           // ~9 m apart along the ring
-    for (let i = 0; i < 8; i++) {
-      const k = Math.PI + i * step;           // start at the airstrip entrance
-      slots.push({ x: I.x + Math.cos(k) * a, z: I.z + Math.sin(k) * b });
+  // Formation manager coordinates the 3-drone squadron
+  const shahedFormation = {
+    drones: [],           // drones in this formation cycle
+    state: 'idle',        // 'idle' | 'launching' | 'circling' | 'forming' | 'transit' | 'mission'
+    circleCenter: null,   // island center for circling
+    circleRadius: 180,    // circling radius around island
+    circleAlt: 160,       // circling altitude (well above data centers ~110m tall)
+    formationPos: [],     // relative positions in formation
+    leader: null,         // lead drone
+    launchTimer: 0,
+    launchInterval: 8,    // seconds between launches
+    nextLaunchIndex: 0,
+    transitTarget: null,  // destination on main map
+    
+    reset() {
+      this.drones = [];
+      this.state = 'idle';
+      this.circleCenter = (CC.PortalIsland && CC.PortalIsland.ISLAND) || { x: 73, z: -1856 };
+      this.formationPos = [
+        { x: 0, z: 0 },      // leader
+        { x: -18, z: -12 },  // left wing
+        { x: 18, z: -12 }    // right wing
+      ];
+      this.leader = null;
+      this.launchTimer = 0;
+      this.nextLaunchIndex = 0;
+      this.transitTarget = null;
+    },
+    
+    register(drone) {
+      this.drones.push(drone);
+      if (this.drones.length === 1) {
+        this.state = 'launching';
+        this.launchTimer = 0;
+        this.nextLaunchIndex = 0;
+      }
+    },
+    
+    unregister(drone) {
+      const idx = this.drones.indexOf(drone);
+      if (idx >= 0) this.drones.splice(idx, 1);
+      if (this.leader === drone) this.leader = null;
+    },
+    
+    allAirborne() {
+      return this.drones.length === 3 && this.drones.every(d => d.state === 'circling');
+    },
+    
+    beginFormation() {
+      this.state = 'forming';
+      // Sort by launch order to assign formation positions
+      this.drones.sort((a, b) => a.launchOrder - b.launchOrder);
+      this.leader = this.drones[0];
+      this.drones.forEach((d, i) => {
+        d.formationIndex = i;
+        d.formationOffset = this.formationPos[i];
+        d.state = 'forming';
+      });
+    },
+    
+    beginTransit() {
+      this.state = 'transit';
+      // Pick a target on the main map (coastal area)
+      this.transitTarget = this.pickTransitTarget();
+      this.drones.forEach(d => {
+        d.state = 'transit';
+        d.transitTarget = this.transitTarget;
+      });
+    },
+    
+    pickTransitTarget() {
+      // Target the coastal town area - prefer commercial shipping lanes
+      const W = C.ASSET_WORLD || C.WORLD;
+      const candidates = [];
+      
+      // Add commercial watercraft as priority targets
+      if (CC.NPCSystem && CC.NPCSystem.watercraft) {
+        CC.NPCSystem.watercraft.forEach(w => {
+          if (!w.disabled && w.group && w.group.visible && (w.kind === 'ship' || w.kind === 'tanker')) {
+            candidates.push({ x: w.pos.x, z: w.pos.z, type: 'commercial', vehicle: w });
+          }
+        });
+      }
+      
+      // Add land targets as fallback
+      if (candidates.length === 0) {
+        for (let i = 0; i < 20; i++) {
+          const x = U.randRange(rng, W.minX + 100, W.maxX - 100);
+          const z = U.randRange(rng, W.minZ + 100, W.maxZ - 100);
+          if (!CC.coast.isWater(x, z)) {
+            candidates.push({ x, z, type: 'land' });
+          }
+        }
+      }
+      
+      return candidates.length ? U.pick(rng, candidates) : { x: 0, z: 0, type: 'land' };
+    },
+    
+    update(dt) {
+      if (this.state === 'idle') return;
+      
+      if (this.state === 'launching') {
+        this.launchTimer += dt;
+        if (this.launchTimer >= this.launchInterval && this.nextLaunchIndex < 3) {
+          const drone = this.drones[this.nextLaunchIndex];
+          if (drone && drone.state === 'queue') {
+            drone.beginRunwayTakeoff();
+            this.nextLaunchIndex++;
+          }
+          this.launchTimer = 0;
+        }
+        // Check if all 3 are circling
+        if (this.allAirborne()) {
+          this.beginFormation();
+        }
+      }
+      
+      if (this.state === 'forming') {
+        // Check if formation is tight enough
+        const formed = this.drones.every(d => d.inFormation);
+        if (formed) {
+          this.beginTransit();
+        }
+      }
+      
+      if (this.state === 'transit') {
+        // Check if reached main map area (far enough from island)
+        const island = this.circleCenter;
+        const allArrived = this.drones.every(d => 
+          U.distance2D(d.pos.x, d.pos.z, island.x, island.z) > 600
+        );
+        if (allArrived) {
+          this.state = 'mission';
+          this.drones.forEach(d => {
+            d.state = 'mission';
+            d.beginMission();
+          });
+        }
+      }
     }
-    droneDepot.slots = slots;
-    return slots;
+  };
+
+  // Runway definition for conventional takeoff
+  function shahedRunway() {
+    const A = (CC.PortalIsland && CC.PortalIsland.AIRSTRIP) ||
+      { x0: 75, z0: -1861, x1: -53, z1: -1856, width: 16, rise: 5, lowY: 76.15 };
+    // Runway runs from x1,z1 (high end, ring road) to x0,z0 (low end, portal)
+    // Drones start at high end, accelerate down runway, lift off at low end
+    return {
+      startX: A.x1, startZ: A.z1,   // high end (ring road)
+      endX: A.x0, endZ: A.z0,       // low end (near portal)
+      width: A.width,
+      length: Math.hypot(A.x0 - A.x1, A.z0 - A.z1),
+      heading: Math.atan2(A.x0 - A.x1, A.z0 - A.z1),
+      lowY: A.lowY
+    };
   }
 
-  function droneAirstrip() {
-    return (CC.PortalIsland && CC.PortalIsland.AIRSTRIP) ||
-      { x0: 75, z0: -1861, x1: -53, z1: -1856, rise: 5, lowY: 76.15 };
-  }
-
-  function mainMapFlightPoint() {
-    const I = CC.PortalIsland && CC.PortalIsland.ISLAND;
-    for (let i = 0; i < 40; i++) {
-      const p = droneFlightPoint();
-      if (!I || U.distance2D(p.x, p.z, I.x, I.z) > 500) return p;
-    }
-    return { x: 0, z: 0 };
+  function shahedLaunchPad() {
+    // Holding area near SHAHED_ORIGIN on the island
+    const origin = (CC.PortalIsland && CC.PortalIsland.SHAHED_ORIGIN) || { x: 153, z: -1901 };
+    return { x: origin.x, z: origin.z };
   }
 
   class ShahedDrone {
@@ -2921,54 +3058,120 @@
       this.reset(true);
     }
 
-    reset(initial, launchPoint, targetPoint) {
+    reset(initial) {
       this.target = null;
       this.crashTimer = 0;
       this.respawnTimer = 0;
-      this.cruiseAlt = U.randRange(rng, 26, 40);
-      this.speed = U.randRange(rng, 20, 29);
+      this.cruiseAlt = U.randRange(rng, 60, 90);   // higher cruise altitude
+      this.speed = U.randRange(rng, 28, 38);       // faster cruise speed
+      this.takeoffSpeed = 0;
+      this.maxTakeoffSpeed = U.randRange(rng, 32, 40);
+      this.liftOffSpeed = 22;
       this.group.visible = true;
-      if (launchPoint) {
-        // Explicit cross-world launch keeps the direct flight behaviour.
-        const p = launchPoint;
-        const baseY = typeof p.y === 'number' ? p.y :
-          (CC.heightAt ? CC.heightAt(p.x, p.z) : 0);
-        this.pos = new THREE.Vector3(p.x, baseY + U.randRange(rng, 26, 40), p.z);
-        const aim = targetPoint || null;
-        if (aim && typeof aim.x === 'number' && typeof aim.z === 'number') {
-          this.heading = Math.atan2(aim.x - p.x, aim.z - p.z);
-        } else {
-          this.heading = Math.atan2(-p.x, -p.z) + U.randRange(rng, -0.45, 0.45);
-        }
-        this.waypoint = aim && typeof aim.x === 'number' && typeof aim.z === 'number'
-          ? { x: aim.x, z: aim.z }
-          : droneFlightPoint();
-        this.state = 'cruise';
-        this.crashTimer = initial ? U.randRange(rng, 22, 75) : U.randRange(rng, 45, 110);
-      } else {
-        // Everything else queues on the ring road for the next airstrip launch.
-        this.state = 'queue';
-        this.waypoint = null;
-        if (droneDepot.queue.indexOf(this) < 0) droneDepot.queue.push(this);
-        const slots = droneQueueSlots();
-        const qi = droneDepot.queue.indexOf(this);
-        const slot = slots[Math.min(qi, slots.length - 1)];
-        this.pos = new THREE.Vector3(
-          slot.x,
-          (CC.heightAt ? CC.heightAt(slot.x, slot.z) : 0) + 1.1,
-          slot.z);
-        const A = droneAirstrip();
-        const ahead = qi === 0 ? { x: A.x0, z: A.z0 } : slots[Math.max(0, qi - 1)];
-        this.heading = Math.atan2(ahead.x - slot.x, ahead.z - slot.z);
-      }
+      
+      // Start at launch pad near SHAHED_ORIGIN
+      const pad = shahedLaunchPad();
+      const baseY = CC.heightAt ? CC.heightAt(pad.x, pad.z) : 76;
+      this.pos = new THREE.Vector3(pad.x, baseY + 1.5, pad.z);
+      this.heading = Math.atan2(73 - pad.x, -1856 - pad.z); // face toward island center/runway
+      this.waypoint = null;
+      this.state = 'queue';
+      this.launchOrder = -1;
+      this.formationIndex = -1;
+      this.formationOffset = { x: 0, z: 0 };
+      this.inFormation = false;
+      this.circleAngle = 0;
+      this.transitTarget = null;
+      this.missionTarget = null;
       this.sync(0, 0);
+      
+      // Register with formation manager
+      if (shahedFormation) shahedFormation.register(this);
     }
 
     beginDive() {
-      const target = pickDroneTarget();
+      const target = this.pickMissionTarget();
       if (!target) { this.crashTimer = U.randRange(rng, 12, 24); return; }
       this.target = target;
       this.state = 'dive';
+    }
+
+    pickMissionTarget() {
+      // Priority: commercial marine traffic (ships, tankers), then land targets
+      const candidates = [];
+      
+      // Commercial watercraft are legitimate targets
+      if (CC.NPCSystem && CC.NPCSystem.watercraft) {
+        CC.NPCSystem.watercraft.forEach(w => {
+          if (!w.disabled && w.group && w.group.visible && (w.kind === 'ship' || w.kind === 'tanker')) {
+            candidates.push({
+              x: w.pos.x, z: w.pos.z, y: w.pos.y + 3,
+              kind: w.kind, label: w.kind === 'ship' ? 'container ship' : 'fuel tanker',
+              vehicle: w, priority: 10
+            });
+          }
+        });
+      }
+      
+      // Warships are military targets (also valid but lower priority)
+      if (CC.NPCSystem && CC.NPCSystem.watercraft) {
+        CC.NPCSystem.watercraft.forEach(w => {
+          if (!w.disabled && w.group && w.group.visible && w.kind === 'warship') {
+            candidates.push({
+              x: w.pos.x, z: w.pos.z, y: w.pos.y + 3,
+              kind: 'warship', label: 'warship',
+              vehicle: w, priority: 5
+            });
+          }
+        });
+      }
+      
+      // Land targets (buildings, vehicles)
+      const landTargets = this.pickLandTargets();
+      candidates.push(...landTargets);
+      
+      if (!candidates.length) return null;
+      
+      // Sort by priority, add some randomness
+      candidates.sort((a, b) => (b.priority || 0) - (a.priority || 0) || (rng() - 0.5));
+      return candidates[0];
+    }
+    
+    pickLandTargets() {
+      const targets = [];
+      const player = NPCSystem.currentPlayer;
+      
+      // Vehicles
+      [...NPCSystem.traffic, ...NPCSystem.parkedCars, ...NPCSystem.policeCars].forEach(v => {
+        if (!v || v.disabled || !v.group || !v.group.visible) return;
+        const p = v.group.position || v.pos;
+        if (!p || !isFinite(p.x) || !isFinite(p.z)) return;
+        if (player && U.distance2D(p.x, p.z, player.pos.x, player.pos.z) < 45) return;
+        targets.push({
+          x: p.x, y: p.y + 1.3, z: p.z,
+          kind: 'car', label: 'vehicle', vehicle: v, priority: 3
+        });
+      });
+      
+      // Structures
+      (CC.World.obstacles || []).forEach(o => {
+        if (o.type !== 'home' && o.type !== 'landmark') return;
+        if (CC.coast.isWater(o.x, o.z)) return;
+        targets.push({
+          x: o.x, z: o.z, y: CC.heightAt(o.x, o.z) + (o.type === 'home' ? 4.5 : 8),
+          kind: o.type, label: o.type, priority: 2
+        });
+      });
+      
+      (CC.World.imageLandmarks || []).forEach(l => {
+        if (!isFinite(l.x) || !isFinite(l.z) || CC.coast.isWater(l.x, l.z)) return;
+        targets.push({
+          x: l.x, z: l.z, y: CC.heightAt(l.x, l.z) + 8,
+          kind: 'landmark', label: l.name || 'landmark', priority: 2
+        });
+      });
+      
+      return targets;
     }
 
     crash() {
@@ -2979,11 +3182,13 @@
       });
       NPCSystem.droneCrashes++;
       if (CC.Game && CC.Game.showMessage) {
-        CC.Game.showMessage('Drone impact! — ' + (t.label || 'explosion'), 2.4);
+        const label = t.label || (t.kind === 'ship' ? 'container ship' : t.kind === 'tanker' ? 'fuel tanker' : 'target');
+        CC.Game.showMessage('SHARED IMPACT — ' + label.toUpperCase() + ' DESTROYED', 3.0);
       }
       this.state = 'crashed';
       this.respawnTimer = U.randRange(rng, 10, 22);
       this.group.visible = false;
+      if (shahedFormation) shahedFormation.unregister(this);
     }
 
     shootDown(opts) {
@@ -3002,65 +3207,282 @@
       if (o.message && CC.Game && CC.Game.fpvMessage) {
         CC.Game.fpvMessage(o.message, 3);
       } else if (!o.silentMessage && CC.Game && CC.Game.showMessage) {
-        CC.Game.showMessage('Air defense intercepted a drone', 2.4);
+        CC.Game.showMessage('Air defense intercepted a Shahed-136', 2.4);
       }
+      if (shahedFormation) shahedFormation.unregister(this);
       return true;
     }
 
-    // Idle in line on the ring road; the front drone launches when ready.
+    // Wait at launch pad until formation manager signals takeoff
     updateQueue(dt) {
-      const slots = droneQueueSlots();
-      const qi = droneDepot.queue.indexOf(this);
-      if (qi < 0) { droneDepot.queue.push(this); return; }
-      const slot = slots[Math.min(qi, slots.length - 1)];
-      const A = droneAirstrip();
-      const ahead = qi === 0 ? { x: A.x0, z: A.z0 } : slots[Math.max(0, qi - 1)];
-      const k = Math.min(1, dt * 2.2);
-      this.pos.x += (slot.x - this.pos.x) * k;
-      this.pos.z += (slot.z - this.pos.z) * k;
-      const groundY = (CC.heightAt ? CC.heightAt(this.pos.x, this.pos.z) : 0) + 1.1;
+      const pad = shahedLaunchPad();
+      const k = Math.min(1, dt * 1.5);
+      this.pos.x += (pad.x - this.pos.x) * k;
+      this.pos.z += (pad.z - this.pos.z) * k;
+      const groundY = (CC.heightAt ? CC.heightAt(this.pos.x, this.pos.z) : 0) + 1.5;
       this.pos.y += (groundY - this.pos.y) * Math.min(1, dt * 3);
-      const desired = Math.atan2(ahead.x - this.pos.x, ahead.z - this.pos.z);
+      // Face the runway
+      const runway = shahedRunway();
+      this.heading = Math.atan2(runway.endX - this.pos.x, runway.endZ - this.pos.z);
+      this.sync(dt, 0);
+    }
+
+    // Conventional takeoff: accelerate down runway, rotate, lift off
+    beginRunwayTakeoff() {
+      this.state = 'takeoff_runway';
+      this.takeoffSpeed = 0;
+      this.takeoffDistance = 0;
+      const runway = shahedRunway();
+      this.takeoffHeading = runway.heading;
+      this.takeoffStartX = runway.startX;
+      this.takeoffStartZ = runway.startZ;
+      // Position at runway threshold
+      this.pos.set(runway.startX, (CC.heightAt ? CC.heightAt(runway.startX, runway.startZ) : 0) + 1.5, runway.startZ);
+    }
+
+    updateTakeoffRunway(dt) {
+      const runway = shahedRunway();
+      const accel = 8; // m/s^2
+      this.takeoffSpeed = Math.min(this.maxTakeoffSpeed, this.takeoffSpeed + accel * dt);
+      this.takeoffDistance += this.takeoffSpeed * dt;
+      
+      const progress = this.takeoffDistance / runway.length;
+      
+      if (progress >= 1) {
+        // Lift off at runway end
+        this.state = 'climbout';
+        this.climboutAlt = this.pos.y;
+        this.targetCruiseAlt = shahedFormation.circleAlt;
+        return;
+      }
+      
+      // Roll down runway
+      this.pos.x = runway.startX + Math.sin(runway.heading) * this.takeoffDistance;
+      this.pos.z = runway.startZ + Math.cos(runway.heading) * this.takeoffDistance;
+      this.pos.y = (CC.heightAt ? CC.heightAt(this.pos.x, this.pos.z) : 0) + 1.5;
+      this.heading = runway.heading;
+      this.sync(dt, 0);
+    }
+
+    updateClimbout(dt) {
+      const climbRate = 6; // m/s
+      this.climboutAlt += climbRate * dt;
+      this.pos.y = this.climboutAlt;
+      
+      const island = shahedFormation.circleCenter;
+      const islandEdgeX = island.x + 160; // Island radius ~150 + 10m margin
+      
+      // Phase 1: Fly STRAIGHT on runway heading until well past island's eastern edge
+      // Phase 2: Turn toward circle entry point
+      // Phase 3: Enter circling when past edge AND at altitude
+      if (!this.climboutPhase) this.climboutPhase = 'flyout';
+      
+      if (this.climboutPhase === 'flyout') {
+        // Hold runway heading, fly straight out past island
+        this.heading = this.takeoffHeading;
+        
+        const speed = this.takeoffSpeed * 0.9;
+        this.pos.x += Math.sin(this.heading) * speed * dt;
+        this.pos.z += Math.cos(this.heading) * speed * dt;
+        
+        // Switch to turn phase once past island eastern edge
+        if (this.pos.x > islandEdgeX) {
+          this.climboutPhase = 'turn';
+        }
+      } else if (this.climboutPhase === 'turn') {
+        // Phase 2: Turn toward circle entry point (island center)
+        const toCenter = Math.atan2(island.x - this.pos.x, island.z - this.pos.z);
+        let diff = toCenter - this.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.heading += U.clamp(diff, -dt * 0.4, dt * 0.4);
+        
+        const speed = this.takeoffSpeed * 0.9;
+        this.pos.x += Math.sin(this.heading) * speed * dt;
+        this.pos.z += Math.cos(this.heading) * speed * dt;
+        
+        // Switch to circling when aligned toward center AND at altitude
+        const aligned = Math.abs(diff) < 0.3; // ~17 degrees
+        if (aligned && this.pos.y >= this.targetCruiseAlt - 5) {
+          this.climboutPhase = 'circling';
+        }
+      } else if (this.climboutPhase === 'circling') {
+        // Phase 3: Enter circling pattern
+        this.state = 'circling';
+        this.circleAngle = Math.atan2(this.pos.x - island.x, this.pos.z - island.z);
+        this.cruiseAlt = shahedFormation.circleAlt;
+        this.speed = U.randRange(rng, 22, 28);
+        delete this.climboutPhase;
+      }
+      
+      this.sync(dt, 0);
+    }
+
+    updateCircling(dt) {
+      const island = shahedFormation.circleCenter;
+      const radius = shahedFormation.circleRadius;
+      const angularSpeed = this.speed / radius; // rad/s
+      
+      this.circleAngle += angularSpeed * dt;
+      const tx = island.x + Math.sin(this.circleAngle) * radius;
+      const tz = island.z + Math.cos(this.circleAngle) * radius;
+      
+      const desired = Math.atan2(tx - this.pos.x, tz - this.pos.z);
+      let diff = desired - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.heading += U.clamp(diff, -dt * 0.8, dt * 0.8);
+      
+      this.pos.x += Math.sin(this.heading) * this.speed * dt;
+      this.pos.z += Math.cos(this.heading) * this.speed * dt;
+      
+      // Maintain altitude
+      const ground = CC.heightAt(this.pos.x, this.pos.z);
+      this.pos.y += (this.cruiseAlt - this.pos.y) * (1 - Math.exp(-dt * 1.5));
+      
+      this.sync(dt, diff);
+    }
+
+    updateForming(dt) {
+      if (!shahedFormation.leader) return;
+      const leader = shahedFormation.leader;
+      const targetX = leader.pos.x + this.formationOffset.x;
+      const targetZ = leader.pos.z + this.formationOffset.z;
+      const targetY = leader.pos.y;
+      
+      const dx = targetX - this.pos.x;
+      const dz = targetZ - this.pos.z;
+      const dy = targetY - this.pos.y;
+      const dist = Math.hypot(dx, dz);
+      
+      if (dist < 3 && Math.abs(dy) < 2) {
+        this.inFormation = true;
+      }
+      
+      const desired = Math.atan2(dx, dz);
       let diff = desired - this.heading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       this.heading += U.clamp(diff, -dt * 1.2, dt * 1.2);
+      
+      const formSpeed = Math.max(this.speed, leader.speed * 1.05);
+      this.pos.x += Math.sin(this.heading) * formSpeed * dt;
+      this.pos.z += Math.cos(this.heading) * formSpeed * dt;
+      this.pos.y += (targetY - this.pos.y) * (1 - Math.exp(-dt * 2));
+      
       this.sync(dt, diff);
-      if (qi === 0) {
-        droneDepot.cooldown -= dt;
-        if (droneDepot.cooldown <= 0) {
-          droneDepot.cooldown = U.randRange(rng, 5, 8);
-          droneDepot.queue.shift();
-          this.state = 'takeoff';
-          this.takeoffT = 0;
-        }
+    }
+
+    updateTransit(dt) {
+      if (!this.transitTarget) return;
+      const target = this.transitTarget;
+      const dx = target.x - this.pos.x;
+      const dz = target.z - this.pos.z;
+      const dist = Math.hypot(dx, dz);
+      
+      const desired = Math.atan2(dx, dz);
+      let diff = desired - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.heading += U.clamp(diff, -dt * 0.5, dt * 0.5);
+      
+      const transitSpeed = 45; // faster transit speed
+      this.pos.x += Math.sin(this.heading) * transitSpeed * dt;
+      this.pos.z += Math.cos(this.heading) * transitSpeed * dt;
+      
+      // Climb to higher transit altitude (above island structures)
+      const transitAlt = 180;
+      this.pos.y += (transitAlt - this.pos.y) * (1 - Math.exp(-dt * 0.8));
+      
+      this.sync(dt, diff);
+    }
+
+    beginMission() {
+      this.missionTarget = this.pickMissionTarget();
+      if (this.missionTarget) {
+        this.waypoint = { x: this.missionTarget.x, z: this.missionTarget.z };
+        this.cruiseAlt = U.randRange(rng, 40, 60);
+        this.speed = U.randRange(rng, 30, 38);
+      } else {
+        // No target, loiter
+        this.waypoint = droneFlightPoint();
       }
     }
 
-    // Roll down the sloped airstrip from the ring road; at the portal,
-    // teleport to the main map.
-    updateTakeoff(dt) {
-      const A = droneAirstrip();
-      const S = { x: A.x1, z: A.z1 };   // high end, ring road
-      const E = (CC.PortalIsland && CC.PortalIsland.PORTAL) || { x: A.x0, z: A.z0 };
-      const len = Math.hypot(E.x - S.x, E.z - S.z) || 1;
-      this.takeoffT += dt * Math.max(12, this.speed) / len;
-      if (this.takeoffT >= 1) {
-        const p = mainMapFlightPoint();
-        this.state = 'cruise';
-        this.pos.set(p.x, (CC.heightAt ? CC.heightAt(p.x, p.z) : 0) + this.cruiseAlt, p.z);
-        this.waypoint = droneFlightPoint();
-        this.heading = Math.atan2(this.waypoint.x - p.x, this.waypoint.z - p.z);
-        this.crashTimer = U.randRange(rng, 35, 80);
-        this.sync(0, 0);
+    updateMission(dt) {
+      if (this.state === 'dive') {
+        this.updateDive(dt);
         return;
       }
-      const t = this.takeoffT;
-      this.pos.x = S.x + (E.x - S.x) * t;
-      this.pos.z = S.z + (E.z - S.z) * t;
-      this.pos.y = (A.lowY || 0) + (1 - t) * (A.rise || 0) + 2.2;
-      this.heading = Math.atan2(E.x - S.x, E.z - S.z);
+      
+      // Cruise to waypoint, then pick new target
+      if (this.waypoint) {
+        const dx = this.waypoint.x - this.pos.x;
+        const dz = this.waypoint.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        
+        const desired = Math.atan2(dx, dz);
+        let diff = desired - this.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        this.heading += U.clamp(diff, -dt * 0.6, dt * 0.6);
+        
+        this.pos.x += Math.sin(this.heading) * this.speed * dt;
+        this.pos.z += Math.cos(this.heading) * this.speed * dt;
+        
+        const ground = CC.heightAt(this.pos.x, this.pos.z);
+        this.pos.y += (this.cruiseAlt + ground - this.pos.y) * (1 - Math.exp(-dt * 0.8));
+        
+        if (dist < 40) {
+          // Close enough, begin dive on mission target
+          if (this.missionTarget) {
+            this.beginDive();
+          } else {
+            this.waypoint = droneFlightPoint();
+          }
+        }
+      }
+      
       this.sync(dt, 0);
+    }
+
+    updateDive(dt) {
+      if (!this.target) { this.state = 'mission'; return; }
+      
+      const t = this.target;
+      let tx = t.x, tz = t.z, ty = t.y || (CC.heightAt(t.x, t.z) + 3);
+      
+      // Update moving target position
+      if (t.vehicle && t.vehicle.group) {
+        tx = t.vehicle.group.position.x;
+        ty = t.vehicle.group.position.y + 3;
+        tz = t.vehicle.group.position.z;
+      }
+      
+      const dx = tx - this.pos.x;
+      const dz = tz - this.pos.z;
+      const dist = Math.hypot(dx, dz);
+      
+      const desired = Math.atan2(dx, dz);
+      let diff = desired - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.heading += U.clamp(diff, -dt * 2.5, dt * 2.5);
+      
+      const diveSpeed = this.speed * 1.8;
+      this.pos.x += Math.sin(this.heading) * diveSpeed * dt;
+      this.pos.z += Math.cos(this.heading) * diveSpeed * dt;
+      
+      // Steep dive
+      this.pos.y += (ty - this.pos.y) * (1 - Math.exp(-dt * 2.5));
+      
+      // Impact check
+      if (dist < 6 || this.pos.y <= ty + 1.5) {
+        this.crash();
+        return;
+      }
+      
+      this.sync(dt, diff);
     }
 
     sync(dt, diff) {
@@ -3069,55 +3491,30 @@
       this.group.rotation.z = U.damp(this.group.rotation.z,
         U.clamp(-diff * 0.65, -0.42, 0.42), 4, dt);
       this.group.rotation.x = U.damp(this.group.rotation.x,
-        this.state === 'dive' ? 0.18 : 0, 3, dt);
-      if (this.prop) this.prop.rotation.z += dt * 38;
+        this.state === 'dive' ? 0.25 : 0, 3, dt);
+      if (this.prop) this.prop.rotation.z += dt * 45;
     }
 
     update(dt) {
-      if (this.state === 'queue') { this.updateQueue(dt); return; }
-      if (this.state === 'takeoff') { this.updateTakeoff(dt); return; }
       if (this.state === 'crashed') {
         this.respawnTimer -= dt;
         if (this.respawnTimer <= 0) this.reset(false);
         return;
       }
-      if (this.state === 'cruise') {
-        this.crashTimer -= dt;
-        if (this.crashTimer <= 0) this.beginDive();
+      
+      // Backward compatibility: 'cruise' -> 'mission'
+      if (this.state === 'cruise') this.state = 'mission';
+      
+      switch (this.state) {
+        case 'queue': this.updateQueue(dt); break;
+        case 'takeoff_runway': this.updateTakeoffRunway(dt); break;
+        case 'climbout': this.updateClimbout(dt); break;
+        case 'circling': this.updateCircling(dt); break;
+        case 'forming': this.updateForming(dt); break;
+        case 'transit': this.updateTransit(dt); break;
+        case 'mission': this.updateMission(dt); break;
+        case 'dive': this.updateDive(dt); break;
       }
-
-      let tx = this.waypoint.x, tz = this.waypoint.z, ty = 0;
-      const diving = this.state === 'dive' && this.target;
-      if (diving) {
-        const t = this.target;
-        if (t.vehicle && t.vehicle.group) {
-          t.x = t.vehicle.group.position.x;
-          t.y = t.vehicle.group.position.y + 1.3;
-          t.z = t.vehicle.group.position.z;
-        }
-        tx = t.x; tz = t.z; ty = t.y;
-        if (U.distance2D(this.pos.x, this.pos.z, tx, tz) < 5.5 || this.pos.y <= ty + 2.5) {
-          this.crash();
-          return;
-        }
-      }
-      const desired = Math.atan2(tx - this.pos.x, tz - this.pos.z);
-      let diff = desired - this.heading;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-      const turn = (diving ? 1.2 : 0.65) * dt;
-      this.heading += U.clamp(diff, -turn, turn);
-      const speed = this.speed * (diving ? 1.5 : 1);
-      this.pos.x += Math.sin(this.heading) * speed * dt;
-      this.pos.z += Math.cos(this.heading) * speed * dt;
-      const ground = CC.heightAt(this.pos.x, this.pos.z);
-      const targetY = diving ? Math.max(ty + 2, ground + 2.5) :
-        ground + this.cruiseAlt + Math.sin((CC.Game ? CC.Game.time : 0) * 0.7 + this.index) * 2.5;
-      this.pos.y += (targetY - this.pos.y) * (1 - Math.exp(-(diving ? 1.7 : 0.8) * dt));
-      if (!diving && U.distance2D(this.pos.x, this.pos.z, tx, tz) < 30) {
-        this.waypoint = droneFlightPoint();
-      }
-      this.sync(dt, diff);
     }
   }
 
@@ -3847,38 +4244,30 @@
     airDefense: null,
 
     // Cross-world / player bridge: launch real Coastal Cruise Shahed-136
-    // drones from an arbitrary origin (portal bridge, airbase island, ...).
+    // drones from Neon City Island. New system: 3 drones launch sequentially
+    // from runway, circle island, form up, then fly to main map in formation.
     launchShahed(options) {
       const o = options || {};
       const scene = this.scene || (CC.Game && CC.Game.scene);
       if (!scene) return [];
-      const count = U.clamp(Math.round(o.count == null ? 1 : o.count), 1, 24);
-      const origin = o.origin || o.launchPoint ||
-        (CC.PortalIsland && CC.PortalIsland.SHAHED_ORIGIN) || { x: 850, z: -1245 };
-      const target = o.target || o.destination || o.waypoint || null;
+      
+      // New formation system always launches 3 drones as a squadron
+      const count = 3;
+      
+      // Reset formation manager for new squadron
+      if (shahedFormation) shahedFormation.reset();
+      
       const created = [];
       for (let i = 0; i < count; i++) {
         const index = this.drones.length;
         const d = new ShahedDrone(scene, index);
-        const p = {
-          x: (origin.x || 0) + (i - (count - 1) / 2) * 3.2,
-          z: (origin.z || 0) + (i % 2) * 2.4,
-          y: typeof origin.y === 'number' ? origin.y : null
-        };
-        if (p.y == null) delete p.y;
-        const aim = target ? {
-          x: (target.x || 0) + (i - (count - 1) / 2) * 5,
-          z: target.z || 0
-        } : null;
-        d.reset(true, p, aim);
-        d.crashTimer = U.clamp(o.lifetime == null ? 45 + i * 2 : o.lifetime, 8, 240);
-        d.speed = U.clamp(o.speed == null ? d.speed : o.speed, 8, 55);
-        d.cruiseAlt = U.clamp(o.cruiseAlt == null ? d.cruiseAlt : o.cruiseAlt, 10, 120);
+        d.launchOrder = i;  // determines launch sequence and formation position
         this.drones.push(d);
         created.push(d);
       }
+      
       if (CC.Game && CC.Game.showMessage) {
-        CC.Game.showMessage('SHAHED-136 SQUADRON — ' + count + ' LAUNCHED', 3.0);
+        CC.Game.showMessage('SHARED-136 SQUADRON — 3 LAUNCHING FROM NEON CITY ISLAND', 3.5);
       }
       return created;
     },
@@ -5070,13 +5459,25 @@
       // Aircraft circling overhead and boats plying the bay.
       for (let i = 0; i < 4; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'plane'));
       for (let i = 0; i < 3; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'helicopter'));
-      // A handful of low-altitude drones queue on the ring road and launch up
-      // the airstrip, teleporting to the town when they reach the portal.
+      // Shahed-136 squadron: 3 drones launch conventionally from Neon City Island
+      // runway, circle until all 3 airborne, then fly in formation to main map.
       NPCSystem.droneCrashes = 0;
       NPCSystem.dronesShotDown = 0;
-      droneDepot.queue.length = 0;
-      droneDepot.cooldown = 2;
-      for (let i = 0; i < 4; i++) NPCSystem.drones.push(new ShahedDrone(scene, i));
+      NPCSystem.launchShahed({});
+      
+      // Periodic squadron launches: new 3-drone squadron every 4-6 minutes
+      NPCSystem._shahedSquadronTimer = U.randRange(rng, 240, 360);
+      NPCSystem._shahedSquadronInterval = function(dt) {
+        this._shahedSquadronTimer -= dt;
+        if (this._shahedSquadronTimer <= 0) {
+          // Only launch if previous squadron has completed (all drones crashed or on mission)
+          const activeDrones = this.drones.filter(d => !d.disabled && d.state !== 'crashed');
+          if (activeDrones.length < 3) {
+            this.launchShahed({});
+          }
+          this._shahedSquadronTimer = U.randRange(rng, 240, 360);
+        }
+      };
       NPCSystem.airDefense = new AirDefenseBattery(scene, this.effects);
       for (let i = 0; i < 3; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'ship'));
       for (let i = 0; i < 9; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'boat'));
@@ -5453,6 +5854,12 @@
       for (let i = 0; i < this.aircraft.length; i++) {
         if (!this.aircraft[i].disabled) this.aircraft[i].update(dt);
       }
+      // Update Shahed formation manager (coordinates 3-drone squadron)
+      if (shahedFormation && shahedFormation.state !== 'idle') {
+        shahedFormation.update(dt);
+      }
+      // Periodic new squadron launches
+      if (this._shahedSquadronInterval) this._shahedSquadronInterval(dt);
       for (let i = 0; i < this.drones.length; i++) {
         if (!this.drones[i].disabled) this.drones[i].update(dt);
       }
