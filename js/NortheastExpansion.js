@@ -2206,8 +2206,8 @@
         const beachX = midX + nx * oceanSide * 2; // 2m from road edge
         const beachZ = midZ + nz * oceanSide * 2;
 
-        // Extend beach 15-30m into ocean (wider beach)
-        const beachExt = 15 + causewayRng() * 15;
+        // Extend beach 30-50m into ocean (wider beach)
+        const beachExt = 30 + causewayRng() * 20;
 
         // Beach sand extension - wider patches, more continuous
         for (let b = 0; b < beachExt; b += 1.5) {

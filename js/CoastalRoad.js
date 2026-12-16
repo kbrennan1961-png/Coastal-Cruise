@@ -568,37 +568,48 @@
     headMats.forEach(function (m, i) { headInst.setMatrixAt(i, m); });
     group.add(headInst);
 
-    /* ----- utility power poles on the land side only (no wires) ----- */
-    var utilPoleMats = [], utilArmMats = [];
-    var utilStep = Math.max(1, Math.round(85 / 1.8));
-    for (let i = 4; i < spaced.length; i += utilStep) {
-      var up = spaced[i];
-      var uy = profY(i / (spaced.length - 1));
-      var utg = tangentAt(i);
-      var upx = -utg.z, upz = utg.x;
-      var uSide = landSideAt(up, upx, upz);
-      var ux2 = up.x + upx * uSide * (hw + 3.4), uz2 = up.z + upz * uSide * (hw + 3.4);
-      var ugy = getTerrainHeight(ux2, uz2);
-      var uyaw = Math.atan2(utg.x, utg.z);
-      dummy.position.set(ux2, ugy + 4.4, uz2);
-      dummy.rotation.set(0, uyaw, 0);
+    /* ----- underground power: green transformer boxes on land side every ~250m ----- */
+    // spaced points are ~1.8m apart, so 250m ≈ 139 steps
+    var xfmrStep = Math.max(1, Math.round(250 / 1.8));
+    var xfmrMats = [];
+    for (let i = 4; i < spaced.length; i += xfmrStep) {
+      var xp = spaced[i];
+      var xy = profY(i / (spaced.length - 1));
+      var xtg = tangentAt(i);
+      var xpx = -xtg.z, xpz = xtg.x;
+      var xSide = landSideAt(xp, xpx, xpz);
+      var xx2 = xp.x + xpx * xSide * (hw + 3.0), xz2 = xp.z + xpz * xSide * (hw + 3.0);
+      var xgy = getTerrainHeight(xx2, xz2);
+      var xyaw = Math.atan2(xtg.x, xtg.z);
+      dummy.position.set(xx2, xgy + 0.6, xz2);
+      dummy.rotation.set(0, xyaw, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      utilPoleMats.push(dummy.matrix.clone());
-      dummy.position.set(ux2, ugy + 8.3, uz2);
-      dummy.updateMatrix();
-      utilArmMats.push(dummy.matrix.clone());
-      colliders.push({ x: ux2, z: uz2, r: 0.8, y: uy });
+      xfmrMats.push(dummy.matrix.clone());
+      colliders.push({ x: xx2, z: xz2, r: 1.0, y: xy });
     }
-    if (utilPoleMats.length) {
-      var woodMat = psxify(new THREE.MeshLambertMaterial({ color: 0x6b5138, flatShading: true }));
-      var utilPoleMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.26, 9, 7), woodMat, utilPoleMats.length);
-      utilPoleMats.forEach(function (m, i) { utilPoleMesh.setMatrixAt(i, m); });
-      utilPoleMesh.castShadow = true;
-      group.add(utilPoleMesh);
-      var utilArmMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.18, 0.18), woodMat, utilArmMats.length);
-      utilArmMats.forEach(function (m, i) { utilArmMesh.setMatrixAt(i, m); });
-      group.add(utilArmMesh);
+    if (xfmrMats.length) {
+      var xfmrMat = psxify(new THREE.MeshLambertMaterial({ color: 0x2d5a2d, flatShading: true }));
+      var xfmrMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 1.2, 1.2), xfmrMat, xfmrMats.length);
+      xfmrMats.forEach(function (m, i) { xfmrMesh.setMatrixAt(i, m); });
+      xfmrMesh.castShadow = true;
+      group.add(xfmrMesh);
+      // Warning label plate
+      var labelMat = psxify(new THREE.MeshBasicMaterial({ color: 0xffff00 }));
+      var labelMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.8, 0.4), labelMat, xfmrMats.length);
+      for (let i = 0; i < xfmrMats.length; i++) {
+        var m = xfmrMats[i].clone();
+        var pos = new THREE.Vector3();
+        var rot = new THREE.Quaternion();
+        var sc = new THREE.Vector3();
+        m.decompose(pos, rot, sc);
+        pos.y += 1.0;
+        m.makeRotationFromQuaternion(rot);
+        m.setPosition(pos);
+        labelMesh.setMatrixAt(i, m);
+      }
+      labelMesh.castShadow = false;
+      group.add(labelMesh);
     }
 
     /* ----- random roadside trash (cans, bags, tyres) ----- */
