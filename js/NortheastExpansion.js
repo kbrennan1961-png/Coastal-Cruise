@@ -466,42 +466,42 @@
     return best;
   }
 
-  // PSX asphalt: charcoal grain, solid white edge lines, double-yellow
-  // centreline. Canvas X = across the road, canvas Y = along it.
+  // PSX gravel road surface: tan-grey stone grain, worn solid-white edge
+  // lines, dashed double-yellow centreline. Canvas X = across the road,
+  // canvas Y = along it (one tile = 8 m of road at the ribbon UV scale).
   function asphaltTexture() {
     const c = document.createElement('canvas');
     c.width = c.height = 256;
     const g = c.getContext('2d');
     const r = CC.rng(4717);
-    g.fillStyle = '#33363b';
+    g.fillStyle = '#857a68';
     g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1500; i++) {
-      const v = 42 + Math.floor(r() * 26);
-      g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 6) + ')';
-      g.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), 2, 2);
+    // Stone speckle: mixed tan/grey/cream gravel chips.
+    for (let i = 0; i < 2200; i++) {
+      const v = 96 + Math.floor(r() * 72);
+      const warm = Math.floor(r() * 18);
+      g.fillStyle = 'rgb(' + (v + warm) + ',' + (v + Math.floor(warm * 0.7)) + ',' + (v - 6) + ')';
+      const sz = r() < 0.25 ? 4 : 2;
+      g.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), sz, sz);
     }
-    // Dark tyre-wear bands.
-    g.fillStyle = 'rgba(20,22,25,0.35)';
-    g.fillRect(58, 0, 34, 256);
-    g.fillRect(164, 0, 34, 256);
-    // Cracks.
-    g.strokeStyle = 'rgba(18,20,22,0.6)';
-    g.lineWidth = 1;
-    for (let i = 0; i < 7; i++) {
-      g.beginPath();
-      let x = r() * 256, y = r() * 256;
-      g.moveTo(x, y);
-      for (let j = 0; j < 5; j++) { x += (r() - 0.5) * 22; y += (r() - 0.5) * 22; g.lineTo(x, y); }
-      g.stroke();
-    }
+    // Darker packed tyre tracks.
+    g.fillStyle = 'rgba(66,60,50,0.35)';
+    g.fillRect(56, 0, 36, 256);
+    g.fillRect(164, 0, 36, 256);
     // Solid white edge lines.
-    g.fillStyle = 'rgba(232,232,224,0.92)';
-    g.fillRect(7, 0, 8, 256);
-    g.fillRect(241, 0, 8, 256);
-    // Double-yellow centreline.
+    g.fillStyle = 'rgba(236,234,224,0.92)';
+    g.fillRect(6, 0, 9, 256);
+    g.fillRect(241, 0, 9, 256);
+    // Dashed double-yellow centreline (dash repeats with the 8 m tile).
     g.fillStyle = 'rgba(216,168,56,0.92)';
-    g.fillRect(117, 0, 7, 256);
-    g.fillRect(132, 0, 7, 256);
+    g.fillRect(117, 14, 7, 100);
+    g.fillRect(132, 14, 7, 100);
+    // Wear: gravel speckle back over the paint.
+    for (let i = 0; i < 500; i++) {
+      const v2 = 90 + Math.floor(r() * 70);
+      g.fillStyle = 'rgba(' + v2 + ',' + v2 + ',' + (v2 - 6) + ',0.35)';
+      g.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), 3, 3);
+    }
     const tex = new THREE.CanvasTexture(c);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
