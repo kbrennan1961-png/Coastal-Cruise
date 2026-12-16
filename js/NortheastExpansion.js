@@ -408,9 +408,9 @@
           const d = Math.hypot(x - roadSamples[i].x, z - roadSamples[i].z);
           if (d < bestD) { bestD = d; best = roadSamples[i]; }
         }
-        if (!best || bestD >= 10) return h;
-        if (bestD <= 4.5) return best.y;
-        const t = 1 - (bestD - 4.5) / 5.5;
+        if (!best || bestD >= 12) return h;
+        if (bestD <= 6) return best.y;
+        const t = 1 - (bestD - 6) / 6;
         const w = t * t * (3 - 2 * t);
         return h + (best.y - h) * w;
       };
@@ -450,6 +450,195 @@
       }
     });
     return best;
+  }
+
+  // PSX asphalt: charcoal grain, solid white edge lines, double-yellow
+  // centreline. Canvas X = across the road, canvas Y = along it.
+  function asphaltTexture() {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    const r = CC.rng(4717);
+    g.fillStyle = '#33363b';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1500; i++) {
+      const v = 42 + Math.floor(r() * 26);
+      g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 6) + ')';
+      g.fillRect(Math.floor(r() * 256), Math.floor(r() * 256), 2, 2);
+    }
+    // Dark tyre-wear bands.
+    g.fillStyle = 'rgba(20,22,25,0.35)';
+    g.fillRect(58, 0, 34, 256);
+    g.fillRect(164, 0, 34, 256);
+    // Cracks.
+    g.strokeStyle = 'rgba(18,20,22,0.6)';
+    g.lineWidth = 1;
+    for (let i = 0; i < 7; i++) {
+      g.beginPath();
+      let x = r() * 256, y = r() * 256;
+      g.moveTo(x, y);
+      for (let j = 0; j < 5; j++) { x += (r() - 0.5) * 22; y += (r() - 0.5) * 22; g.lineTo(x, y); }
+      g.stroke();
+    }
+    // Solid white edge lines.
+    g.fillStyle = 'rgba(232,232,224,0.92)';
+    g.fillRect(7, 0, 8, 256);
+    g.fillRect(241, 0, 8, 256);
+    // Double-yellow centreline.
+    g.fillStyle = 'rgba(216,168,56,0.92)';
+    g.fillRect(117, 0, 7, 256);
+    g.fillRect(132, 0, 7, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // Smooth level paved road over the graded profile samples ({x,z,y}):
+  // dense CatmullRom centreline in XZ, grade profile interpolated from the
+  // carved samples, perfectly horizontal cross-section (both edges at
+  // centre height), embankment skirts down to natural ground, and
+  // instanced W-beam guardrails with collision on both shoulders.
+  function buildPavedRoad(scene, samples, width, material) {
+    if (!samples || samples.length < 2) return;
+    const curve = new THREE.CatmullRomCurve3(samples.map(function (p) {
+      return new THREE.Vector3(p.x, p.y, p.z);
+    }));
+    const totalLen = curve.getLength();
+    const nPts = Math.max(2, Math.round(totalLen / 1.8));
+    const spaced = curve.getSpacedPoints(nPts);
+    const hw = width / 2;
+    // Longitudinal Y from the graded samples (linear by parameter), so the
+    // ribbon exactly follows the carved roadbed height.
+    const profY = function (t) {
+      const f = Math.max(0, Math.min(samples.length - 1, t * (samples.length - 1)));
+      const i = Math.floor(f), frac = f - i;
+      const a = samples[i], b = samples[Math.min(samples.length - 1, i + 1)];
+      return a.y + (b.y - a.y) * frac;
+    };
+    const tangentAt = function (i) {
+      const a = spaced[Math.max(0, i - 1)], b = spaced[Math.min(spaced.length - 1, i + 1)];
+      let dx = b.x - a.x, dz = b.z - a.z;
+      const l = Math.hypot(dx, dz) || 1;
+      return { x: dx / l, z: dz / l };
+    };
+    // --- ribbon (level cross-section) ---
+    const verts = [], uvs = [], indices = [];
+    let arc = 0;
+    for (let i = 0; i < spaced.length; i++) {
+      const p = spaced[i];
+      const y = profY(i / (spaced.length - 1)) + 0.07;
+      const tg = tangentAt(i);
+      const px = -tg.z, pz = tg.x;
+      if (i > 0) arc += spaced[i].distanceTo(spaced[i - 1]);
+      verts.push(p.x + px * hw, y, p.z + pz * hw);
+      verts.push(p.x - px * hw, y, p.z - pz * hw);
+      uvs.push(0, arc / 8, 1, arc / 8);
+      if (i < spaced.length - 1) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 2;
+    scene.add(mesh);
+    // --- embankment skirts: road edge down/out to natural terrain ---
+    const skirtMat = lam(0x8a7a5f);
+    [-1, 1].forEach(function (side) {
+      const sv = [], si = [];
+      for (let i = 0; i < spaced.length; i++) {
+        const p = spaced[i];
+        const y = profY(i / (spaced.length - 1)) + 0.05;
+        const tg = tangentAt(i);
+        const px = -tg.z * side, pz = tg.x * side;
+        const ex = p.x + px * hw, ez = p.z + pz * hw;
+        const bx = p.x + px * (hw + 5.5), bz = p.z + pz * (hw + 5.5);
+        sv.push(ex, y, ez);
+        sv.push(bx, groundY(bx, bz) - 0.15, bz);
+        if (i < spaced.length - 1) {
+          const a = i * 2;
+          if (side > 0) si.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+          else si.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        }
+      }
+      const sg = new THREE.BufferGeometry();
+      sg.setAttribute('position', new THREE.Float32BufferAttribute(sv, 3));
+      sg.setIndex(si);
+      sg.computeVertexNormals();
+      const sm = new THREE.Mesh(sg, skirtMat);
+      sm.receiveShadow = true;
+      scene.add(sm);
+    });
+    // --- guardrails: instanced posts + continuous rail ribbons ---
+    const railOff = hw + 0.9;
+    const dummy = new THREE.Object3D();
+    const postMats = [], reflMats = [], railMats = [];
+    const colliders = [];
+    for (let i = 0; i < spaced.length; i++) {
+      const p = spaced[i];
+      const y = profY(i / (spaced.length - 1));
+      const tg = tangentAt(i);
+      const px = -tg.z, pz = tg.x;
+      const yaw = Math.atan2(tg.x, tg.z);
+      [-1, 1].forEach(function (side) {
+        const gx2 = p.x + px * side * railOff, gz2 = p.z + pz * side * railOff;
+        if (i % 3 === 0) {
+          dummy.position.set(gx2, y + 0.32, gz2);
+          dummy.rotation.set(0, yaw, 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          postMats.push(dummy.matrix.clone());
+          // Retro-reflector on the road-facing side of the post.
+          dummy.position.set(gx2 - px * side * 0.16, y + 0.62, gz2 - pz * side * 0.16);
+          dummy.updateMatrix();
+          reflMats.push(dummy.matrix.clone());
+          if (i % 6 === 0) colliders.push({ x: gx2, z: gz2, r: 1.3, y: y });
+        }
+        if (i < spaced.length - 1) {
+          const pn = spaced[i + 1];
+          const yn = profY((i + 1) / (spaced.length - 1));
+          const tgn = tangentAt(i + 1);
+          const pxn = -tgn.z, pzn = tgn.x;
+          const segLen = Math.hypot(pn.x - p.x, pn.z - p.z) + 0.2;
+          [[0.62, 0], [0.42, 0.1]].forEach(function (lvl) {
+            dummy.position.set(gx2, y + lvl[0], gz2);
+            dummy.lookAt(pn.x + pxn * side * railOff, yn + lvl[0], pn.z + pzn * side * railOff);
+            dummy.scale.set(1, 1, segLen);
+            dummy.updateMatrix();
+            railMats.push(dummy.matrix.clone());
+          });
+        }
+      });
+    }
+    const steelTexMat = lam(0x9aa2a8);
+    const postMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.22, 0.85, 0.3), steelTexMat, postMats.length);
+    postMats.forEach(function (m, i) { postMesh.setMatrixAt(i, m); });
+    postMesh.castShadow = true;
+    scene.add(postMesh);
+    const reflMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.24, 0.16, 0.06),
+      new THREE.MeshBasicMaterial({ color: 0xffb03a }), reflMats.length);
+    reflMats.forEach(function (m, i) { reflMesh.setMatrixAt(i, m); });
+    scene.add(reflMesh);
+    const railMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.09, 1), steelTexMat, railMats.length);
+    railMats.forEach(function (m, i) { railMesh.setMatrixAt(i, m); });
+    railMesh.castShadow = true;
+    scene.add(railMesh);
+    NE.guardrailColliders = colliders;
+    if (CC.World && CC.World.obstacles) {
+      colliders.forEach(function (c2) {
+        CC.World.obstacles.push({ x: c2.x, z: c2.z, r: c2.r, y: c2.y, type: 'guardrail' });
+      });
+    }
   }
 
   function buildTrailRibbon(scene, points, width, material) {
@@ -1071,11 +1260,13 @@
         ? NE.garageRoad.map(function (sp) { return { x: sp.x, z: sp.z }; })
         : (NE.garageRoadCtrl || []).map(function (sp) { return { x: sp.x, z: sp.z }; });
       if (roadPts.length > 1) {
-        var asphaltMat = lam(0x3f4448);
+        var asphaltMat = new THREE.MeshLambertMaterial({ map: asphaltTexture(), flatShading: true });
         asphaltMat.polygonOffset = true;
         asphaltMat.polygonOffsetFactor = -2;
         asphaltMat.polygonOffsetUnits = -2;
-        buildTrailRibbon(g, roadPts, 7.5, asphaltMat);
+        // Level-cross-section spline ribbon + embankment skirts + guardrails
+        // over the graded profile (samples carry the carved Y values).
+        buildPavedRoad(g, NE.garageRoad, 7.5, asphaltMat);
         // Register the full road in the road graph (segments rebuild picks
         // up the junction with the existing town road at its west end).
         var rLen2 = 0, rCum = [0];
