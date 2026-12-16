@@ -290,7 +290,7 @@
       uvs.push(0, arc / 8, 1, arc / 8);
       if (i < spaced.length - 1) {
         var a = i * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
       }
     }
     var deckGeo = new THREE.BufferGeometry();
@@ -304,7 +304,7 @@
     group.add(deck);
 
     /* ----- embankment skirts to natural ground ----- */
-    var skirtMat = psxify(new THREE.MeshLambertMaterial({ map: rockTexture(), color: 0x8a8578, flatShading: true }));
+    var skirtMat = psxify(new THREE.MeshLambertMaterial({ map: rockTexture(), color: 0x8a8578, flatShading: true, side: THREE.DoubleSide }));
     [-1, 1].forEach(function (side) {
       var sv = [], si = [];
       for (let i = 0; i < spaced.length; i++) {

@@ -592,7 +592,7 @@
       uvs.push(0, arc / 8, 1, arc / 8);
       if (i < spaced.length - 1) {
         const a = i * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -605,7 +605,7 @@
     mesh.renderOrder = 2;
     scene.add(mesh);
     // --- embankment skirts: road edge down/out to natural terrain ---
-    const skirtMat = lam(0x8a7a5f);
+    const skirtMat = new THREE.MeshLambertMaterial({ color: 0x8a7a5f, flatShading: true, side: THREE.DoubleSide });
     [-1, 1].forEach(function (side) {
       const sv = [], si = [];
       for (let i = 0; i < spaced.length; i++) {
@@ -1313,7 +1313,7 @@
         ? NE.garageRoad.map(function (sp) { return { x: sp.x, z: sp.z }; })
         : (NE.garageRoadCtrl || []).map(function (sp) { return { x: sp.x, z: sp.z }; });
       if (roadPts.length > 1) {
-        var asphaltMat = new THREE.MeshLambertMaterial({ map: asphaltTexture(), flatShading: true });
+        var asphaltMat = new THREE.MeshLambertMaterial({ map: asphaltTexture(), flatShading: true, side: THREE.DoubleSide });
         asphaltMat.polygonOffset = true;
         asphaltMat.polygonOffsetFactor = -2;
         asphaltMat.polygonOffsetUnits = -2;
