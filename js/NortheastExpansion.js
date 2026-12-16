@@ -2300,7 +2300,7 @@
     const fallbackTrees = [];
     centres.forEach(function (c, ci) {
       const theme = themes[ci % themes.length];
-      const count = 276 + Math.floor(rng() * 132);
+      const count = 552 + Math.floor(rng() * 264);
       let placed = 0, tries = 0;
       while (placed < count && tries++ < count * 14) {
         const a = rng() * Math.PI * 2;
