@@ -85,6 +85,20 @@
   }
   NE.isClearOfPaths = isClearOfPaths;
 
+  // The carved garage road is registered in roadDefs only later (during
+  // buildCompound), so placements made earlier must check its sampled
+  // centreline directly. Samples are ~6 m apart; +3 covers the gaps.
+  function nearGarageRoad(x, z, margin) {
+    const rs = NE.garageRoad;
+    if (!rs || !rs.length) return false;
+    const lim = margin + 3;
+    for (let i = 0; i < rs.length; i++) {
+      if (Math.abs(x - rs[i].x) > lim || Math.abs(z - rs[i].z) > lim) continue;
+      if (Math.hypot(x - rs[i].x, z - rs[i].z) < lim) return true;
+    }
+    return false;
+  }
+
   function landOK(x, z, minH) {
     if (!inExpansion(x, z)) return false;
     if (CC.coast.isWater(x, z)) return false;
@@ -2021,6 +2035,37 @@
     }
   };
 
+  // Final sweep before the vegetation/rock flush: drop any queued tree,
+  // bush or rock instance (and its collision obstacle) that sits on a
+  // roadway, on the new garage road, or on a dirt trail.
+  function clearRoadsideTreesAndRocks() {
+    const roadBad = function (x, z) {
+      if (CC.roadClearance && CC.roadClearance(x, z, 0) < 2.5) return true;
+      if (nearGarageRoad(x, z, 6)) return true;
+      if (NE.trails && NE.trails.length && trailDist(x, z) < 4.5) return true;
+      return false;
+    };
+    let removed = 0;
+    [CC.AssetVegetation, CC.AssetRocks].forEach(function (sys) {
+      if (!sys || !sys.queues) return;
+      Object.keys(sys.queues).forEach(function (name) {
+        const q = sys.queues[name];
+        const kept = q.filter(function (it) { return !roadBad(it.x, it.z); });
+        removed += q.length - kept.length;
+        sys.queues[name] = kept;
+      });
+    });
+    if (CC.World && CC.World.obstacles) {
+      const before = CC.World.obstacles.length;
+      CC.World.obstacles = CC.World.obstacles.filter(function (o) {
+        if (!/tree|rock|boulder|pine|oak|birch|palm/i.test(o.type || '')) return true;
+        return !roadBad(o.x, o.z);
+      });
+      removed += before - CC.World.obstacles.length;
+    }
+    NE._roadsideCleared = removed;
+  }
+
   function buildAll(scene) {
     buildTrailsAndForests(scene);
     buildCompound(scene);
@@ -2034,6 +2079,7 @@
         if (window.console) console.warn('[HarborSign] build failed:', err);
       }
     }
+    clearRoadsideTreesAndRocks();
   }
 
   // Clip a generated trail path into drawable runs: segments never cross
@@ -2246,6 +2292,7 @@
         const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
         if (!landOK(x, z, 1.6)) continue;
         if (!isClearOfPaths(x, z, 1.4)) continue;
+        if (nearGarageRoad(x, z, 6)) continue;
         if (slopeAt(x, z) > 0.6) continue;
         if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 55) continue;
         const roll = rng();
@@ -2328,6 +2375,7 @@
           const a = rng() * Math.PI * 2, r = 18 * Math.sqrt(rng());
           const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
           if (!landOK(px, pz, 1.4) || !isClearOfPaths(px, pz, 0.5)) continue;
+          if (nearGarageRoad(px, pz, 6)) continue;
           if (NE.site && Math.hypot(px - NE.site.x, pz - NE.site.z) < 34) continue;
           const model = rng() < 0.6 ? 'grass' : (rng() < 0.8 ? 'flowers' : 'fern');
           if (canQueue) {
@@ -2343,6 +2391,7 @@
     while (rocks < 64 && tries++ < 3000) {
       const x = -400 + rng() * 1820, z = -2340 + rng() * 2700;
       if (!landOK(x, z, 1.4) || !isClearOfPaths(x, z, 1.6)) continue;
+      if (nearGarageRoad(x, z, 6.5)) continue;
       if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 40) continue;
       const name = 'downloadedRock' + Math.floor(rng() * 5);
       const s = U.randRange(rng, 0.8, 2.4);
