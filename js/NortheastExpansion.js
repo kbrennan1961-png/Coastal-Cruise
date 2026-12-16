@@ -2169,6 +2169,8 @@
     const trashcanMat = lam(0x556677);
     const asphaltParkMat = new THREE.MeshLambertMaterial({ color: 0x3a3f44, flatShading: true });
     const paintMat = new THREE.MeshBasicMaterial({ color: 0xf5f5e8, transparent: true, opacity: 0.85 });
+    const fencePostMat = lam(0x6b5138);
+    const fenceRailMat = lam(0x8b7355);
 
     const causewayRng = CC.rng ? CC.rng(777) : Math.random;
 
@@ -2204,148 +2206,280 @@
         const beachX = midX + nx * oceanSide * 2; // 2m from road edge
         const beachZ = midZ + nz * oceanSide * 2;
 
-        // Extend beach 10-20m into ocean
-        const beachExt = 10 + causewayRng() * 10;
-        const duneCount = 2 + Math.floor(causewayRng() * 3); // 2-4 dunes per segment
+        // Extend beach 15-30m into ocean (wider beach)
+        const beachExt = 15 + causewayRng() * 15;
 
-        // Beach sand extension
-        for (let b = 0; b < beachExt; b += 2) {
+        // Beach sand extension - wider patches, more continuous
+        for (let b = 0; b < beachExt; b += 1.5) {
           const bx = beachX + nx * oceanSide * b;
           const bz = beachZ + nz * oceanSide * b;
           const by = groundY(bx, bz);
           
-          // Sand patch
-          const patch = new THREE.Mesh(new THREE.BoxGeometry(8, 0.15, 2.5), sandMat);
+          // Sand patch - wider (14m across) for visible beach
+          const patch = new THREE.Mesh(new THREE.BoxGeometry(14, 0.15, 1.8), sandMat);
           patch.position.set(bx, by + 0.08, bz);
           patch.rotation.y = Math.atan2(tx, tz);
           patch.receiveShadow = true;
           scene.add(patch);
 
-          // Random dunes along the beach
-          if (b % 5 === 0 && causewayRng() < 0.4) {
-            const duneX = bx + (causewayRng() - 0.5) * 6;
-            const duneZ = bz + (causewayRng() - 0.5) * 6;
+          // Dunes - more frequent and larger
+          if (b % 3 === 0 && causewayRng() < 0.6) {
+            const duneX = bx + (causewayRng() - 0.5) * 10;
+            const duneZ = bz + (causewayRng() - 0.5) * 10;
             const duneY = groundY(duneX, duneZ);
-            const duneS = 1.5 + causewayRng() * 2.5;
-            const duneH = 0.8 + causewayRng() * 1.2;
+            const duneS = 2 + causewayRng() * 3; // 2-5m wide
+            const duneH = 1 + causewayRng() * 1.8; // 1-2.8m tall
+            const dune = new THREE.Mesh(
+              new THREE.ConeGeometry(duneS, duneH, 7), duneMat
+            );
+            dune.position.set(duneX, duneY + duneH / 2, duneZ);
+            dune.castShadow = true;
+            scene.add(dune);
+            addObstacle(duneX, duneZ, duneS * 0.6, 'dune', duneY);
+          }
+
+          // Second row of smaller dunes closer to road
+          if (b % 4 === 0 && causewayRng() < 0.35 && b > 3) {
+            const duneX = bx - nx * oceanSide * (2 + causewayRng() * 3);
+            const duneZ = bz - nz * oceanSide * (2 + causewayRng() * 3);
+            const duneY = groundY(duneX, duneZ);
+            const duneS = 1 + causewayRng() * 2;
+            const duneH = 0.6 + causewayRng() * 1;
             const dune = new THREE.Mesh(
               new THREE.ConeGeometry(duneS, duneH, 6), duneMat
             );
             dune.position.set(duneX, duneY + duneH / 2, duneZ);
             dune.castShadow = true;
             scene.add(dune);
+            addObstacle(duneX, duneZ, duneS * 0.5, 'dune', duneY);
           }
         }
 
-        // Beach props every ~15m
-        if (i % 15 === 1) {
-          const propDist = 5 + causewayRng() * 10; // 5-15m from road
-          const propX = beachX + nx * oceanSide * propDist;
-          const propZ = beachZ + nz * oceanSide * propDist;
-          const propY = groundY(propX, propZ);
+        // Driftwood/logs along high tide line
+        for (let b = 0; b < beachExt; b += 4) {
+          if (causewayRng() < 0.25) {
+            const logX = beachX + nx * oceanSide * b + (causewayRng() - 0.5) * 8;
+            const logZ = beachZ + nz * oceanSide * b + (causewayRng() - 0.5) * 8;
+            const logY = groundY(logX, logZ);
+            const log = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.2, 0.3, 2 + causewayRng() * 2, 6),
+              lam(0x5d4a37)
+            );
+            log.position.set(logX, logY + 0.3, logZ);
+            log.rotation.z = causewayRng() * Math.PI / 4 - Math.PI / 8;
+            log.rotation.x = (causewayRng() - 0.5) * 0.3;
+            log.castShadow = true;
+            scene.add(log);
+          }
+        }
 
-          // Beach umbrella + chairs + towel set
-          if (causewayRng() < 0.7) {
+        // Beach props every ~10m (more dense)
+        if (i % 10 === 1) {
+          // Multiple prop clusters per segment for density
+          const clusterCount = 1 + Math.floor(causewayRng() * 2); // 1-2 clusters
+          for (let cl = 0; cl < clusterCount; cl++) {
+            const propDist = 5 + causewayRng() * 18; // 5-23m from road (wider beach)
+            const propX = beachX + nx * oceanSide * propDist + (causewayRng() - 0.5) * 4;
+            const propZ = beachZ + nz * oceanSide * propDist + (causewayRng() - 0.5) * 4;
+            const propY = groundY(propX, propZ);
+
+            // Beach umbrella + chairs + towel set (always place one)
             const umb = new THREE.Group();
-            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.5, 6), chairMat);
-            pole.position.y = 1.25;
+            const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.8, 6), chairMat);
+            pole.position.y = 1.4;
             umb.add(pole);
-            const canopy = new THREE.Mesh(new THREE.ConeGeometry(2.2, 0.6, 8), umbrellaMat);
-            canopy.position.y = 2.6;
+            const canopy = new THREE.Mesh(new THREE.ConeGeometry(2.5, 0.7, 8), umbrellaMat);
+            canopy.position.y = 3.0;
             canopy.castShadow = true;
             umb.add(canopy);
             umb.position.set(propX, propY, propZ);
             scene.add(umb);
 
-            // 2 chairs under umbrella
-            for (let c = 0; c < 2; c++) {
-              const ang = (c * Math.PI) + causewayRng() * 0.3;
-              const cx = propX + Math.cos(ang) * 1.8;
-              const cz = propZ + Math.sin(ang) * 1.8;
+            // 2-3 chairs under umbrella
+            const chairCount = 2 + Math.floor(causewayRng() * 2);
+            for (let c = 0; c < chairCount; c++) {
+              const ang = (c * Math.PI * 2 / chairCount) + causewayRng() * 0.3;
+              const cx = propX + Math.cos(ang) * (1.8 + causewayRng() * 0.5);
+              const cz = propZ + Math.sin(ang) * (1.8 + causewayRng() * 0.5);
               const cy = groundY(cx, cz);
-              const chair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.7), chairMat);
-              chair.position.set(cx, cy + 0.4, cz);
+              const chair = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), chairMat);
+              chair.position.set(cx, cy + 0.45, cz);
               chair.rotation.y = ang + Math.PI / 2;
               chair.castShadow = true;
               scene.add(chair);
             }
 
-            // Towel
-            const towel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.8), towelMat);
-            towel.position.set(propX + (causewayRng() - 0.5) * 1.2, propY + 0.06, propZ + (causewayRng() - 0.5) * 1.2);
-            towel.rotation.y = causewayRng() * Math.PI * 2;
-            scene.add(towel);
-          }
+            // 1-2 Towels
+            const towelCount = 1 + Math.floor(causewayRng() * 2);
+            for (let t = 0; t < towelCount; t++) {
+              const towel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.05, 0.9), towelMat);
+              towel.position.set(
+                propX + (causewayRng() - 0.5) * 2.5,
+                propY + 0.06,
+                propZ + (causewayRng() - 0.5) * 2.5
+              );
+              towel.rotation.y = causewayRng() * Math.PI * 2;
+              towel.castShadow = true;
+              scene.add(towel);
+            }
 
-          // Beachball
-          if (causewayRng() < 0.3) {
-            const ball = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), beachballMat);
-            ball.position.set(propX + (causewayRng() - 0.5) * 3, propY + 0.35, propZ + (causewayRng() - 0.5) * 3);
-            ball.castShadow = true;
-            scene.add(ball);
-          }
+            // Beachball (higher chance)
+            if (causewayRng() < 0.5) {
+              const ball = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), beachballMat);
+              ball.position.set(propX + (causewayRng() - 0.5) * 4, propY + 0.4, propZ + (causewayRng() - 0.5) * 4);
+              ball.castShadow = true;
+              scene.add(ball);
+            }
 
-          // Volleyball net (every few segments)
-          if (causewayRng() < 0.15) {
-            const net = new THREE.Group();
-            const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.8, 6), chairMat);
-            post1.position.set(propX - 4, propY + 1.4, propZ);
-            net.add(post1);
-            const post2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.8, 6), chairMat);
-            post2.position.set(propX + 4, propY + 1.4, propZ);
-            net.add(post2);
-            const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(8, 2.5), volleyballMat);
-            netMesh.position.set(propX, propY + 1.4, propZ);
-            netMesh.rotation.y = Math.atan2(tx, tz) + Math.PI / 2;
-            net.add(netMesh);
-            scene.add(net);
-          }
+            // Volleyball net (more frequent)
+            if (causewayRng() < 0.25) {
+              const net = new THREE.Group();
+              const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.0, 6), chairMat);
+              post1.position.set(propX - 5, propY + 1.5, propZ);
+              post1.castShadow = true;
+              net.add(post1);
+              const post2 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.0, 6), chairMat);
+              post2.position.set(propX + 5, propY + 1.5, propZ);
+              post2.castShadow = true;
+              net.add(post2);
+              const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.8), volleyballMat);
+              netMesh.position.set(propX, propY + 1.5, propZ);
+              netMesh.rotation.y = Math.atan2(tx, tz) + Math.PI / 2;
+              net.add(netMesh);
+              scene.add(net);
+            }
 
-          // Trash can
-          if (causewayRng() < 0.4) {
-            const can = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.35, 1.0, 8), trashcanMat);
-            can.position.set(propX + (causewayRng() - 0.5) * 2, propY + 0.5, propZ + (causewayRng() - 0.5) * 2);
-            can.castShadow = true;
-            scene.add(can);
-            addObstacle(can.position.x, can.position.z, 0.4, 'trashcan', propY);
+            // Trash can (more)
+            if (causewayRng() < 0.6) {
+              const can = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.1, 8), trashcanMat);
+              can.position.set(propX + (causewayRng() - 0.5) * 3, propY + 0.55, propZ + (causewayRng() - 0.5) * 3);
+              can.castShadow = true;
+              scene.add(can);
+              addObstacle(can.position.x, can.position.z, 0.45, 'trashcan', propY);
+            }
+
+            // Add cooler/ice chest
+            if (causewayRng() < 0.3) {
+              const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.5), lam(0xffffff));
+              cooler.position.set(propX + (causewayRng() - 0.5) * 2, propY + 0.25, propZ + (causewayRng() - 0.5) * 2);
+              cooler.rotation.y = causewayRng() * Math.PI * 2;
+              cooler.castShadow = true;
+              scene.add(cooler);
+            }
+
+            // Add beach bag
+            if (causewayRng() < 0.35) {
+              const bag = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.6), lam(0xff69b4));
+              bag.position.set(propX + (causewayRng() - 0.5) * 1.5, propY + 0.2, propZ + (causewayRng() - 0.5) * 1.5);
+              bag.rotation.y = causewayRng() * Math.PI * 2;
+              bag.castShadow = true;
+              scene.add(bag);
+            }
           }
         }
 
-        // Parking lot every ~120m along causeway
-        if (i % 40 === 1 && causewayRng() < 0.5) {
-          const lotDist = 25 + causewayRng() * 10; // Set back from road
+        // Parking lot every ~200m along causeway
+        // Assuming ~3m per segment, 200/3 ≈ 67 segments
+        if (i % 67 === 1 && causewayRng() < 0.7) {
+          const lotDist = 30 + causewayRng() * 15; // Set back from road (30-45m)
           const lotX = midX - nx * oceanSide * lotDist;
           const lotZ = midZ - nz * oceanSide * lotDist;
           const lotY = groundY(lotX, lotZ);
-          const lotW = 16 + causewayRng() * 12; // 16-28m wide
-          const lotD = 20 + causewayRng() * 15; // 20-35m deep
+          const lotW = 20 + causewayRng() * 16; // 20-36m wide
+          const lotD = 28 + causewayRng() * 20; // 28-48m deep
 
           // Asphalt
-          const lot = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.2, lotD), asphaltParkMat);
-          lot.position.set(lotX, lotY + 0.1, lotZ);
+          const lot = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.25, lotD), asphaltParkMat);
+          lot.position.set(lotX, lotY + 0.12, lotZ);
           lot.rotation.y = Math.atan2(tx, tz);
           lot.receiveShadow = true;
           scene.add(lot);
 
-          // Parking lines
-          const lineCount = Math.floor(lotW / 4);
+          // Parking lines (angled stalls for more capacity)
+          const lineCount = Math.floor(lotW / 3.5);
+          const stallDepth = Math.min(lotD - 4, 8);
           for (let l = 0; l < lineCount; l++) {
-            const lx = lotX - lotW / 2 + l * 4 + 2;
-            const line = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, lotD - 4), paintMat);
-            const localX = (lx - lotX) * Math.cos(-lot.rotation.y) - (lotZ - lotZ) * Math.sin(-lot.rotation.y);
-            const localZ = (lx - lotX) * Math.sin(-lot.rotation.y) + (lotZ - lotZ) * Math.cos(-lot.rotation.y);
-            line.position.set(lx, lotY + 0.12, lotZ);
-            line.rotation.y = lot.rotation.y;
+            const lx = lotX - lotW / 2 + l * 3.5 + 1.75;
+            const line = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.02, stallDepth), paintMat);
+            const angle = -Math.PI / 4; // 45 degree angled parking
+            line.position.set(
+              lx + Math.cos(lot.rotation.y) * (stallDepth / 2) * Math.cos(angle),
+              lotY + 0.14,
+              lotZ + Math.sin(lot.rotation.y) * (stallDepth / 2) * Math.cos(angle)
+            );
+            line.rotation.y = lot.rotation.y + angle;
             scene.add(line);
           }
 
-          // Cars in parking lot (3-6 cars)
-          const carCount = 3 + Math.floor(causewayRng() * 4);
-          const carColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0xd8d5cc, 0x4a4f55, 0x7a4a6e, 0x2e6e8e];
+          // Center drive lane
+          const centerLine = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, lotD - 2), paintMat);
+          centerLine.position.set(lotX, lotY + 0.14, lotZ);
+          centerLine.rotation.y = lot.rotation.y;
+          scene.add(centerLine);
+
+          // Post and rail fence on two sides (road side and back side)
+          const postGeo = new THREE.CylinderGeometry(0.12, 0.15, 1.2, 6);
+          const railGeo = new THREE.BoxGeometry(3, 0.2, 0.2);
+          const postSpacing = 3;
+          const hw = lotW / 2, hd = lotD / 2;
+          const lotYaw = lot.rotation.y;
+          const cosY = Math.cos(lotYaw), sinY = Math.sin(lotYaw);
+
+          // Side 1: Road side (facing causeway)
+          for (let xOff = -hw; xOff <= hw; xOff += postSpacing) {
+            const px = lotX + cosY * xOff - sinY * hd;
+            const pz = lotZ + sinY * xOff + cosY * hd;
+            const py = groundY(px, pz);
+            const post = new THREE.Mesh(postGeo, fencePostMat);
+            post.position.set(px, py + 0.6, pz);
+            post.castShadow = true;
+            scene.add(post);
+            addObstacle(px, pz, 0.2, 'fence', py);
+          }
+          // Rails on road side
+          for (let xOff = -hw + postSpacing / 2; xOff <= hw - postSpacing / 2; xOff += postSpacing) {
+            const px = lotX + cosY * xOff - sinY * hd;
+            const pz = lotZ + sinY * xOff + cosY * hd;
+            const py = groundY(px, pz);
+            const rail = new THREE.Mesh(railGeo, fenceRailMat);
+            rail.position.set(px, py + 0.6, pz);
+            rail.rotation.y = lotYaw;
+            rail.castShadow = true;
+            scene.add(rail);
+          }
+
+          // Side 2: Back side (away from road)
+          for (let xOff = -hw; xOff <= hw; xOff += postSpacing) {
+            const px = lotX + cosY * xOff + sinY * hd;
+            const pz = lotZ + sinY * xOff - cosY * hd;
+            const py = groundY(px, pz);
+            const post = new THREE.Mesh(postGeo, fencePostMat);
+            post.position.set(px, py + 0.6, pz);
+            post.castShadow = true;
+            scene.add(post);
+            addObstacle(px, pz, 0.2, 'fence', py);
+          }
+          // Rails on back side
+          for (let xOff = -hw + postSpacing / 2; xOff <= hw - postSpacing / 2; xOff += postSpacing) {
+            const px = lotX + cosY * xOff + sinY * hd;
+            const pz = lotZ + sinY * xOff - cosY * hd;
+            const py = groundY(px, pz);
+            const rail = new THREE.Mesh(railGeo, fenceRailMat);
+            rail.position.set(px, py + 0.6, pz);
+            rail.rotation.y = lotYaw;
+            rail.castShadow = true;
+            scene.add(rail);
+          }
+
+          // Cars in parking lot (4-8 cars, more density)
+          const carCount = 4 + Math.floor(causewayRng() * 5);
+          const carColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0xd8d5cc, 0x4a4f55, 0x7a4a6e, 0x2e6e8e, 0xcc4444, 0x4488cc];
           for (let c = 0; c < carCount; c++) {
-            const cx = lotX + (causewayRng() - 0.5) * (lotW * 0.7);
-            const cz = lotZ + (causewayRng() - 0.5) * (lotD * 0.7);
-            const cy = groundY(cx, cz);
+            // Park in angled stalls
+            const stallIdx = Math.floor(causewayRng() * lineCount);
+            const stallX = lotX - lotW / 2 + stallIdx * 3.5 + 1.75;
+            const stallZ = lotZ + (causewayRng() - 0.5) * 2;
+            const cy = groundY(stallX, stallZ);
             const carCol = carColors[Math.floor(causewayRng() * carColors.length)];
             const car = new THREE.Group();
             const body = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 1.8), lam(carCol));
@@ -2362,8 +2496,8 @@
               wh.position.set(wp[0], 0.38, wp[1]);
               car.add(wh);
             });
-            car.position.set(cx, cy, cz);
-            car.rotation.y = lot.rotation.y + (causewayRng() - 0.5) * 0.3;
+            car.position.set(stallX, cy, stallZ);
+            car.rotation.y = lotYaw - Math.PI / 4 + (causewayRng() - 0.5) * 0.2;
             scene.add(car);
           }
         }
