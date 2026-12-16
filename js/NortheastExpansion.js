@@ -1759,17 +1759,17 @@
   // all rigged with hip-pivot legs; the only GLB animals in the expansion
   // are the 3 demo deer at the Walmart lot (see buildWildlife).
   const SPECIES = {
-    deer: { count: 35, speed: 3.2, hop: 0 },
-    fox: { count: 35, speed: 3.8, hop: 0 },
-    rabbit: { count: 30, speed: 2.8, hop: 0.16 },
-    raccoon: { count: 25, speed: 2.0, hop: 0 },
-    possum: { count: 20, speed: 1.6, hop: 0 },
-    squirrel: { count: 20, speed: 2.2, hop: 0.05 },
-    dog: { count: 30, speed: 2.8, hop: 0 },
-    wolf: { count: 8, speed: 3.0, hop: 0 },
-    bear: { count: 6, speed: 2.5, hop: 0 },
-    moose: { count: 5, speed: 2.0, hop: 0 },
-    coyote: { count: 6, speed: 3.2, hop: 0 }
+    deer: { count: 70, speed: 3.2, hop: 0 },
+    fox: { count: 70, speed: 3.8, hop: 0 },
+    rabbit: { count: 60, speed: 2.8, hop: 0.16 },
+    raccoon: { count: 50, speed: 2.0, hop: 0 },
+    possum: { count: 40, speed: 1.6, hop: 0 },
+    squirrel: { count: 40, speed: 2.2, hop: 0.05 },
+    dog: { count: 40, speed: 2.8, hop: 0 },
+    wolf: { count: 16, speed: 3.0, hop: 0 },
+    bear: { count: 12, speed: 2.5, hop: 0 },
+    moose: { count: 10, speed: 2.0, hop: 0 },
+    coyote: { count: 12, speed: 3.2, hop: 0 }
   };
   const DOG_COATS = [0x8a6a45, 0x3a3430, 0xd9c9a8, 0x6e5136, 0xb09a80, 0x4a3b30];
 
@@ -2218,13 +2218,13 @@
     // Forest cluster centres.
     const centres = [];
     let guard = 0;
-    while (centres.length < 5 && guard++ < 4000) {
+    while (centres.length < 9 && guard++ < 20000) {
       const x = -380 + rng() * 1780;
       const z = -2320 + rng() * 2680;
       if (!landOK(x, z, 3)) continue;
       if (CC.roadClearance && CC.roadClearance(x, z, 0) < 20) continue;
       if (slopeAt(x, z) > 0.55) continue;
-      if (centres.some(function (c) { return Math.hypot(c.x - x, c.z - z) < 280; })) continue;
+      if (centres.some(function (c) { return Math.hypot(c.x - x, c.z - z) < 210; })) continue;
       centres.push({ x: x, z: z });
     }
     NE.clusterCentres = centres;
@@ -2279,12 +2279,12 @@
     });
 
     // Dense woodland pockets (queued instanced vegetation where available).
-    const themes = ['pine', 'oak', 'pine', 'birch', 'oak'];
+    const themes = ['pine', 'oak', 'pine', 'birch', 'oak', 'pine', 'birch', 'oak', 'pine'];
     const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
     const fallbackTrees = [];
     centres.forEach(function (c, ci) {
       const theme = themes[ci % themes.length];
-      const count = 46 + Math.floor(rng() * 22);
+      const count = 92 + Math.floor(rng() * 44);
       let placed = 0, tries = 0;
       while (placed < count && tries++ < count * 14) {
         const a = rng() * Math.PI * 2;
@@ -2304,6 +2304,26 @@
         else fallbackTrees.push({ kind: model, x: x, y: y, z: z, s: s, rot: rng() * Math.PI * 2 });
         addObstacle(x, z, 0.55 * s, 'tree', y);
         placed++;
+      }
+      // Dense brush understory inside the pocket (ferns, shrub tufts and
+      // bush models where available), held off roads/trails like the trees.
+      if (canQueue) {
+        let bPlaced = 0, bTries = 0;
+        while (bPlaced < 38 && bTries++ < 38 * 10) {
+          const ba = rng() * Math.PI * 2;
+          const br2 = 70 * Math.sqrt(rng()) + 4;
+          const bx = c.x + Math.cos(ba) * br2, bz = c.z + Math.sin(ba) * br2;
+          if (!landOK(bx, bz, 1.5)) continue;
+          if (!isClearOfPaths(bx, bz, 1)) continue;
+          if (nearGarageRoad(bx, bz, 5.5)) continue;
+          if (slopeAt(bx, bz) > 0.65) continue;
+          if (NE.site && Math.hypot(bx - NE.site.x, bz - NE.site.z) < 50) continue;
+          const roll2 = rng();
+          const bModel = roll2 < 0.4 ? 'fern' : (roll2 < 0.75 ? 'grass' : 'bush');
+          const bs = bModel === 'fern' ? U.randRange(rng, 1.6, 2.6) : U.randRange(rng, 1.1, 2.0);
+          CC.AssetVegetation.queue(bModel, bx, groundY(bx, bz), bz, bs, rng() * Math.PI * 2);
+          bPlaced++;
+        }
       }
     });
     if (fallbackTrees.length) buildFallbackTrees(scene, fallbackTrees);
@@ -2360,30 +2380,30 @@
     const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
     // Meadow patches of tall grass + wildflowers covering open fields.
     let patches = 0, tries = 0;
-    // Cover the entire expansion area with meadow patches (approx 4x original)
-    const allX = [-420, -380, -200, 0, 200, 380];
-    const allZ = [-2350, -2300, -2200, -2100, -2000, -1900, -1800, -1700];
-    for (const sx of allX) {
-      for (const sz of allZ) {
-        if (patches >= 48) break;
-        const x = sx + rng() * 40, z = sz + rng() * 40;
+    // Dense wildflower fields by rejection sampling over real land
+    // (fixed seed grids mostly land on the flat grid-sea, which fails
+    // landOK): up to ~90 patches, ~2x plants per patch, wildflowers the
+    // majority where a patch takes hold.
+    for (let seedTries = 0; seedTries < 3000 && patches < 90; seedTries++) {
+        const x = -380 + rng() * 1800, z = -2320 + rng() * 2690;
         if (!landOK(x, z, 1.8) || !isClearOfPaths(x, z, 2)) continue;
+        if (nearGarageRoad(x, z, 8)) continue;
         if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 60) continue;
         patches++;
-        const n = 50 + Math.floor(rng() * 30);
+        const n = 110 + Math.floor(rng() * 60);
         for (let i = 0; i < n; i++) {
-          const a = rng() * Math.PI * 2, r = 18 * Math.sqrt(rng());
+          const a = rng() * Math.PI * 2, r = 22 * Math.sqrt(rng());
           const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
           if (!landOK(px, pz, 1.4) || !isClearOfPaths(px, pz, 0.5)) continue;
           if (nearGarageRoad(px, pz, 6)) continue;
           if (NE.site && Math.hypot(px - NE.site.x, pz - NE.site.z) < 34) continue;
-          const model = rng() < 0.6 ? 'grass' : (rng() < 0.8 ? 'flowers' : 'fern');
+          const model = rng() < 0.42 ? 'grass' : (rng() < 0.88 ? 'flowers' : 'fern');
           if (canQueue) {
             CC.AssetVegetation.queue(model, px, groundY(px, pz), pz,
-              U.randRange(rng, 1.0, 1.8), rng() * Math.PI * 2);
+              model === 'flowers' ? U.randRange(rng, 1.2, 2.1) : U.randRange(rng, 1.0, 1.8),
+              rng() * Math.PI * 2);
           }
         }
-      }
     }
     // Scattered rocks/boulders off-road.
     const canRocks = CC.AssetRocks && CC.AssetRocks.queue;
@@ -2414,14 +2434,14 @@
         spawnAnimal(scene, kind, shade, false);
       }
     });
-    // 20 stray dogs in loose packs of 3 near trails (last pack has 2).
+    // 40 stray dogs in loose packs of 3 near trails (last pack has 1).
     let dogIdx = 0;
-    for (let pack = 0; pack < 7 && dogIdx < 20; pack++) {
+    for (let pack = 0; pack < 14 && dogIdx < 40; pack++) {
       const leader = spawnAnimal(scene, 'dog', DOG_COATS[pack % DOG_COATS.length], true);
       if (!leader) continue;
       leader._pack = pack;
       dogIdx++;
-      for (let i = 0; i < 2 && dogIdx < 20; i++) {
+      for (let i = 0; i < 2 && dogIdx < 40; i++) {
         const d = spawnAnimal(scene, 'dog', DOG_COATS[i % DOG_COATS.length], true);
         dogIdx++;
         if (d) { d._pack = pack; d._packLeader = leader; }
