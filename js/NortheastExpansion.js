@@ -1836,6 +1836,13 @@
     buildWorkers(scene);
     buildMeadowsAndRocks(scene);
     buildWildlife(scene);
+    if (CC.buildTheHarborSign) {
+      try {
+        NE._harborSign = CC.buildTheHarborSign(scene, function (x, z) { return groundY(x, z); });
+      } catch (err) {
+        if (window.console) console.warn('[HarborSign] build failed:', err);
+      }
+    }
   }
 
   // Clip a generated trail path into drawable runs: segments never cross
@@ -2286,6 +2293,8 @@
     }
     // Workers: animated staff walking around the compound.
     updateWorkers(dt, px, pz);
+    // Harbor sign spotlight sweep.
+    if (NE._harborSign) NE._harborSign.update(dt, t);
   };
 
   // Dog pack offsets assigned after spawn (stable per member).
