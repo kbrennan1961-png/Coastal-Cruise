@@ -439,7 +439,35 @@
         const w = t * t * (3 - 2 * t);
         return h + (best.y - h) * w;
       };
-      const applyAll = function (x, z, h) { return roadFlatten(x, z, lotFlatten(x, z, flatten(x, z, h))); };
+      let applyAll = function (x, z, h) { return roadFlatten(x, z, lotFlatten(x, z, flatten(x, z, h))); };
+      // Raised coastal causeway grading: the CoastalRoad module's graded
+      // profile is carved into the height wrappers here (before terrain
+      // build) exactly like the garage road, so the mesh, physics heights
+      // and the deck all agree.
+      if (CC.coastalRoadSamples) {
+        try {
+          const coastalSamples = CC.coastalRoadSamples(baseGround);
+          if (coastalSamples && coastalSamples.length) {
+            NE.coastalRoad = coastalSamples;
+            CC.coastalRoadSamplesStored = coastalSamples;
+            const prevApplyAll = applyAll;
+            const coastalFlatten = function (x, z, h) {
+              if (x < 238 || x > 442 || z < -282 || z > 392) return h;
+              let best = null, bestD = 1e9;
+              for (let i = 0; i < coastalSamples.length; i++) {
+                const d = Math.hypot(x - coastalSamples[i].x, z - coastalSamples[i].z);
+                if (d < bestD) { bestD = d; best = coastalSamples[i]; }
+              }
+              if (!best || bestD >= 12) return h;
+              if (bestD <= 6) return best.y;
+              const t = 1 - (bestD - 6) / 6;
+              const w = t * t * (3 - 2 * t);
+              return h + (best.y - h) * w;
+            };
+            applyAll = function (x, z, h) { return coastalFlatten(x, z, prevApplyAll(x, z, h)); };
+          }
+        } catch (err2) { /* coastal grading is best-effort */ }
+      }
       CC.groundHeightAt = function (x, z) { return applyAll(x, z, baseGround(x, z)); };
       CC.heightAt = function (x, z) {
         // Plateau-flatten the ground part and re-add bridge lift computed
@@ -2096,6 +2124,13 @@
     }
     clearRoadsideTreesAndRocks();
     buildMarshGrass(scene);
+    if (CC.buildRaisedCoastalRoad) {
+      try {
+        NE._coastalRoad = CC.buildRaisedCoastalRoad(scene, function (x, z) { return groundY(x, z); }, CC);
+      } catch (err) {
+        if (window.console) console.warn('[CoastalRoad] build failed:', err);
+      }
+    }
   }
 
   // Clip a generated trail path into drawable runs: segments never cross
@@ -2631,6 +2666,7 @@
     updateWorkers(dt, px, pz);
     // Harbor sign spotlight sweep.
     if (NE._harborSign) NE._harborSign.update(dt, t);
+    if (NE._coastalRoad) NE._coastalRoad.update(dt, t);
   };
 
   // Dog pack offsets assigned after spawn (stable per member).
