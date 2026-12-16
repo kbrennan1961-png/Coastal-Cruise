@@ -2634,6 +2634,35 @@
     }
   }
 
+  // Main build function - called from NE.build
+  function buildAll(scene) {
+    buildTrailsAndForests(scene);
+    buildCompound(scene);
+    buildWorkers(scene);
+    buildMeadowsAndRocks(scene);
+    buildWildlife(scene);
+    if (CC.buildTheHarborSign) {
+      try {
+        NE._harborSign = CC.buildTheHarborSign(scene, function (x, z) { return groundY(x, z); });
+      } catch (err) {
+        if (window.console) console.warn('[HarborSign] build failed:', err);
+      }
+    }
+    clearRoadsideTreesAndRocks();
+    buildMarshGrass(scene);
+    buildBeachScene(scene);
+    // Raised causeways for editor-drawn coastal roads detected in prepare.
+    if (NE.userCauseways && CC.buildCausewayFromSamples) {
+      NE.userCauseways.forEach(function (c4) {
+        try {
+          c4.built = CC.buildCausewayFromSamples(scene, c4.samples, function (x, z) { return groundY(x, z); });
+        } catch (err) {
+          if (window.console) console.warn('[Causeway] build failed:', err);
+        }
+      });
+    }
+  }
+
   // Add seagull update to NE.update
   const originalNEUpdate = NE.update;
   NE.update = function (dt, t, player) {
