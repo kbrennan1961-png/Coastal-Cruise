@@ -1,26 +1,18 @@
-/* Coastal Cruise - raised coastal causeway (PSX style).
+/* Coastal Cruise - raised coastal causeways from map-editor roads (PSX).
  *
- * buildRaisedCoastalRoad(scene, getTerrainHeight, worldAssets)
- *   Radio-station bridge east end (398,-558) -> south along the east
- *   shoreline past (399,-258) -> gentle curve at (259,373) -> merge with
- *   the existing road at (263,305).
- * Level cross-section spline ribbon (dense CatmullRom sampling), terrain
- * cut/fill grading via coastalRoadSamples() (consumed by
- * NortheastExpansion.prepare so the terrain mesh and height queries agree
- * with the deck), instanced concrete pylons, riprap boulders, jersey
- * barriers, sodium streetlights with light pools, corridor purge of
- * trees/rocks/props, and road-graph registration for traffic.
+ * Any long road drawn in the map editor that runs over water (or is named
+ * Coastal/Causeway) is detected at boot (detectCausewayRoads), graded into
+ * the terrain by NortheastExpansion.prepare (causewayProfileSamples), and
+ * rebuilt here as a raised causeway:
+ * buildCausewayFromSamples(scene, samples, getTerrainHeight).
+ * Level cross-section spline ribbon, terrain cut/fill grading, instanced
+ * concrete pylons, riprap boulders, jersey barriers, sodium streetlights
+ * with light pools, and corridor purge of trees/rocks/props.
  */
 (function () {
   'use strict';
   var CC = (window.CC = window.CC || {});
 
-  var CTRL = [
-    { x: 398, z: -558 }, { x: 408, z: -515 }, { x: 410, z: -455 }, { x: 405, z: -380 },
-    { x: 399, z: -258 }, { x: 408, z: -190 }, { x: 415, z: -110 }, { x: 419, z: -20 },
-    { x: 417, z: 70 }, { x: 411, z: 155 }, { x: 400, z: 225 }, { x: 368, z: 285 },
-    { x: 312, z: 340 }, { x: 259, z: 373 }, { x: 256, z: 338 }, { x: 263, z: 305 }
-  ];
   var DECK_W = 9;
 
   function mulberry(seed) {
@@ -61,26 +53,37 @@
     return mat;
   }
 
+  // Gravel surface: tan-grey stone grain, worn solid-white edge lines,
+  // dashed double-yellow centreline (canvas X = across, Y = along road).
   function asphaltTexture() {
     return canvasTex(256, 256, function (g, w, h) {
       var r = mulberry(7331);
-      g.fillStyle = '#33363b'; g.fillRect(0, 0, w, h);
-      for (var i = 0; i < 1600; i++) {
-        var v = 44 + Math.floor(r() * 26);
-        g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 6) + ')';
-        g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 2, 2);
+      g.fillStyle = '#857a68'; g.fillRect(0, 0, w, h);
+      for (var i = 0; i < 2200; i++) {
+        var v = 96 + Math.floor(r() * 72);
+        var warm = Math.floor(r() * 18);
+        g.fillStyle = 'rgb(' + (v + warm) + ',' + (v + Math.floor(warm * 0.7)) + ',' + (v - 6) + ')';
+        var sz = r() < 0.25 ? 4 : 2;
+        g.fillRect(Math.floor(r() * w), Math.floor(r() * h), sz, sz);
       }
-      g.fillStyle = 'rgba(20,22,25,0.35)';
-      g.fillRect(58, 0, 34, h);
-      g.fillRect(164, 0, 34, h);
-      // Solid white shoulder lines.
-      g.fillStyle = 'rgba(236,236,228,0.94)';
-      g.fillRect(7, 0, 8, h);
-      g.fillRect(241, 0, 8, h);
-      // Double-yellow centreline.
-      g.fillStyle = 'rgba(216,168,56,0.94)';
-      g.fillRect(117, 0, 7, h);
-      g.fillRect(132, 0, 7, h);
+      // Packed tyre tracks.
+      g.fillStyle = 'rgba(66,60,50,0.35)';
+      g.fillRect(56, 0, 36, h);
+      g.fillRect(164, 0, 36, h);
+      // Solid white edge lines.
+      g.fillStyle = 'rgba(236,234,224,0.92)';
+      g.fillRect(6, 0, 9, h);
+      g.fillRect(241, 0, 9, h);
+      // Dashed double-yellow centreline (dash repeats with the 8 m tile).
+      g.fillStyle = 'rgba(216,168,56,0.92)';
+      g.fillRect(117, 14, 7, 100);
+      g.fillRect(132, 14, 7, 100);
+      // Wear speckle back over the paint.
+      for (var j = 0; j < 500; j++) {
+        var v2 = 90 + Math.floor(r() * 70);
+        g.fillStyle = 'rgba(' + v2 + ',' + v2 + ',' + (v2 - 6) + ',0.35)';
+        g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 3, 3);
+      }
     });
   }
 
@@ -139,15 +142,20 @@
     });
   }
 
-  /* Graded centreline samples from a terrain height function.
-     Raised envelope (11.5 m over the flat shore) ramps up from the bridge
-     match at the start and back down to the existing road at the end; the
-     profile is smoothed and grade-clamped to ~12% until converged. */
-  function coastalRoadSamples(getH) {
-    var curve = new THREE.CatmullRomCurve3(CTRL.map(function (p) {
+  /* Graded centreline samples for an arbitrary drawn road polyline.
+     Raised envelope (11.5 m) ramps up from the start junction and back
+     down to the existing road at the end; the profile is smoothed and
+     grade-clamped to ~12% until converged (endpoints stay fixed). */
+  function causewayProfileSamples(points, getH) {
+    var pts = (points || []).map(function (p) {
+      return Array.isArray(p) ? { x: p[0], z: p[1] } : { x: p.x, z: p.z };
+    }).filter(function (p) { return isFinite(p.x) && isFinite(p.z); });
+    if (pts.length < 2) return [];
+    var curve = new THREE.CatmullRomCurve3(pts.map(function (p) {
       return new THREE.Vector3(p.x, 0, p.z);
     }));
     var total = curve.getLength();
+    if (!(total > 20)) return [];
     var n = Math.max(10, Math.round(total / 6));
     var spaced = curve.getSpacedPoints(n);
     var ss = function (a, b, t) {
@@ -161,10 +169,8 @@
       return { x: p.x, z: p.z, y: Math.max(raw + 0.8, raise) };
     });
     if (samples.length > 1) {
-      // Start flush with the radio bridge east deck end (its deck top sits
-      // ~0.12 above local ground at (398,-558)).
-      samples[0].y = getH(CTRL[0].x, CTRL[0].z) + 0.15;
-      samples[samples.length - 1].y = getH(CTRL[CTRL.length - 1].x, CTRL[CTRL.length - 1].z) + 0.3;
+      samples[0].y = getH(pts[0].x, pts[0].z) + 0.3;
+      samples[samples.length - 1].y = getH(pts[pts.length - 1].x, pts[pts.length - 1].z) + 0.3;
       var endY = samples[samples.length - 1].y, startY = samples[0].y;
       for (var pass = 0; pass < 3; pass++) {
         for (let i = 1; i < samples.length - 1; i++) {
@@ -191,23 +197,60 @@
           samples[samples.length - 1].z - samples[samples.length - 2].z);
         viol = Math.max(viol,
           Math.abs(samples[samples.length - 1].y - samples[samples.length - 2].y) - Math.max(0.5, dLast * 0.12));
-        samples[0].y = startY;
-        samples[samples.length - 1].y = endY;
         if (viol < 1e-9) break;
       }
+      samples[0].y = startY;
+      samples[samples.length - 1].y = endY;
     }
     return samples;
   }
 
-  function buildRaisedCoastalRoad(scene, getTerrainHeight, worldAssets) {
+  /* Roads drawn in the map editor that should become raised causeways:
+     named Coastal/Causeway, or any long paved road whose sampled
+     points lie over water for at least ~35% of its length. */
+  function detectCausewayRoads(roadDefs, isWaterFn) {
+    var out = [];
+    (roadDefs || []).forEach(function (def) {
+      if (!def || !def.points || def.points.length < 2 || def.closed) return;
+      var named = /coast|causeway/i.test(def.name || '');
+      if (!named && def.type && def.type !== 'paved') return;
+      var pts = def.points.map(function (p) {
+        return Array.isArray(p) ? { x: p[0], z: p[1] } : { x: p.x, z: p.z };
+      });
+      var len = 0;
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      if (!named && len < 150) return;
+      if (!named && isWaterFn) {
+        var wet = 0, nearWet = 0, tot = 0;
+        for (let i = 1; i < pts.length; i++) {
+          var segLen = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+          var steps = Math.max(1, Math.round(segLen / 10));
+          for (let sIdx = 0; sIdx < steps; sIdx++) {
+            var tt = sIdx / steps;
+            var sx = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * tt;
+            var sz = pts[i - 1].z + (pts[i].z - pts[i - 1].z) * tt;
+            tot++;
+            if (isWaterFn(sx, sz)) wet++;
+            if (isWaterFn(sx, sz) || isWaterFn(sx + 12, sz) || isWaterFn(sx - 12, sz) ||
+                isWaterFn(sx, sz + 12) || isWaterFn(sx, sz - 12)) nearWet++;
+          }
+        }
+        var overWater = tot && wet / tot >= 0.35;
+        var shoreHugging = len >= 300 && tot && nearWet / tot >= 0.6;
+        if (!overWater && !shoreHugging) return;
+      }
+      out.push(def);
+    });
+    return out;
+  }
+
+  function buildCausewayFromSamples(scene, samples, getTerrainHeight) {
     var rand = mulberry(90260);
     var group = new THREE.Group();
-    group.name = 'RAISED_COASTAL_ROAD';
+    group.name = 'USER_CAUSEWAY';
     scene.add(group);
 
-    var samples = (CC.coastalRoadSamplesStored && CC.coastalRoadSamplesStored.length)
-      ? CC.coastalRoadSamplesStored
-      : coastalRoadSamples(getTerrainHeight);
+    if (!samples || samples.length < 2) return null;
     var curve = new THREE.CatmullRomCurve3(samples.map(function (p) {
       return new THREE.Vector3(p.x, p.y, p.z);
     }));
@@ -460,17 +503,26 @@
       blending: THREE.AdditiveBlending, depthWrite: false
     });
     var glowTex = glowTexture();
-    var lampStep = Math.max(1, Math.round(36 / 1.8));
+    var lampStep = Math.max(1, Math.round(100 / 1.8));
     var lampRigs = [];
+    var isWetAt = function (x, z) {
+      return (CC.coast && CC.coast.isWater(x, z)) ||
+        (CC.RetroWater && CC.RetroWater.gridSeaAt && CC.RetroWater.gridSeaAt(x, z));
+    };
+    // Land side at a sample: the side whose far point is dry (so poles sit
+    // on land, never in the water), defaulting to +perp when both/neither.
+    var landSideAt = function (p, px6, pz6) {
+      var wetP = isWetAt(p.x + px6 * (hw + 6), p.z + pz6 * (hw + 6));
+      var wetM = isWetAt(p.x - px6 * (hw + 6), p.z - pz6 * (hw + 6));
+      if (wetP && !wetM) return -1;
+      return 1;
+    };
     for (let i = 0; i < spaced.length; i += lampStep) {
       var lp2 = spaced[i];
       var ly2 = profY(i / (spaced.length - 1));
       var tg6 = tangentAt(i);
       var px6 = -tg6.z, pz6 = tg6.x;
-      // Seaward side: the side facing away from the curve centre (259,373)
-      // on the curve, east (+x) on the straight run.
-      var toC = { x: lp2.x - 259, z: lp2.z - 373 };
-      var side6 = (px6 * toC.x + pz6 * toC.z) >= 0 ? 1 : -1;
+      var side6 = landSideAt(lp2, px6, pz6);
       var lx6 = lp2.x + px6 * side6 * (hw + 1.1), lz6 = lp2.z + pz6 * side6 * (hw + 1.1);
       dummy.position.set(lx6, ly2 + 3.4, lz6);
       dummy.rotation.set(0, Math.atan2(tg6.x, tg6.z), 0);
@@ -516,24 +568,103 @@
     headMats.forEach(function (m, i) { headInst.setMatrixAt(i, m); });
     group.add(headInst);
 
+    /* ----- utility power poles on the land side only (no wires) ----- */
+    var utilPoleMats = [], utilArmMats = [];
+    var utilStep = Math.max(1, Math.round(85 / 1.8));
+    for (let i = 4; i < spaced.length; i += utilStep) {
+      var up = spaced[i];
+      var uy = profY(i / (spaced.length - 1));
+      var utg = tangentAt(i);
+      var upx = -utg.z, upz = utg.x;
+      var uSide = landSideAt(up, upx, upz);
+      var ux2 = up.x + upx * uSide * (hw + 3.4), uz2 = up.z + upz * uSide * (hw + 3.4);
+      var ugy = getTerrainHeight(ux2, uz2);
+      var uyaw = Math.atan2(utg.x, utg.z);
+      dummy.position.set(ux2, ugy + 4.4, uz2);
+      dummy.rotation.set(0, uyaw, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      utilPoleMats.push(dummy.matrix.clone());
+      dummy.position.set(ux2, ugy + 8.3, uz2);
+      dummy.updateMatrix();
+      utilArmMats.push(dummy.matrix.clone());
+      colliders.push({ x: ux2, z: uz2, r: 0.8, y: uy });
+    }
+    if (utilPoleMats.length) {
+      var woodMat = psxify(new THREE.MeshLambertMaterial({ color: 0x6b5138, flatShading: true }));
+      var utilPoleMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.17, 0.26, 9, 7), woodMat, utilPoleMats.length);
+      utilPoleMats.forEach(function (m, i) { utilPoleMesh.setMatrixAt(i, m); });
+      utilPoleMesh.castShadow = true;
+      group.add(utilPoleMesh);
+      var utilArmMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(2.6, 0.18, 0.18), woodMat, utilArmMats.length);
+      utilArmMats.forEach(function (m, i) { utilArmMesh.setMatrixAt(i, m); });
+      group.add(utilArmMesh);
+    }
+
+    /* ----- random roadside trash (cans, bags, tyres) ----- */
+    var trashRand = mulberry(77031);
+    var canMats = [], bagMats = [], tyreMats = [];
+    for (let i = 3; i < spaced.length - 3; i += 2) {
+      if (trashRand() > 0.38) continue;
+      var tp = spaced[i];
+      var ttg = tangentAt(i);
+      var tpx = -ttg.z, tpz = ttg.x;
+      var tSide = trashRand() < 0.5 ? -1 : 1;
+      var tOff = hw + 0.9 + trashRand() * 3.2;
+      var tx2 = tp.x + tpx * tSide * tOff + (trashRand() - 0.5) * 3;
+      var tz2 = tp.z + tpz * tSide * tOff + (trashRand() - 0.5) * 3;
+      var tgy = getTerrainHeight(tx2, tz2);
+      var roll3 = trashRand();
+      if (roll3 < 0.4) {
+        dummy.position.set(tx2, tgy + 0.18, tz2);
+        dummy.rotation.set(Math.PI / 2 + (trashRand() - 0.5) * 0.7, trashRand() * Math.PI, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        canMats.push(dummy.matrix.clone());
+      } else if (roll3 < 0.72) {
+        var bs3 = 0.7 + trashRand() * 0.7;
+        dummy.position.set(tx2, tgy + bs3 * 0.32, tz2);
+        dummy.rotation.set(0, trashRand() * Math.PI * 2, 0);
+        dummy.scale.set(bs3, bs3 * 0.65, bs3);
+        dummy.updateMatrix();
+        bagMats.push(dummy.matrix.clone());
+        dummy.scale.set(1, 1, 1);
+      } else {
+        dummy.position.set(tx2, tgy + 0.22, tz2);
+        dummy.rotation.set(Math.PI / 2 + (trashRand() - 0.5) * 0.5, trashRand() * Math.PI, trashRand() * 0.6);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        tyreMats.push(dummy.matrix.clone());
+      }
+    }
+    if (canMats.length) {
+      var canMesh = new THREE.InstancedMesh(
+        new THREE.CylinderGeometry(0.16, 0.16, 0.42, 7),
+        psxify(new THREE.MeshLambertMaterial({ color: 0xb8bcc0, flatShading: true })), canMats.length);
+      canMats.forEach(function (m, i) { canMesh.setMatrixAt(i, m); });
+      group.add(canMesh);
+    }
+    if (bagMats.length) {
+      var bagMesh = new THREE.InstancedMesh(
+        new THREE.IcosahedronGeometry(0.55, 0),
+        psxify(new THREE.MeshLambertMaterial({ color: 0x2c2c30, flatShading: true })), bagMats.length);
+      bagMats.forEach(function (m, i) { bagMesh.setMatrixAt(i, m); });
+      bagMesh.castShadow = true;
+      group.add(bagMesh);
+    }
+    if (tyreMats.length) {
+      var tyreMesh = new THREE.InstancedMesh(
+        new THREE.TorusGeometry(0.42, 0.17, 6, 10),
+        psxify(new THREE.MeshLambertMaterial({ color: 0x1e2022, flatShading: true })), tyreMats.length);
+      tyreMats.forEach(function (m, i) { tyreMesh.setMatrixAt(i, m); });
+      tyreMesh.castShadow = true;
+      group.add(tyreMesh);
+    }
+
     // Never let the batcher freeze the deck/skirts (instanced parts are
     // already exempt).
     group.traverse(function (o) { o.userData.dynamic = true; });
 
-    // Road-graph registration so NPC traffic can drive the causeway.
-    if (CC.roadDefs) {
-      var rCum = [0], rLen = 0;
-      for (let i = 1; i < samples.length; i++) {
-        rLen += Math.hypot(samples[i].x - samples[i - 1].x, samples[i].z - samples[i - 1].z);
-        rCum.push(rLen);
-      }
-      CC.roadDefs.push({
-        name: 'COASTAL CAUSEWAY ROAD', type: 'paved', width: DECK_W,
-        points: samples.map(function (rp) { return [rp.x, rp.z]; }),
-        _length: rLen, _cum: rCum
-      });
-      if (CC.buildRoadSegments) CC.buildRoadSegments();
-    }
     if (CC.World && CC.World.obstacles) {
       colliders.forEach(function (c2) {
         CC.World.obstacles.push({ x: c2.x, z: c2.z, r: c2.r, y: c2.y, type: 'coastalBarrier' });
@@ -563,7 +694,14 @@
 
     return {
       group: group,
-      bounds: { minX: 240, maxX: 430, minZ: -575, maxZ: 385 },
+      bounds: (function () {
+        var mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9;
+        samples.forEach(function (p) {
+          mnx = Math.min(mnx, p.x); mxx = Math.max(mxx, p.x);
+          mnz = Math.min(mnz, p.z); mxz = Math.max(mxz, p.z);
+        });
+        return { minX: mnx - 8, maxX: mxx + 8, minZ: mnz - 8, maxZ: mxz + 8 };
+      })(),
       colliders: colliders,
       cleared: cleared,
       samples: samples,
@@ -572,6 +710,7 @@
     };
   }
 
-  CC.buildRaisedCoastalRoad = buildRaisedCoastalRoad;
-  CC.coastalRoadSamples = coastalRoadSamples;
+  CC.buildCausewayFromSamples = buildCausewayFromSamples;
+  CC.causewayProfileSamples = causewayProfileSamples;
+  CC.detectCausewayRoads = detectCausewayRoads;
 })();

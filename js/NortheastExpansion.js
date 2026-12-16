@@ -440,23 +440,37 @@
         return h + (best.y - h) * w;
       };
       let applyAll = function (x, z, h) { return roadFlatten(x, z, lotFlatten(x, z, flatten(x, z, h))); };
-      // Raised coastal causeway grading: the CoastalRoad module's graded
-      // profile is carved into the height wrappers here (before terrain
-      // build) exactly like the garage road, so the mesh, physics heights
-      // and the deck all agree.
-      if (CC.coastalRoadSamples) {
+      // User-drawn coastal causeways (map-editor roads): detect long
+      // over-water / Coastal-named roads in the patch roadDefs and grade
+      // their raised profiles into the height wrappers before terrain
+      // build, so the mesh, physics heights and deck all agree.
+      if (CC.detectCausewayRoads && CC.causewayProfileSamples) {
         try {
-          const coastalSamples = CC.coastalRoadSamples(baseGround);
-          if (coastalSamples && coastalSamples.length) {
-            NE.coastalRoad = coastalSamples;
-            CC.coastalRoadSamplesStored = coastalSamples;
-            const prevApplyAll = applyAll;
-            const coastalFlatten = function (x, z, h) {
-              if (x < 238 || x > 442 || z < -282 || z > 392) return h;
+          const isWater2 = function (x, z) {
+            return CC.coast.isWater(x, z) ||
+              (CC.RetroWater && CC.RetroWater.gridSeaAt && CC.RetroWater.gridSeaAt(x, z));
+          };
+          const cands = CC.detectCausewayRoads(CC.roadDefs || [], isWater2);
+          NE.userCauseways = cands.map(function (def) {
+            return { def: def, samples: CC.causewayProfileSamples(def.points, baseGround), built: null };
+          }).filter(function (c2) { return c2.samples && c2.samples.length > 1; });
+          if (NE.userCauseways.length) {
+            const allSm = [];
+            let mnx = 1e9, mxx = -1e9, mnz = 1e9, mxz = -1e9;
+            NE.userCauseways.forEach(function (c3) {
+              c3.samples.forEach(function (sp) {
+                allSm.push(sp);
+                mnx = Math.min(mnx, sp.x); mxx = Math.max(mxx, sp.x);
+                mnz = Math.min(mnz, sp.z); mxz = Math.max(mxz, sp.z);
+              });
+            });
+            const prevApplyAll2 = applyAll;
+            const causewayFlatten = function (x, z, h) {
+              if (x < mnx - 16 || x > mxx + 16 || z < mnz - 16 || z > mxz + 16) return h;
               let best = null, bestD = 1e9;
-              for (let i = 0; i < coastalSamples.length; i++) {
-                const d = Math.hypot(x - coastalSamples[i].x, z - coastalSamples[i].z);
-                if (d < bestD) { bestD = d; best = coastalSamples[i]; }
+              for (let i = 0; i < allSm.length; i++) {
+                const d = Math.hypot(x - allSm[i].x, z - allSm[i].z);
+                if (d < bestD) { bestD = d; best = allSm[i]; }
               }
               if (!best || bestD >= 12) return h;
               if (bestD <= 6) return best.y;
@@ -464,9 +478,9 @@
               const w = t * t * (3 - 2 * t);
               return h + (best.y - h) * w;
             };
-            applyAll = function (x, z, h) { return coastalFlatten(x, z, prevApplyAll(x, z, h)); };
+            applyAll = function (x, z, h) { return causewayFlatten(x, z, prevApplyAll2(x, z, h)); };
           }
-        } catch (err2) { /* coastal grading is best-effort */ }
+        } catch (err2) { /* user causeways are best-effort */ }
       }
       CC.groundHeightAt = function (x, z) { return applyAll(x, z, baseGround(x, z)); };
       CC.heightAt = function (x, z) {
@@ -1317,9 +1331,15 @@
         asphaltMat.polygonOffset = true;
         asphaltMat.polygonOffsetFactor = -2;
         asphaltMat.polygonOffsetUnits = -2;
+        // If the map editor has saved this road into the patch, the editor
+        // version (built by the game's road builder) takes over and the
+        // runtime duplicate is skipped.
+        var patchHasGarageRoad = ((CC.mapEdits && CC.mapEdits.roads) || []).some(function (r) {
+          return r.name === 'PLAYBACK FM GARAGE ROAD';
+        });
         // Level-cross-section spline ribbon + embankment skirts + guardrails
         // over the graded profile (samples carry the carved Y values).
-        buildPavedRoad(g, NE.garageRoad, 7.5, asphaltMat);
+        if (!patchHasGarageRoad) buildPavedRoad(g, NE.garageRoad, 7.5, asphaltMat);
         // Register the full road in the road graph (segments rebuild picks
         // up the junction with the existing town road at its west end).
         var rLen2 = 0, rCum = [0];
@@ -1328,11 +1348,13 @@
           rCum.push(rLen2);
         }
         if (CC.roadDefs) {
-          CC.roadDefs.push({
-            name: 'PLAYBACK FM GARAGE ROAD', type: 'paved', width: 7.5,
-            points: roadPts.map(function (rp) { return [rp.x, rp.z]; }),
-            _length: rLen2, _cum: rCum
-          });
+          if (!patchHasGarageRoad) {
+            CC.roadDefs.push({
+              name: 'PLAYBACK FM GARAGE ROAD', type: 'paved', width: 7.5,
+              points: roadPts.map(function (rp) { return [rp.x, rp.z]; }),
+              _length: rLen2, _cum: rCum
+            });
+          }
           // Spur from the main road north into the garage south face.
           var spurPts = [{ x: 105, z: -592 }, { x: 105, z: -613 }];
           buildTrailRibbon(g, spurPts, 6.5, asphaltMat);
@@ -2124,12 +2146,15 @@
     }
     clearRoadsideTreesAndRocks();
     buildMarshGrass(scene);
-    if (CC.buildRaisedCoastalRoad) {
-      try {
-        NE._coastalRoad = CC.buildRaisedCoastalRoad(scene, function (x, z) { return groundY(x, z); }, CC);
-      } catch (err) {
-        if (window.console) console.warn('[CoastalRoad] build failed:', err);
-      }
+    // Raised causeways for editor-drawn coastal roads detected in prepare.
+    if (NE.userCauseways && CC.buildCausewayFromSamples) {
+      NE.userCauseways.forEach(function (c4) {
+        try {
+          c4.built = CC.buildCausewayFromSamples(scene, c4.samples, function (x, z) { return groundY(x, z); });
+        } catch (err) {
+          if (window.console) console.warn('[Causeway] build failed:', err);
+        }
+      });
     }
   }
 
@@ -2666,7 +2691,9 @@
     updateWorkers(dt, px, pz);
     // Harbor sign spotlight sweep.
     if (NE._harborSign) NE._harborSign.update(dt, t);
-    if (NE._coastalRoad) NE._coastalRoad.update(dt, t);
+    if (NE.userCauseways) {
+      NE.userCauseways.forEach(function (c5) { if (c5.built) c5.built.update(dt, t); });
+    }
   };
 
   // Dog pack offsets assigned after spawn (stable per member).
