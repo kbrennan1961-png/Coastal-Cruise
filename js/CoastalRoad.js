@@ -161,9 +161,9 @@
   }
 
   /* Graded centreline samples for an arbitrary drawn road polyline.
-     Raised envelope (11.5 m) ramps up from the start junction and back
-     down to the existing road at the end; the profile is smoothed and
-     grade-clamped to ~12% until converged (endpoints stay fixed). */
+     The road stays DOWN at the terrain groundplane (no raised envelope,
+     no embankment wall): profile = smoothed natural ground, grade-
+     clamped to ~12% until converged (endpoints stay fixed). */
   function causewayProfileSamples(points, getH) {
     var pts = (points || []).map(function (p) {
       return Array.isArray(p) ? { x: p[0], z: p[1] } : { x: p.x, z: p.z };
@@ -190,15 +190,8 @@
     if (spaced.length < 2 || Math.hypot(spaced[spaced.length - 1].x - pts[pts.length - 1].x, spaced[spaced.length - 1].z - pts[pts.length - 1].z) > 3) {
       spaced.push({ x: pts[pts.length - 1].x, z: pts[pts.length - 1].z });
     }
-    var ss = function (a, b, t) {
-      var u = Math.max(0, Math.min(1, (t - a) / (b - a)));
-      return u * u * (3 - 2 * u);
-    };
-    var samples = spaced.map(function (p, i) {
-      var t = i / (spaced.length - 1);
-      var raw = getH(p.x, p.z);
-      var raise = 11.5 * ss(0, 0.16, t) * (1 - ss(0.84, 1, t));
-      return { x: p.x, z: p.z, y: Math.max(raw + 0.8, raise) };
+    var samples = spaced.map(function (p) {
+      return { x: p.x, z: p.z, y: getH(p.x, p.z) + 0.3 };
     });
     if (samples.length > 1) {
       samples[0].y = getH(pts[0].x, pts[0].z) + 0.3;

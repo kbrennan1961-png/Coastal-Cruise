@@ -2475,9 +2475,9 @@
           nextParking += 200;
           const lotSide = -oceanSide;
           const lotW = 20 + rngB() * 16, lotD = 28 + rngB() * 20;
-          // Near edge sits 50 m clear of the centreline; the 90-degree
-          // on/off ramp grades gently from deck level down to the lot.
-          const lotDist = roadHW + 50 + lotW / 2;
+          // Lot close to the road again: near edge 8 m clear of the
+          // centreline, reached by a parallel slip ramp + 90-degree turn.
+          const lotDist = roadHW + 8 + lotW / 2;
           const lotX = p.x + p.nx * lotSide * lotDist;
           const lotZ = p.z + p.nz * lotSide * lotDist;
           const lotY = shelfY(lotX, lotZ);
@@ -2496,25 +2496,29 @@
           scene.add(lot);
           const topY = lotY + 0.24;
 
-          // On/off ramp at 90 degrees to the road: gravel drive from the
-          // deck edge (through the 200 m barrier gap) running ~50 m out
-          // to the lot, graded linearly from deck height down to lot
-          // level (never below the local sand shelf).
-          const rampNear = roadHW - 1;
-          const rampFar = lotDist - lotW / 2 + 1;
-          const rampYaw = Math.atan2(p.dx, p.dz);
-          const rampStartY = groundY(p.x, p.z);
-          const rampEndX = p.x + p.nx * lotSide * (lotDist - lotW / 2);
-          const rampEndZ = p.z + p.nz * lotSide * (lotDist - lotW / 2);
-          const rampEndY = shelfY(rampEndX, rampEndZ);
-          for (let ao = rampNear; ao < rampFar; ao += 2) {
+          // On/off ramp: a gravel slip strip runs PARALLEL to the road on
+          // the land side (entered through the 200 m barrier gap), then
+          // turns 90 degrees at the lot station straight into the lot.
+          const slipOff = roadHW + 3.5;
+          for (let k = -10; k <= 10; k++) {
+            const q = spaced[idx + k];
+            if (!q) continue;
+            const ax = q.x + q.nx * lotSide * slipOff;
+            const az = q.z + q.nz * lotSide * slipOff;
+            const seg = new THREE.Mesh(new THREE.BoxGeometry(5, 0.18, 3.4), rampMat);
+            seg.position.set(ax, shelfY(ax, az) + 0.05, az);
+            seg.rotation.y = Math.atan2(q.dx, q.dz);
+            seg.receiveShadow = true;
+            scene.add(seg);
+          }
+          // 90-degree spur from the parallel slip strip into the lot.
+          const spurYaw = Math.atan2(p.dx, p.dz);
+          for (let ao = slipOff; ao < lotDist - lotW / 2 + 1; ao += 2) {
             const ax = p.x + p.nx * lotSide * (ao + 1);
             const az = p.z + p.nz * lotSide * (ao + 1);
-            const rt = Math.max(0, Math.min(1, (ao + 1 - rampNear) / Math.max(1, rampFar - rampNear)));
-            const ry = Math.max(rampStartY + (rampEndY - rampStartY) * rt, shelfY(ax, az)) + 0.05;
             const seg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 7.5), rampMat);
-            seg.position.set(ax, ry, az);
-            seg.rotation.y = rampYaw;
+            seg.position.set(ax, shelfY(ax, az) + 0.05, az);
+            seg.rotation.y = spurYaw;
             seg.receiveShadow = true;
             scene.add(seg);
           }
