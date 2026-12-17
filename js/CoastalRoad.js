@@ -527,13 +527,13 @@
     jerseyGeo.translate(0, 0, -0.5);
     var barrierOff = hw - 0.35;
     var barrierMats = [];
-    // Gap in the barriers every 200 m (aligned with the beach parking-lot
-    // aprons built by NortheastExpansion) so drivers can exit the roadway.
-    var barrierStepLen = totalLen / Math.max(1, spaced.length - 1);
+    // Jersey barriers ONLY on curves (turn angle over +/-2 stations
+    // above ~0.1 rad, i.e. radius under ~70 m); straights run open.
     for (let i = 0; i < spaced.length - 1; i++) {
-      var arcMid5 = (i + 0.5) * barrierStepLen;
-      var lotPhase5 = arcMid5 % 200;
-      if (lotPhase5 < 5 || lotPhase5 > 195) continue;
+      var bta5 = tangentAt(Math.max(0, i - 2));
+      var btb5 = tangentAt(Math.min(spaced.length - 1, i + 2));
+      var bang5 = Math.atan2(Math.abs(bta5.x * btb5.z - bta5.z * btb5.x), bta5.x * btb5.x + bta5.z * btb5.z);
+      if (bang5 < 0.1) continue;
       var bp = spaced[i], bn = spaced[i + 1];
       var by = profY(i / (spaced.length - 1));
       var byn = profY((i + 1) / (spaced.length - 1));
@@ -545,7 +545,7 @@
         var mz5 = (bp.z + bn.z) / 2 + pz5 * side5 * barrierOffI;
         dummy.position.set(mx5, (by + byn) / 2 + 0.07, mz5);
         dummy.lookAt(bn.x + px5 * side5 * barrierOffI, byn + 0.07, bn.z + pz5 * side5 * barrierOffI);
-        var segL5 = Math.hypot(bn.x - bp.x, bn.z - bp.z) + 0.25;
+        var segL5 = Math.hypot(bn.x - bp.x, bn.z - bp.z) + 0.05;
         dummy.scale.set(1, 1, segL5);
         dummy.updateMatrix();
         barrierMats.push(dummy.matrix.clone());

@@ -2134,8 +2134,7 @@
   //    just above sea level so it is VISIBLE over water, not buried seabed)
   //  - dunes + driftwood, umbrella/chair/towel clusters, beachballs,
   //    volleyball nets, trash cans, coolers, bags every ~12 m
-  //  - tourist parking lots every 200 m (land side) with post-and-rail
-  //    fences on two sides, angled stalls and parked cars
+  //  - NO parking areas (removed): wide open beach for ATV riding etc.
   //  - regular trees (oak/pine/birch) on BOTH sides every ~12 m, off the deck
   //  - beach-strolling patrons + dogs (via NPCSystem.spawnBeachPedestrian)
   //  - 24 animated seagulls (updated inside NE.update below)
@@ -2198,7 +2197,7 @@
     const seaY = (C && typeof C.SEA_LEVEL === 'number') ? C.SEA_LEVEL : 0;
     // Visible beach height: natural ground where dry, else a shelf just
     // above the waterline so the extension reads over the ocean.
-    const shelfY = function (x, z) { return Math.max(groundY(x, z), seaY + 0.35); };
+    const shelfY = function (x, z) { return Math.max(groundY(x, z), seaY + 0.5); };
     const rngB = CC.rng ? CC.rng(777) : Math.random;
     NE._beachRng = rngB;
 
@@ -2222,7 +2221,7 @@
       return out;
     }
 
-    const sandMat = new THREE.MeshLambertMaterial({ color: 0xe8dcc8, flatShading: true });
+    const sandMat = new THREE.MeshLambertMaterial({ color: 0xe8dcc8, flatShading: true, side: THREE.DoubleSide });
     const duneMat = lam(0xe0d4b8);
     const palmTrunkMat = lam(0x8b7355);
     const palmFrondMat = lam(0x2d5a27);
@@ -2254,34 +2253,64 @@
       spaced.forEach(function (p) { allSpaced.push(p); });
       const roadHW = Math.max(4.5, (rd.width || 9) / 2);
       const beachStart = roadHW + 1.5;
-      const beachExt = 30 + rngB() * 45; // 30-75 m wide
-      let nextParking = 200;
-      const lotStations = [];
-      for (let ls2 = 200; ls2 < spaced[spaced.length - 1].s; ls2 += 200) lotStations.push(ls2);
-
-      spaced.forEach(function (p, idx) {
-        const far = roadHW + 8;
+      const beachExt = 60 + rngB() * 65; // 60-125 m wide (extended 30-50 m)
+      const far = roadHW + 8;
+      const oceanSides = spaced.map(function (p) {
         const leftWet = isWet(p.x + p.nx * far, p.z + p.nz * far);
         const rightWet = isWet(p.x - p.nx * far, p.z - p.nz * far);
-        let oceanSide = leftWet && !rightWet ? 1 : (rightWet && !leftWet ? -1 : 0);
-        if (!oceanSide && CC.coast.distanceToWater) {
-          // Shore road runs 12-30 m inland: pick the side nearer the water.
+        let side = leftWet && !rightWet ? 1 : (rightWet && !leftWet ? -1 : 0);
+        if (!side && CC.coast.distanceToWater) {
           const dL = CC.coast.distanceToWater(p.x + p.nx * far, p.z + p.nz * far);
           const dR = CC.coast.distanceToWater(p.x - p.nx * far, p.z - p.nz * far);
-          if (Math.min(dL, dR) < 45) oceanSide = dL <= dR ? 1 : -1;
+          if (Math.min(dL, dR) < 45) side = dL <= dR ? 1 : -1;
         }
+        return side;
+      });
 
-        // --- sand shelf strip (one 12 m segment every 4th station) ---
-        if (oceanSide && idx % 4 === 0) {
-          const cx = p.x + p.nx * oceanSide * (beachStart + beachExt / 2);
-          const cz = p.z + p.nz * oceanSide * (beachStart + beachExt / 2);
-          const strip = new THREE.Mesh(new THREE.BoxGeometry(beachExt, 0.22, 12.6), sandMat);
-          strip.position.set(cx, shelfY(cx, cz) + 0.02, cz);
-          strip.rotation.y = Math.atan2(p.dx, p.dz);
-          strip.receiveShadow = true;
-          scene.add(strip);
+      // Draped beach ribbon: a terrain-following sand sheet from the road
+      // edge out to beachExt, every vertex at shelfY (dry, above water).
+      // Replaces flat slab boxes that floated over sloping seabed.
+      {
+        const crossFracs = [0, 0.35, 0.7, 1];
+        const verts = [], uvs = [], indices = [];
+        let rowStart = -1, rowSide = 0;
+        const pushRow = function (p, side) {
+          crossFracs.forEach(function (f) {
+            const off = beachStart + beachExt * f;
+            const x = p.x + p.nx * side * off, z = p.z + p.nz * side * off;
+            verts.push(x, shelfY(x, z) + 0.03, z);
+            uvs.push(f * beachExt / 8, p.s / 8);
+          });
+        };
+        spaced.forEach(function (p, idx) {
+          const side = oceanSides[idx];
+          if (!side || side !== rowSide) {
+            rowSide = side;
+            if (!side) { rowStart = -1; return; }
+            pushRow(p, side);
+            rowStart = verts.length / 3 - 4;
+            return;
+          }
+          pushRow(p, side);
+          const a = rowStart, b = a + 4;
+          for (let k = 0; k < 3; k++) indices.push(a + k, b + k, a + k + 1, b + k, b + k + 1, a + k + 1);
+          rowStart = b;
           sandPatches++;
+        });
+        if (indices.length) {
+          const bg = new THREE.BufferGeometry();
+          bg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+          bg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+          bg.setIndex(indices);
+          bg.computeVertexNormals();
+          const ribbon = new THREE.Mesh(bg, sandMat);
+          ribbon.receiveShadow = true;
+          scene.add(ribbon);
         }
+      }
+
+      spaced.forEach(function (p, idx) {
+        const oceanSide = oceanSides[idx];
 
         // --- dunes between road and water ---
         if (oceanSide && idx % 2 === 0 && rngB() < 0.55) {
@@ -2406,13 +2435,9 @@
           scene.add(vBall);
         }
 
-        // --- regular trees both sides every ~12 m (never on the deck,
-        //     never inside a parking lot) ---
+        // --- regular trees both sides every ~12 m (never on the deck) ---
         if (idx % 4 === 0) {
-          const nearLotStation = lotStations.some(function (ls) { return Math.abs(p.s - ls) < 30; });
           [-1, 1].forEach(function (side) {
-            // Land-side trees would land in the parking lots/aprons: skip.
-            if (side === -oceanSide && nearLotStation) return;
             const off = roadHW + 3.5 + rngB() * 4;
             const gx = p.x + p.nx * side * off + (rngB() - 0.5) * 2;
             const gz = p.z + p.nz * side * off + (rngB() - 0.5) * 2;
@@ -2470,133 +2495,6 @@
           }
         }
 
-        // --- tourist parking lot every 200 m (land side) ---
-        if (oceanSide && p.s >= nextParking) {
-          nextParking += 200;
-          const lotSide = -oceanSide;
-          const lotW = 20 + rngB() * 16, lotD = 28 + rngB() * 20;
-          // Lot close to the road again: near edge 8 m clear of the
-          // centreline, reached by a parallel slip ramp + 90-degree turn.
-          const lotDist = roadHW + 8 + lotW / 2;
-          const lotX = p.x + p.nx * lotSide * lotDist;
-          const lotZ = p.z + p.nz * lotSide * lotDist;
-          const lotY = shelfY(lotX, lotZ);
-          const lotYaw = Math.atan2(p.dx, p.dz);
-          const cosY = Math.cos(lotYaw), sinY = Math.sin(lotYaw);
-
-          // Same gravel road texture as the causeway deck (yellow shoulder
-          // lines included), tiled along the lot length at the 8 m road scale.
-          const lotTex = asphaltTexture();
-          lotTex.repeat.set(1, Math.max(1, Math.round(lotD / 8)));
-          const lotMat = new THREE.MeshLambertMaterial({ map: lotTex, flatShading: true });
-          const lot = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.25, lotD), lotMat);
-          lot.position.set(lotX, lotY + 0.1, lotZ);
-          lot.rotation.y = lotYaw;
-          lot.receiveShadow = true;
-          scene.add(lot);
-          const topY = lotY + 0.24;
-
-          // On/off ramp: a gravel slip strip runs PARALLEL to the road on
-          // the land side (entered through the 200 m barrier gap), then
-          // turns 90 degrees at the lot station straight into the lot.
-          const slipOff = roadHW + 3.5;
-          for (let k = -10; k <= 10; k++) {
-            const q = spaced[idx + k];
-            if (!q) continue;
-            const ax = q.x + q.nx * lotSide * slipOff;
-            const az = q.z + q.nz * lotSide * slipOff;
-            const seg = new THREE.Mesh(new THREE.BoxGeometry(5, 0.18, 3.4), rampMat);
-            seg.position.set(ax, shelfY(ax, az) + 0.05, az);
-            seg.rotation.y = Math.atan2(q.dx, q.dz);
-            seg.receiveShadow = true;
-            scene.add(seg);
-          }
-          // 90-degree spur from the parallel slip strip into the lot.
-          const spurYaw = Math.atan2(p.dx, p.dz);
-          for (let ao = slipOff; ao < lotDist - lotW / 2 + 1; ao += 2) {
-            const ax = p.x + p.nx * lotSide * (ao + 1);
-            const az = p.z + p.nz * lotSide * (ao + 1);
-            const seg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 7.5), rampMat);
-            seg.position.set(ax, shelfY(ax, az) + 0.05, az);
-            seg.rotation.y = spurYaw;
-            seg.receiveShadow = true;
-            scene.add(seg);
-          }
-
-          // angled stall lines + centre lane
-          const lineCount = Math.floor(lotW / 3.5);
-          const stallDepth = Math.min(lotD - 4, 8);
-          for (let l = 0; l < lineCount; l++) {
-            const lxOff = -lotW / 2 + l * 3.5 + 1.75;
-            const wx = lotX + cosY * lxOff - sinY * (-lotD / 2 + 2 + stallDepth / 2);
-            const wz = lotZ + sinY * lxOff + cosY * (-lotD / 2 + 2 + stallDepth / 2);
-            const line = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.03, stallDepth), paintMat);
-            line.position.set(wx, topY + 0.02, wz);
-            line.rotation.y = lotYaw - Math.PI / 4;
-            scene.add(line);
-          }
-          const centre = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, lotD - 2), paintMat);
-          centre.position.set(lotX, topY + 0.02, lotZ);
-          centre.rotation.y = lotYaw;
-          scene.add(centre);
-
-          // post-and-rail fences: road side (+Z local) and back side (-Z local)
-          const postGeo = new THREE.CylinderGeometry(0.12, 0.15, 1.2, 6);
-          const railGeo = new THREE.BoxGeometry(3, 0.2, 0.18);
-          [-1, 1].forEach(function (zSign) {
-            for (let xOff = -lotW / 2; xOff <= lotW / 2 + 0.01; xOff += 3) {
-              const wx = lotX + cosY * xOff - sinY * (zSign * lotD / 2);
-              const wz = lotZ + sinY * xOff + cosY * (zSign * lotD / 2);
-              const post = new THREE.Mesh(postGeo, fencePostMat);
-              post.position.set(wx, topY + 0.6, wz);
-              post.castShadow = true;
-              scene.add(post);
-              addObstacle(wx, wz, 0.25, 'fence', topY);
-              if (xOff < lotW / 2 - 0.5) {
-                const rx = lotX + cosY * (xOff + 1.5) - sinY * (zSign * lotD / 2);
-                const rz = lotZ + sinY * (xOff + 1.5) + cosY * (zSign * lotD / 2);
-                [0.95, 0.55].forEach(function (hy) {
-                  const rail = new THREE.Mesh(railGeo, fenceRailMat);
-                  rail.position.set(rx, topY + hy, rz);
-                  rail.rotation.y = lotYaw;
-                  rail.castShadow = true;
-                  scene.add(rail);
-                });
-              }
-            }
-          });
-
-          // parked tourist cars in the angled stalls
-          const carCount = 4 + Math.floor(rngB() * 5);
-          const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10);
-          for (let c = 0; c < carCount; c++) {
-            const stallIdx = Math.floor(rngB() * lineCount);
-            const lxOff = -lotW / 2 + stallIdx * 3.5 + 1.75;
-            const lzOff = -lotD / 2 + 2 + stallDepth / 2 + (rngB() - 0.5) * 1.5;
-            const wx = lotX + cosY * lxOff - sinY * lzOff;
-            const wz = lotZ + sinY * lxOff + cosY * lzOff;
-            const car = new THREE.Group();
-            const body = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.9, 1.8),
-              lam(carColors[Math.floor(rngB() * carColors.length)]));
-            body.position.y = 0.75;
-            body.castShadow = true;
-            car.add(body);
-            const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.7, 1.6), glassMatB);
-            cab.position.set(-0.1, 1.35, 0);
-            cab.castShadow = true;
-            car.add(cab);
-            [[-1.5, -0.9], [1.5, -0.9], [-1.5, 0.9], [1.5, 0.9]].forEach(function (wp) {
-              const wh = new THREE.Mesh(wheelGeo, tyreMatB);
-              wh.rotation.x = Math.PI / 2;
-              wh.position.set(wp[0], 0.38, wp[1]);
-              car.add(wh);
-            });
-            car.position.set(wx, topY, wz);
-            car.rotation.y = lotYaw - Math.PI / 4 + (rngB() - 0.5) * 0.15;
-            scene.add(car);
-          }
-          lots++;
-        }
       });
     });
 
