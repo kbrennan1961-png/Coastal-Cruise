@@ -519,9 +519,9 @@
     return best;
   }
 
-  // PSX gravel road surface: tan-grey stone grain, worn solid-white edge
-  // lines, dashed double-yellow centreline. Canvas X = across the road,
-  // canvas Y = along it (one tile = 8 m of road at the ribbon UV scale).
+  // PSX gravel road surface matching the causeway deck: tan-grey stone
+  // grain, worn solid YELLOW shoulder lines inset from both edges, no
+  // centreline. Canvas X = across, Y = along (one tile = 8 m at ribbon UV).
   function asphaltTexture() {
     const c = document.createElement('canvas');
     c.width = c.height = 256;
@@ -541,14 +541,10 @@
     g.fillStyle = 'rgba(66,60,50,0.35)';
     g.fillRect(56, 0, 36, 256);
     g.fillRect(164, 0, 36, 256);
-    // Solid white edge lines.
-    g.fillStyle = 'rgba(236,234,224,0.92)';
-    g.fillRect(6, 0, 9, 256);
-    g.fillRect(241, 0, 9, 256);
-    // Dashed double-yellow centreline (dash repeats with the 8 m tile).
-    g.fillStyle = 'rgba(216,168,56,0.92)';
-    g.fillRect(117, 14, 7, 100);
-    g.fillRect(132, 14, 7, 100);
+    // Solid yellow shoulder lines inset from both edges.
+    g.fillStyle = 'rgba(216,168,56,0.95)';
+    g.fillRect(20, 0, 9, 256);
+    g.fillRect(227, 0, 9, 256);
     // Wear: gravel speckle back over the paint.
     for (let i = 0; i < 500; i++) {
       const v2 = 90 + Math.floor(r() * 70);
@@ -2237,7 +2233,7 @@
     const volleyballMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
     const trashcanMat = lam(0x556677);
     const asphaltParkMat = new THREE.MeshLambertMaterial({ color: 0x3a3f44, flatShading: true });
-    const rampMat = new THREE.MeshLambertMaterial({ map: asphaltTexture(), color: 0xf5ead2, flatShading: true });
+    const rampMat = new THREE.MeshLambertMaterial({ map: dirtTexture(), flatShading: true });
     const paintMat = new THREE.MeshBasicMaterial({ color: 0xf5f5e8, transparent: true, opacity: 0.85 });
     const fencePostMat = lam(0x6b5138);
     const fenceRailMat = lam(0x8b7355);
@@ -2488,7 +2484,12 @@
           const lotYaw = Math.atan2(p.dx, p.dz);
           const cosY = Math.cos(lotYaw), sinY = Math.sin(lotYaw);
 
-          const lot = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.25, lotD), asphaltParkMat);
+          // Same gravel road texture as the causeway deck (yellow shoulder
+          // lines included), tiled along the lot length at the 8 m road scale.
+          const lotTex = asphaltTexture();
+          lotTex.repeat.set(1, Math.max(1, Math.round(lotD / 8)));
+          const lotMat = new THREE.MeshLambertMaterial({ map: lotTex, flatShading: true });
+          const lot = new THREE.Mesh(new THREE.BoxGeometry(lotW, 0.25, lotD), lotMat);
           lot.position.set(lotX, lotY + 0.1, lotZ);
           lot.rotation.y = lotYaw;
           lot.receiveShadow = true;

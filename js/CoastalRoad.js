@@ -53,8 +53,10 @@
     return mat;
   }
 
-  // Gravel surface: tan-grey stone grain, worn solid-white edge lines,
-  // dashed double-yellow centreline (canvas X = across, Y = along road).
+  // Gravel surface: tan-grey stone grain, worn solid YELLOW shoulder
+  // lines inset from both edges (canvas X = across, Y = along road).
+  // No centreline paint: the yellow belongs on the shoulders, following
+  // the deck curve (ribbon UVs) at every bend.
   function asphaltTexture() {
     return canvasTex(256, 256, function (g, w, h) {
       var r = mulberry(7331);
@@ -70,20 +72,36 @@
       g.fillStyle = 'rgba(66,60,50,0.35)';
       g.fillRect(56, 0, 36, h);
       g.fillRect(164, 0, 36, h);
-      // Solid white edge lines.
-      g.fillStyle = 'rgba(236,234,224,0.92)';
-      g.fillRect(6, 0, 9, h);
-      g.fillRect(241, 0, 9, h);
-      // Dashed double-yellow centreline (dash repeats with the 8 m tile).
-      g.fillStyle = 'rgba(216,168,56,0.92)';
-      g.fillRect(117, 14, 7, 100);
-      g.fillRect(132, 14, 7, 100);
+      // Solid yellow shoulder lines, inset ~1.1 m from each deck edge
+      // (just inside the jersey barriers), following the ribbon curve.
+      g.fillStyle = 'rgba(216,168,56,0.95)';
+      g.fillRect(20, 0, 9, h);
+      g.fillRect(227, 0, 9, h);
       // Wear speckle back over the paint.
       for (var j = 0; j < 500; j++) {
         var v2 = 90 + Math.floor(r() * 70);
         g.fillStyle = 'rgba(' + v2 + ',' + v2 + ',' + (v2 - 6) + ',0.35)';
         g.fillRect(Math.floor(r() * w), Math.floor(r() * h), 3, 3);
       }
+    });
+  }
+
+  // Plain gravel (speckle + tyre tracks, NO painted lines) for embankment
+  // skirts and verges, so no line paint ever shows on vertical faces.
+  function gravelTexture() {
+    return canvasTex(256, 256, function (g, w, h) {
+      var r = mulberry(7332);
+      g.fillStyle = '#9a8b72'; g.fillRect(0, 0, w, h);
+      for (var i = 0; i < 2600; i++) {
+        var v = 110 + Math.floor(r() * 80);
+        var warm = Math.floor(r() * 20);
+        g.fillStyle = 'rgb(' + (v + warm) + ',' + (v + Math.floor(warm * 0.7)) + ',' + (v - 6) + ')';
+        var sz = r() < 0.25 ? 4 : 2;
+        g.fillRect(Math.floor(r() * w), Math.floor(r() * h), sz, sz);
+      }
+      g.fillStyle = 'rgba(80,70,54,0.28)';
+      g.fillRect(56, 0, 36, h);
+      g.fillRect(164, 0, 36, h);
     });
   }
 
@@ -396,7 +414,7 @@
     /* ----- embankment skirts to natural ground: wide gravel aprons that
        bury the painted asphalt margins of the terrain canvas beside the
        deck (9 m out each side, gravel texture, no asphalt) ----- */
-    var skirtMat = psxify(new THREE.MeshLambertMaterial({ map: asphaltTexture(), color: 0xf5ead2, flatShading: true, side: THREE.DoubleSide }));
+    var skirtMat = psxify(new THREE.MeshLambertMaterial({ map: gravelTexture(), color: 0xf5ead2, flatShading: true, side: THREE.DoubleSide }));
     [-1, 1].forEach(function (side) {
       var sv = [], si = [], suv = [];
       for (let i = 0; i < spaced.length; i++) {
