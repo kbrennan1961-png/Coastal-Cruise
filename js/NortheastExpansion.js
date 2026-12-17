@@ -2133,7 +2133,7 @@
   //  - sand shelf 30-50 m wide into the ocean on the water side (raised to
   //    just above sea level so it is VISIBLE over water, not buried seabed)
   //  - dunes + driftwood, umbrella/chair/towel clusters, beachballs,
-  //    volleyball nets, trash cans, coolers, bags every ~12 m
+  //    trash cans, coolers, bags every ~12 m on dry ground only
   //  - NO parking areas (removed): wide open beach for ATV riding etc.
   //  - regular trees (oak/pine/birch) on BOTH sides every ~12 m, off the deck
   //  - beach-strolling patrons + dogs (via NPCSystem.spawnBeachPedestrian)
@@ -2225,23 +2225,11 @@
     const duneMat = lam(0xe0d4b8);
     const palmTrunkMat = lam(0x8b7355);
     const palmFrondMat = lam(0x2d5a27);
-    const umbrellaMat = lam(0xff6b6b);
-    const chairMat = lam(0x4a4a4a);
     const towelMat = lam(0x66aaff);
-    const beachballMat = lam(0xffcc00);
-    const volleyballMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
     const trashcanMat = lam(0x556677);
-    const asphaltParkMat = new THREE.MeshLambertMaterial({ color: 0x3a3f44, flatShading: true });
-    const rampMat = new THREE.MeshLambertMaterial({ map: dirtTexture(), flatShading: true });
-    const paintMat = new THREE.MeshBasicMaterial({ color: 0xf5f5e8, transparent: true, opacity: 0.85 });
-    const fencePostMat = lam(0x6b5138);
-    const fenceRailMat = lam(0x8b7355);
     const logMat = lam(0x5d4a37);
     const coolerMat = lam(0xffffff);
     const bagMat = lam(0xff69b4);
-    const tyreMatB = lam(0x1c1e20);
-    const glassMatB = lam(0x22323a);
-    const carColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0xd8d5cc, 0x4a4f55, 0x7a4a6e, 0x2e6e8e, 0xcc4444, 0x4488cc];
 
     const canQueueTrees = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
     const allSpaced = [];
@@ -2340,99 +2328,50 @@
           scene.add(log);
         }
 
-        // --- beach prop cluster every ~12 m ---
+        // --- small beach items on DRY ground only (towels, coolers, bags,
+        //     trash cans near the road). No umbrellas, chairs, beachballs
+        //     or volleyball nets: they all ended up standing in the water.
         if (oceanSide && idx % 4 === 2 && rngB() < 0.9) {
-          const off = beachStart + 3 + rngB() * Math.max(2, beachExt - 8);
+          const off = beachStart + 2 + rngB() * 10;
           const px0 = p.x + p.nx * oceanSide * off;
           const pz0 = p.z + p.nz * oceanSide * off;
-          const py0 = shelfY(px0, pz0);
-          const yaw = Math.atan2(p.dx, p.dz) + (rngB() - 0.5) * 0.6;
-
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.8, 6), chairMat);
-          pole.position.set(px0, py0 + 1.4, pz0);
-          pole.castShadow = true;
-          scene.add(pole);
-          const canopy = new THREE.Mesh(new THREE.ConeGeometry(2.5, 0.7, 8), umbrellaMat);
-          canopy.position.set(px0, py0 + 3.0, pz0);
-          canopy.castShadow = true;
-          scene.add(canopy);
-
-          const chairCount = 2 + Math.floor(rngB() * 2);
-          for (let c = 0; c < chairCount; c++) {
-            const ang = yaw + (c * Math.PI * 2 / chairCount) + (rngB() - 0.5) * 0.4;
-            const cx = px0 + Math.sin(ang) * 2.0, cz = pz0 + Math.cos(ang) * 2.0;
-            const chair = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), chairMat);
-            chair.position.set(cx, shelfY(cx, cz) + 0.45, cz);
-            chair.rotation.y = ang;
-            chair.castShadow = true;
-            scene.add(chair);
+          if (groundY(px0, pz0) > seaY + 0.3) {
+            const towelCount = 1 + Math.floor(rngB() * 2);
+            for (let t = 0; t < towelCount; t++) {
+              const tx2 = px0 + (rngB() - 0.5) * 2.5, tz2 = pz0 + (rngB() - 0.5) * 2.5;
+              const towel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.9), towelMat);
+              towel.position.set(tx2, groundY(tx2, tz2) + 0.08, tz2);
+              towel.rotation.y = rngB() * Math.PI * 2;
+              towel.castShadow = true;
+              scene.add(towel);
+            }
+            if (rngB() < 0.35) {
+              const cx2 = px0 + (rngB() - 0.5) * 2, cz2 = pz0 + (rngB() - 0.5) * 2;
+              const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.5), coolerMat);
+              cooler.position.set(cx2, groundY(cx2, cz2) + 0.25, cz2);
+              cooler.rotation.y = rngB() * Math.PI * 2;
+              cooler.castShadow = true;
+              scene.add(cooler);
+            }
+            if (rngB() < 0.45) {
+              const bx2 = px0 + (rngB() - 0.5) * 1.5, bz2 = pz0 + (rngB() - 0.5) * 1.5;
+              const bag = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.6), bagMat);
+              bag.position.set(bx2, groundY(bx2, bz2) + 0.2, bz2);
+              bag.rotation.y = rngB() * Math.PI * 2;
+              bag.castShadow = true;
+              scene.add(bag);
+            }
+            if (rngB() < 0.7) {
+              const canX = px0 + (rngB() - 0.5) * 3, canZ = pz0 + (rngB() - 0.5) * 3;
+              const canY = groundY(canX, canZ);
+              const can = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.1, 8), trashcanMat);
+              can.position.set(canX, canY + 0.55, canZ);
+              can.castShadow = true;
+              scene.add(can);
+              addObstacle(canX, canZ, 0.45, 'trashcan', canY);
+            }
+            clusters++;
           }
-          const towelCount = 1 + Math.floor(rngB() * 2);
-          for (let t = 0; t < towelCount; t++) {
-            const tx2 = px0 + (rngB() - 0.5) * 2.5, tz2 = pz0 + (rngB() - 0.5) * 2.5;
-            const towel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.9), towelMat);
-            towel.position.set(tx2, shelfY(tx2, tz2) + 0.14, tz2);
-            towel.rotation.y = rngB() * Math.PI * 2;
-            towel.castShadow = true;
-            scene.add(towel);
-          }
-          if (rngB() < 0.55) {
-            const ball = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), beachballMat);
-            const bx = px0 + (rngB() - 0.5) * 4, bz = pz0 + (rngB() - 0.5) * 4;
-            ball.position.set(bx, shelfY(bx, bz) + 0.4, bz);
-            ball.castShadow = true;
-            scene.add(ball);
-          }
-          if (rngB() < 0.3) {
-            const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.5), coolerMat);
-            const cx2 = px0 + (rngB() - 0.5) * 2, cz2 = pz0 + (rngB() - 0.5) * 2;
-            cooler.position.set(cx2, shelfY(cx2, cz2) + 0.25, cz2);
-            cooler.rotation.y = rngB() * Math.PI * 2;
-            cooler.castShadow = true;
-            scene.add(cooler);
-          }
-          if (rngB() < 0.4) {
-            const bag = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.6), bagMat);
-            const bx2 = px0 + (rngB() - 0.5) * 1.5, bz2 = pz0 + (rngB() - 0.5) * 1.5;
-            bag.position.set(bx2, shelfY(bx2, bz2) + 0.2, bz2);
-            bag.rotation.y = rngB() * Math.PI * 2;
-            bag.castShadow = true;
-            scene.add(bag);
-          }
-          if (rngB() < 0.65) {
-            const canX = px0 + (rngB() - 0.5) * 3, canZ = pz0 + (rngB() - 0.5) * 3;
-            const canY = shelfY(canX, canZ);
-            const can = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.1, 8), trashcanMat);
-            can.position.set(canX, canY + 0.55, canZ);
-            can.castShadow = true;
-            scene.add(can);
-            addObstacle(canX, canZ, 0.45, 'trashcan', canY);
-          }
-          clusters++;
-        }
-
-        // --- volleyball net every ~48 m ---
-        if (oceanSide && idx % 16 === 8) {
-          const off = beachStart + beachExt * 0.55;
-          const cx = p.x + p.nx * oceanSide * off, cz = p.z + p.nz * oceanSide * off;
-          const cy = shelfY(cx, cz);
-          const yaw = Math.atan2(p.dx, p.dz);
-          const gx1 = cx + Math.cos(yaw) * -5, gz1 = cz + Math.sin(yaw) * 5;
-          const gx2 = cx + Math.cos(yaw) * 5, gz2 = cz + Math.sin(yaw) * -5;
-          [[gx1, gz1], [gx2, gz2]].forEach(function (gp) {
-            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.0, 6), chairMat);
-            post.position.set(gp[0], shelfY(gp[0], gp[1]) + 1.5, gp[1]);
-            post.castShadow = true;
-            scene.add(post);
-          });
-          const netMesh = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.8), volleyballMat);
-          netMesh.position.set(cx, cy + 1.5, cz);
-          netMesh.rotation.y = yaw - Math.PI / 2;
-          scene.add(netMesh);
-          const vBall = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), coolerMat);
-          vBall.position.set(cx + (rngB() - 0.5) * 4, cy + 0.25, cz + (rngB() - 0.5) * 4);
-          vBall.castShadow = true;
-          scene.add(vBall);
         }
 
         // --- regular trees both sides every ~12 m (never on the deck) ---
