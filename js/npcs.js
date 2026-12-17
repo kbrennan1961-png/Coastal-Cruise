@@ -4271,6 +4271,18 @@
       }
       return created;
     },
+
+    // Beach stroller/dog spawner for the NE causeway beach: patrons wander
+    // a home radius around (x,z) pinned to deckY (the sand shelf above sea
+    // level); pass role 'dog' + owner ped to trail a dog behind a walker.
+    spawnBeachPedestrian(scene, x, z, deckY, spread, role, ownerPed) {
+      const sc = scene || this.scene || (CC.Game && CC.Game.scene);
+      if (!sc || !isFinite(x) || !isFinite(z)) return null;
+      const owner = ownerPed || { x: x, z: z, spread: spread || 16, deckY: deckY };
+      const ped = new Pedestrian(sc, x, z, role || 'patron', owner);
+      this.pedestrians.push(ped);
+      return ped;
+    },
     escortPickups: 0,
     privateMoments: 0,
     companion: null,

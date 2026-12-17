@@ -231,11 +231,13 @@
             var sz = pts[i - 1].z + (pts[i].z - pts[i - 1].z) * tt;
             tot++;
             if (isWaterFn(sx, sz)) wet++;
-            if (isWaterFn(sx, sz) || isWaterFn(sx + 12, sz) || isWaterFn(sx - 12, sz) ||
-                isWaterFn(sx, sz + 12) || isWaterFn(sx, sz - 12)) nearWet++;
+            if (isWaterFn(sx, sz) || isWaterFn(sx + 30, sz) || isWaterFn(sx - 30, sz) ||
+                isWaterFn(sx, sz + 30) || isWaterFn(sx, sz - 30)) nearWet++;
           }
         }
         var overWater = tot && wet / tot >= 0.35;
+        // Shore-hugging: long road staying within 30 m of water (the NE
+        // coastal road runs 12-30 m inland of the shoreline).
         var shoreHugging = len >= 300 && tot && nearWet / tot >= 0.6;
         if (!overWater && !shoreHugging) return;
       }
@@ -590,24 +592,17 @@
     }
     if (xfmrMats.length) {
       var xfmrMat = psxify(new THREE.MeshLambertMaterial({ color: 0x2d5a2d, flatShading: true }));
-      var xfmrMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 1.2, 1.2), xfmrMat, xfmrMats.length);
+      var xfmrMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 1.4, 1.4), xfmrMat, xfmrMats.length);
       xfmrMats.forEach(function (m, i) { xfmrMesh.setMatrixAt(i, m); });
       xfmrMesh.castShadow = true;
       group.add(xfmrMesh);
-      // Warning label plate
+      // Yellow warning plate lying on top of each box (geometry pre-offset
+      // so the same instance matrices place it correctly).
       var labelMat = psxify(new THREE.MeshBasicMaterial({ color: 0xffff00 }));
-      var labelMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.8, 0.4), labelMat, xfmrMats.length);
-      for (let i = 0; i < xfmrMats.length; i++) {
-        var m = xfmrMats[i].clone();
-        var pos = new THREE.Vector3();
-        var rot = new THREE.Quaternion();
-        var sc = new THREE.Vector3();
-        m.decompose(pos, rot, sc);
-        pos.y += 1.0;
-        m.makeRotationFromQuaternion(rot);
-        m.setPosition(pos);
-        labelMesh.setMatrixAt(i, m);
-      }
+      var labelGeo = new THREE.BoxGeometry(1.2, 0.08, 0.7);
+      labelGeo.translate(0, 0.74, 0);
+      var labelMesh = new THREE.InstancedMesh(labelGeo, labelMat, xfmrMats.length);
+      xfmrMats.forEach(function (m, i) { labelMesh.setMatrixAt(i, m); });
       labelMesh.castShadow = false;
       group.add(labelMesh);
     }
