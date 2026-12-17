@@ -2140,7 +2140,7 @@
   //    volleyball nets, trash cans, coolers, bags every ~12 m
   //  - tourist parking lots every 200 m (land side) with post-and-rail
   //    fences on two sides, angled stalls and parked cars
-  //  - palm trees on BOTH sides every ~12 m
+  //  - regular trees (oak/pine/birch) on BOTH sides every ~12 m, off the deck
   //  - beach-strolling patrons + dogs (via NPCSystem.spawnBeachPedestrian)
   //  - 24 animated seagulls (updated inside NE.update below)
   // Nothing is placed on the road deck itself.
@@ -2247,6 +2247,7 @@
     const glassMatB = lam(0x22323a);
     const carColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0xd8d5cc, 0x4a4f55, 0x7a4a6e, 0x2e6e8e, 0xcc4444, 0x4488cc];
 
+    const canQueueTrees = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
     const allSpaced = [];
     let sandPatches = 0, dunes = 0, clusters = 0, lots = 0, palms = 0;
 
@@ -2258,6 +2259,8 @@
       const beachStart = roadHW + 1.5;
       const beachExt = 30 + rngB() * 20; // 30-50 m wide
       let nextParking = 200;
+      const lotStations = [];
+      for (let ls2 = 200; ls2 < spaced[spaced.length - 1].s; ls2 += 200) lotStations.push(ls2);
 
       spaced.forEach(function (p, idx) {
         const far = roadHW + 8;
@@ -2406,34 +2409,48 @@
           scene.add(vBall);
         }
 
-        // --- palm trees both sides every ~12 m ---
+        // --- regular trees both sides every ~12 m (never on the deck,
+        //     never inside a parking lot) ---
         if (idx % 4 === 0) {
+          const nearLotStation = lotStations.some(function (ls) { return Math.abs(p.s - ls) < 30; });
           [-1, 1].forEach(function (side) {
-            const off = roadHW + 3 + rngB() * 4;
+            // Land-side trees would land in the parking lots/aprons: skip.
+            if (side === -oceanSide && nearLotStation) return;
+            const off = roadHW + 3.5 + rngB() * 4;
             const gx = p.x + p.nx * side * off + (rngB() - 0.5) * 2;
             const gz = p.z + p.nz * side * off + (rngB() - 0.5) * 2;
             const gy = Math.max(groundY(gx, gz), seaY + 0.2);
-            const trunkH = 6 + rngB() * 4;
-            const palm = new THREE.Group();
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.45, trunkH, 6), palmTrunkMat);
-            trunk.position.y = trunkH / 2;
-            trunk.rotation.z = (rngB() - 0.5) * 0.16;
-            trunk.castShadow = true;
-            palm.add(trunk);
-            const fronds = 6 + Math.floor(rngB() * 3);
-            for (let f = 0; f < fronds; f++) {
-              const frond = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 3 + rngB() * 1.5), palmFrondMat);
-              frond.geometry.translate(0, 1.5, 0);
-              frond.position.y = trunkH - 0.3;
-              frond.rotation.order = 'YXZ';
-              frond.rotation.y = (f / fronds) * Math.PI * 2 + rngB() * 0.4;
-              frond.rotation.x = -0.5 - rngB() * 0.5;
-              frond.castShadow = true;
-              palm.add(frond);
+            const rollT = rngB();
+            const modelT = rollT < 0.55 ? 'oak' : (rollT < 0.8 ? 'pine' : 'birch');
+            const sT = 0.9 + rngB() * 0.6;
+            if (canQueueTrees) {
+              CC.AssetVegetation.queue(modelT, gx, gy, gz, sT, rngB() * Math.PI * 2);
+            } else {
+              const tree = new THREE.Group();
+              const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 2.4, 6), palmTrunkMat);
+              trunk.position.y = 1.2;
+              trunk.castShadow = true;
+              tree.add(trunk);
+              if (modelT === 'pine') {
+                for (let ci = 0; ci < 3; ci++) {
+                  const cone = new THREE.Mesh(new THREE.ConeGeometry(1.7 - ci * 0.4, 2.2, 6), palmFrondMat);
+                  cone.position.y = 2.8 + ci * 1.1;
+                  cone.castShadow = true;
+                  tree.add(cone);
+                }
+              } else {
+                const c1 = new THREE.Mesh(new THREE.SphereGeometry(1.7, 7, 5), palmFrondMat);
+                c1.position.y = 3.4; c1.castShadow = true;
+                tree.add(c1);
+                const c2 = new THREE.Mesh(new THREE.SphereGeometry(1.2, 6, 5), palmFrondMat);
+                c2.position.set(0.9, 4.2, 0.4); c2.castShadow = true;
+                tree.add(c2);
+              }
+              tree.position.set(gx, gy, gz);
+              tree.scale.setScalar(sT);
+              scene.add(tree);
             }
-            palm.position.set(gx, gy, gz);
-            scene.add(palm);
-            addObstacle(gx, gz, 1.1, 'palm', gy);
+            addObstacle(gx, gz, 0.7, 'tree', gy);
             palms++;
           });
         }
@@ -2460,11 +2477,12 @@
         if (oceanSide && p.s >= nextParking) {
           nextParking += 200;
           const lotSide = -oceanSide;
-          const lotDist = roadHW + 18 + rngB() * 8;
+          const lotW = 20 + rngB() * 16, lotD = 28 + rngB() * 20;
+          // Near edge sits 6 m clear of the deck edge; the apron fills the gap.
+          const lotDist = roadHW + 6 + lotW / 2;
           const lotX = p.x + p.nx * lotSide * lotDist;
           const lotZ = p.z + p.nz * lotSide * lotDist;
           const lotY = shelfY(lotX, lotZ);
-          const lotW = 20 + rngB() * 16, lotD = 28 + rngB() * 20;
           const lotYaw = Math.atan2(p.dx, p.dz);
           const cosY = Math.cos(lotYaw), sinY = Math.sin(lotYaw);
 
@@ -2474,6 +2492,21 @@
           lot.receiveShadow = true;
           scene.add(lot);
           const topY = lotY + 0.24;
+
+          // Entry/exit apron: paved drive from the deck edge (through the
+          // 200 m barrier gap) to the lot's road-facing edge.
+          const apronNear = roadHW - 1;
+          const apronFar = lotDist - lotW / 2 + 1;
+          const apronYaw = Math.atan2(p.dx, p.dz);
+          for (let ao = apronNear; ao < apronFar; ao += 2) {
+            const ax = p.x + p.nx * lotSide * (ao + 1);
+            const az = p.z + p.nz * lotSide * (ao + 1);
+            const seg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 7.5), asphaltParkMat);
+            seg.position.set(ax, shelfY(ax, az) + 0.06, az);
+            seg.rotation.y = apronYaw;
+            seg.receiveShadow = true;
+            scene.add(seg);
+          }
 
           // angled stall lines + centre lane
           const lineCount = Math.floor(lotW / 3.5);
@@ -2620,7 +2653,7 @@
     if (NE.userCauseways && CC.buildCausewayFromSamples) {
       NE.userCauseways.forEach(function (c4) {
         try {
-          c4.built = CC.buildCausewayFromSamples(scene, c4.samples, function (x, z) { return groundY(x, z); });
+          c4.built = CC.buildCausewayFromSamples(scene, c4.samples, function (x, z) { return groundY(x, z); }, c4.def && c4.def.width);
         } catch (err) {
           if (window.console) console.warn('[Causeway] build failed:', err);
         }

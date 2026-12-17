@@ -582,6 +582,11 @@
         scene.add(inst);
         return;
       }
+      // Raised user causeways (detected in NE.prepare) get their own deck
+      // ribbon from CoastalRoad.js, centred on this same polyline. Drawing
+      // the normal shoulder/surface here too would double the road.
+      const cwDefs = CC.NortheastExpansion && CC.NortheastExpansion.userCauseways;
+      if (cwDefs && cwDefs.some(function (c) { return c.def === road; })) return;
       const isGravel = road.type === 'gravel';
       const isDirt = road.type === 'dirt' || road.dirt;
       // Hill road in the expansions? (shared with guardrails below)
@@ -621,6 +626,8 @@
     const transforms = [];
     CC.roadDefs.forEach(function (road) {
       if (road.type !== 'paved') return;
+      const cwDash = CC.NortheastExpansion && CC.NortheastExpansion.userCauseways;
+      if (cwDash && cwDash.some(function (c) { return c.def === road; })) return; // causeway deck has painted markings
       for (let s = 6; s < road._length - 4; s += 9) {
         const p = CC.sampleRoad(road, s);
         transforms.push({ x: p.x, z: p.z, r: Math.atan2(p.dx, p.dz), road: road });

@@ -151,13 +151,27 @@
       return Array.isArray(p) ? { x: p[0], z: p[1] } : { x: p.x, z: p.z };
     }).filter(function (p) { return isFinite(p.x) && isFinite(p.z); });
     if (pts.length < 2) return [];
-    var curve = new THREE.CatmullRomCurve3(pts.map(function (p) {
-      return new THREE.Vector3(p.x, 0, p.z);
-    }));
-    var total = curve.getLength();
+    // Linear arc-length resample of the drawn polyline (NOT Catmull-Rom):
+    // the deck centreline must coincide with the editor road the player
+    // drew, which buildRoads/sampleRoad treat as straight segments.
+    var spaced = [];
+    var total = 0;
+    for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
     if (!(total > 20)) return [];
-    var n = Math.max(10, Math.round(total / 6));
-    var spaced = curve.getSpacedPoints(n);
+    var segIdx = 1, segAcc = 0;
+    var segLenAt = function (i) { return Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); };
+    for (let s = 0; s <= total; s += 6) {
+      while (segIdx < pts.length - 1 && segAcc + segLenAt(segIdx) < s) segAcc += segLenAt(segIdx++);
+      var sl2 = segLenAt(segIdx) || 1;
+      var tt2 = Math.max(0, Math.min(1, (s - segAcc) / sl2));
+      spaced.push({
+        x: pts[segIdx - 1].x + (pts[segIdx].x - pts[segIdx - 1].x) * tt2,
+        z: pts[segIdx - 1].z + (pts[segIdx].z - pts[segIdx - 1].z) * tt2
+      });
+    }
+    if (spaced.length < 2 || Math.hypot(spaced[spaced.length - 1].x - pts[pts.length - 1].x, spaced[spaced.length - 1].z - pts[pts.length - 1].z) > 3) {
+      spaced.push({ x: pts[pts.length - 1].x, z: pts[pts.length - 1].z });
+    }
     var ss = function (a, b, t) {
       var u = Math.max(0, Math.min(1, (t - a) / (b - a)));
       return u * u * (3 - 2 * u);
@@ -246,16 +260,17 @@
     return out;
   }
 
-  function buildCausewayFromSamples(scene, samples, getTerrainHeight) {
+  function buildCausewayFromSamples(scene, samples, getTerrainHeight, roadWidth) {
     var rand = mulberry(90260);
     var group = new THREE.Group();
     group.name = 'USER_CAUSEWAY';
     scene.add(group);
 
     if (!samples || samples.length < 2) return null;
+    // Low tension: the deck hugs the linear sample polyline (the drawn road).
     var curve = new THREE.CatmullRomCurve3(samples.map(function (p) {
       return new THREE.Vector3(p.x, p.y, p.z);
-    }));
+    }), false, 'catmullrom', 0.08);
     var totalLen = curve.getLength();
     var nPts = Math.max(2, Math.round(totalLen / 1.8));
     var spaced = curve.getSpacedPoints(nPts);
@@ -270,7 +285,7 @@
       var dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
       return { x: dx / l, z: dz / l };
     };
-    var hw = DECK_W / 2;
+    var hw = Math.max(3.5, Math.min(7, (roadWidth || DECK_W) / 2));
     var distToRoad = function (x, z) {
       var bd = 1e9;
       for (var i = 0; i < spaced.length; i++) {
@@ -469,7 +484,13 @@
     jerseyGeo.translate(0, 0, -0.5);
     var barrierOff = hw - 0.35;
     var barrierMats = [];
+    // Gap in the barriers every 200 m (aligned with the beach parking-lot
+    // aprons built by NortheastExpansion) so drivers can exit the roadway.
+    var barrierStepLen = totalLen / Math.max(1, spaced.length - 1);
     for (let i = 0; i < spaced.length - 1; i++) {
+      var arcMid5 = (i + 0.5) * barrierStepLen;
+      var lotPhase5 = arcMid5 % 200;
+      if (lotPhase5 < 5 || lotPhase5 > 195) continue;
       var bp = spaced[i], bn = spaced[i + 1];
       var by = profY(i / (spaced.length - 1));
       var byn = profY((i + 1) / (spaced.length - 1));
