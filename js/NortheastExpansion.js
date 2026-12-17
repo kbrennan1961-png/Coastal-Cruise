@@ -2237,6 +2237,7 @@
     const volleyballMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide });
     const trashcanMat = lam(0x556677);
     const asphaltParkMat = new THREE.MeshLambertMaterial({ color: 0x3a3f44, flatShading: true });
+    const rampMat = new THREE.MeshLambertMaterial({ map: asphaltTexture(), color: 0xf5ead2, flatShading: true });
     const paintMat = new THREE.MeshBasicMaterial({ color: 0xf5f5e8, transparent: true, opacity: 0.85 });
     const fencePostMat = lam(0x6b5138);
     const fenceRailMat = lam(0x8b7355);
@@ -2257,7 +2258,7 @@
       spaced.forEach(function (p) { allSpaced.push(p); });
       const roadHW = Math.max(4.5, (rd.width || 9) / 2);
       const beachStart = roadHW + 1.5;
-      const beachExt = 30 + rngB() * 20; // 30-50 m wide
+      const beachExt = 30 + rngB() * 45; // 30-75 m wide
       let nextParking = 200;
       const lotStations = [];
       for (let ls2 = 200; ls2 < spaced[spaced.length - 1].s; ls2 += 200) lotStations.push(ls2);
@@ -2478,8 +2479,9 @@
           nextParking += 200;
           const lotSide = -oceanSide;
           const lotW = 20 + rngB() * 16, lotD = 28 + rngB() * 20;
-          // Near edge sits 6 m clear of the deck edge; the apron fills the gap.
-          const lotDist = roadHW + 6 + lotW / 2;
+          // Near edge sits 50 m clear of the centreline; the 90-degree
+          // on/off ramp grades gently from deck level down to the lot.
+          const lotDist = roadHW + 50 + lotW / 2;
           const lotX = p.x + p.nx * lotSide * lotDist;
           const lotZ = p.z + p.nz * lotSide * lotDist;
           const lotY = shelfY(lotX, lotZ);
@@ -2493,17 +2495,25 @@
           scene.add(lot);
           const topY = lotY + 0.24;
 
-          // Entry/exit apron: paved drive from the deck edge (through the
-          // 200 m barrier gap) to the lot's road-facing edge.
-          const apronNear = roadHW - 1;
-          const apronFar = lotDist - lotW / 2 + 1;
-          const apronYaw = Math.atan2(p.dx, p.dz);
-          for (let ao = apronNear; ao < apronFar; ao += 2) {
+          // On/off ramp at 90 degrees to the road: gravel drive from the
+          // deck edge (through the 200 m barrier gap) running ~50 m out
+          // to the lot, graded linearly from deck height down to lot
+          // level (never below the local sand shelf).
+          const rampNear = roadHW - 1;
+          const rampFar = lotDist - lotW / 2 + 1;
+          const rampYaw = Math.atan2(p.dx, p.dz);
+          const rampStartY = groundY(p.x, p.z);
+          const rampEndX = p.x + p.nx * lotSide * (lotDist - lotW / 2);
+          const rampEndZ = p.z + p.nz * lotSide * (lotDist - lotW / 2);
+          const rampEndY = shelfY(rampEndX, rampEndZ);
+          for (let ao = rampNear; ao < rampFar; ao += 2) {
             const ax = p.x + p.nx * lotSide * (ao + 1);
             const az = p.z + p.nz * lotSide * (ao + 1);
-            const seg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 7.5), asphaltParkMat);
-            seg.position.set(ax, shelfY(ax, az) + 0.06, az);
-            seg.rotation.y = apronYaw;
+            const rt = Math.max(0, Math.min(1, (ao + 1 - rampNear) / Math.max(1, rampFar - rampNear)));
+            const ry = Math.max(rampStartY + (rampEndY - rampStartY) * rt, shelfY(ax, az)) + 0.05;
+            const seg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, 7.5), rampMat);
+            seg.position.set(ax, ry, az);
+            seg.rotation.y = rampYaw;
             seg.receiveShadow = true;
             scene.add(seg);
           }

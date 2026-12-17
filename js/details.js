@@ -1642,7 +1642,33 @@
     return false;
   }
 
+  // Causeway roads run on underground power (green transformers only):
+  // no poles on them, and no wire may cross under/through their corridor
+  // (the sagging spans near the bridge landing were ducking under the deck).
+  function nearCauseway(x, z, radius) {
+    const cws = (CC.NortheastExpansion && CC.NortheastExpansion.userCauseways) || [];
+    const lim = radius || 16;
+    for (let ci = 0; ci < cws.length; ci++) {
+      const smp = cws[ci].samples || [];
+      for (let si = 0; si < smp.length; si++) {
+        const dx = x - smp[si].x, dz = z - smp[si].z;
+        if (dx * dx + dz * dz < lim * lim) return true;
+      }
+      if (!smp.length && cws[ci].def && cws[ci].def.points) {
+        const pts = cws[ci].def.points;
+        for (let pi = 0; pi < pts.length; pi++) {
+          const px = Array.isArray(pts[pi]) ? pts[pi][0] : pts[pi].x;
+          const pz = Array.isArray(pts[pi]) ? pts[pi][1] : pts[pi].z;
+          const ddx = x - px, ddz = z - pz;
+          if (ddx * ddx + ddz * ddz < lim * lim) return true;
+        }
+      }
+    }
+    return false;
+  }
+
   function addWire(a, b, sag) {
+    if (nearCauseway((a.x + b.x) / 2, (a.z + b.z) / 2, 20)) return;
     if (wireHitsBridge(a, b, sag, 1.5)) {
       Details.bridgeWiresSkipped = (Details.bridgeWiresSkipped || 0) + 1;
       return;
@@ -1683,7 +1709,11 @@
     const stops = Details.busStops || [];
     Details.telephonePolesSkipped = 0;
     Details.telephonePolesCrossingRoads = 0;
+    const cwDefs = (CC.NortheastExpansion && CC.NortheastExpansion.userCauseways) || [];
     paved.forEach(function (road, ri) {
+      // No overhead power on raised causeways: power runs underground
+      // there, served by the green transformer boxes on the landside.
+      if (cwDefs.some(function (c) { return c.def === road; })) return;
       const poles = [];
       const spacing = 58;
       for (let s = 14; s < road._length - 8; s += spacing) {
@@ -1692,6 +1722,7 @@
         const off = road.width * 0.5 + 7.5;
         const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
         if (CC.coast.isWater(x, z) || CC.surfaceAt(x, z) === 'water') continue;
+        if (nearCauseway(x, z, 18)) { Details.telephonePolesSkipped++; continue; }
         // A pole offset from one road can still land in the middle of the
         // crossing street at an intersection, or on top of a bus shelter.
         const clear = CC.roadClearance ? CC.roadClearance(x, z, 1.4) : 99;

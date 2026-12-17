@@ -334,6 +334,31 @@
       if (changed) o.instanceMatrix.needsUpdate = true;
     });
 
+    /* Per-vertex edge scale: on tight curves the inner offset edge folds
+       over itself (bowtie/triangular loops in the painted edge/centre
+       lines). Narrow the deck symmetrically where the curvature radius
+       approaches the half-width so the lines stay clean curves. */
+    var edgeScale = [];
+    var segSpan = totalLen / Math.max(1, spaced.length - 1);
+    for (let i = 0; i < spaced.length; i++) {
+      var ei0 = Math.max(0, i - 2), ei1 = Math.min(spaced.length - 1, i + 2);
+      var eta = tangentAt(ei0), etb = tangentAt(ei1);
+      var ecross = eta.x * etb.z - eta.z * etb.x;
+      var edot = eta.x * etb.x + eta.z * etb.z;
+      var eang = Math.atan2(Math.abs(ecross), edot);
+      var espanLen = Math.max(0.5, (ei1 - ei0) * segSpan);
+      var eradius = eang > 1e-4 ? espanLen / eang : 1e9;
+      edgeScale.push(Math.max(0.3, Math.min(1, (eradius - 2) / hw)));
+    }
+    edgeScale = edgeScale.map(function (_, i) {
+      var m = 1;
+      for (let k = -2; k <= 2; k++) {
+        var ej = Math.max(0, Math.min(edgeScale.length - 1, i + k));
+        m = Math.min(m, edgeScale[ej]);
+      }
+      return m;
+    });
+
     /* ----- deck ribbon (level cross-section) ----- */
     var asphaltMat = psxify(new THREE.MeshLambertMaterial({
       map: asphaltTexture(), flatShading: true
@@ -349,8 +374,9 @@
       var tg = tangentAt(i);
       var px = -tg.z, pz = tg.x;
       if (i > 0) arc += spaced[i].distanceTo(spaced[i - 1]);
-      verts.push(p.x + px * hw, y, p.z + pz * hw);
-      verts.push(p.x - px * hw, y, p.z - pz * hw);
+      var ew = hw * edgeScale[i];
+      verts.push(p.x + px * ew, y, p.z + pz * ew);
+      verts.push(p.x - px * ew, y, p.z - pz * ew);
       uvs.push(0, arc / 8, 1, arc / 8);
       if (i < spaced.length - 1) {
         var a = i * 2;
@@ -367,19 +393,24 @@
     deck.renderOrder = 2;
     group.add(deck);
 
-    /* ----- embankment skirts to natural ground ----- */
-    var skirtMat = psxify(new THREE.MeshLambertMaterial({ map: rockTexture(), color: 0x8a8578, flatShading: true, side: THREE.DoubleSide }));
+    /* ----- embankment skirts to natural ground: wide gravel aprons that
+       bury the painted asphalt margins of the terrain canvas beside the
+       deck (9 m out each side, gravel texture, no asphalt) ----- */
+    var skirtMat = psxify(new THREE.MeshLambertMaterial({ map: asphaltTexture(), color: 0xf5ead2, flatShading: true, side: THREE.DoubleSide }));
     [-1, 1].forEach(function (side) {
-      var sv = [], si = [];
+      var sv = [], si = [], suv = [];
       for (let i = 0; i < spaced.length; i++) {
         var p2 = spaced[i];
         var y2 = profY(i / (spaced.length - 1)) + 0.04;
         var tg2 = tangentAt(i);
         var px2 = -tg2.z * side, pz2 = tg2.x * side;
-        var ex = p2.x + px2 * hw, ez = p2.z + pz2 * hw;
-        var bx = p2.x + px2 * (hw + 4), bz = p2.z + pz2 * (hw + 4);
+        var ew2 = hw * edgeScale[i];
+        var ex = p2.x + px2 * ew2, ez = p2.z + pz2 * ew2;
+        var bx = p2.x + px2 * (ew2 + 9), bz = p2.z + pz2 * (ew2 + 9);
         sv.push(ex, y2, ez);
-        sv.push(bx, getTerrainHeight(bx, bz) - 0.2, bz);
+        sv.push(bx, getTerrainHeight(bx, bz) - 0.3, bz);
+        var arc2 = i * segSpan;
+        suv.push(0, arc2 / 8, 1, arc2 / 8);
         if (i < spaced.length - 1) {
           var a2 = i * 2;
           if (side > 0) si.push(a2, a2 + 1, a2 + 2, a2 + 1, a2 + 3, a2 + 2);
@@ -388,6 +419,7 @@
       }
       var sg = new THREE.BufferGeometry();
       sg.setAttribute('position', new THREE.Float32BufferAttribute(sv, 3));
+      sg.setAttribute('uv', new THREE.Float32BufferAttribute(suv, 2));
       sg.setIndex(si);
       sg.computeVertexNormals();
       var sm = new THREE.Mesh(sg, skirtMat);
@@ -496,11 +528,12 @@
       var byn = profY((i + 1) / (spaced.length - 1));
       var tg5 = tangentAt(i);
       var px5 = -tg5.z, pz5 = tg5.x;
+      var barrierOffI = barrierOff * edgeScale[i];
       [-1, 1].forEach(function (side5) {
-        var mx5 = (bp.x + bn.x) / 2 + px5 * side5 * barrierOff;
-        var mz5 = (bp.z + bn.z) / 2 + pz5 * side5 * barrierOff;
+        var mx5 = (bp.x + bn.x) / 2 + px5 * side5 * barrierOffI;
+        var mz5 = (bp.z + bn.z) / 2 + pz5 * side5 * barrierOffI;
         dummy.position.set(mx5, (by + byn) / 2 + 0.07, mz5);
-        dummy.lookAt(bn.x + px5 * side5 * barrierOff, byn + 0.07, bn.z + pz5 * side5 * barrierOff);
+        dummy.lookAt(bn.x + px5 * side5 * barrierOffI, byn + 0.07, bn.z + pz5 * side5 * barrierOffI);
         var segL5 = Math.hypot(bn.x - bp.x, bn.z - bp.z) + 0.25;
         dummy.scale.set(1, 1, segL5);
         dummy.updateMatrix();
@@ -508,7 +541,7 @@
         dummy.scale.set(1, 1, 1);
         if (i % 4 === 0) {
           colliders.push({
-            x: bp.x + px5 * side5 * barrierOff, z: bp.z + pz5 * side5 * barrierOff,
+            x: bp.x + px5 * side5 * barrierOffI, z: bp.z + pz5 * side5 * barrierOffI,
             r: 1.1, y: by
           });
         }
