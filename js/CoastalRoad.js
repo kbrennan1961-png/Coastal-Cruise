@@ -563,7 +563,8 @@
       var nR = (i % 8 === 0) ? 3 : 1;
       for (let k = 0; k < nR; k++) {
         var side4 = k % 2 === 0 ? 1 : -1;
-        var rOff = rand(), rAlong = rand(), rSide = rand();
+        var rOff = rand(), rAlong = rand();
+        rand(); // preserve previous random sequence
         var bs = 0.9 + rand() * 2.4;
         // Keep the whole boulder (not just its centre) off the deck and
         // shoulder: place it at least radius + 1.2 m outside the road edge.

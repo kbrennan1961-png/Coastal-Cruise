@@ -1325,10 +1325,11 @@
         const postMat = getMat('billboardPost', 0x6f7376);
         g.add(cylinder(0.16, 0.2, 7.4, 6, postMat, -3.5, 3.7, 0));
         g.add(cylinder(0.16, 0.2, 7.4, 6, postMat, 3.5, 3.7, 0));
-        const panel = new THREE.Mesh(
-          new THREE.PlaneGeometry(10, 5),
-          new THREE.MeshLambertMaterial({ map: billboardTexture(ads[i][0], ads[i][1], ads[i][2]) })
-        );
+        const billboardMat = new THREE.MeshLambertMaterial({
+          map: billboardTexture(ads[i][0], ads[i][1], ads[i][2])
+        });
+        if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(billboardMat);
+        const panel = new THREE.Mesh(new THREE.PlaneGeometry(10, 5), billboardMat);
         panel.position.y = 8;
         panel.castShadow = true;
         g.add(panel);
@@ -1369,8 +1370,9 @@
     const postMat = getMat('billboardPost', 0x6f7376);
     g.add(cylinder(0.28, 0.34, 10, 6, postMat, -7, 5, 0));
     g.add(cylinder(0.28, 0.34, 10, 6, postMat, 7, 5, 0));
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(20, 7.5),
-      new THREE.MeshLambertMaterial({ map: welcomeTexture() }));
+    const welcomeMat = new THREE.MeshLambertMaterial({ map: welcomeTexture() });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(welcomeMat);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(20, 7.5), welcomeMat);
     panel.position.y = 10.5;
     panel.castShadow = true;
     g.add(panel);
@@ -3761,8 +3763,10 @@
   function servicePylon(g, text, x, z, bg, fg, height) {
     const post = getMat('servicePylonPost', 0x5b6064);
     beamBetween(g, x, 0, z, x, height, z, 0.24, post);
-    addShopSign(g, text, 13, 3, bg, fg, x, height - 0.6, z, 0);
-    addShopSign(g, text, 13, 3, bg, fg, x, height - 0.6, z, Math.PI);
+    // Offset the two outward faces slightly so the blank back of one never
+    // z-fights with the printed front of the other.
+    addShopSign(g, text, 13, 3, bg, fg, x, height - 0.6, z + 0.03, 0);
+    addShopSign(g, text, 13, 3, bg, fg, x, height - 0.6, z - 0.03, Math.PI);
   }
   function serviceObstacle(site, ox, oz, r) {
     CC.World.obstacles.push({ x: site.q.x + ox, z: site.q.z + oz, r: r, type: 'landmark' });
@@ -5435,8 +5439,8 @@
 
     // Double-sided roadside pylon beside the entrance gap.
     beamBetween(g, -39, 0, 44, -39, 11, 44, 0.28, poleMat);
-    walmartSign(g, 18, 4.8, -39, 9.2, 44, 0);
-    walmartSign(g, 18, 4.8, -39, 9.2, 44, Math.PI);
+    walmartSign(g, 18, 4.8, -39, 9.2, 44.03, 0);
+    walmartSign(g, 18, 4.8, -39, 9.2, 43.97, Math.PI);
     serviceObstacle(site, 0, bz, 39);
     serviceObstacle(site, -39, 44, 2.6);
     serviceDone(site);
