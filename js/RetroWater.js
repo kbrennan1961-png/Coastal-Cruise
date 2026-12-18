@@ -320,6 +320,13 @@
      survey grid reads as open sea. Vertices outside grid-sea cells drop
      10 m below the surface (and the alpha mask gates fragments), so dry
      land is never covered. */
+  // Reusable scratch objects for the 4-point pontoon solver (no per-frame GC).
+  const CORNERS = [0, 1, 2, 3].map(function () { return { x: 0, z: 0 }; });
+  const SAMPLES = [0, 1, 2, 3].map(function () {
+    return { x: 0, z: 0, waterY: 0, depth: 0 };
+  });
+  const BUOY_RESULT = { submersion: 0, averageDepth: 0 };
+
   /* ---------- 4-corner pontoon buoyancy ----------
      object3D needs .position and optionally .rotation. physicsState supplies
      velocity/angularVelocity vectors (plain {x,y,z} objects) and tuning:

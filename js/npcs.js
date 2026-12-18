@@ -3939,10 +3939,56 @@
         this.dockTimer -= dt;
         this.speed = 0;
         if (this.dockTimer <= 0) {
-          this.shipState = 'outbound';
-          this.routeDir = -1;
-          this.routeIndex = Math.max(0, berthIndex - 1);
+          // Leave the port on the north side, following the northern channel
+          // marker buoys up the river and out through the bay to open ocean.
+          this.shipState = 'outboundNorth';
+          this.northIndex = 1;
           this.speed = 6;
+        }
+        return true;
+      }
+      if (this.shipState === 'outboundNorth' || this.shipState === 'inboundNorth') {
+        const north = CC.northChannel || [];
+        if (north.length < 2) return false;
+        const dir = this.shipState === 'outboundNorth' ? 1 : -1;
+        if (this.northIndex == null) this.northIndex = dir > 0 ? 1 : north.length - 2;
+        this.northIndex = U.clamp(this.northIndex, 0, north.length - 1);
+        const nTarget = north[this.northIndex];
+        const ndx = nTarget.x - this.pos.x, ndz = nTarget.z - this.pos.z;
+        const nDist = Math.hypot(ndx, ndz);
+        if (nDist > 0.01) {
+          const desired = Math.atan2(ndx, ndz);
+          this.heading = U.angleLerp(this.heading, desired,
+            1 - Math.exp(-2.2 * Math.max(dt, 0.016)));
+          const step = Math.min(this.speed * dt, nDist);
+          const nx = this.pos.x + Math.sin(this.heading) * step;
+          const nz = this.pos.z + Math.cos(this.heading) * step;
+          if (this.footprintOk(nx, nz, this.heading, 0)) {
+            this.pos.x = nx; this.pos.z = nz;
+            this._stuckT = 0;
+          } else {
+            this._stuckT = (this._stuckT || 0) + dt;
+            if (this._stuckT > 8) {
+              this._stuckT = 0;
+              this.northIndex += dir;
+            }
+          }
+        }
+        if (nDist < 7) {
+          this.northIndex += dir;
+          if (dir > 0 && this.northIndex >= north.length) {
+            // Open ocean reached: idle for a while, then return along the
+            // buoyed channel to the port berth.
+            this.shipState = 'roam';
+            this.northReturn = true;
+            this.roamTimer = U.randRange(rng, 20, 55);
+            this.speed = 0;
+          } else if (dir < 0 && this.northIndex < 0) {
+            // Only dock after actually reaching index 0 (the berth itself).
+            this.shipState = 'docked';
+            this.dockTimer = (CC.port && CC.port.dwellSeconds) || 14;
+            this.speed = 0;
+          }
         }
         return true;
       }
@@ -4093,9 +4139,15 @@
         if (this.shipState === 'roam') {
           this.roamTimer -= dt;
           if (this.roamTimer <= 0) {
-            this.shipState = 'inbound';
-            this.routeIndex = 1;
-            this.routeDir = 1;
+            if (this.northReturn) {
+              this.shipState = 'inboundNorth';
+              this.northIndex = Math.max(1, (CC.northChannel || []).length - 2);
+              this.northReturn = false;
+            } else {
+              this.shipState = 'inbound';
+              this.routeIndex = 1;
+              this.routeDir = 1;
+            }
             this.speed = U.randRange(rng, 5, 7);
           }
         } else if (this.updateShip(dt)) {
@@ -5498,25 +5550,21 @@
       // Commercial traffic: container ships and fuel tankers transiting
       // between the mainland port and the island's deep-water pier.
       if (CC.port && CC.PortalIsland && CC.PortalIsland.ISLAND) {
-        // Sail out of the berth along the marked river lane to open ocean,
-        // north up the west ocean, then east across the open north water
-        // to the island pier. (The old direct north leg cut across the
-        // land band at z=-360 and grazed the NE landmass spit.)
-        const laneBack = (CC.shipRoute || []).slice(0, (CC.shipBerthIndex || 0) + 1).reverse();
-        const westOcean = [
-          { x: -415, z: 60 },
-          { x: -415, z: -350 },
-          { x: -415, z: -800 },
-          { x: -400, z: -1250 },
-          { x: -80, z: -1400 },
-          { x: 320, z: -1420 }
-        ];
-        const seaRoute = laneBack.concat(westOcean, [{ x: 424, z: -1852 }]);
+        // Traffic leaving the port heads north along the buoyed channel:
+        // up the river, through the river mouth and bay, then out into the
+        // open ocean toward the island terminal.
+        const portNorth = (CC.northChannel || []).map(function (p) {
+          return { x: p.x, z: p.z, w: p.w };
+        });
+        const seaRoute = portNorth.concat([
+          { x: 430, z: -1720 },
+          { x: 428, z: -1790 },
+          { x: 424, z: -1852 }
+        ]);
         // Tankers finish eastbound alongside the long fuel pier at the
         // island marine terminal (berth point matches the pier build).
         const pierBerth = (CC.World && CC.World.tankerPier && CC.World.tankerPier.berth) || { x: 490, z: -1890 };
-        const tankerRoute = laneBack.concat(westOcean, [
-          { x: 430, z: -1620 },
+        const tankerRoute = portNorth.concat([
           { x: pierBerth.x - 30, z: pierBerth.z },
           { x: pierBerth.x, z: pierBerth.z }
         ]);

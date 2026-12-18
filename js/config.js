@@ -153,8 +153,12 @@
     marshWidth: 26,
     points: [
       { x: 180, z: -352, w: 13 }, { x: 196, z: -285, w: 14 },
-      { x: 200, z: -250, w: 14 }, { x: 142, z: -210, w: 12 },
-      { x: 132, z: -145, w: 13 }, { x: 152, z: -75, w: 14 },
+      { x: 200, z: -250, w: 14 }, { x: 179.7, z: -236, w: 13.3 },
+      // Port reach: 50% wider toward the east bank (west bank/quay unchanged)
+      // so shipping can pass the loading facilities.
+      { x: 170.3, z: -221.71, w: 19.28 }, { x: 147.08, z: -206.81, w: 18 },
+      { x: 138.49, z: -145.41, w: 19.5 }, { x: 141.18, z: -136.81, w: 19.71 },
+      { x: 139.14, z: -120.01, w: 13.36 }, { x: 152, z: -75, w: 14 },
       { x: 125, z: -10, w: 18 }, { x: 145, z: 60, w: 19 },
       { x: 145, z: 110, w: 20 }, { x: 110, z: 155, w: 21 },
       { x: 90, z: 210, w: 23 }, { x: 20, z: 225, w: 24 },
@@ -226,7 +230,7 @@
      so the builder and the traffic system share one source of truth. */
   // The inbound berth sits at the north dock; the permanently berthed freighter
   // is moored further south so visiting ships do not overlap it.
-  const berth = { x: 144, z: -185, w: 13 };
+  const berth = { x: 144, z: -185, w: 18.5 };
   const shipLane = [{ x: -410, z: 286, w: 40 }]
     .concat(CC.river.points.slice().reverse());
   let berthIndex = shipLane.length;
@@ -258,6 +262,50 @@
       const cx = util.lerp(a.x, b.x, t), cz = util.lerp(a.z, b.z, t);
       channelMarkers.push({ x: cx + rx * offset, z: cz + rz * offset, color: 'red' });
       channelMarkers.push({ x: cx - rx * offset, z: cz - rz * offset, color: 'green' });
+    }
+  }
+  // Northern shipping channel: continues from the port berth up the river,
+  // through the river mouth and bay, then out into the open ocean. Marine
+  // traffic leaving the port north follows these points, which are also
+  // marked by buoy pairs (red on the west side, green on the east/right).
+  const northRiverPoints = CC.river.points
+    .filter(function (p) { return p.z < berth.z - 2; })
+    .slice()
+    .sort(function (a, b) { return b.z - a.z; });
+  const northChannel = [{ x: berth.x, z: berth.z, w: berth.w }].concat(
+    northRiverPoints.map(function (p) { return { x: p.x, z: p.z, w: p.w }; }),
+    [
+      { x: 176, z: -385, w: 15 },
+      { x: 181, z: -416, w: 17 },
+      { x: 193, z: -450, w: 19 },
+      { x: 214, z: -488, w: 21 },
+      { x: 244, z: -531, w: 23 },
+      { x: 282, z: -582, w: 25 },
+      { x: 326, z: -648, w: 27 },
+      { x: 366, z: -730, w: 29 },
+      { x: 394, z: -830, w: 31 },
+      { x: 412, z: -950, w: 33 },
+      { x: 426, z: -1085, w: 35 },
+      { x: 435, z: -1230, w: 37 },
+      { x: 436, z: -1375, w: 39 },
+      { x: 433, z: -1510, w: 40 },
+      { x: 430, z: -1620, w: 42 }
+    ]
+  );
+  CC.northChannel = northChannel;
+  for (let i = 0; i < northChannel.length - 1; i++) {
+    const a = northChannel[i], b = northChannel[i + 1];
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    const dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
+    // Northbound traffic: right is east, so green sits on the right/east
+    // side of the channel and red on the west side.
+    const rx = -dz, rz = dx;
+    const offset = Math.max(7, Math.min(util.lerp(a.w, b.w, 0.5) * 0.72, 18));
+    for (let d = 20; d < len - 4; d += markerSpacing) {
+      const t = d / len;
+      const cx = util.lerp(a.x, b.x, t), cz = util.lerp(a.z, b.z, t);
+      channelMarkers.push({ x: cx - rx * offset, z: cz - rz * offset, color: 'red' });
+      channelMarkers.push({ x: cx + rx * offset, z: cz + rz * offset, color: 'green' });
     }
   }
   CC.channelMarkers = channelMarkers;

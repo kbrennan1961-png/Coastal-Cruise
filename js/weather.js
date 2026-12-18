@@ -1,4 +1,5 @@
-/* Coastal Cruise - drifting clouds, storms, rain, lightning and day/night light. */
+/* Coastal Cruise - storms, rain, lightning and day/night light.
+   Sky dome and cloud rendering are delegated to CC.PSXCloudSystem (PSXClouds.js). */
 (function () {
   'use strict';
 
@@ -68,6 +69,8 @@
     windX: 0,
     windZ: 0,
     lightningStrikes: 0,
+    cloudSystem: null,
+    cloudCoverage: 0.46,
 
     init(scene, sun, hemi) {
       if (this.ready) return;
@@ -77,70 +80,38 @@
       this.sky = scene.background;
       this.fog = scene.fog;
 
-      // Warm sun disc and cool moon; both orbit the player's position.
-      this.sunDisc = new THREE.Mesh(
-        new THREE.SphereGeometry(15, 12, 10),
-        new THREE.MeshBasicMaterial({ color: 0xfff2c2, fog: false })
-      );
-      this.moonDisc = new THREE.Mesh(
-        new THREE.SphereGeometry(11, 12, 10),
-        new THREE.MeshBasicMaterial({ color: 0xe8f1ff, fog: false })
-      );
-      scene.add(this.sunDisc, this.moonDisc);
-
+      // Moon directional light; the visible sun/moon discs and stars are
+      // rendered procedurally inside the PSXCloudSystem sky dome shader.
       this.moonLight = new THREE.DirectionalLight(0x9fc6ff, 0);
       this.moonLight.target = sun.target;
       scene.add(this.moonLight);
 
-      // Stars (only visible at night).
-      const starCount = 140;
-      const starPos = new Float32Array(starCount * 3);
-      for (let i = 0; i < starCount; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const y = 0.15 + Math.random() * 0.85;
-        const r = Math.sqrt(1 - y * y) * 520;
-        starPos[i * 3] = Math.cos(a) * r;
-        starPos[i * 3 + 1] = y * 520;
-        starPos[i * 3 + 2] = Math.sin(a) * r;
-      }
-      const starGeo = new THREE.BufferGeometry();
-      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-      this.starMat = new THREE.PointsMaterial({
-        color: 0xeaf4ff, size: 1.4, sizeAttenuation: false,
-        transparent: true, opacity: 0, depthWrite: false, fog: false
-      });
-      this.stars = new THREE.Points(starGeo, this.starMat);
-      scene.add(this.stars);
-
-      // Big bright low-poly clouds. A gentle emissive term keeps them from
-      // turning into dark grey blobs as the sun drops or a storm rolls in.
-      this.cloudMat = new THREE.MeshLambertMaterial({
-        color: 0xf8fbff, emissive: 0xaebdc8, emissiveIntensity: 0.55,
-        flatShading: true, fog: false
-      });
-      this.clouds = new THREE.Group();
-      this.cloudParts = [];
-      // Fewer, larger puffs keep the sky full while cutting ~70 cloud draws.
-      for (let i = 0; i < 12; i++) {
-        const cloud = new THREE.Group();
-        const puffs = 4 + Math.floor(Math.random() * 2);
-        for (let j = 0; j < puffs; j++) {
-          const puff = new THREE.Mesh(
-            new THREE.IcosahedronGeometry(U.randRange(Math.random, 32, 50), 0),
-            this.cloudMat
-          );
-          puff.position.set((j - puffs / 2) * 30 + U.randRange(Math.random, -10, 10),
-            U.randRange(Math.random, -8, 8), U.randRange(Math.random, -18, 18));
-          puff.scale.set(3.1, 1.35, 2.3);
-          cloud.add(puff);
+      // PSX low-poly sky dome + two-tier cloud system.
+      this._sunDir = new THREE.Vector3(0, 1, 0);
+      this.cloudSystem = null;
+      this.cloudCoverage = 0.46;
+      if (CC.PSXCloudSystem) {
+        try {
+          const cs = new CC.PSXCloudSystem({
+            THREE: THREE,
+            scene: scene,
+            timeOfDay: this.timeOfDay,
+            coverage: this.cloudCoverage,
+            windSpeed: 5.0,
+            skyRadius: 680,
+            cloudBoxRadius: 760,
+            cloudFadeStart: 500,
+            cloudFadeEnd: 730,
+            psxQuantize: true,
+            psxDither: true
+          });
+          cs.init();
+          this.cloudSystem = cs;
+          CC.PSXClouds = cs;
+        } catch (err) {
+          if (window.console) console.warn('[Weather] PSXCloudSystem init failed:', err);
         }
-        cloud.position.set(U.randRange(Math.random, -780, 780),
-          U.randRange(Math.random, 285, 400), U.randRange(Math.random, -780, 780));
-        cloud.rotation.y = Math.random() * Math.PI;
-        this.clouds.add(cloud);
-        this.cloudParts.push({ group: cloud, speed: U.randRange(Math.random, 2.5, 7) });
       }
-      scene.add(this.clouds);
 
       // A branching bolt made of reusable cylinder segments. It is regenerated
       // in a new place for every strike so the flash has a visible source.
@@ -285,34 +256,32 @@
       // Sun and moon travel in opposite arcs around the town.
       const angle = (tod - 0.25) * Math.PI * 2;
       const sunY = Math.sin(angle);
-      this.sun.position.set(px + Math.cos(angle) * 190, py + Math.max(20, sunY * 220), pz + 70);
+      const sunWx = Math.cos(angle) * 190, sunWy = sunY * 220, sunWz = 70;
+      this.sun.position.set(px + sunWx, py + Math.max(20, sunWy), pz + sunWz);
       this.sun.target.position.set(px, py, pz);
       this.sun.target.updateMatrixWorld();
       this.sun.intensity = U.lerp(a.sun, b.sun, f) * (1 - this.rain * 0.55);
 
       this.night = U.clamp((-sunY - 0.02) / 0.35, 0, 1);
       const mx = px - Math.cos(angle) * 210, my = py - sunY * 210, mz = pz - 50;
-      this.moonDisc.position.set(mx, my, mz);
-      this.moonDisc.visible = this.night > 0.02;
-      this.moonLight.position.copy(this.moonDisc.position);
+      this.moonLight.position.set(mx, my, mz);
       this.moonLight.intensity = this.night * 0.42;
-      this.sunDisc.position.set(px + Math.cos(angle) * 300, py + sunY * 300, pz + 110);
-      this.sunDisc.visible = sunY > -0.05;
+      this._sunDir.set(sunWx, sunWy, sunWz).normalize();
 
-      this.stars.position.set(px, 0, pz);
-      this.starMat.opacity = this.night * (1 - this.rain * 0.8) * 0.55;
-      this.stars.visible = this.starMat.opacity > 0.02;
-
-      // Clouds drift overhead, blown along a little faster during a storm.
-      this.clouds.position.set(px, 0, pz);
-      for (let i = 0; i < this.cloudParts.length; i++) {
-        const c = this.cloudParts[i];
-        c.group.position.x += (c.speed + this.wind * 8) * dt;
-        if (c.group.position.x > 800) c.group.position.x = -800;
+      // Drive the PSX sky dome / cloud system and keep the scene fog locked to
+      // the sky's horizon colour so distant clouds blend seamlessly.
+      if (this.cloudSystem && this.cloudSystem.ready) {
+        const covTarget = this.weather === 'rain' ? 0.96 : this.weather === 'cloudy' ? 0.72 : 0.46;
+        this.cloudCoverage = U.damp(this.cloudCoverage, covTarget, 0.38, dt);
+        const cloudWind = 3.5 + this.wind * 11 + this.rain * 2.5;
+        const cs = this.cloudSystem;
+        cs.setTimeOfDay(tod);
+        cs.setWeather(this.cloudCoverage, cloudWind);
+        const cam = (CC.Game && CC.Game.camera) || null;
+        cs.update(dt, cam, this._sunDir);
+        if (this.fog) this.fog.color.copy(cs.horizonColor);
+        if (this.sky) this.sky.copy(cs.zenithColor);
       }
-      const cloudShade = U.clamp(1.04 - this.rain * 0.2 - this.night * 0.22 + this.flash * 0.45, 0.62, 1.2);
-      this.cloudMat.color.setRGB(cloudShade, cloudShade, Math.min(1.2, cloudShade * 1.02));
-      this.cloudMat.emissiveIntensity = 0.4 + this.night * 0.3 + this.rain * 0.16;
 
       this.lightning.visible = this.flash > 0.02;
       if (this.lightning.visible) {

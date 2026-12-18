@@ -153,44 +153,55 @@
       scene.fog = fog;
       if (weather) weather.fog = fog; // Weather.update() writes fog.color here.
 
-      const fallbackSky = CC.TextureGenerator && CC.TextureGenerator.sky
-        ? CC.TextureGenerator.sky() : null;
-      const dayMap = skyTexture('craftSkyDay', fallbackSky);
-      const goldenMap = skyTexture('craftSkyGolden', fallbackSky);
-      const nightMap = skyTexture('craftSkyNight', fallbackSky);
-      this.hasSkyArt = !!(dayMap && goldenMap && nightMap);
+      // The PSXCloudSystem owns the procedural sky dome, cirrus layer and
+      // low-poly clouds when present; the legacy baked-art dome is only a
+      // fallback for standalone use without PSXClouds.global.js.
+      const clouds = CC.PSXClouds || (weather && weather.cloudSystem) || null;
+      const usePSXClouds = !!(clouds && clouds.ready);
+      this.usePSXClouds = usePSXClouds;
+      if (!usePSXClouds) {
+        const fallbackSky = CC.TextureGenerator && CC.TextureGenerator.sky
+          ? CC.TextureGenerator.sky() : null;
+        const dayMap = skyTexture('craftSkyDay', fallbackSky);
+        const goldenMap = skyTexture('craftSkyGolden', fallbackSky);
+        const nightMap = skyTexture('craftSkyNight', fallbackSky);
+        this.hasSkyArt = !!(dayMap && goldenMap && nightMap);
 
-      const geometry = new THREE.SphereGeometry(680, 36, 20);
-      const material = new THREE.ShaderMaterial({
-        uniforms: {
-          uDay: { value: dayMap },
-          uGolden: { value: goldenMap },
-          uNight: { value: nightMap },
-          uWeights: { value: new THREE.Vector3(1, 0, 0) },
-          uTint: { value: new THREE.Color(0xffffff) },
-          uArt: { value: this.hasSkyArt ? 0.92 : 0 },
-          uTop: { value: new THREE.Color(C.COLORS.skyTop) },
-          uHorizon: { value: fogColor.clone() },
-          uBottom: { value: fogColor.clone().multiplyScalar(0.7) },
-          uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-          uSunTint: { value: sunGolden.clone() },
-          uSunAmt: { value: 0.1 },
-          uHaze: { value: 0.5 },
-          uNightAmt: { value: 0 },
-          uTime: { value: 0 }
-        },
-        vertexShader: SKY_VERT,
-        fragmentShader: SKY_FRAG,
-        side: THREE.BackSide,
-        depthWrite: false,
-        depthTest: true,
-        fog: false
-      });
-      const dome = new THREE.Mesh(geometry, material);
-      dome.renderOrder = -1000;
-      dome.frustumCulled = false;
-      scene.add(dome);
-      this.dome = dome;
+        const geometry = new THREE.SphereGeometry(680, 36, 20);
+        const material = new THREE.ShaderMaterial({
+          uniforms: {
+            uDay: { value: dayMap },
+            uGolden: { value: goldenMap },
+            uNight: { value: nightMap },
+            uWeights: { value: new THREE.Vector3(1, 0, 0) },
+            uTint: { value: new THREE.Color(0xffffff) },
+            uArt: { value: this.hasSkyArt ? 0.92 : 0 },
+            uTop: { value: new THREE.Color(C.COLORS.skyTop) },
+            uHorizon: { value: fogColor.clone() },
+            uBottom: { value: fogColor.clone().multiplyScalar(0.7) },
+            uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+            uSunTint: { value: sunGolden.clone() },
+            uSunAmt: { value: 0.1 },
+            uHaze: { value: 0.5 },
+            uNightAmt: { value: 0 },
+            uTime: { value: 0 }
+          },
+          vertexShader: SKY_VERT,
+          fragmentShader: SKY_FRAG,
+          side: THREE.BackSide,
+          depthWrite: false,
+          depthTest: true,
+          fog: false
+        });
+        const dome = new THREE.Mesh(geometry, material);
+        dome.renderOrder = -1000;
+        dome.frustumCulled = false;
+        scene.add(dome);
+        this.dome = dome;
+      } else {
+        this.hasSkyArt = false;
+        this.dome = null;
+      }
       this.scene = scene;
       this.sun = opts.sun || null;
       this.hemi = opts.hemi || null;
@@ -222,55 +233,64 @@
         ? U.damp(this.scene.fog.density, fogTarget, 1.6, dt)
         : fogTarget;
 
-      // Weather supplies the base palette each frame. Phase colours simply
-      // tint it so slider scrubbing and automatic time both transition smoothly.
-      tmpHorizon.copy(w.fog ? w.fog.color : new THREE.Color(C.COLORS.fog));
-      accent.setHex(golden > dusk ? 0xffc178 : 0xd7788f);
-      tmpHorizon.lerp(accent, Math.max(golden * 0.5, dusk * 0.36, 0.08));
-      tmpTop.copy(w.sky || new THREE.Color(C.COLORS.skyTop));
-      tmpBottom.copy(tmpHorizon).multiplyScalar(0.74);
+      // Legacy baked-art dome updates (skipped when PSXCloudSystem owns the sky).
+      if (this.dome) {
+        tmpHorizon.copy(w.fog ? w.fog.color : new THREE.Color(C.COLORS.fog));
+        accent.setHex(golden > dusk ? 0xffc178 : 0xd7788f);
+        tmpHorizon.lerp(accent, Math.max(golden * 0.5, dusk * 0.36, 0.08));
+        tmpTop.copy(w.sky || new THREE.Color(C.COLORS.skyTop));
+        tmpBottom.copy(tmpHorizon).multiplyScalar(0.74);
 
-      const uniforms = this.dome.material.uniforms;
-      uniforms.uTop.value.copy(tmpTop);
-      uniforms.uHorizon.value.copy(tmpHorizon);
-      uniforms.uBottom.value.copy(tmpBottom);
-      uniforms.uHaze.value = 0.36 + golden * 0.35 + dusk * 0.3 + rain * 0.18;
-      uniforms.uNightAmt.value = night;
-      uniforms.uTime.value = time || 0;
+        const uniforms = this.dome.material.uniforms;
+        uniforms.uTop.value.copy(tmpTop);
+        uniforms.uHorizon.value.copy(tmpHorizon);
+        uniforms.uBottom.value.copy(tmpBottom);
+        uniforms.uHaze.value = 0.36 + golden * 0.35 + dusk * 0.3 + rain * 0.18;
+        uniforms.uNightAmt.value = night;
+        uniforms.uTime.value = time || 0;
 
-      // Same sun arc Weather uses, so the glow in the dome sits under the
-      // actual sun light and travels with the time-of-day slider.
-      const sunAngle = (tod - 0.25) * Math.PI * 2;
-      tmpSunDir.set(Math.cos(sunAngle) * 190, Math.sin(sunAngle) * 220, 70).normalize();
-      tmpSunTint.copy(sunGolden).lerp(sunDusk, Math.max(dusk, golden * 0.25))
-        .lerp(sunsetRose, dusk * 0.45);
-      uniforms.uSunDir.value.copy(tmpSunDir);
-      uniforms.uSunTint.value.copy(tmpSunTint);
-      uniforms.uSunAmt.value = U.clamp(0.18 + golden + dusk * 0.9 + morning * 0.35, 0, 1.2);
+        // Same sun arc Weather uses, so the glow in the dome sits under the
+        // actual sun light and travels with the time-of-day slider.
+        const sunAngle = (tod - 0.25) * Math.PI * 2;
+        tmpSunDir.set(Math.cos(sunAngle) * 190, Math.sin(sunAngle) * 220, 70).normalize();
+        tmpSunTint.copy(sunGolden).lerp(sunDusk, Math.max(dusk, golden * 0.25))
+          .lerp(sunsetRose, dusk * 0.45);
+        uniforms.uSunDir.value.copy(tmpSunDir);
+        uniforms.uSunTint.value.copy(tmpSunTint);
+        uniforms.uSunAmt.value = U.clamp(0.18 + golden + dusk * 0.9 + morning * 0.35, 0, 1.2);
 
-      // Blend the three baked sky paintings so the time-of-day sliders and the
-      // automatic clock still cross-fade instead of hard-cutting at a phase.
-      const goldenWeight = Math.max(golden, dusk * 0.82);
-      const nightWeight = U.clamp(night + dusk * 0.3, 0, 1);
-      const dayWeight = Math.max(0, 1 - goldenWeight - nightWeight);
-      const weightSum = dayWeight + goldenWeight + nightWeight || 1;
-      uniforms.uWeights.value.set(
-        dayWeight / weightSum, goldenWeight / weightSum, nightWeight / weightSum
-      );
-      tmpTint.setHex(0xffffff)
-        .lerp(sunGolden, goldenWeight * 0.16)
-        .lerp(hemiNight, nightWeight * 0.38)
-        .lerp(rainTint, rain * 0.42);
-      uniforms.uTint.value.copy(tmpTint);
-      uniforms.uArt.value = this.hasSkyArt
-        ? U.clamp(0.93 - rain * 0.24 - night * 0.05, 0.58, 0.95) : 0;
-      if (player && player.pos) this.dome.position.set(player.pos.x, 0, player.pos.z);
+        // Blend the three baked sky paintings so the time-of-day sliders and the
+        // automatic clock still cross-fade instead of hard-cutting at a phase.
+        const goldenWeight = Math.max(golden, dusk * 0.82);
+        const nightWeight = U.clamp(night + dusk * 0.3, 0, 1);
+        const dayWeight = Math.max(0, 1 - goldenWeight - nightWeight);
+        const weightSum = dayWeight + goldenWeight + nightWeight || 1;
+        uniforms.uWeights.value.set(
+          dayWeight / weightSum, goldenWeight / weightSum, nightWeight / weightSum
+        );
+        tmpTint.setHex(0xffffff)
+          .lerp(sunGolden, goldenWeight * 0.16)
+          .lerp(hemiNight, nightWeight * 0.38)
+          .lerp(rainTint, rain * 0.42);
+        uniforms.uTint.value.copy(tmpTint);
+        uniforms.uArt.value = this.hasSkyArt
+          ? U.clamp(0.93 - rain * 0.24 - night * 0.05, 0.58, 0.95) : 0;
+        if (player && player.pos) this.dome.position.set(player.pos.x, 0, player.pos.z);
+      }
+
+      // Keep scene fog and directional sun colour synced to the PSX sky.
+      if (CC.PSXClouds && CC.PSXClouds.ready) {
+        if (this.scene && this.scene.fog) this.scene.fog.color.copy(CC.PSXClouds.horizonColor);
+        if (this.sun) this.sun.color.copy(CC.PSXClouds.sunColor);
+      }
 
       if (this.sun) {
-        this.sun.color.copy(sunBase)
-          .lerp(sunGolden, golden * 0.8)
-          .lerp(sunDusk, dusk * 0.85)
-          .lerp(sunNight, night * 0.72);
+        if (!(CC.PSXClouds && CC.PSXClouds.ready)) {
+          this.sun.color.copy(sunBase)
+            .lerp(sunGolden, golden * 0.8)
+            .lerp(sunDusk, dusk * 0.85)
+            .lerp(sunNight, night * 0.72);
+        }
         this.sun.intensity *= 1 + golden * 0.12 - night * 0.12;
       }
       if (this.hemi) {

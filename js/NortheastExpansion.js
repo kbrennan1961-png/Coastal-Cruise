@@ -3071,6 +3071,11 @@
         if (window.console) console.warn('[HarborSign] build failed:', err);
       }
     }
+    try {
+      buildNorthAirportWoods(scene);
+    } catch (err) {
+      if (window.console) console.warn('[NorthAirportWoods] build failed:', err);
+    }
     clearRoadsideTreesAndRocks();
     // Marsh reeds are planted by the PSXGrass coastal foliage system
     // (CC.PSXGrass, built after all scenery in World.init).
@@ -3395,6 +3400,256 @@
       trunks.castShadow = true; canopies.castShadow = true;
       scene.add(trunks); scene.add(canopies);
     });
+  }
+
+  // ---------- north-of-airport woodland and wildflower belt ----------
+  // The open shelf between the airport's north edge and the garage road is
+  // dressed with several large mixed woods (pines, oaks, birches and dense
+  // fern/bush understory) plus broad wildflower meadows in the remaining
+  // open fields. Everything is kept off every road and dirt trail, the
+  // harbor sign compound, the airport apron and the river/marsh, and stops
+  // 30 m short of the northern coastal road.
+  function buildNorthAirportWoods(scene) {
+    const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
+    if (!canQueue) return;
+    const nrng = CC.rng ? CC.rng(0x4e415750) : Math.random;
+    const CLS = CC.ImageMap && CC.ImageMap.CLS ? CC.ImageMap.CLS : null;
+    const zones = (CC.ImageMap && CC.ImageMap.zones) || {};
+    const airport = zones.airport || { x: 20, z: -320, w: 200, h: 70 };
+
+    const patches = [
+      {
+        name: 'West-North Woods', cx: -145, cz: -515, rx: 40, rz: 48, rot: 0.10,
+        trees: 330, brush: 380, mix: { pine: 0.42, oak: 0.30, birch: 0.28 }
+      },
+      {
+        name: 'North Woods', cx: -58, cz: -540, rx: 42, rz: 23, rot: -0.10,
+        trees: 165, brush: 190, mix: { pine: 0.25, oak: 0.33, birch: 0.42 }
+      },
+      {
+        name: 'South-Central Woods', cx: -22, cz: -412, rx: 45, rz: 31, rot: 0.10,
+        trees: 185, brush: 210, mix: { pine: 0.46, oak: 0.34, birch: 0.20 }
+      },
+      {
+        name: 'East Woods', cx: 74, cz: -414, rx: 44, rz: 32, rot: -0.20,
+        trees: 220, brush: 250, mix: { pine: 0.24, oak: 0.40, birch: 0.36 }
+      }
+    ];
+
+    // Large wildflower meadows filling the open fields between the woods,
+    // the airport fence, the west road and the riverbank.
+    const fields = [
+      { name: 'South-West Meadow', cx: -100, cz: -369, rx: 85, rz: 14, rot: 0, count: 1100 },
+      { name: 'South-East Meadow', cx: 62, cz: -369, rx: 88, rz: 14, rot: 0, count: 1150 },
+      { name: 'West-South Meadow', cx: -130, cz: -404, rx: 50, rz: 20, rot: 0, count: 1000 },
+      { name: 'West-Mid Meadow', cx: -132, cz: -452, rx: 45, rz: 9, rot: 0, count: 280 },
+      { name: 'East Shore Meadow', cx: 128, cz: -418, rx: 16, rz: 32, rot: 0, count: 220 },
+      { name: 'South-East Tip', cx: 128, cz: -372, rx: 30, rz: 14, rot: 0, count: 300 }
+    ];
+
+    function inEllipse(x, z, p, pad) {
+      const dx = x - p.cx, dz = z - p.cz;
+      const c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0);
+      const lx = (dx * c + dz * s) / (p.rx + (pad || 0));
+      const lz = (-dx * s + dz * c) / (p.rz + (pad || 0));
+      return lx * lx + lz * lz <= 1;
+    }
+    function pointInEllipse(p, pad) {
+      const a = nrng() * Math.PI * 2, rr = Math.sqrt(nrng());
+      const lx = Math.cos(a) * rr * (p.rx + (pad || 0));
+      const lz = Math.sin(a) * rr * (p.rz + (pad || 0));
+      const c = Math.cos(p.rot || 0), s = Math.sin(p.rot || 0);
+      return { x: p.cx + lx * c - lz * s, z: p.cz + lx * s + lz * c };
+    }
+    function inAirportBuffer(x, z, margin) {
+      return x > airport.x - airport.w * 0.5 - margin &&
+        x < airport.x + airport.w * 0.5 + margin &&
+        z > airport.z - airport.h * 0.5 - margin &&
+        z < airport.z + airport.h * 0.5 + margin;
+    }
+    function nearNorthCoastalRoad(x, z, dist) {
+      const road = NE.garageRoad;
+      if (!road || !road.length) return false;
+      const d2 = dist * dist;
+      for (let i = 0; i < road.length; i++) {
+        const s = road[i];
+        if (s.z > -570) continue; // northern arc only; west leg is handled by roadClearance
+        const dx = x - s.x, dz = z - s.z;
+        if (dx * dx + dz * dz < d2) return true;
+      }
+      return false;
+    }
+    function isNorthSand(x, z) {
+      try {
+        if (CLS && CC.ImageMap && CC.ImageMap.classify && CC.ImageMap.classify(x, z) === CLS.SAND) return true;
+      } catch (err) { /* classify unavailable */ }
+      if (CC.editorTerrainTypeAt && CC.editorTerrainTypeAt(x, z) === 2) return true;
+      return false;
+    }
+    function inHarborSignClear(x, z) {
+      // Keep the monument, its footings, spotlights and sightline clear.
+      return x > -14 && x < 116 && z > -566 && z < -510;
+    }
+    function inAnyWood(x, z, pad) {
+      for (let i = 0; i < patches.length; i++) {
+        if (inEllipse(x, z, patches[i], pad)) return true;
+      }
+      return false;
+    }
+    function placementClear(x, z, kind) {
+      if (inAirportBuffer(x, z, kind === 'tree' ? 5 : 3.5)) return false;
+      if (!isFinite(CC.heightAt(x, z))) return false;
+      if (CC.coast.isWater && CC.coast.isWater(x, z)) return false;
+      if (CC.coast.inMarsh && CC.coast.inMarsh(x, z)) return false;
+      if (CC.coast.distanceToWater && CC.coast.distanceToWater(x, z) <= (kind === 'flower' ? 2.5 : 3.5)) return false;
+      if (isNorthSand(x, z)) return false;
+      if (CC.roadClearance && CC.roadClearance(x, z, 0) < 4.4) return false;
+      if (nearGarageRoad(x, z, 6.2)) return false;
+      if (nearNorthCoastalRoad(x, z, 30)) return false;
+      if (trailDist(x, z) < (kind === 'tree' ? 6.5 : 5.0)) return false;
+      if (CC.nearNatureTrail && CC.nearNatureTrail(x, z, kind === 'tree' ? 6.5 : 5.0)) return false;
+      if (inHarborSignClear(x, z)) return false;
+      if (slopeAt(x, z) > (kind === 'tree' ? 0.62 : kind === 'brush' ? 0.75 : 0.8)) return false;
+      return true;
+    }
+
+    function makeOccGrid(cell) {
+      const map = new Map();
+      function key(cx, cz) { return cx + ',' + cz; }
+      return {
+        add: function (x, z, r) {
+          const x0 = Math.floor((x - r) / cell), x1 = Math.floor((x + r) / cell);
+          const z0 = Math.floor((z - r) / cell), z1 = Math.floor((z + r) / cell);
+          for (let cx = x0; cx <= x1; cx++) {
+            for (let cz = z0; cz <= z1; cz++) {
+              const k = key(cx, cz);
+              let bucket = map.get(k);
+              if (!bucket) { bucket = []; map.set(k, bucket); }
+              bucket.push({ x: x, z: z, r: r });
+            }
+          }
+        },
+        hit: function (x, z, r) {
+          const x0 = Math.floor((x - r) / cell), x1 = Math.floor((x + r) / cell);
+          const z0 = Math.floor((z - r) / cell), z1 = Math.floor((z + r) / cell);
+          for (let cx = x0; cx <= x1; cx++) {
+            for (let cz = z0; cz <= z1; cz++) {
+              const bucket = map.get(key(cx, cz));
+              if (!bucket) continue;
+              for (let i = 0; i < bucket.length; i++) {
+                const o = bucket[i];
+                const rr = r + o.r;
+                if ((x - o.x) * (x - o.x) + (z - o.z) * (z - o.z) < rr * rr) return o;
+              }
+            }
+          }
+          return null;
+        }
+      };
+    }
+
+    const treeGrid = makeOccGrid(8);
+    const structureGrid = makeOccGrid(8);
+    const brushGrid = makeOccGrid(4);
+    const flowerGrid = makeOccGrid(3);
+    const regionObs = [];
+    const obstacles = (CC.World && CC.World.obstacles) || [];
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (!o || !isFinite(o.x) || !isFinite(o.z)) continue;
+      if (o.x < -235 || o.x > 210 || o.z < -620 || o.z > -320) continue;
+      regionObs.push(o);
+      const r = Math.max(0.45, Number(o.r) || 0.5);
+      treeGrid.add(o.x, o.z, r);
+      if (o.type !== 'tree' && o.type !== 'palm' && o.type !== 'rock' && o.type !== 'dune') {
+        structureGrid.add(o.x, o.z, r);
+      }
+    }
+
+    const stats = {
+      trees: { pine: 0, oak: 0, birch: 0 },
+      underbrush: { fern: 0, bush: 0 },
+      flowers: 0,
+      patches: [],
+      fields: []
+    };
+
+    patches.forEach(function (p) {
+      let placed = 0, tries = 0;
+      const maxTries = p.trees * 32;
+      while (placed < p.trees && tries++ < maxTries) {
+        const pt = pointInEllipse(p, 0);
+        const x = pt.x, z = pt.z;
+        if (!placementClear(x, z, 'tree')) continue;
+        if (treeGrid.hit(x, z, 1.15)) continue;
+        const roll = nrng();
+        const model = roll < p.mix.pine ? 'pine'
+          : roll < p.mix.pine + p.mix.oak ? 'oak' : 'birch';
+        const scale = U.randRange(nrng, 0.9, 1.65);
+        const y = groundY(x, z);
+        if (!CC.AssetVegetation.queue(model, x, y, z, scale, nrng() * Math.PI * 2)) continue;
+        const trunkR = Math.max(0.5, 0.55 * scale);
+        treeGrid.add(x, z, trunkR);
+        addObstacle(x, z, trunkR, 'tree', y);
+        stats.trees[model]++;
+        placed++;
+      }
+
+      let brushPlaced = 0, brushTries = 0;
+      const maxBrushTries = p.brush * 28;
+      while (brushPlaced < p.brush && brushTries++ < maxBrushTries) {
+        const pt = pointInEllipse(p, 2);
+        const x = pt.x, z = pt.z;
+        if (!placementClear(x, z, 'brush')) continue;
+        if (structureGrid.hit(x, z, 1.1)) continue;
+        if (brushGrid.hit(x, z, 0.75)) continue;
+        const isFern = nrng() < 0.58;
+        const model = isFern ? 'fern' : 'bush';
+        const scale = isFern ? U.randRange(nrng, 1.5, 2.8) : U.randRange(nrng, 1.0, 2.1);
+        if (!CC.AssetVegetation.queue(model, x, groundY(x, z), z, scale, nrng() * Math.PI * 2)) continue;
+        brushGrid.add(x, z, 0.45);
+        stats.underbrush[model]++;
+        brushPlaced++;
+      }
+      stats.patches.push({ name: p.name, trees: placed, underbrush: brushPlaced });
+    });
+
+    fields.forEach(function (f) {
+      let placed = 0, tries = 0;
+      const maxTries = f.count * 24;
+      while (placed < f.count && tries++ < maxTries) {
+        const pt = pointInEllipse(f, 0);
+        const x = pt.x, z = pt.z;
+        if (!placementClear(x, z, 'flower')) continue;
+        if (inAnyWood(x, z, 2.0)) continue;
+        if (structureGrid.hit(x, z, 0.9)) continue;
+        if (flowerGrid.hit(x, z, 0.55)) continue;
+        const scale = U.randRange(nrng, 1.6, 2.9);
+        if (!CC.AssetVegetation.queue('flowers', x, groundY(x, z), z, scale, nrng() * Math.PI * 2)) continue;
+        flowerGrid.add(x, z, 0.35);
+        stats.flowers++;
+        placed++;
+      }
+      stats.fields.push({ name: f.name, flowers: placed });
+    });
+
+    NE.northAirportWoods = {
+      patches: stats.patches,
+      fields: stats.fields,
+      trees: stats.trees.pine + stats.trees.oak + stats.trees.birch,
+      treesByType: stats.trees,
+      underbrush: stats.underbrush.fern + stats.underbrush.bush,
+      underbrushByType: stats.underbrush,
+      flowers: stats.flowers
+    };
+    if (CC.Details) CC.Details.flowers = (CC.Details.flowers || 0) + stats.flowers;
+    if (window.console) {
+      console.info('[NorthAirportWoods] built:', JSON.stringify({
+        trees: NE.northAirportWoods.trees,
+        underbrush: NE.northAirportWoods.underbrush,
+        flowers: NE.northAirportWoods.flowers
+      }));
+    }
   }
 
   function buildMeadowsAndRocks(scene) {

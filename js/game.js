@@ -1880,17 +1880,19 @@
       // lift with a centred hold, left X is yaw, right X/Y is roll and pitch.
       // The keyboard mirrors that with W/S, A/D, Q/Z and Shift/Space.
       pitch = keyThrottle + padPitch;
-      roll = keySteer + padRoll;
-      // FPV and jetpack share the same left/right mapping: A/D strafe in the
-      // direction the player expects instead of the drone's old inverted acro roll.
-      if (v && v.spec && (v.spec.jetpack || v.spec.fpv)) roll = -roll;
+      // Flight models use the visual-left lateral axis internally, so negate
+      // the raw stick/keyboard roll here: pressing right / pushing the right
+      // stick right must roll and strafe to the right for every aircraft
+      // (the old code only negated the drone/jetpack and left the helicopter
+      // and plane reversed).
+      roll = -(keySteer + padRoll);
       throttle = p.throttle || 0;
       steer = 0;
     } else if (isAircraft) {
       // A plane's left stick is airspeed; right-stick pitch climbs or dives and
       // right-stick roll banks into a turn. Left X adds rudder yaw. Keyboard
       // Shift/Space stay as a climb/dive fallback when the stick is centred.
-      roll = keySteer + padRoll;
+      roll = -(keySteer + padRoll);
       if (Math.abs(pitch) < 0.02 && keyLift) pitch = -keyLift;
     }
 

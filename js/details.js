@@ -5768,6 +5768,7 @@
     const groundY = g.position.y;
     const waterY = C.SEA_LEVEL - groundY;
     const deckY = waterY + 1.05;
+    const deckTopLocal = deckY + 0.2;   // top face of the 0.4 m-thick dock planks
     g.name = 'Beacon Seafood PSX fish house';
 
     /* ---------- cutscene pixel textures ---------- */
@@ -5817,6 +5818,9 @@
     house.name = 'Beacon Seafood fish house';
     g.add(house);
     const houseZ = -7, houseW = 30, houseD = 13;
+    // The fish house's lowest wall course used to sit at water level; lift the
+    // whole building (walls, roof, signs, props) up onto the dock deck.
+    house.position.y = deckTopLocal - 0.4 + 0.02;
     part(house, houseW, 6.2, houseD, wallMat, 0, 3.5, houseZ);
 
     const roofL = part(house, 16.5, 0.35, 14.5, tinMat, -7.5, 7.7, houseZ);
@@ -5838,7 +5842,7 @@
       part(house, 2.5, 2.2, 0.16, glowMat, x, 3.8, houseZ + houseD / 2 + 0.1);
       part(house, 2.5, 2.2, 0.16, glowMat, x, 3.8, houseZ - houseD / 2 - 0.1);
     });
-    [-10.5, -3.5].forEach(function (z) {
+    [-3.5, 3.5].forEach(function (z) {
       part(house, 0.16, 2.2, 2.5, glowMat, houseW / 2 + 0.1, 3.8, houseZ + z);
       part(house, 0.16, 2.2, 2.5, glowMat, -houseW / 2 - 0.1, 3.8, houseZ + z);
     });
@@ -5855,13 +5859,13 @@
 
     // Crab pots and drums stacked beside the land-facing door.
     const propRand = beaconRand(57);
-    [[-12.5, 0.4, -2], [-12.5, 0.4, 0], [-12.5, 0.4, 2],
-     [-12.5, 1.2, -1], [-12.5, 1.2, 1], [12.5, 0.4, -2], [12.5, 0.4, 0]
+    [[-12.5, 0.8, -2], [-12.5, 0.8, 0], [-12.5, 0.8, 2],
+     [-12.5, 1.6, -1], [-12.5, 1.6, 1], [12.5, 0.8, -2], [12.5, 0.8, 0]
     ].forEach(function (p) {
       const pot = part(house, 1.8, 0.8, 1.5, potMat, p[0], p[1], houseZ + p[2]);
       pot.rotation.y = (propRand() - 0.5) * 0.3;
     });
-    [[-11.5, 0.75, 5.5], [-9.8, 0.75, 5.8], [11.6, 0.75, 5.3]].forEach(function (p) {
+    [[-11.5, 1.15, 5.5], [-9.8, 1.15, 5.8], [11.6, 1.15, 5.3]].forEach(function (p) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.5, 7), rustMat);
       barrel.position.set(p[0], p[1], houseZ + p[2]);
       house.add(barrel);
@@ -5873,18 +5877,26 @@
     const dock = new THREE.Group();
     dock.name = 'Beacon Seafood U-shaped dock';
     g.add(dock);
-    part(dock, 34, 0.4, 6, plankMat, 0, deckY, 3.5);     // wharf along the shop
-    part(dock, 5, 0.4, 28, plankMat, -14, deckY, 16);    // port walkway
-    part(dock, 5, 0.4, 28, plankMat, 14, deckY, 16);     // starboard walkway
-    part(dock, 33, 0.4, 4, plankMat, 0, deckY, 28);      // outer cross dock
-    part(dock, 3, 0.4, 18, plankMat, -7, deckY, 38);     // port finger
-    part(dock, 3, 0.4, 18, plankMat, 7, deckY, 38);      // starboard finger
+    // Broad plank platform under the whole fish house and wrapping around
+    // both sides and the land-facing back wall, flush with the wharf.
+    part(dock, 38, 0.4, 17.5, plankMat, 0, deckY, -8.25); // house deck x[-19,19] z[-17,0.5]
+    part(dock, 38, 0.4, 6, plankMat, 0, deckY, 3.5);      // wharf along the shop
+    part(dock, 5, 0.4, 28, plankMat, -14, deckY, 16);     // port walkway
+    part(dock, 5, 0.4, 28, plankMat, 14, deckY, 16);      // starboard walkway
+    part(dock, 33, 0.4, 4, plankMat, 0, deckY, 28);       // outer cross dock
+    part(dock, 3, 0.4, 18, plankMat, -7, deckY, 38);      // port finger
+    part(dock, 3, 0.4, 18, plankMat, 7, deckY, 38);       // starboard finger
 
     function dockPile(x, z) {
       const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 2.2, 6), darkWood);
       pile.position.set(x, waterY + 0.35, z);
       dock.add(pile);
     }
+    // Piles around the new house deck (back edge + both sides).
+    for (let px = -18; px <= 18; px += 4.5) dockPile(px, -16.4);
+    [-16.4, -12.5, -8.5, -4.5, -0.5, 4.5, 6.5].forEach(function (z) {
+      dockPile(-18.4, z); dockPile(18.4, z);
+    });
     for (let px = -16; px <= 16; px += 4) dockPile(px, 6.5);
     [-2, 4, 10, 16, 22, 28].forEach(function (z) {
       dockPile(-16.2, z); dockPile(-11.8, z);
@@ -5963,14 +5975,18 @@
     const lot = new THREE.Group();
     lot.name = 'Beacon Seafood parking lot';
     g.add(lot);
-    const lotCx = 18, lotCz = -52, lotW = 46, lotD = 30;
-    part(lot, lotW, 0.08, lotD, asphaltMat, lotCx, 0.08, lotCz).userData.paved = true;
-    part(lot, 12, 0.06, 24, asphaltMat, lotCx, 0.06, lotCz - 28).userData.paved = true;
+    // Sit the parking lot on the dry ground east of the shoreline (it used to
+    // straddle the water's edge and sink below the terrain because the site
+    // origin sits at seabed height).
+    const lotCx = 27, lotCz = -52, lotW = 46, lotD = 30;
+    const lotRel = CC.heightAt(bx + lotCx, bz + lotCz) - groundY;
+    part(lot, lotW, 0.08, lotD, asphaltMat, lotCx, lotRel + 0.08, lotCz).userData.paved = true;
+    part(lot, 12, 0.06, 24, asphaltMat, lotCx, lotRel + 0.06, lotCz - 28).userData.paved = true;
     const spotXs = [];
     for (let x = lotCx - 18; x <= lotCx + 18; x += 6) spotXs.push(x);
     spotXs.forEach(function (x) {
-      part(lot, 0.18, 0.03, 5, lineMat, x, 0.15, -44);
-      part(lot, 0.18, 0.03, 5, lineMat, x, 0.15, -60);
+      part(lot, 0.18, 0.03, 5, lineMat, x, lotRel + 0.15, -44);
+      part(lot, 0.18, 0.03, 5, lineMat, x, lotRel + 0.15, -60);
     });
 
     const parkSpots = []
@@ -6016,8 +6032,7 @@
       }
       if (!car || !car.group) car = fallbackParkedCar(color, kind === 'truck');
       car.group.name = 'Beacon parked car ' + (parkedCars + 1);
-      const wy = CC.heightAt(bx + spot.x, bz + spot.z);
-      car.group.position.set(spot.x, wy - groundY + car.spec.wheelRadius, spot.z);
+      car.group.position.set(spot.x, lotRel + 0.12 + car.spec.wheelRadius, spot.z);
       car.group.rotation.y = spot.h;
       lot.add(car.group);
       parkedCars++;
@@ -6699,6 +6714,9 @@
       const dw = CC.coast.distanceToWater(x, z);
       if (dw < 2 || dw > 34) continue;
       if (isRoad(x, z)) continue;
+      // Keep the working waterfront between the boatyard and Beacon Seafood
+      // free of sand dunes (dock approach, parking and shoreline).
+      if (x < -225 && z > -15 && z < 248) continue;
       dunes.push([x, z, U.randRange(rng, 1.6, 4.2)]);
     }
     function inst(geo, material, spots, placeFn, colors) {
@@ -8044,10 +8062,12 @@
         }
         return false;
       };
+      // Grass density reduced 30% from the previous 46,700-tuft budget
+      // (13,500 / 28,000 / 5,200 -> 9,450 / 19,600 / 3,640 = 32,690).
       const regions = [
-        { bounds: { minX: -380, maxX: 452, minZ: -336, maxZ: 392 }, attempts: 150000, maxTufts: 27000, maxRenderDistance: 172, seed: 4101 },
-        { bounds: { minX: -440, maxX: 860, minZ: -862, maxZ: -336 }, attempts: 175000, maxTufts: 28000, maxRenderDistance: 178, seed: 4102 },
-        { bounds: { minX: -270, maxX: 430, minZ: -2220, maxZ: -1600 }, attempts: 60000, maxTufts: 5200, maxRenderDistance: 165, seed: 4103 }
+        { bounds: { minX: -380, maxX: 452, minZ: -336, maxZ: 392 }, attempts: 63000, maxTufts: 9450, maxRenderDistance: 172, seed: 4101 },
+        { bounds: { minX: -440, maxX: 860, minZ: -862, maxZ: -336 }, attempts: 122500, maxTufts: 19600, maxRenderDistance: 178, seed: 4102 },
+        { bounds: { minX: -270, maxX: 430, minZ: -2220, maxZ: -1600 }, attempts: 42000, maxTufts: 3640, maxRenderDistance: 165, seed: 4103 }
       ];
       regions.forEach(function (r) {
         const sys = new Grass({
