@@ -650,10 +650,15 @@
             // this base at the end so both the 3D terrain and planner show it.
             rgba[p] = 74; rgba[p + 1] = 88; rgba[p + 2] = 92;
           } else if (c === CLS.WATER) {
+            // Flat, pattern-free seabed tint matched to the PSX water palette.
+            // The old painted blue water gradient was reading as a second
+            // (original) water texture under the new sheet; this plain tint
+            // hides any hairline edge at the shoreline instead of showing the
+            // old canvas pattern.
             const shallow = U.clamp(1 - distLand[i] / (beachPx * 2.5), 0, 1);
-            rgba[p] = 30 + shallow * 44 + jitter * 0.4;
-            rgba[p + 1] = 88 + shallow * 60 + jitter * 0.4;
-            rgba[p + 2] = 126 + shallow * 48 + jitter * 0.4;
+            rgba[p] = Math.round(30 + shallow * 22 + jitter * 0.15);
+            rgba[p + 1] = Math.round(104 + shallow * 52 + jitter * 0.15);
+            rgba[p + 2] = Math.round(116 + shallow * 44 + jitter * 0.15);
           } else if (CC.coast && CC.coast.inMarsh && CC.coast.inMarsh(wx, wz)) {
             // Saturated reeds: darker, cooler ground than the dry lawn.
             c = classes[i] = CLS.MARSH;

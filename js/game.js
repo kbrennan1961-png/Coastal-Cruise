@@ -1576,6 +1576,7 @@
     const icon = w.night > 0.45 ? '☾' : w.rain > 0.35 ? '☂' : '☀';
     const weatherName = w.weather.toUpperCase();
     setText('worldStatus', icon + ' ' + clock + ' • ' + weatherName);
+    setText('gameClock', clock);
     setText('weatherBtn', weatherName);
 
     const timeSlider = $('timeSlider');

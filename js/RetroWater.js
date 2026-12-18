@@ -206,13 +206,17 @@
     return function (x, z) {
       let h = CC.groundHeightAt ? CC.groundHeightAt(x, z) : (CC.heightAt ? CC.heightAt(x, z) : 0);
       const sl = seaLevel();
-      // Town/river water sits on the baked 0 m plane: synthesise a depth
-      // profile (shallow river channel and shoreline shelves, deeper bay)
-      // so PSX depth absorption and shoreline foam rings read correctly.
-      if (CC.coast && CC.coast.isWater && CC.coast.isWater(x, z) && h > sl - 0.6) {
-        const dw = CC.coast.distanceToWater ? CC.coast.distanceToWater(x, z) : 0;
-        if (dw < 6) h = sl - (0.35 + Math.min(1.9, Math.max(0, -dw) * 0.18));
-        else h = sl - (0.35 + Math.min(3.4, Math.max(0, -dw) * 0.5));
+      // Town/river water sits on the baked map (terrain clamped to -2.5 m):
+      // synthesise a depth profile from the shoreline so PSX depth
+      // absorption/foam read correctly: shallow shelves near land, deeper
+      // river channel and bay offshore. Expansion water is already carved
+      // to seabed depth (~-4.6 m) and keeps its real height.
+      if (CC.coast && CC.coast.isWater && CC.coast.isWater(x, z) && h > sl - 3.1) {
+        const dw = CC.coast.distanceToWater ? CC.coast.distanceToWater(x, z) : -10;
+        const inside = Math.max(0, -dw);
+        const inRiver = !!(CC.coast.riverDepth && CC.coast.riverDepth(x, z) < 1);
+        if (inRiver) h = sl - Math.min(3.4, 0.35 + inside * 0.32);
+        else h = sl - Math.min(6.0, 0.35 + inside * 0.42);
       }
       if (pier && x > pier.endX - 2 && x < pier.startX + 2 && Math.abs(z - pier.z) < pier.halfZ + 2) {
         h = Math.min(h, sl - 0.1);

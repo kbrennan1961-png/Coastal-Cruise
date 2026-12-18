@@ -657,6 +657,10 @@
       }
       const maxStep = step * 0.09;
       const jn = new Uint8Array(nSt);
+      // Pin both endpoints: the grade limiter must shape the approaches to
+      // meet the fixed junction/dead-end levels, not drag the ends uphill.
+      jn[0] = 1;
+      jn[nSt - 1] = 1;
       const limit = function () {
         for (let pass = 0; pass < 8; pass++) {
           for (let i = 1; i < nSt; i++) {
@@ -678,13 +682,20 @@
         halfW: (road.width || 10) * 0.5 + 8 });
     });
     // Junction grade sharing: where roads meet, harmonize their profiles so
-    // the two surfaces line up at the crossroads, then re-limit.
+    // the surfaces line up at the crossroads, then re-limit the approaches.
+    // Junction stations are grouped into connected clusters (union-find) and
+    // each cluster receives one shared mean grade; iterating averages per
+    // station oscillates and leaves multi-road junctions 1-2 m out of step.
     if (gradeRoads.length) {
       const BCELL = 16;
+      const JUNCTION_R = 12;
       const buckets = new Map();
       const keyOf = function (x, z) { return Math.floor(x / BCELL) + ',' + Math.floor(z / BCELL); };
+      let stationOffset = 0;
       gradeRoads.forEach(function (gr, gi) {
         gr.gi = gi;
+        gr.off = stationOffset;
+        stationOffset += gr.nSt;
         gr.st.forEach(function (s2m, i) {
           const k = keyOf(s2m.x, s2m.z);
           let arr = buckets.get(k);
@@ -692,46 +703,56 @@
           arr.push({ gr: gr, i: i, sm: s2m });
         });
       });
-      // Mark stations at junctions (another road's station within 12 m).
+      const parent = new Int32Array(stationOffset);
+      for (let i = 0; i < stationOffset; i++) parent[i] = i;
+      const findRoot = function (a) {
+        while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; }
+        return a;
+      };
+      const unite = function (a, b) {
+        const ra = findRoot(a), rb = findRoot(b);
+        if (ra !== rb) parent[rb] = ra;
+      };
+      // Mark stations at junctions (another road's station within 12 m) and
+      // union every qualifying pair into the same junction cluster.
       gradeRoads.forEach(function (gr) {
         gr.st.forEach(function (sm, i) {
           const cx = Math.floor(sm.x / BCELL), cz = Math.floor(sm.z / BCELL);
-          for (let gx = cx - 1; gx <= cx + 1 && !gr.jn[i]; gx++) {
-            for (let gz = cz - 1; gz <= cz + 1 && !gr.jn[i]; gz++) {
+          for (let gx = cx - 1; gx <= cx + 1; gx++) {
+            for (let gz = cz - 1; gz <= cz + 1; gz++) {
               const arr = buckets.get(gx + ',' + gz);
               if (!arr) continue;
               for (const o of arr) {
                 if (o.sm === sm) continue;
                 if (o.gr === gr && Math.abs(o.sm.s - sm.s) < 40) continue;
-                if (Math.hypot(sm.x - o.sm.x, sm.z - o.sm.z) < 12) { gr.jn[i] = 1; break; }
+                if (Math.hypot(sm.x - o.sm.x, sm.z - o.sm.z) >= JUNCTION_R) continue;
+                gr.jn[i] = 1;
+                o.gr.jn[o.i] = 1;
+                unite(gr.off + i, o.gr.off + o.i);
               }
             }
           }
         });
       });
-      // Average junction stations across roads, then re-limit the approaches
-      // around the pinned junctions.
-      for (let round = 0; round < 3; round++) {
-        const snap = gradeRoads.map(function (gr) { return gr.gs.slice(); });
-        gradeRoads.forEach(function (gr, gi) {
-          gr.st.forEach(function (sm, i) {
-            if (!gr.jn[i]) return;
-            const cx = Math.floor(sm.x / BCELL), cz = Math.floor(sm.z / BCELL);
-            let sum = snap[gi][i], cnt = 1;
-            for (let gx = cx - 1; gx <= cx + 1; gx++) {
-              for (let gz = cz - 1; gz <= cz + 1; gz++) {
-                const arr = buckets.get(gx + ',' + gz);
-                if (!arr) continue;
-                for (const o of arr) {
-                  if (o.sm === sm) continue;
-                  if (o.gr === gr && Math.abs(o.sm.s - sm.s) < 40) continue;
-                  if (Math.hypot(sm.x - o.sm.x, sm.z - o.sm.z) >= 12) continue;
-                  sum += snap[o.gr.gi][o.i]; cnt++;
-                }
-              }
-            }
-            gr.gs[i] = sum / cnt;
-          });
+      // Assign every junction cluster one shared grade, then re-limit the
+      // approaches around the pinned clusters (two passes converge cleanly).
+      for (let round = 0; round < 2; round++) {
+        const sums = new Map();
+        gradeRoads.forEach(function (gr) {
+          for (let i = 0; i < gr.nSt; i++) {
+            if (!gr.jn[i]) continue;
+            const root = findRoot(gr.off + i);
+            const e = sums.get(root);
+            if (e) { e.sum += gr.gs[i]; e.n++; }
+            else sums.set(root, { sum: gr.gs[i], n: 1 });
+          }
+        });
+        gradeRoads.forEach(function (gr) {
+          for (let i = 0; i < gr.nSt; i++) {
+            if (!gr.jn[i]) continue;
+            const e = sums.get(findRoot(gr.off + i));
+            if (e) gr.gs[i] = e.sum / e.n;
+          }
         });
         gradeRoads.forEach(function (gr) { gr.limit(); });
       }
@@ -807,8 +828,12 @@
       let g = prevGround(x, z);
       const rg = roadCutAt ? roadCutAt(x, z) : null;
       if (rg) g = g + (rg.grade - g) * rg.w;
+      // DUNE_FIELD.at() returns 0 where there is no dune; only override the
+      // terrain when a real dune mound is stamped (> 2 cm), otherwise it
+      // would lift the -2.5 m seabed / river bed back up to 0 and make the
+      // old baked water canvas poke through the PSX water surface.
       const dy = DUNE_FIELD.at(x, z);
-      return dy > g ? dy : g;
+      return (dy > 0.02 && dy > g) ? dy : g;
     };
     CC.heightAt = function (x, z) {
       const w = carveWaterAt(x, z);
@@ -821,7 +846,7 @@
       const rg = roadCutAt ? roadCutAt(x, z) : null;
       if (rg) h = h + (rg.grade - h) * rg.w;
       const dy = DUNE_FIELD.at(x, z);
-      return dy > h ? dy : h;
+      return (dy > 0.02 && dy > h) ? dy : h;
     };
     // Grounding on dunes: the mound is the walkable surface, not the flat
     // terrain mesh underneath it.

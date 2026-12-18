@@ -599,6 +599,24 @@ html, body {
   -webkit-text-stroke: 0.6px rgba(0, 0, 0, 0.85);
   pointer-events: none;
 }
+/* 24-hour in-game clock, directly under the cash readout. */
+.gameClock {
+  position: absolute;
+  top: 36px;
+  right: 18px;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #d8ffe4;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 255, 90, 0.3);
+  -webkit-text-stroke: 0.4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
 .fpsHud {
   position: absolute;
   top: 68px;
@@ -1370,6 +1388,7 @@ html, body {
   #gaugeWrap { transform: scale(0.78); transform-origin: bottom left; }
   #playerCoords { left: 148px; transform: scale(0.82); transform-origin: bottom left; }
   .moneyHud { left: 150px; bottom: 66px; padding: 0; font-size: 12px; }
+  .gameClock { left: 150px; bottom: 50px; top: auto; right: auto; font-size: 10px; }
   .fpsHud { right: 18px; left: auto; top: 68px; font-size: 11px; }
   #minimapWrap { transform: scale(0.78); transform-origin: top left; }
   #help { width: 92vw; }

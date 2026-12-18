@@ -405,6 +405,7 @@ const FRAGMENT_SHADER = /* glsl */`
   uniform float uHeightMin;
   uniform float uHeightMax;
   uniform float uPSXSnap;
+  uniform float uSkirt;
 
   varying vec3 vWorldPos;
   varying float vWaveHeight;
@@ -421,6 +422,10 @@ const FRAGMENT_SHADER = /* glsl */`
 
   void main() {
     vec2 huv = (vWorldPos.xz - uWorldRect.xy) / (uWorldRect.zw - uWorldRect.xy);
+    // The horizon skirt only fills the sea beyond the detailed sheet; never
+    // let it show under the main plane (it used to peek through discarded
+    // shoreline pixels as a dark navy strip).
+    if (uSkirt > 0.5 && huv.x >= 0.0 && huv.y >= 0.0 && huv.x <= 1.0 && huv.y <= 1.0) discard;
     float depth = 999.0;
     if (uHasHeightMap > 0.5 && huv.x >= 0.0 && huv.y >= 0.0 && huv.x <= 1.0 && huv.y <= 1.0) {
       vec4 hm = texture2D(uHeightMap, huv);
@@ -477,9 +482,10 @@ const FRAGMENT_SHADER = /* glsl */`
     float foam = step(0.45, clamp(max(shore, crest * 0.85), 0.0, 1.0));
     col = mix(col, uFoamColor.rgb, foam);
 
-    // Translucent shallows, opaque deep water.
-    float alpha = mix(0.55, 0.97, smoothstep(0.2, 4.0, depth));
-    alpha = max(alpha, foam * 0.96);
+    // Mostly opaque water (still slightly translucent at the shoreline) so
+    // the old baked map/seabed never reads through the PSX water texture.
+    float alpha = mix(0.86, 0.995, smoothstep(0.2, 3.5, depth));
+    alpha = max(alpha, foam * 0.985);
 
     // 15-bit colour quantisation (32 levels/channel) + ordered Bayer dithering.
     col = floor(clamp(col, 0.0, 1.0) * 31.0 + psxBayer4(gl_FragCoord.xy)) / 31.0;
@@ -546,6 +552,7 @@ export class PSXWater {
       uHeightMap: { value: this.heightTex },
       uWorldRect: { value: new THREE.Vector4(this.cx - this.width / 2, this.cz - this.height / 2, this.cx + this.width / 2, this.cz + this.height / 2) },
       uHasHeightMap: { value: 0 },
+      uSkirt: { value: 0 },
       uHeightMin: { value: -6 },
       uHeightMax: { value: 30 },
       uWaves: { value: [] },
@@ -584,7 +591,8 @@ export class PSXWater {
       skirtMat.uniforms = Object.assign({}, U, {
         uWaveHeight: { value: 0 },
         uHasHeightMap: { value: 0 },
-        uPSXSnap: { value: 0 }
+        uPSXSnap: { value: 0 },
+        uSkirt: { value: 1 }
       });
       const sgeo = new THREE.PlaneGeometry(skirtSize, skirtSize, 1, 1);
       sgeo.rotateX(-Math.PI / 2);

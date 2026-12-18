@@ -7904,6 +7904,15 @@
     (CC._pavedRects || []).forEach(function (r) {
       stampGrassRect(r.x0, r.z0, r.x1, r.z1);
     });
+    // The amusement park grounds are kept completely grass-free.
+    {
+      const zones = CC.ImageMap && CC.ImageMap.zones;
+      const q = zones && zones.amusement;
+      if (q && q.w > 0 && q.h > 0) {
+        stampGrassRect(q.x - q.w * 0.5, q.z - q.h * 0.5,
+          q.x + q.w * 0.5, q.z + q.h * 0.5);
+      }
+    }
     // Tagged flat pavement meshes (service pads, parking lots, parking aprons).
     if (scene && scene.traverse) {
       scene.updateMatrixWorld(true);
