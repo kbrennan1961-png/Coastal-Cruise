@@ -6473,6 +6473,7 @@
     if (!markers.length) return;
     const dummy = new THREE.Object3D();
     const lightMats = { red: null, green: null };
+    const animGroups = {};
     ['red', 'green'].forEach(function (color) {
       const group = markers.filter(function (m) { return m.color === color; });
       if (!group.length) return;
@@ -6487,25 +6488,67 @@
         new THREE.ConeGeometry(0.85, 2.4, 7), bodyMat, group.length);
       const lights = new THREE.InstancedMesh(
         new THREE.SphereGeometry(0.42, 7, 5), lightMat, group.length);
-      group.forEach(function (m, i) {
-        dummy.position.set(m.x, C.SEA_LEVEL + 1.0, m.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.updateMatrix();
-        bodies.setMatrixAt(i, dummy.matrix);
-        dummy.position.y = C.SEA_LEVEL + 2.5;
-        dummy.updateMatrix();
-        lights.setMatrixAt(i, dummy.matrix);
+      bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      lights.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const items = group.map(function (m, i) {
+        return {
+          x: m.x, z: m.z,
+          phase: i * 1.37 + (color === 'red' ? 0 : 1.9),
+          yaw: (i * 2.399) % (Math.PI * 2)
+        };
       });
-      bodies.instanceMatrix.needsUpdate = true;
-      lights.instanceMatrix.needsUpdate = true;
+      animGroups[color] = { bodies: bodies, lights: lights, items: items };
       bodies.frustumCulled = false;
       lights.frustumCulled = false;
+      bodies.name = 'ChannelBuoys_' + color;
+      lights.name = 'ChannelBuoyLights_' + color;
       scene.add(bodies);
       scene.add(lights);
     });
     Details.channelLights = lightMats;
+    Details.channelBuoyGroups = animGroups;
+    Details.channelBuoyDummy = new THREE.Object3D();
     Details.channelBuoys = markers.length;
+    Details.channelBuoysOriginal = CC.channelMarkersOriginal || markers.length;
+    Details.updateChannelBuoys(0);
   }
+
+  // Per-frame bobbing + wave-tilt for the remaining channel markers. The
+  // flashing beacon lights are animated by Details.update() via channelLights.
+  Details.updateChannelBuoys = function (time) {
+    const groups = Details.channelBuoyGroups;
+    if (!groups) return;
+    const dummy = Details.channelBuoyDummy ||
+      (Details.channelBuoyDummy = new THREE.Object3D());
+    const t = Number(time) || 0;
+    const seaY = (C && typeof C.SEA_LEVEL === 'number') ? C.SEA_LEVEL : 0;
+    const hasWater = CC.RetroWater && CC.RetroWater.waterYFor && CC.RetroWater.getWaterHeight;
+    for (const color in groups) {
+      const g = groups[color];
+      if (!g) continue;
+      const items = g.items;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        const wy = hasWater
+          ? CC.RetroWater.waterYFor(it.x, it.z, t, 0.12)
+          : seaY + Math.sin(t * 1.8 + it.phase) * 0.12;
+        const tiltX = Math.cos(t * 1.1 + it.phase) * 0.06;
+        const tiltZ = Math.sin(t * 1.3 + it.phase) * 0.05 +
+          (hasWater ? (CC.RetroWater.getWaterHeight(it.x + 1, it.z, t) -
+                       CC.RetroWater.getWaterHeight(it.x - 1, it.z, t)) * 0.08 : 0);
+        dummy.position.set(it.x, wy + 1.0, it.z);
+        dummy.rotation.set(tiltX, it.yaw, tiltZ);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        g.bodies.setMatrixAt(i, dummy.matrix);
+        dummy.position.y = wy + 2.5;
+        dummy.updateMatrix();
+        g.lights.setMatrixAt(i, dummy.matrix);
+      }
+      g.bodies.instanceMatrix.needsUpdate = true;
+      g.lights.instanceMatrix.needsUpdate = true;
+    }
+  };
 
   function buildCommunityServices(scene) {
     serviceScene = scene;
@@ -6924,6 +6967,9 @@
       // Keep the working waterfront between the boatyard and Beacon Seafood
       // free of sand dunes (dock approach, parking and shoreline).
       if (x < -225 && z > -15 && z < 248) continue;
+      // River port cleanup: no sand dunes, dune props or terrain stamps inside
+      // the port footprint; its ground stays flat industrial pavement.
+      if (CC.inRiverPortZone && CC.inRiverPortZone(x, z, 5)) continue;
       dunes.push([x, z, U.randRange(rng, 1.6, 4.2)]);
     }
     function inst(geo, material, spots, placeFn, colors) {
@@ -8314,6 +8360,20 @@
         }
         return false;
       };
+      // Strict sand-terrain mask: beaches, sandbars, sandy roadsides and
+      // sand-covered hills all reject wildflowers entirely.
+      const isSand = function (x, z, h) {
+        const cls = IM && IM.classify ? IM.classify(x, z) : -1;
+        if (cls === CLS.SAND) return h > seaY + 0.35;
+        if (CC.surfaceAt && CC.surfaceAt(x, z) === 'sand') return h > seaY + 0.35;
+        if (CC.editorTerrainTypeAt) {
+          const et = CC.editorTerrainTypeAt(x, z);
+          if (et === 2 || et === 'beach' || et === 'sand') return true;
+        }
+        const bev = beachAt(x, z, h);
+        if (bev > seaY + 0.25) return true;
+        return false;
+      };
       // Grass density reduced 30% from the previous 46,700-tuft budget
       // (13,500 / 28,000 / 5,200 -> 9,450 / 19,600 / 3,640 = 32,690).
       const regions = [
@@ -8330,6 +8390,9 @@
           isBlocked: isBlocked,
           isSandy: isSandy,
           isMarsh: isMarsh,
+          isSand: isSand,
+          wildflowerChance: 0.38,
+          duneDensityScale: 0.1,
           marshRange: 20,
           coastalRange: 34,
           marshMaxHeight: 2.4,
@@ -8346,20 +8409,30 @@
         sys.init();
         PSXGrass.systems.push(sys);
       });
-      const totals = { meadow: 0, dune: 0, marsh: 0, total: 0 };
+      const totals = { meadow: 0, wildflower: 0, dune: 0, marsh: 0, total: 0, sandHillGrass: 0 };
       PSXGrass.systems.forEach(function (sys) {
         const pl = (sys.stats && sys.stats.placed) || {};
         totals.meadow += pl.meadow || 0;
+        totals.wildflower += pl.wildflower || 0;
         totals.dune += pl.dune || 0;
         totals.marsh += pl.marsh || 0;
         totals.total += (sys.stats && sys.stats.total) || 0;
       });
+      totals.sandHillGrass = totals.dune;
       PSXGrass.stats = totals;
       PSXGrass.ready = true;
+      if (CC.worldCleanupReport) {
+        CC.worldCleanupReport.wildflowers = (CC.worldCleanupReport.wildflowers || 0) +
+          totals.wildflower + ((CC.NortheastExpansion && CC.NortheastExpansion.northAirportWoods &&
+            CC.NortheastExpansion.northAirportWoods.flowers) || 0);
+        CC.worldCleanupReport.psxWildflowerTufts = totals.wildflower;
+        CC.worldCleanupReport.sandHillGrass = totals.sandHillGrass;
+      }
       if (window.console) {
         const now = (window.performance && performance.now) ? performance.now() : Date.now();
         console.info('[PSXGrass] built:', JSON.stringify({
-          meadow: totals.meadow, dune: totals.dune, marsh: totals.marsh,
+          meadow: totals.meadow, wildflower: totals.wildflower, dune: totals.dune, marsh: totals.marsh,
+          sandHillGrass: totals.sandHillGrass,
           total: totals.total,
           chunks: PSXGrass.systems.reduce(function (n, sys) { return n + sys.chunks.length; }, 0),
           ms: Math.round(now - t0)

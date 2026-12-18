@@ -771,8 +771,13 @@
         { q: zones && zones.pier, rgb: [178, 158, 119], sand: true },
         { q: zones && zones.gas, rgb: [122, 124, 122], sand: true },
         { q: zones && zones.fastfood, rgb: [156, 152, 140], sand: true },
-        { q: zones && zones.trailhead, rgb: [140, 128, 104], sand: true }
-      ].concat(Object.keys(servicePaint).map(function (name) {
+        { q: zones && zones.trailhead, rgb: [140, 128, 104], sand: true },
+        // River port is cleaned to industrial pavement: non-sand class so no
+        // procedural dunes, dune grass, wildflowers or sand piles spawn there.
+        { q: zones && zones.port, rgb: servicePaint.port, sand: false, classId: CLS.BUILDING }
+      ].concat(Object.keys(servicePaint).filter(function (name) {
+        return name !== 'port';
+      }).map(function (name) {
         return { q: zones && zones[name], rgb: servicePaint[name], sand: true };
       })).forEach(function (entry) {
         const q = entry.q;
@@ -785,8 +790,8 @@
           for (let x = x0; x <= x1; x++) {
             const i = y * W + x, p = i * 4;
             if (classes[i] === CLS.WATER || classes[i] === CLS.ROAD || classes[i] === CLS.MARSH) continue;
-            if (classes[i] === CLS.SAND && !entry.sand) continue;
-            classes[i] = entry.sand ? CLS.SAND : CLS.GRASS;
+            if (classes[i] === CLS.SAND && !entry.sand && entry.classId === undefined) continue;
+            classes[i] = entry.classId !== undefined ? entry.classId : (entry.sand ? CLS.SAND : CLS.GRASS);
             const jitter = ((i * 7 + y * 13) % 11) - 5;
             const shade = (noise2(x >> 1, y >> 1) - 0.5) * 26 + (noise2(x >> 3, y >> 3) - 0.5) * 22 + jitter * 0.7;
             rgba[p] = entry.rgb[0] + shade;

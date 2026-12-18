@@ -2389,6 +2389,60 @@
     // Built last so its blocked mask / biome queries see every road, trail,
     // building, prop and beach dune in the final scene.
     if (CC.buildPSXGrass) add('grass', function () { CC.buildPSXGrass(scene); });
+    add('cleanupSummary', function () {
+      const report = (CC.worldCleanupReport = CC.worldCleanupReport || {});
+      const markers = CC.channelMarkers || [];
+      const markersOrig = CC.channelMarkersOriginal || markers.length;
+      const psx = (CC.PSXGrass && CC.PSXGrass.stats) || {};
+      const neFlowers = (CC.NortheastExpansion && CC.NortheastExpansion.northAirportWoods &&
+        CC.NortheastExpansion.northAirportWoods.flowers) || 0;
+      const psxWild = psx.wildflower || 0;
+      const sandGrass = psx.sandHillGrass != null ? psx.sandHillGrass : (psx.dune || 0);
+      const pierLen = (CC.OilRefinery && CC.OilRefinery.dockLength) ||
+        (CC.OilRefinerySite && CC.OilRefinerySite.dockLength) || 0;
+      let portDunes = 0;
+      const obstacles = (CC.World && CC.World.obstacles) || [];
+      if (CC.inRiverPortZone) {
+        for (let i = 0; i < obstacles.length; i++) {
+          const o = obstacles[i];
+          if (o && o.type === 'dune' && CC.inRiverPortZone(o.x, o.z, 0)) portDunes++;
+        }
+      }
+      const summary = {
+        navigationBuoys: {
+          count: markers.length,
+          original: markersOrig,
+          removed: markersOrig - markers.length,
+          pattern: 'staggered 50%: pair 1 keep red, pair 2 keep green'
+        },
+        pierLength: {
+          meters: pierLen,
+          originalMeters: 50,
+          scale: '25%'
+        },
+        wildflowerInstances: {
+          total: psxWild + neFlowers,
+          psxGrassTufts: psxWild,
+          flowerAssets: neFlowers,
+          retainedPercent: 40
+        },
+        sandHillGrassInstances: {
+          count: sandGrass,
+          rule: '85-90% sand-hill/dune grass removed (10% retained)'
+        },
+        portDunesInZone: portDunes
+      };
+      report.navigationBuoys = markers.length;
+      report.navigationBuoysOriginal = markersOrig;
+      report.pierLength = pierLen;
+      report.wildflowers = psxWild + neFlowers;
+      report.psxWildflowerTufts = psxWild;
+      report.wildflowerAssets = neFlowers;
+      report.sandHillGrass = sandGrass;
+      report.portDunes = portDunes;
+      CC.worldCleanupSummary = summary;
+      if (window.console) console.info('[WorldCleanup] summary:', JSON.stringify(summary));
+    });
     return stages;
   };
 
@@ -2418,6 +2472,7 @@
       World._detailsTimer = 0.1;
     }
     if (CC.RetroWater) CC.RetroWater.updateRetroWater(dt, time);
+    if (CC.Details && CC.Details.updateChannelBuoys) CC.Details.updateChannelBuoys(time);
     if (CC.OilRefinery && CC.OilRefinery.update) CC.OilRefinery.update(time);
     if (CC.PSXGrass && CC.PSXGrass.ready) {
       const cam = CC.Game && CC.Game.camera;

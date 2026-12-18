@@ -1,4 +1,4 @@
-/* Coastal Cruise - low-poly PSX coastal oil refinery, 50 m westward fuel dock
+/* Coastal Cruise - low-poly PSX coastal oil refinery, shortened 12.5 m (25%) westward fuel dock
  * and access-road gap connection at (276, -333).
  *
  * Public factory:
@@ -31,7 +31,10 @@
   const COS_T = Math.cos(THETA), SIN_T = Math.sin(THETA);
   const SPAN_HALF = 16.1;
   const YARD_DEPTH = 50;
-  const DOCK_LENGTH = 50;
+  const DOCK_ORIG_LENGTH = 50;
+  const DOCK_LENGTH = 12.5;             // 25% of the original 50 m fuel dock
+  const DOCK_K = DOCK_LENGTH / DOCK_ORIG_LENGTH;
+  const TANKER_MOOR_D = -DOCK_LENGTH - 4.1; // keeps the original 0.45 m fender gap
   const GATE_S = -8;
   // The service road now branches directly from the repaired map road at
   // the repaired junction, keeping clear of the houses on both sides.
@@ -104,8 +107,8 @@
     // Gate apron / approach throat outside the inland fence.
     if (s > GATE_S - 6 - m && s < GATE_S + 6 + m &&
         d >= YARD_DEPTH && d < YARD_DEPTH + 9 + m) return true;
-    // Dock footprint, T-head, dolphins and moored vessels (bounded seaward).
-    if (d < 3 && d > -58 - m && Math.abs(s) < 21 + m) return true;
+    // Shortened dock footprint, T-head, dolphins and repositioned tanker.
+    if (d < 3 && d > -24 - m && Math.abs(s) < 21 + m) return true;
     // Access spur corridor: road half-width 4 m + 3.5 m shoulder margin.
     if (distToPolyline(x, z, ACCESS_ROUTE) <= 7.5 + m) return true;
     // Repaired gap patch + compact junction throat.
@@ -122,6 +125,7 @@
     normalEast: { x: N_X, z: N_Z },
     tangent: { x: T_X, z: T_Z },
     dockHead: { x: DOCK_HEAD.x, z: DOCK_HEAD.z },
+    dockLength: DOCK_LENGTH,
     junction: { x: JUNCTION.x, z: JUNCTION.z },
     gate: { x: GATE_WORLD.x, z: GATE_WORLD.z },
     yardDepth: YARD_DEPTH,
@@ -475,6 +479,12 @@
     frame.position.set(ORIGIN.x, 0, ORIGIN.z);
     frame.rotation.y = THETA;
     root.add(frame);
+    // Shortened dock sub-frame: retains all original section widths/heights
+    // and compresses only the seaward d-axis to 25% around shoreline d = 0.
+    const dockFrame = new THREE.Group();
+    dockFrame.name = 'OilRefinery_DockFrame';
+    dockFrame.scale.set(1, 1, DOCK_K);
+    frame.add(dockFrame);
     const roadGroup = new THREE.Group();
     roadGroup.name = 'OilRefinery_Roads';
     root.add(roadGroup);
@@ -1922,23 +1932,28 @@
     const pipeBatches = { silver: [], red: [], yellow: [], dark: [], blue: [] };
     const flangeItems = [];
     const valveItems = [];
+    // Dock-local pipe/flange/valve batches are rendered inside the shortened
+    // dockFrame so their lengths and positions scale with the pier.
+    const dockPipeBatches = { silver: [], red: [], yellow: [], dark: [], blue: [] };
+    const dockFlangeItems = [];
+    const dockValveItems = [];
     const VY = new THREE.Vector3(0, 1, 0);
     const VZ = new THREE.Vector3(0, 0, 1);
-    function pipeSeg(key, a, b, radius) {
-      pipeBatches[key].push({ a: new THREE.Vector3(a[0], a[1], a[2]), b: new THREE.Vector3(b[0], b[1], b[2]), r: radius || 0.11 });
+    function pipeSeg(key, a, b, radius, batches) {
+      (batches || pipeBatches)[key].push({ a: new THREE.Vector3(a[0], a[1], a[2]), b: new THREE.Vector3(b[0], b[1], b[2]), r: radius || 0.11 });
     }
-    function pipeRun(key, pts, radius) {
-      for (let i = 0; i < pts.length - 1; i++) pipeSeg(key, pts[i], pts[i + 1], radius);
+    function pipeRun(key, pts, radius, batches) {
+      for (let i = 0; i < pts.length - 1; i++) pipeSeg(key, pts[i], pts[i + 1], radius, batches);
     }
-    function addFlange(pos, dir, r) {
+    function addFlange(pos, dir, r, target) {
       const d = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize();
-      flangeItems.push({
+      (target || flangeItems).push({
         p: new THREE.Vector3(pos[0], pos[1], pos[2]),
         q: new THREE.Quaternion().setFromUnitVectors(VY, d),
         r: (r || 0.14) * 1.75, len: 0.14
       });
     }
-    function addValve(pos, dir) {
+    function addValve(pos, dir, target) {
       const d = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize();
       let axis = new THREE.Vector3(0, 1, 0);
       if (Math.abs(d.y) > 0.8) axis.set(1, 0, 0);
@@ -1946,7 +1961,7 @@
       // Handwheel lies perpendicular to stem axis; torus default normal is Z.
       const axis2 = new THREE.Vector3(0, 1, 0);
       if (Math.abs(d.y) > 0.8) axis2.set(1, 0, 0);
-      valveItems.push({
+      (target || valveItems).push({
         p: new THREE.Vector3(pos[0], pos[1], pos[2]).addScaledVector(axis2, 0.23),
         q: new THREE.Quaternion().setFromUnitVectors(VZ, axis2),
         r: 1.0
@@ -2021,22 +2036,24 @@
       addValve([10.3, P + 3.4, 21.2], [0, 0, 1]);
       addFlange([12.3, P + 1.3, 15.2], [0, 1, 0], 0.13);
     }
-    // Dock pipeline from trestle to shore riser and into main rack.
+    // Dock pipeline from shortened trestle to shore riser and into main rack.
     {
       const pipeY1 = DECK_Y + 0.75;
       const pipeS = -1.38;
-      // Along trestle to head manifold (main silver fuel line, red return, yellow vapor).
-      pipeRun('silver', [[pipeS, pipeY1, -43.5], [pipeS, pipeY1, -0.6]], 0.14);
-      pipeRun('red', [[pipeS - 0.28, pipeY1 + 0.05, -43.5], [pipeS - 0.28, pipeY1 + 0.05, -0.6]], 0.105);
-      pipeRun('yellow', [[pipeS - 0.54, pipeY1 - 0.02, -43.5], [pipeS - 0.54, pipeY1 - 0.02, -0.6]], 0.09);
-      // Riser to yard rack and connection.
-      pipeRun('silver', [[pipeS, pipeY1, -0.6], [pipeS, PAD_Y + 2.2, 0.4], [0.85 - 0.45, PAD_Y + 3.42, 2.2]], 0.14);
-      pipeRun('red', [[pipeS - 0.28, pipeY1 + 0.05, -0.6], [pipeS - 0.28, PAD_Y + 2.3, 0.4], [0.85 - 0.10, PAD_Y + 3.48, 2.35]], 0.105);
-      pipeRun('yellow', [[pipeS - 0.54, pipeY1 - 0.02, -0.6], [pipeS - 0.54, PAD_Y + 2.1, 0.4], [0.85 + 0.28, PAD_Y + 3.40, 2.5]], 0.09);
-      addFlange([pipeS, pipeY1, -20.0], [0, 0, 1], 0.14);
-      addFlange([pipeS, pipeY1, -38.0], [0, 0, 1], 0.14);
-      addValve([pipeS, pipeY1, -24.0], [0, 0, 1]);
-      addValve([pipeS, pipeY1, -41.2], [0, 0, 1]);
+      // Along trestle to head manifold (scaled with the dockFrame to 25% length).
+      pipeRun('silver', [[pipeS, pipeY1, -43.5], [pipeS, pipeY1, -0.6]], 0.14, dockPipeBatches);
+      pipeRun('red', [[pipeS - 0.28, pipeY1 + 0.05, -43.5], [pipeS - 0.28, pipeY1 + 0.05, -0.6]], 0.105, dockPipeBatches);
+      pipeRun('yellow', [[pipeS - 0.54, pipeY1 - 0.02, -43.5], [pipeS - 0.54, pipeY1 - 0.02, -0.6]], 0.09, dockPipeBatches);
+      // Riser starts at the new shoreline edge (scaled -0.6) and stays
+      // anchored to the original yard rack connection points.
+      const riserD0 = -0.6 * DOCK_K;
+      pipeRun('silver', [[pipeS, pipeY1, riserD0], [pipeS, PAD_Y + 2.2, 0.4], [0.85 - 0.45, PAD_Y + 3.42, 2.2]], 0.14);
+      pipeRun('red', [[pipeS - 0.28, pipeY1 + 0.05, riserD0], [pipeS - 0.28, PAD_Y + 2.3, 0.4], [0.85 - 0.10, PAD_Y + 3.48, 2.35]], 0.105);
+      pipeRun('yellow', [[pipeS - 0.54, pipeY1 - 0.02, riserD0], [pipeS - 0.54, PAD_Y + 2.1, 0.4], [0.85 + 0.28, PAD_Y + 3.40, 2.5]], 0.09);
+      addFlange([pipeS, pipeY1, -20.0], [0, 0, 1], 0.14, dockFlangeItems);
+      addFlange([pipeS, pipeY1, -38.0], [0, 0, 1], 0.14, dockFlangeItems);
+      addValve([pipeS, pipeY1, -24.0], [0, 0, 1], dockValveItems);
+      addValve([pipeS, pipeY1, -41.2], [0, 0, 1], dockValveItems);
     }
     /* ================================================================ */
     /* TRUCK LOADING BAY & YARD PROPS                                     */
@@ -2230,45 +2247,45 @@
         plankItems.push({ s: 0, d: d, w: 12.0, len: 0.40, y: DECK_Y - 0.07, h: 0.14 });
       }
       const plankGeo = new THREE.BoxGeometry(1, 1, 1);
-      makeInstanced(frame, plankGeo, deckMat, plankItems, function (d, it) {
+      makeInstanced(dockFrame, plankGeo, deckMat, plankItems, function (d, it) {
         d.position.set(it.s, it.y, it.d);
         d.scale.set(it.w, it.h, it.len);
       });
       // Central steel-grating walkway strip over the trestle.
-      addBox(frame, grateMat, 1.35, 0.06, 39.0, 0, DECK_Y + 0.015, -23.5);
+      addBox(dockFrame, grateMat, 1.35, 0.06, 39.0, 0, DECK_Y + 0.015, -23.5);
       // Steel stringers and cross-beams underneath.
       [-1.7, -0.55, 0.55, 1.7].forEach(function (s) {
-        addBox(frame, steelDark, 0.16, 0.24, 39.0, s, DECK_Y - 0.25, -23.5);
+        addBox(dockFrame, steelDark, 0.16, 0.24, 39.0, s, DECK_Y - 0.25, -23.5);
       });
       for (let d = -42; d <= -4; d += 4.4) {
-        addBox(frame, steelDark, 4.3, 0.2, 0.2, 0, DECK_Y - 0.36, d);
+        addBox(dockFrame, steelDark, 4.3, 0.2, 0.2, 0, DECK_Y - 0.36, d);
       }
       // T-head steel underframe.
       [-5.7, -2.8, 0, 2.8, 5.7].forEach(function (s) {
-        addBox(frame, steelDark, 0.2, 0.34, 7.1, s, DECK_Y - 0.28, -46.5);
+        addBox(dockFrame, steelDark, 0.2, 0.34, 7.1, s, DECK_Y - 0.28, -46.5);
       });
       [-49.5, -46.5, -43.6].forEach(function (d) {
-        addBox(frame, steelDark, 12.1, 0.24, 0.22, 0, DECK_Y - 0.36, d);
+        addBox(dockFrame, steelDark, 12.1, 0.24, 0.22, 0, DECK_Y - 0.36, d);
       });
       // Yellow safety curbs along edges (trestle and T-head).
       [-1.95, 1.95].forEach(function (s) {
-        addBox(frame, yellowMat, 0.16, 0.22, 39.1, s, DECK_Y + 0.09, -23.55);
+        addBox(dockFrame, yellowMat, 0.16, 0.22, 39.1, s, DECK_Y + 0.09, -23.55);
       });
-      addBox(frame, yellowMat, 12.0, 0.22, 0.16, 0, DECK_Y + 0.09, -43.25);
-      addBox(frame, yellowMat, 11.8, 0.22, 0.16, 0, DECK_Y + 0.09, -49.9);
+      addBox(dockFrame, yellowMat, 12.0, 0.22, 0.16, 0, DECK_Y + 0.09, -43.25);
+      addBox(dockFrame, yellowMat, 11.8, 0.22, 0.16, 0, DECK_Y + 0.09, -49.9);
       [-5.95, 5.95].forEach(function (s) {
-        addBox(frame, yellowMat, 0.16, 0.22, 6.6, s, DECK_Y + 0.09, -46.55);
+        addBox(dockFrame, yellowMat, 0.16, 0.22, 6.6, s, DECK_Y + 0.09, -46.55);
       });
       // Concrete / steel collars & ramp transition from yard.
-      addBox(frame, concreteMat, 3.8, 0.28, 1.6, 0, PAD_Y + 0.12, 0.25);
+      addBox(dockFrame, concreteMat, 3.8, 0.28, 1.6, 0, PAD_Y + 0.12, 0.25);
       // Sloped ramp from yard pad (y=PAD_Y at d=0) down to trestle (DECK_Y at d=-4).
       {
         const rampLen = Math.hypot(4.0, PAD_Y - DECK_Y);
-        const ramp = addBox(frame, woodMat, 3.8, 0.16, rampLen, 0, (PAD_Y + DECK_Y) * 0.5 - 0.02, -2.0);
+        const ramp = addBox(dockFrame, woodMat, 3.8, 0.16, rampLen, 0, (PAD_Y + DECK_Y) * 0.5 - 0.02, -2.0);
         ramp.rotation.x = Math.atan2(PAD_Y - DECK_Y, 4.0);
         // Ramp side stringers.
         [-1.8, 1.8].forEach(function (s) {
-          addBox(frame, steelDark, 0.12, 0.24, rampLen, s, (PAD_Y + DECK_Y) * 0.5 - 0.16, -2.0).rotation.x = ramp.rotation.x;
+          addBox(dockFrame, steelDark, 0.12, 0.24, rampLen, s, (PAD_Y + DECK_Y) * 0.5 - 0.16, -2.0).rotation.x = ramp.rotation.x;
         });
       }
       // Trestle and T-head railings.
@@ -2283,7 +2300,7 @@
         const cx = (s0 + s1) * 0.5, cd = (d0 + d1) * 0.5;
         const yaw = Math.atan2(s1 - s0, d1 - d0) - Math.PI / 2;
         [baseY + 1.08, baseY + 0.58].forEach(function (yy) {
-          addBox(frame, railMat, len + 0.06, 0.055, 0.055, cx, yy, cd, 0, yaw, 0);
+          addBox(dockFrame, railMat, len + 0.06, 0.055, 0.055, cx, yy, cd, 0, yaw, 0);
         });
       }
       // Trestle rails (both sides), leaving small gap at T-head junction.
@@ -2294,13 +2311,13 @@
       addDockRailRun(5.9, -43.3, 5.9, -49.8, DECK_Y);
       addDockRailRun(-5.9, -49.8, 5.9, -49.8, DECK_Y);
       // Posts for rails (instanced).
-      makeInstanced(frame, new THREE.CylinderGeometry(0.055, 0.065, 1, 6), railMat, dockRailPosts, function (d, it) {
+      makeInstanced(dockFrame, new THREE.CylinderGeometry(0.055, 0.065, 1, 6), railMat, dockRailPosts, function (d, it) {
         d.position.set(it.s, it.y, it.d);
         d.scale.set(1, it.h, 1);
       });
       // Deck collider boxes: trestle and T-head.
-      addCollider('dock_trestle_deck', 'dock_deck', 0, DECK_Y - 0.15, -23.6, 4.0, 0.35, 39.2, { obstacle: false });
-      addCollider('dock_t_head_deck', 'dock_deck', 0, DECK_Y - 0.15, -46.6, 12.0, 0.35, 6.9, { obstacle: false });
+      addCollider('dock_trestle_deck', 'dock_deck', 0, DECK_Y - 0.15, -23.6 * DOCK_K, 4.0, 0.35, 39.2 * DOCK_K, { obstacle: false });
+      addCollider('dock_t_head_deck', 'dock_deck', 0, DECK_Y - 0.15, -46.6 * DOCK_K, 12.0, 0.35, 6.9 * DOCK_K, { obstacle: false });
     }
 
     // Pilings and cross bracing along trestle + T-head.
@@ -2327,18 +2344,18 @@
         addBrace([s, DECK_Y - 0.5, -49.3], [s + 2.75, -2.0, -46.4], 0.10);
         addBrace([s + 2.75, DECK_Y - 0.5, -49.3], [s, -2.0, -46.4], 0.10);
       });
-      makeInstanced(frame, new THREE.CylinderGeometry(1, 1, 1, 7), pilingWood, pilingItems.filter(x => x.key === 'wood'), function (d, it) {
+      makeInstanced(dockFrame, new THREE.CylinderGeometry(1, 1, 1, 7), pilingWood, pilingItems.filter(x => x.key === 'wood'), function (d, it) {
         d.position.set(it.s, it.y, it.d); d.rotation.set(0, it.rot, 0); d.scale.set(it.r, it.h, it.r);
       });
-      makeInstanced(frame, new THREE.CylinderGeometry(1, 1, 1, 6), pilingSteel, pilingItems.filter(x => x.key === 'steel'), function (d, it) {
+      makeInstanced(dockFrame, new THREE.CylinderGeometry(1, 1, 1, 6), pilingSteel, pilingItems.filter(x => x.key === 'steel'), function (d, it) {
         d.position.set(it.s, it.y, it.d); d.rotation.set(0, it.rot, 0); d.scale.set(it.r, it.h, it.r);
       });
-      makeInstanced(frame, new THREE.BoxGeometry(1, 1, 1), steelDark, braceItems, function (d, it) {
+      makeInstanced(dockFrame, new THREE.BoxGeometry(1, 1, 1), steelDark, braceItems, function (d, it) {
         d.position.copy(it.mid); d.quaternion.copy(it.q); d.scale.set(it.t, it.len, it.t);
       });
       // Piling colliders (grouped per bent).
       for (let d = -6; d >= -49; d -= 7) {
-        addCollider('dock_piling_bent', 'pilings', 0, -1.8, d, 4.2, 7.5, 0.9, { obstacle: false });
+        addCollider('dock_piling_bent', 'pilings', 0, -1.8, d * DOCK_K, 4.2, 7.5, 0.9 * DOCK_K, { obstacle: false });
       }
     }
 
@@ -2361,61 +2378,61 @@
         const ring = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.055, 4, 10), steelLight);
         ring.rotation.x = Math.PI / 2;
         ring.position.set(ds, DECK_Y - 0.55 + k * 0.38, dd);
-        frame.add(ring);
+        dockFrame.add(ring);
       }
       // Timber cap + cast-iron mooring bollard.
-      addBox(frame, woodMat, 2.25, 0.22, 2.25, ds, topY + 0.08, dd);
-      addBox(frame, woodMat, 2.45, 0.12, 0.32, ds, topY - 0.06, dd - 0.95);
-      addBox(frame, woodMat, 2.45, 0.12, 0.32, ds, topY - 0.06, dd + 0.95);
-      addCyl(frame, blackMat, 0.25, 0.34, 0.58, 8, ds, topY + 0.46, dd);
-      addCyl(frame, blackMat, 0.38, 0.38, 0.13, 8, ds, topY + 0.77, dd);
-      addBox(frame, rustMat, 0.34, 0.18, 0.34, ds, topY + 0.25, dd);
+      addBox(dockFrame, woodMat, 2.25, 0.22, 2.25, ds, topY + 0.08, dd);
+      addBox(dockFrame, woodMat, 2.45, 0.12, 0.32, ds, topY - 0.06, dd - 0.95);
+      addBox(dockFrame, woodMat, 2.45, 0.12, 0.32, ds, topY - 0.06, dd + 0.95);
+      addCyl(dockFrame, blackMat, 0.25, 0.34, 0.58, 8, ds, topY + 0.46, dd);
+      addCyl(dockFrame, blackMat, 0.38, 0.38, 0.13, 8, ds, topY + 0.77, dd);
+      addBox(dockFrame, rustMat, 0.34, 0.18, 0.34, ds, topY + 0.25, dd);
       // Flashing marine navigation beacon on a short staff.
-      addCyl(frame, steelDark, 0.045, 0.055, 1.3, 5, ds + (idx === 0 ? -0.55 : 0.55), topY + 0.65, dd + 0.4);
+      addCyl(dockFrame, steelDark, 0.045, 0.055, 1.3, 5, ds + (idx === 0 ? -0.55 : 0.55), topY + 0.65, dd + 0.4);
       const isRed = idx === 0;
       const lightColor = isRed ? 0xff3c2a : 0xffb537;
       const navMat = basic(lightColor);
       const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), navMat);
       lamp.position.set(ds + (idx === 0 ? -0.55 : 0.55), topY + 1.35, dd + 0.4);
-      frame.add(lamp);
+      dockFrame.add(lamp);
       const halo = new THREE.Mesh(new THREE.SphereGeometry(0.29, 8, 6), basic(lightColor, { transparent: true, opacity: 0.18, additive: true, depthWrite: false }));
       halo.position.copy(lamp.position);
-      frame.add(halo);
+      dockFrame.add(halo);
       navLights.push({ mat: navMat, haloMat: halo.material, color: isRed ? [1.0, 0.18, 0.10] : [1.0, 0.66, 0.17], phase: idx * 1.7 });
       // Narrow catwalk to T-head.
       const cwS0 = idx === 0 ? -6.0 : 6.0;
       const cwS1 = idx === 0 ? ds + 0.6 : ds - 0.6;
       const cwLen = Math.abs(cwS1 - cwS0) + 0.3;
-      const cw = addBox(frame, woodMat, Math.max(0.9, cwLen), 0.12, 1.1, (cwS0 + cwS1) * 0.5, DECK_Y - 0.1, dd);
+      const cw = addBox(dockFrame, woodMat, Math.max(0.9, cwLen), 0.12, 1.1, (cwS0 + cwS1) * 0.5, DECK_Y - 0.1, dd);
       [-0.48, 0.48].forEach(function (off) {
-        addBox(frame, steelLight, Math.max(0.9, cwLen), 0.05, 0.05, (cwS0 + cwS1) * 0.5, DECK_Y + 0.85, dd + off);
-        addCyl(frame, steelLight, 0.04, 0.04, 0.95, 5, (cwS0 + cwS1) * 0.5, DECK_Y + 0.4, dd + off);
+        addBox(dockFrame, steelLight, Math.max(0.9, cwLen), 0.05, 0.05, (cwS0 + cwS1) * 0.5, DECK_Y + 0.85, dd + off);
+        addCyl(dockFrame, steelLight, 0.04, 0.04, 0.95, 5, (cwS0 + cwS1) * 0.5, DECK_Y + 0.4, dd + off);
       });
-      addCollider('mooring_dolphin_' + idx, 'piling', ds, 0.2, dd, 2.1, 8.2, 2.1, { obstacle: false });
+      addCollider('mooring_dolphin_' + idx, 'piling', ds, 0.2, dd * DOCK_K, 2.1, 8.2, 2.1 * DOCK_K, { obstacle: false });
     });
 
     // T-head raised central manifold platform, loading arms, davits, valves.
     const dockAnchorPoints = {};
     {
       const platY = DECK_Y + 0.42;
-      addBox(frame, grateMat, 4.6, 0.14, 4.6, 0, platY, -46.5);
-      addBox(frame, steelDark, 4.7, 0.38, 0.12, 0, platY - 0.25, -44.25);
+      addBox(dockFrame, grateMat, 4.6, 0.14, 4.6, 0, platY, -46.5);
+      addBox(dockFrame, steelDark, 4.7, 0.38, 0.12, 0, platY - 0.25, -44.25);
       [-2.1, 2.1].forEach(function (s) {
-        addBox(frame, steelDark, 0.12, 0.42, 4.4, s, platY - 0.25, -46.5);
+        addBox(dockFrame, steelDark, 0.12, 0.42, 4.4, s, platY - 0.25, -46.5);
       });
       // Small access steps on each side (low-poly).
       [-1, 1].forEach(function (side) {
-        addBox(frame, grateMat, 1.2, 0.12, 0.6, side * 2.8, DECK_Y + 0.25, -46.5);
+        addBox(dockFrame, grateMat, 1.2, 0.12, 0.6, side * 2.8, DECK_Y + 0.25, -46.5);
       });
       // Raised manifold pipes + pressure gauge boxes + drip pans.
-      pipeRun('silver', [[-1.4, platY + 0.45, -44.4], [-1.4, platY + 0.45, -48.1]], 0.17);
-      pipeRun('silver', [[-1.4, platY + 0.45, -45.8], [1.4, platY + 0.45, -45.8]], 0.16);
-      pipeRun('red', [[0.9, platY + 0.30, -44.5], [0.9, platY + 0.30, -47.9]], 0.11);
-      pipeRun('yellow', [[1.35, platY + 0.55, -44.5], [1.35, platY + 0.55, -47.7]], 0.09);
-      addFlange([-1.4, platY + 0.45, -45.8], [0, 0, 1], 0.16);
-      addValve([-1.4, platY + 0.45, -46.9], [0, 0, 1]);
-      addValve([0.9, platY + 0.30, -45.0], [0, 0, 1]);
-      addValve([1.35, platY + 0.55, -47.0], [0, 0, 1]);
+      pipeRun('silver', [[-1.4, platY + 0.45, -44.4], [-1.4, platY + 0.45, -48.1]], 0.17, dockPipeBatches);
+      pipeRun('silver', [[-1.4, platY + 0.45, -45.8], [1.4, platY + 0.45, -45.8]], 0.16, dockPipeBatches);
+      pipeRun('red', [[0.9, platY + 0.30, -44.5], [0.9, platY + 0.30, -47.9]], 0.11, dockPipeBatches);
+      pipeRun('yellow', [[1.35, platY + 0.55, -44.5], [1.35, platY + 0.55, -47.7]], 0.09, dockPipeBatches);
+      addFlange([-1.4, platY + 0.45, -45.8], [0, 0, 1], 0.16, dockFlangeItems);
+      addValve([-1.4, platY + 0.45, -46.9], [0, 0, 1], dockValveItems);
+      addValve([0.9, platY + 0.30, -45.0], [0, 0, 1], dockValveItems);
+      addValve([1.35, platY + 0.55, -47.0], [0, 0, 1], dockValveItems);
     // Build instanced pipe segments, flanges and handwheel valves.
     {
       const tubeGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, false);
@@ -2438,46 +2455,64 @@
       makeInstanced(frame, valveGeo, valveMat, valveItems, function (d, it) {
         d.position.copy(it.p); d.quaternion.copy(it.q); d.scale.setScalar(it.r);
       });
+      // Dock manifold pipes/flanges/valves compressed with dockFrame.
+      Object.keys(dockPipeBatches).forEach(function (key) {
+        const arr = dockPipeBatches[key];
+        if (!arr.length) return;
+        makeInstanced(dockFrame, tubeGeo, pipeMats[key], arr, function (d, it) {
+          const dir = _v1.subVectors(it.b, it.a);
+          const len = dir.length() || 0.001;
+          d.position.copy(it.a).addScaledVector(dir, 0.5);
+          d.quaternion.setFromUnitVectors(VY, dir.multiplyScalar(1 / len));
+          d.scale.set(it.r, len, it.r);
+        });
+      });
+      makeInstanced(dockFrame, flangeGeo, flangeMat, dockFlangeItems, function (d, it) {
+        d.position.copy(it.p); d.quaternion.copy(it.q); d.scale.set(it.r * 2.2, it.len, it.r * 2.2);
+      });
+      makeInstanced(dockFrame, valveGeo, valveMat, dockValveItems, function (d, it) {
+        d.position.copy(it.p); d.quaternion.copy(it.q); d.scale.setScalar(it.r);
+      });
     }
 
       // Drip pans beneath connections.
-      addBox(frame, steelDark, 3.6, 0.08, 1.8, -0.2, platY + 0.04, -45.7);
-      addBox(frame, steelDark, 1.8, 0.08, 1.2, -1.15, platY + 0.05, -49.0);
+      addBox(dockFrame, steelDark, 3.6, 0.08, 1.8, -0.2, platY + 0.04, -45.7);
+      addBox(dockFrame, steelDark, 1.8, 0.08, 1.2, -1.15, platY + 0.05, -49.0);
       // Pressure gauge boxes on posts.
       [[-1.9, -44.9], [1.9, -47.3]].forEach(function (p) {
-        addBox(frame, steelDark, 0.5, 0.65, 0.28, p[0], platY + 0.9, p[1]);
-        addCyl(frame, whitePaint, 0.16, 0.16, 0.05, 8, p[0], platY + 0.98, p[1] + 0.17, Math.PI / 2, 0, 0);
-        addBox(frame, redPaint, 0.04, 0.13, 0.05, p[0] + 0.02, platY + 1.0, p[1] + 0.21, 0, 0, 0.6);
+        addBox(dockFrame, steelDark, 0.5, 0.65, 0.28, p[0], platY + 0.9, p[1]);
+        addCyl(dockFrame, whitePaint, 0.16, 0.16, 0.05, 8, p[0], platY + 0.98, p[1] + 0.17, Math.PI / 2, 0, 0);
+        addBox(dockFrame, redPaint, 0.04, 0.13, 0.05, p[0] + 0.02, platY + 1.0, p[1] + 0.21, 0, 0, 0.6);
       });
       // Articulated marine loading arms / cantilevered hose-handling davit cranes.
       const armTips = [];
       [-0.9, 0.7].forEach(function (as, idx) {
         const baseS = as, baseD = -48.2;
-        addCyl(frame, steelDark, 0.22, 0.26, 1.25, 8, baseS, platY + 0.62, baseD);
-        addCyl(frame, steelLight, 0.17, 0.17, 2.4, 8, baseS, platY + 1.95, baseD - 0.6, Math.PI / 2 - 0.45, 0, 0);
-        addCyl(frame, steelLight, 0.14, 0.14, 2.2, 8, baseS, platY + 2.35, baseD - 2.25, Math.PI / 2 - 0.16, 0, 0);
-        addCyl(frame, steelDark, 0.13, 0.13, 0.4, 8, baseS, platY + 2.45, baseD - 2.25);
-        addCyl(frame, blackMat, 0.11, 0.08, 0.65, 8, baseS, platY + 2.08, baseD - 2.25);
-        addCyl(frame, redPaint, 0.24, 0.24, 0.1, 8, baseS + 0.22, platY + 1.8, baseD - 1.1, 0, 0, Math.PI / 2);
+        addCyl(dockFrame, steelDark, 0.22, 0.26, 1.25, 8, baseS, platY + 0.62, baseD);
+        addCyl(dockFrame, steelLight, 0.17, 0.17, 2.4, 8, baseS, platY + 1.95, baseD - 0.6, Math.PI / 2 - 0.45, 0, 0);
+        addCyl(dockFrame, steelLight, 0.14, 0.14, 2.2, 8, baseS, platY + 2.35, baseD - 2.25, Math.PI / 2 - 0.16, 0, 0);
+        addCyl(dockFrame, steelDark, 0.13, 0.13, 0.4, 8, baseS, platY + 2.45, baseD - 2.25);
+        addCyl(dockFrame, blackMat, 0.11, 0.08, 0.65, 8, baseS, platY + 2.08, baseD - 2.25);
+        addCyl(dockFrame, redPaint, 0.24, 0.24, 0.1, 8, baseS + 0.22, platY + 1.8, baseD - 1.1, 0, 0, Math.PI / 2);
         // Davit crane post & boom behind manifold.
-        addCyl(frame, yellowMat, 0.11, 0.13, 2.6, 8, baseS - 0.85, platY + 1.3, baseD + 0.2);
-        addCyl(frame, yellowMat, 0.09, 0.09, 2.3, 6, baseS - 0.85, platY + 2.65, baseD - 0.8, Math.PI / 2 - 0.34, 0, 0);
-        addCyl(frame, steelDark, 0.035, 0.035, 0.85, 4, baseS - 0.85, platY + 2.05, baseD - 1.85);
-        dockAnchorPoints['arm' + idx] = { x: baseS, y: platY + 2.65, z: baseD - 2.25 };
+        addCyl(dockFrame, yellowMat, 0.11, 0.13, 2.6, 8, baseS - 0.85, platY + 1.3, baseD + 0.2);
+        addCyl(dockFrame, yellowMat, 0.09, 0.09, 2.3, 6, baseS - 0.85, platY + 2.65, baseD - 0.8, Math.PI / 2 - 0.34, 0, 0);
+        addCyl(dockFrame, steelDark, 0.035, 0.035, 0.85, 4, baseS - 0.85, platY + 2.05, baseD - 1.85);
+        dockAnchorPoints['arm' + idx] = { x: baseS, y: platY + 2.65, z: (baseD - 2.25) * DOCK_K };
         armTips.push(dockAnchorPoints['arm' + idx]);
       });
       // Manifold platform collider (deck).
-      addCollider('manifold_platform', 'dock_deck', 0, platY - 0.12, -46.5, 4.8, 0.4, 4.8, { obstacle: false });
+      addCollider('manifold_platform', 'dock_deck', 0, platY - 0.12, -46.5 * DOCK_K, 4.8, 0.4, 4.8 * DOCK_K, { obstacle: false });
       // Hanging D-fenders and tire bumpers on west berthing face (z=-50).
       for (let s = -5.0; s <= 5.0; s += 2.0) {
-        const f = addBox(frame, fenderMat, 0.35, 0.7, 0.28, s, DECK_Y - 0.42, -50.14);
+        const f = addBox(dockFrame, fenderMat, 0.35, 0.7, 0.28, s, DECK_Y - 0.42, -50.14);
         f.rotation.x = 0.08;
-        addCyl(frame, steelDark, 0.10, 0.10, 1.6, 5, s, DECK_Y - 0.8, -50.08);
+        addCyl(dockFrame, steelDark, 0.10, 0.10, 1.6, 5, s, DECK_Y - 0.8, -50.08);
         if (Math.abs(s) < 4.5) {
           const tire = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.16, 5, 8), fenderMat);
           tire.position.set(s + 0.9, DECK_Y - 0.55, -50.24);
           tire.rotation.y = Math.PI / 2;
-          frame.add(tire);
+          dockFrame.add(tire);
         }
       }
       // Life rings (orange) on T-head rails.
@@ -2485,33 +2520,33 @@
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.085, 5, 10), orangeMat);
         ring.position.set(p[0] + Math.sign(p[2]) * 0.08, DECK_Y + 0.85, p[1]);
         ring.rotation.y = Math.PI / 2;
-        frame.add(ring);
+        dockFrame.add(ring);
       });
       // Red fire-hose cabinet on T-head near platform.
-      addBox(frame, redPaint, 0.75, 0.9, 0.38, 5.0, DECK_Y + 0.65, -45.0);
-      addBox(frame, glassDark, 0.48, 0.38, 0.05, 5.0, DECK_Y + 0.82, -44.79);
-      addBox(frame, whitePaint, 0.5, 0.16, 0.06, 5.0, DECK_Y + 0.40, -44.78);
+      addBox(dockFrame, redPaint, 0.75, 0.9, 0.38, 5.0, DECK_Y + 0.65, -45.0);
+      addBox(dockFrame, glassDark, 0.48, 0.38, 0.05, 5.0, DECK_Y + 0.82, -44.79);
+      addBox(dockFrame, whitePaint, 0.5, 0.16, 0.06, 5.0, DECK_Y + 0.40, -44.78);
       // Dock ladder down to water.
       [1.55, 2.25].forEach(function (sx) {
-        addBox(frame, steelLight, 0.05, 2.6, 0.05, sx, 0.25, -43.45);
+        addBox(dockFrame, steelLight, 0.05, 2.6, 0.05, sx, 0.25, -43.45);
       });
-      for (let yy = -0.8; yy < 1.5; yy += 0.42) addBox(frame, steelLight, 0.7, 0.04, 0.04, 1.9, yy, -43.45);
+      for (let yy = -0.8; yy < 1.5; yy += 0.42) addBox(dockFrame, steelLight, 0.7, 0.04, 0.04, 1.9, yy, -43.45);
       // Dock marine light stanchions.
       [[-1.8, -15], [1.8, -24], [-1.8, -34], [1.8, -42.5], [-5.6, -49.5], [5.6, -49.5]].forEach(function (p) {
-        addCyl(frame, steelDark, 0.075, 0.09, 3.4, 6, p[0], DECK_Y + 1.7, p[1]);
-        addBox(frame, basic(0xffdfa0), 0.32, 0.18, 0.32, p[0], DECK_Y + 3.48, p[1]);
-        addCyl(frame, steelDark, 0.24, 0.13, 0.24, 6, p[0], DECK_Y + 3.72, p[1]);
+        addCyl(dockFrame, steelDark, 0.075, 0.09, 3.4, 6, p[0], DECK_Y + 1.7, p[1]);
+        addBox(dockFrame, basic(0xffdfa0), 0.32, 0.18, 0.32, p[0], DECK_Y + 3.48, p[1]);
+        addCyl(dockFrame, steelDark, 0.24, 0.13, 0.24, 6, p[0], DECK_Y + 3.72, p[1]);
       });
     }
     dockAnchorPoints.bollards = [
-      { x: -5.1, y: DECK_Y + 0.55, z: -49.4 }, { x: 5.1, y: DECK_Y + 0.55, z: -49.4 },
-      { x: -5.5, y: DECK_Y + 0.55, z: -44.1 }, { x: 5.5, y: DECK_Y + 0.55, z: -44.1 }
+      { x: -5.1, y: DECK_Y + 0.55, z: -49.4 * DOCK_K }, { x: 5.1, y: DECK_Y + 0.55, z: -49.4 * DOCK_K },
+      { x: -5.5, y: DECK_Y + 0.55, z: -44.1 * DOCK_K }, { x: 5.5, y: DECK_Y + 0.55, z: -44.1 * DOCK_K }
     ];
     // T-head deck bollards.
     [-5.1, 5.1].forEach(function (s) {
       [-49.3, -44.0].forEach(function (d) {
-        addCyl(frame, blackMat, 0.19, 0.25, 0.46, 8, s, DECK_Y + 0.24, d);
-        addCyl(frame, blackMat, 0.28, 0.28, 0.11, 8, s, DECK_Y + 0.48, d);
+        addCyl(dockFrame, blackMat, 0.19, 0.25, 0.46, 8, s, DECK_Y + 0.24, d);
+        addCyl(dockFrame, blackMat, 0.28, 0.28, 0.11, 8, s, DECK_Y + 0.48, d);
       });
     });
 
@@ -2701,12 +2736,12 @@
     {
       const tanker = buildTanker();
       const grp = tanker.group;
-      grp.position.set(0, 0, -54.1);
+      grp.position.set(0, 0, TANKER_MOOR_D);
       frame.add(grp);
       vesselState.tanker = {
         group: grp,
         radar: tanker.radar,
-        base: { x: 0, y: 0, z: -54.1 },
+        base: { x: 0, y: 0, z: TANKER_MOOR_D },
         phase: 0.4,
         anchors: {
           hoseA: new THREE.Vector3(-0.9, 2.45, 2.55),
@@ -2717,65 +2752,7 @@
           springAft: new THREE.Vector3(-7.4, 1.75, 3.55)
         }
       };
-      addCollider('moored_oil_tanker', 'vessel', 0, 0.6, -54.1, 36.0, 3.6, 7.6, { obstacle: false });
-    }
-
-    // Secondary vessel: flat-deck coastal fuel barge moored at the side berth.
-    {
-      const g = new THREE.Group();
-      g.name = 'CoastalFuelBarge';
-      // Hull box with chamfered ends, length along local z (d).
-      addBox(g, redRust, 4.15, 1.15, 14.2, 0, 0.02, 0);
-      addBox(g, blackMat, 4.25, 0.34, 14.35, 0, 0.62, 0);
-      addBox(g, steelDark, 3.95, 0.10, 13.8, 0, 0.82, 0);
-      // Deck tank hatches / cargo cofferdams.
-      [-3.9, 0.1, 3.9].forEach(function (z, idx) {
-        addBox(g, tankMatB, 2.85, 0.7, 2.9, 0, 1.22, z);
-        addBox(g, steelMat, 2.95, 0.16, 3.0, 0, 1.64, z);
-        addCyl(g, steelDark, 0.24, 0.24, 0.25, 8, 0, 1.82, z);
-        if (idx === 1) {
-          addBox(g, redPaint, 0.42, 0.22, 0.42, 0.8, 1.82, z);
-          addBox(g, redPaint, 0.42, 0.22, 0.42, -0.8, 1.82, z);
-        }
-      });
-      // Small pump / control box near the deck edge.
-      addBox(g, whitePaint, 1.25, 1.15, 1.5, 0.85, 1.45, -5.25);
-      addBox(g, glassDark, 0.05, 0.45, 0.7, 1.5, 1.62, -5.25);
-      addCyl(g, steelDark, 0.075, 0.09, 1.8, 6, -1.25, 1.72, -5.55);
-      // Deck pipes and manifold.
-      addCyl(g, steelLight, 0.10, 0.10, 7.2, 6, -0.75, 1.05, 0.0, Math.PI / 2, 0, 0);
-      addCyl(g, redPaint, 0.085, 0.085, 5.0, 6, 0.65, 1.05, -0.4, Math.PI / 2, 0, 0);
-      addCyl(g, steelDark, 0.14, 0.14, 1.05, 8, -1.35, 1.35, 0.2);
-      addCyl(g, steelDark, 0.7, 0.7, 0.80, 10, -0.1, 0.95, 5.95, 0, 0, Math.PI / 2);
-      // Railings and bollards.
-      for (let z = -6.7; z <= 6.7; z += 2.7) {
-        [-1.8, 1.8].forEach(function (x) {
-          addCyl(g, steelLight, 0.035, 0.035, 0.8, 4, x, 1.15, z);
-        });
-      }
-      [-1.8, 1.8].forEach(function (x) {
-        addBox(g, steelLight, 0.055, 0.055, 13.5, x, 1.55, 0);
-        addBox(g, steelLight, 0.055, 0.055, 13.5, x, 1.18, 0);
-      });
-      [[-1.7, -6.6], [1.7, -6.6], [-1.7, 6.5], [1.7, 6.5]].forEach(function (p) {
-        addCyl(g, blackMat, 0.13, 0.17, 0.36, 6, p[0], 0.98, p[1]);
-      });
-      // Mooring lines / hose coils on deck.
-      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.09, 4, 8), hawserMat);
-      coil.rotation.x = Math.PI / 2; coil.position.set(1.1, 0.95, 5.6); g.add(coil);
-      g.position.set(10.65, 0, -41.5);
-      frame.add(g);
-      vesselState.barge = {
-        group: g,
-        base: { x: 10.65, y: 0, z: -41.5 },
-        phase: 1.8,
-        anchors: {
-          bow: new THREE.Vector3(-1.8, 0.95, -6.4),
-          stern: new THREE.Vector3(-1.8, 0.95, 6.4),
-          hose: new THREE.Vector3(-1.9, 1.45, 1.1)
-        }
-      };
-      addCollider('moored_fuel_barge', 'vessel', 10.65, 0.4, -41.5, 4.25, 2.1, 14.4, { obstacle: false });
+      addCollider('moored_oil_tanker', 'vessel', 0, 0.6, TANKER_MOOR_D, 36.0, 3.6, 7.6, { obstacle: false });
     }
 
     // Dynamic anchored hawsers (thin cylinder segments updated each frame).
@@ -2794,12 +2771,10 @@
       vesselState.hawsers.push(h);
       return h;
     }
-    makeHawser(-7.65, 2.85, -46.4, vesselState.tanker, 'bow', 0.052);
-    makeHawser(7.65, 2.85, -46.4, vesselState.tanker, 'stern', 0.052);
-    makeHawser(5.1, 2.42, -49.35, vesselState.tanker, 'springFwd', 0.048);
-    makeHawser(-5.1, 2.42, -49.35, vesselState.tanker, 'springAft', 0.048);
-    makeHawser(7.65, 2.85, -46.4, vesselState.barge, 'bow', 0.045);
-    makeHawser(5.6, 2.42, -44.0, vesselState.barge, 'stern', 0.045);
+    makeHawser(-7.65, 2.85, -46.4 * DOCK_K, vesselState.tanker, 'bow', 0.052);
+    makeHawser(7.65, 2.85, -46.4 * DOCK_K, vesselState.tanker, 'stern', 0.052);
+    makeHawser(5.1, 2.42, -49.35 * DOCK_K, vesselState.tanker, 'springFwd', 0.048);
+    makeHawser(-5.1, 2.42, -49.35 * DOCK_K, vesselState.tanker, 'springAft', 0.048);
 
     // Flexible black fuel hoses from the two dock loading arms to the tanker
     // midship manifold (each hose = 6 short cylinder segments updated each frame).
@@ -2818,7 +2793,6 @@
 
     // Ensure dynamic objects are marked before StaticBatcher runs.
     if (vesselState.tanker) vesselState.tanker.group.traverse(function (o) { o.userData.dynamic = true; });
-    if (vesselState.barge) vesselState.barge.group.traverse(function (o) { o.userData.dynamic = true; });
 
     /* ================================================================ */
     /* FLOODLIGHTS & LIGHT POOLS                                          */
@@ -2848,9 +2822,9 @@
       addPool(4.0, PAD_Y + 0.05, 40.5, 14, 12, 0.15);
       addPool(-11.8, PAD_Y + 0.05, 43.0, 12, 11, 0.0);
       addPool(0.0, PAD_Y + 0.05, 28.0, 10, 22, 0.0);
-      addPool(0.0, DECK_Y + 0.05, -23.5, 5.5, 39, 0.0);
-      addPool(0.0, DECK_Y + 0.05, -46.5, 11, 10, 0.0);
-      addPool(0.0, DECK_Y + 0.08, -54.0, 27, 11, 0.0);
+      addPool(0.0, DECK_Y + 0.05, -23.5 * DOCK_K, 5.5, 39 * DOCK_K, 0.0);
+      addPool(0.0, DECK_Y + 0.05, -46.5 * DOCK_K, 11, 10 * DOCK_K, 0.0);
+      addPool(0.0, DECK_Y + 0.08, TANKER_MOOR_D, 27, 11, 0.0);
       // Lamp head housings + poles.
       function addFloodlight(s, d, baseY, height, aimS, aimD, poolScale) {
         addCyl(frame, steelDark, 0.10, 0.14, height, 7, s, baseY + height * 0.5, d);
@@ -2881,10 +2855,10 @@
       addFloodlight(-15.2, 29.4, PAD_Y, 8.8, -8.0, 17.0, 2.1);
       addFloodlight(-15.4, 49.2, PAD_Y, 8.2, -7.5, 44.0, 1.7);
       addFloodlight(15.2, 49.0, PAD_Y, 8.5, 5.0, 40.0, 1.7);
-      addFloodlight(-1.9, -22.0, DECK_Y, 5.5, 0.2, -28.0, 1.1);
-      addFloodlight(1.9, -42.2, DECK_Y, 5.5, 0.0, -47.0, 1.1);
-      addFloodlight(-5.3, -49.3, DECK_Y, 5.2, 0.0, -54.0, 1.2);
-      addFloodlight(5.3, -49.3, DECK_Y, 5.2, 0.0, -54.0, 1.2);
+      addFloodlight(-1.9, -22.0 * DOCK_K, DECK_Y, 5.5, 0.2, -28.0 * DOCK_K, 1.1);
+      addFloodlight(1.9, -42.2 * DOCK_K, DECK_Y, 5.5, 0.0, -47.0 * DOCK_K, 1.1);
+      addFloodlight(-5.3, -49.3 * DOCK_K, DECK_Y, 5.2, 0.0, -54.0 * DOCK_K, 1.2);
+      addFloodlight(5.3, -49.3 * DOCK_K, DECK_Y, 5.2, 0.0, -54.0 * DOCK_K, 1.2);
     }
 
     /* ================================================================ */
@@ -3001,6 +2975,7 @@
       yardDepth: actualDepth,
       accessRoute: chosenRoute,
       dockHead: { x: DOCK_HEAD.x, z: DOCK_HEAD.z },
+      dockLength: DOCK_LENGTH,
       gate: { x: GATE_WORLD.x, z: GATE_WORLD.z },
       junction: { x: JUNCTION.x, z: JUNCTION.z },
       tanks: tanksInfo.map(t => ({ name: t.name, x: localToWorld(t.s, t.d).x, z: localToWorld(t.s, t.d).z, r: t.r, h: t.h })),

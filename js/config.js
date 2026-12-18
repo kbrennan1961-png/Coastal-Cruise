@@ -264,6 +264,16 @@
   };
   CC.shipRoute = shipLane;
   CC.shipBerthIndex = berthIndex;
+  // River port footprint helper shared by terrain cleanup, dune placement and
+  // foliage biome masks. Bounds stay tied to CC.port (no coordinate drift).
+  CC.worldCleanupReport = CC.worldCleanupReport || {};
+  CC.inRiverPortZone = function (x, z, pad) {
+    const p = pad || 0;
+    return x > CC.port.x - CC.port.w * 0.5 - p &&
+           x < CC.port.x + CC.port.w * 0.5 + p &&
+           z > CC.port.z - CC.port.h * 0.5 - p &&
+           z < CC.port.z + CC.port.h * 0.5 + p;
+  };
 
   const channelMarkers = [];
   const markerSpacing = 46;
@@ -330,7 +340,30 @@
       channelMarkers.push({ x: cx + rx * offset, z: cz + rz * offset, color: 'green' });
     }
   }
-  CC.channelMarkers = channelMarkers;
+  // Navigation buoy thinning: keep 50% of channel markers with an alternating
+  // staggered pattern down the paired line. Pair 1 lowers the green buoy
+  // (keeps red), Pair 2 lowers the red buoy (keeps green), repeating along
+  // both the harbor approach and the northern river channel.
+  const channelMarkersOriginal = channelMarkers.length;
+  const thinnedMarkers = [];
+  let pairIndex = 0;
+  for (let i = 0; i + 1 < channelMarkers.length; i += 2) {
+    const first = channelMarkers[i];
+    const second = channelMarkers[i + 1];
+    if (!first || !second || first.color === second.color) {
+      // Fallback for malformed pairs: keep every other entry.
+      if (pairIndex % 2 === 0) thinnedMarkers.push(first);
+      pairIndex++;
+      continue;
+    }
+    const keepRed = pairIndex % 2 === 0; // Pair 1 (index 0) keeps red
+    thinnedMarkers.push(keepRed ? (first.color === 'red' ? first : second)
+                                : (first.color === 'green' ? first : second));
+    pairIndex++;
+  }
+  CC.channelMarkersOriginal = channelMarkersOriginal;
+  CC.channelMarkerPairs = pairIndex;
+  CC.channelMarkers = thinnedMarkers;
 
   /* ---------- image map settings ----------
      When `map.png` loads successfully, js/imagemap.js uses these thresholds to

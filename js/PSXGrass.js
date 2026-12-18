@@ -63,6 +63,19 @@
  */
 
 const SPECIES = ['meadow', 'dune', 'marsh'];
+// Internal render variants: wildflower meadow keeps the blossom texture for
+// the retained 40% wildflower density while plain meadow keeps grass cover.
+const ALL_SPECIES = ['meadow', 'wildflower', 'dune', 'marsh'];
+
+// Deterministic 2D hash for per-chunk wildflower selection and dune-grass
+// thinning without disturbing the main placement RNG stream.
+function hash01(x, z, salt) {
+  let h = Math.imul((x | 0) ^ 0x9e3779b9, 374761393) ^
+          Math.imul((z | 0) + 0x85ebca6b, 668265263) ^
+          Math.imul(((salt | 0) + 1) | 0, 1274126177);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 function mulberry(seed) {
   let a = seed >>> 0;
@@ -120,8 +133,8 @@ function px(g, x, y, w, h, color) {
 
 function makeSpeciesTextures(THREE) {
   const S = 64;
-  // --- MEADOW: dense medium blades + clover / wildflower accents ---
-  const meadow = makePixelTex(THREE, S, function (g, n) {
+  // --- MEADOW: dense medium blades + clover (plain) / wildflower variant ---
+  function drawMeadow(g, n, withFlowers) {
     const rnd = mulberry(4211);
     const greens = ['#5c9437', '#6ca642', '#7db84c', '#8fc957', '#a2d765', '#b6e275'];
     const dry = ['#e0d27e', '#efe18f'];
@@ -157,16 +170,20 @@ function makeSpeciesTextures(THREE) {
       px(g, cx + 2, cy - 2, 3, 3, '#64a84c');
       px(g, cx + 4, cy, 2, 3, '#74b858');
     }
-    // Wildflower accents: visible 5px blossoms on stems.
-    for (let i = 0; i < 6; i++) {
-      const fx = 7 + rnd() * (n - 16), fy = n - 22 - rnd() * 24;
-      const fc = ['#ffe066', '#fff6e0', '#f29bb8', '#c9a6ff'][Math.floor(rnd() * 4)];
-      px(g, fx + 2, fy + 4, 2, 10, '#4f7f36');
-      px(g, fx, fy + 1, 5, 3, fc);
-      px(g, fx + 1, fy, 3, 5, fc);
-      px(g, fx + 2, fy + 2, 1, 1, '#e08a2c');
+    // Wildflower accents: visible 5px blossoms on stems (wildflower variant only).
+    if (withFlowers) {
+      for (let i = 0; i < 6; i++) {
+        const fx = 7 + rnd() * (n - 16), fy = n - 22 - rnd() * 24;
+        const fc = ['#ffe066', '#fff6e0', '#f29bb8', '#c9a6ff'][Math.floor(rnd() * 4)];
+        px(g, fx + 2, fy + 4, 2, 10, '#4f7f36');
+        px(g, fx, fy + 1, 5, 3, fc);
+        px(g, fx + 1, fy, 3, 5, fc);
+        px(g, fx + 2, fy + 2, 1, 1, '#e08a2c');
+      }
     }
-  });
+  }
+  const meadow = makePixelTex(THREE, S, function (g, n) { drawMeadow(g, n, false); });
+  const wildflower = makePixelTex(THREE, S, function (g, n) { drawMeadow(g, n, true); });
 
   // --- DUNE SEA OATS: tall slender arching blades + golden seed plumes ---
   const dune = makePixelTex(THREE, S, function (g, n) {
@@ -238,7 +255,7 @@ function makeSpeciesTextures(THREE) {
     }
   });
 
-  return { meadow: meadow, dune: dune, marsh: marsh };
+  return { meadow: meadow, wildflower: wildflower, dune: dune, marsh: marsh };
 }
 
 /* ------------------------------------------------------------------ */
@@ -384,6 +401,12 @@ export class PSXGrassSystem {
     this.isBlocked = typeof options.isBlocked === 'function' ? options.isBlocked : function () { return false; };
     this.isSandy = typeof options.isSandy === 'function' ? options.isSandy : null;
     this.isMarsh = typeof options.isMarsh === 'function' ? options.isMarsh : null;
+    // Strict sand biome mask for wildflower exclusion (beaches, sandbars,
+    // sandy roadsides and sand-covered hills).
+    this.isSand = typeof options.isSand === 'function' ? options.isSand : null;
+    // Retain 40% of wildflowers and 12% of dune / sand-hill grass.
+    this.wildflowerChance = options.wildflowerChance == null ? 0.4 : Math.max(0, Math.min(1, Number(options.wildflowerChance)));
+    this.duneDensityScale = options.duneDensityScale == null ? 0.12 : Math.max(0, Math.min(1, Number(options.duneDensityScale)));
 
     this.chunkSize = Math.max(16, Number(options.chunkSize) || 56);
     this.maxRenderDistance = Math.max(40, Number(options.maxRenderDistance) || 170);
@@ -429,6 +452,10 @@ export class PSXGrassSystem {
         planes: 3, height: 0.72, width: 0.98, bend: 0.16, tipScale: 0.5,
         rootColor: [0.55, 0.62, 0.44], tipColor: [1.05, 1.04, 0.82]
       }),
+      wildflower: buildTuftGeometry(THREE, {
+        planes: 3, height: 0.72, width: 0.98, bend: 0.16, tipScale: 0.5,
+        rootColor: [0.55, 0.62, 0.44], tipColor: [1.05, 1.04, 0.82]
+      }),
       dune: buildTuftGeometry(THREE, {
         planes: 2, height: 1.45, width: 0.94, bend: 0.55, tipScale: 0.22,
         rootColor: [0.6, 0.6, 0.4], tipColor: [1.06, 1.03, 0.82]
@@ -440,7 +467,7 @@ export class PSXGrassSystem {
     };
     this.materials = {};
     const self = this;
-    SPECIES.forEach(function (sp) {
+    ALL_SPECIES.forEach(function (sp) {
       const mat = new THREE.MeshLambertMaterial({
         map: self.textures[sp],
         alphaTest: 0.5,
@@ -534,11 +561,19 @@ export class PSXGrassSystem {
 
     const isSandyFn = this.isSandy;
     const isMarshFn = this.isMarsh;
+    const isSandFn = this.isSand;
     const density = this.densityScale;
     const marshRange = this.marshRange;
     const coastalRange = this.coastalRange;
     const marshMaxH = waterLevel + this.marshMaxHeight;
     const pick = { sp: 'meadow', p: 0 };
+    // Strict sand mask: includes beach ribbons, sandbars, sandy roadsides and
+    // sand-covered hills regardless of elevation.
+    const isSandTerrain = function (x, z, h) {
+      if (isSandFn && isSandFn(x, z, h)) return true;
+      if (isSandyFn && isSandyFn(x, z, h)) return true;
+      return false;
+    };
     // Species + placement probability from elevation, water distance,
     // moisture noise and optional game biome hooks.
     const chooseSpecies = function (x, z, h, wd, moist) {
@@ -558,34 +593,36 @@ export class PSXGrassSystem {
         }
       }
       const band = h > waterLevel + 0.75 && h <= waterLevel + 4.6;
-      const sandy = band && isSandyFn ? !!isSandyFn(x, z, h) : false;
-      if (band) {
-        if (sandy) {
-          // Coastal dune sea oats on sandy beachfront and dune ridges
-          pick.sp = 'dune';
-          pick.p = (0.56 + 0.14 * moist) * density;
-          return;
-        }
-        if (wd <= Math.min(14, coastalRange)) {
-          pick.sp = 'dune';
-          pick.p = (0.32 + 0.24 * (1 - Math.min(1, wd / 24))) * density;
-          return;
-        }
+      const sandy = isSandTerrain(x, z, h);
+      if (sandy && h > waterLevel + 0.75) {
+        // Dune sea oats on sandy beachfront, sandbars and sand-covered hills.
+        // Density is thinned after acceptance (88% removal) below.
+        pick.sp = 'dune';
+        pick.p = (0.56 + 0.14 * moist) * density;
+        return;
       }
-      // Inland meadow grass (also upper beach grass just above the sand line)
+      if (band && wd <= Math.min(14, coastalRange)) {
+        pick.sp = 'dune';
+        pick.p = (0.32 + 0.24 * (1 - Math.min(1, wd / 24))) * density;
+        return;
+      }
+      // Inland meadow grass (also upper beach grass just above the sand line).
+      // Meadow instances are rendered as plain grass or wildflower variant per
+      // chunk; wildflower chunks never include sand terrain (enforced below).
       pick.sp = 'meadow';
       pick.p = (0.34 + 0.34 * moist) * density;
     };
 
     // Collect instances per chunk / species.
     const chunkMap = new Map();
-    const counts = { meadow: 0, dune: 0, marsh: 0 };
+    const counts = { meadow: 0, wildflower: 0, dune: 0, marsh: 0 };
     let placedTotal = 0;
+    let accepted = 0;
     const spanX = b.maxX - b.minX, spanZ = b.maxZ - b.minZ;
     const maxSlope = this.maxSlope;
     const coarseH = heights;
 
-    for (let a = 0; a < this.attempts && placedTotal < this.maxTufts; a++) {
+    for (let a = 0; a < this.attempts && accepted < this.maxTufts; a++) {
       this.stats.attempts = a + 1;
       const x = b.minX + 4 + rnd() * (spanX - 8);
       const z = b.minZ + 4 + rnd() * (spanZ - 8);
@@ -607,7 +644,17 @@ export class PSXGrassSystem {
       if (this.isBlocked(x, z)) continue;
       // Final species from the exact height (sharpens biome boundary edges).
       chooseSpecies(x, z, h, wd, moist);
-      const sp = pick.sp;
+      let sp = pick.sp;
+      // Hard sand guard: no meadow/wildflower ever occupies sand terrain.
+      if (sp === 'meadow' && isSandTerrain(x, z, h)) sp = 'dune';
+      accepted++;
+      // Sand hill / coastal dune grass reduction: retain 12% (remove 88%).
+      // Accepted slots stay counted so the original grass budget and meadow
+      // density are preserved rather than reallocated to other species.
+      if (sp === 'dune') {
+        const thin = hash01(Math.floor(x * 4), Math.floor(z * 4), this.seed ^ 0x1b873593);
+        if (thin >= this.duneDensityScale) continue;
+      }
       let scale;
       if (sp === 'marsh') scale = 0.85 + rnd() * 0.55;
       else if (sp === 'dune') scale = 0.8 + rnd() * 0.6;
@@ -620,17 +667,24 @@ export class PSXGrassSystem {
       let cr = 0.86 + patch * 0.24, cg = 1.0 + patch2 * 0.1 - (patch - 0.5) * 0.12, cb = 0.8 + (1 - patch) * 0.16;
       if (sp === 'dune') { cr = 0.98 + patch * 0.16; cg = 0.94 + patch2 * 0.12; cb = 0.72 + patch * 0.1; }
       else if (sp === 'marsh') { cr = 0.8 + patch * 0.14; cg = 0.94 + patch2 * 0.12; cb = 0.78 + patch * 0.1; }
+      const cs = this.chunkSize;
+      const cx = Math.floor(x / cs), cz = Math.floor(z / cs);
+      // Wildflower thinning: 40% of meadow chunks use the blossom texture,
+      // 60% use plain grass (removes 60% of wildflowers across the map).
+      if (sp === 'meadow') {
+        const flowerVariant = hash01(cx, cz, this.seed ^ 0x5f3759df) < this.wildflowerChance;
+        if (flowerVariant) sp = 'wildflower';
+      }
       const inst = {
         x: x, y: h, z: z, sp: sp,
         scale: scale, yaw: rnd() * Math.PI * 2, tilt: (rnd() - 0.5) * 0.16,
         cr: cr, cg: cg, cb: cb
       };
-      const cs = this.chunkSize;
-      const cx = Math.floor(x / cs), cz = Math.floor(z / cs);
       const key = cx + ',' + cz;
       let chunk = chunkMap.get(key);
       if (!chunk) {
-        chunk = { cx: cx, cz: cz, cxw: (cx + 0.5) * cs, czw: (cz + 0.5) * cs, list: { meadow: [], dune: [], marsh: [] } };
+        chunk = { cx: cx, cz: cz, cxw: (cx + 0.5) * cs, czw: (cz + 0.5) * cs,
+          list: { meadow: [], wildflower: [], dune: [], marsh: [] } };
         chunkMap.set(key, chunk);
       }
       chunk.list[sp].push(inst);
@@ -639,6 +693,9 @@ export class PSXGrassSystem {
     }
     this.stats.placed = counts;
     this.stats.total = placedTotal;
+    this.stats.accepted = accepted;
+    this.stats.wildflower = counts.wildflower;
+    this.stats.sandHillGrass = counts.dune;
 
     // Build instanced meshes per chunk per species (frustum-cullable chunks).
     const dummy = new THREE.Object3D();
@@ -650,7 +707,7 @@ export class PSXGrassSystem {
     chunkMap.forEach(function (chunk) {
       const meshes = {};
       let chunkMinY = Infinity, chunkMaxY = -Infinity;
-      SPECIES.forEach(function (sp) {
+      ALL_SPECIES.forEach(function (sp) {
         const list = chunk.list[sp];
         if (!list.length) return;
         const geo = self.geometries[sp];
@@ -682,7 +739,7 @@ export class PSXGrassSystem {
       const rad = cs * 0.72 + 4;
       // Provide a bounding sphere for InstancedMesh frustum culling (used by
       // newer three builds; older builds fall back to distance culling).
-      SPECIES.forEach(function (sp) {
+      ALL_SPECIES.forEach(function (sp) {
         const mesh = meshes[sp];
         if (!mesh) return;
         if ('boundingSphere' in mesh) {
@@ -749,10 +806,12 @@ export class PSXGrassSystem {
         const vis = Math.hypot(ch.cxw - cx, ch.czw - cz) < lim;
         if (vis) {
           if (ch.meshes.meadow) ch.meshes.meadow.visible = true;
+          if (ch.meshes.wildflower) ch.meshes.wildflower.visible = true;
           if (ch.meshes.dune) ch.meshes.dune.visible = true;
           if (ch.meshes.marsh) ch.meshes.marsh.visible = true;
         } else {
           if (ch.meshes.meadow) ch.meshes.meadow.visible = false;
+          if (ch.meshes.wildflower) ch.meshes.wildflower.visible = false;
           if (ch.meshes.dune) ch.meshes.dune.visible = false;
           if (ch.meshes.marsh) ch.meshes.marsh.visible = false;
         }
@@ -794,7 +853,7 @@ export class PSXGrassSystem {
       if (this.root.parent) this.root.parent.remove(this.root);
       this.root = null;
     }
-    SPECIES.forEach(function (sp) {
+    ALL_SPECIES.forEach(function (sp) {
       if (this.geometries[sp]) this.geometries[sp].dispose();
       if (this.materials[sp]) this.materials[sp].dispose();
       if (this.textures[sp]) this.textures[sp].dispose();

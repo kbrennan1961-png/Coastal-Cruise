@@ -998,6 +998,9 @@
   // Public: dune builders call this once per mound (base = terrain height
   // under the centre, peak = top of the mound, r = ground radius).
   CC.duneGroundAdd = function (x, z, r, baseY, peakY) {
+    // River port cleanup: never stamp sand-pile terrain displacement inside
+    // the port footprint.
+    if (CC.inRiverPortZone && CC.inRiverPortZone(x, z, 1)) return;
     DUNE_FIELD.stamp(x, z, r, baseY, peakY);
   };
 
@@ -2896,34 +2899,36 @@
           const off = beachStart + 0.8 + rngB() * Math.min(5.5, Math.max(1.5, ext * 0.3));
           const gx = p.x + p.nx * oceanSide * off + (rngB() - 0.5) * 3;
           const gz = p.z + p.nz * oceanSide * off + (rngB() - 0.5) * 3;
-          const gy = sandTopAt(p, oceanSide, off) - 0.03;
-          const ds = 2 + rngB() * 3, dh = 1 + rngB() * 1.8;
-          const dune = new THREE.Mesh(new THREE.ConeGeometry(ds, dh, 7), duneMat);
-          dune.position.set(gx, gy + dh / 2 - 0.1, gz);
-          dune.castShadow = true;
-          scene.add(dune);
-          addObstacle(gx, gz, ds * 0.6, 'dune', gy);
-          // Walkable: stamp the mound into the ground overlay so
-          // pedestrians and wildlife stand on the sand, not inside it.
-          if (CC.duneGroundAdd) CC.duneGroundAdd(gx, gz, ds, gy, gy + dh - 0.1);
-          // "KEEP OFF THE DUNES / $500 FINE" sign beside every ~4th dune,
-          // planted on the road side and facing the road.
-          if (idx % 12 === 0) {
-            const sOff = Math.max(beachStart + 0.35, off - ds * 0.7 - 1.2);
-            const sx = p.x + p.nx * oceanSide * sOff, sz = p.z + p.nz * oceanSide * sOff;
-            const sy = sandTopAt(p, oceanSide, sOff) - 0.03;
-            const sign = new THREE.Group();
-            const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 0.12), duneSignWood);
-            post.position.y = 0.75; post.castShadow = true; sign.add(post);
-            const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.94), duneSignMat);
-            board.position.y = 1.38; board.castShadow = true; sign.add(board);
-            sign.position.set(sx, sy, sz);
-            sign.rotation.y = Math.atan2(-p.nx * oceanSide, -p.nz * oceanSide);
-            scene.add(sign);
-            addObstacle(sx, sz, 0.35, 'sign', sy);
-            duneSigns++;
+          if (!(CC.inRiverPortZone && CC.inRiverPortZone(gx, gz, 3))) {
+            const gy = sandTopAt(p, oceanSide, off) - 0.03;
+            const ds = 2 + rngB() * 3, dh = 1 + rngB() * 1.8;
+            const dune = new THREE.Mesh(new THREE.ConeGeometry(ds, dh, 7), duneMat);
+            dune.position.set(gx, gy + dh / 2 - 0.1, gz);
+            dune.castShadow = true;
+            scene.add(dune);
+            addObstacle(gx, gz, ds * 0.6, 'dune', gy);
+            // Walkable: stamp the mound into the ground overlay so
+            // pedestrians and wildlife stand on the sand, not inside it.
+            if (CC.duneGroundAdd) CC.duneGroundAdd(gx, gz, ds, gy, gy + dh - 0.1);
+            // "KEEP OFF THE DUNES / $500 FINE" sign beside every ~4th dune,
+            // planted on the road side and facing the road.
+            if (idx % 12 === 0) {
+              const sOff = Math.max(beachStart + 0.35, off - ds * 0.7 - 1.2);
+              const sx = p.x + p.nx * oceanSide * sOff, sz = p.z + p.nz * oceanSide * sOff;
+              const sy = sandTopAt(p, oceanSide, sOff) - 0.03;
+              const sign = new THREE.Group();
+              const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 0.12), duneSignWood);
+              post.position.y = 0.75; post.castShadow = true; sign.add(post);
+              const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.94), duneSignMat);
+              board.position.y = 1.38; board.castShadow = true; sign.add(board);
+              sign.position.set(sx, sy, sz);
+              sign.rotation.y = Math.atan2(-p.nx * oceanSide, -p.nz * oceanSide);
+              scene.add(sign);
+              addObstacle(sx, sz, 0.35, 'sign', sy);
+              duneSigns++;
+            }
+            dunes++;
           }
-          dunes++;
         }
 
         // --- shells scattered from the water's edge back 10 m up the sand ---
@@ -3553,13 +3558,14 @@
 
     // Large wildflower meadows filling the open fields between the woods,
     // the airport fence, the west road and the riverbank.
+    // Wildflower density reduced 60% (retains 40% of original field density).
     const fields = [
-      { name: 'South-West Meadow', cx: -100, cz: -369, rx: 85, rz: 14, rot: 0, count: 1100 },
-      { name: 'South-East Meadow', cx: 62, cz: -369, rx: 88, rz: 14, rot: 0, count: 1150 },
-      { name: 'West-South Meadow', cx: -130, cz: -404, rx: 50, rz: 20, rot: 0, count: 1000 },
-      { name: 'West-Mid Meadow', cx: -132, cz: -452, rx: 45, rz: 9, rot: 0, count: 280 },
-      { name: 'East Shore Meadow', cx: 128, cz: -418, rx: 16, rz: 32, rot: 0, count: 220 },
-      { name: 'South-East Tip', cx: 128, cz: -372, rx: 30, rz: 14, rot: 0, count: 300 }
+      { name: 'South-West Meadow', cx: -100, cz: -369, rx: 85, rz: 14, rot: 0, count: 440 },
+      { name: 'South-East Meadow', cx: 62, cz: -369, rx: 88, rz: 14, rot: 0, count: 460 },
+      { name: 'West-South Meadow', cx: -130, cz: -404, rx: 50, rz: 20, rot: 0, count: 400 },
+      { name: 'West-Mid Meadow', cx: -132, cz: -452, rx: 45, rz: 9, rot: 0, count: 112 },
+      { name: 'East Shore Meadow', cx: 128, cz: -418, rx: 16, rz: 32, rot: 0, count: 88 },
+      { name: 'South-East Tip', cx: 128, cz: -372, rx: 30, rz: 14, rot: 0, count: 120 }
     ];
 
     function inEllipse(x, z, p, pad) {
@@ -3598,7 +3604,14 @@
       try {
         if (CLS && CC.ImageMap && CC.ImageMap.classify && CC.ImageMap.classify(x, z) === CLS.SAND) return true;
       } catch (err) { /* classify unavailable */ }
-      if (CC.editorTerrainTypeAt && CC.editorTerrainTypeAt(x, z) === 2) return true;
+      if (CC.editorTerrainTypeAt) {
+        const et = CC.editorTerrainTypeAt(x, z);
+        if (et === 2 || et === 'beach' || et === 'sand') return true;
+      }
+      if (CC.surfaceAt && CC.surfaceAt(x, z) === 'sand') return true;
+      if (CC.beachSurfaceAt) {
+        try { if (CC.beachSurfaceAt(x, z, 0) > 0.25) return true; } catch (err) {}
+      }
       return false;
     }
     function inHarborSignClear(x, z) {
@@ -3760,6 +3773,7 @@
       flowers: stats.flowers
     };
     if (CC.Details) CC.Details.flowers = (CC.Details.flowers || 0) + stats.flowers;
+    if (CC.worldCleanupReport) CC.worldCleanupReport.wildflowerAssets = stats.flowers;
     if (window.console) {
       console.info('[NorthAirportWoods] built:', JSON.stringify({
         trees: NE.northAirportWoods.trees,
