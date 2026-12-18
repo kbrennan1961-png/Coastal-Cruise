@@ -46,12 +46,16 @@
     const tr = tint ? tint[0] : 0;
     const tg = tint ? tint[1] : 0;
     const tb = tint ? tint[2] : 0;
-    for (let i = 0; i < d.length; i += 4) {
+    const len = d.length;
+    for (let i = 0; i < len; i += 4) {
       const n = (random() - 0.5) * strength;
       const warm = random() * 0.35;
-      d[i] = U.clamp(d[i] + n + tr * warm, 0, 255);
-      d[i + 1] = U.clamp(d[i + 1] + n + tg * warm, 0, 255);
-      d[i + 2] = U.clamp(d[i + 2] + n + tb * warm, 0, 255);
+      let v = d[i] + n + tr * warm;
+      d[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+      v = d[i + 1] + n + tg * warm;
+      d[i + 1] = v < 0 ? 0 : v > 255 ? 255 : v;
+      v = d[i + 2] + n + tb * warm;
+      d[i + 2] = v < 0 ? 0 : v > 255 ? 255 : v;
     }
     ctx.putImageData(img, 0, 0);
   }

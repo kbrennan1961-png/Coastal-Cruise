@@ -123,13 +123,71 @@
     return inside;
   }
 
-  function terrainAreaAt(x, z) {
+  // Cached polygon bounding boxes for the fallback path; the normal runtime
+  // path uses the per-pixel editorTerrainType raster (O(1) per query).
+  let _terrainAreaBoxes = null, _terrainAreaRef = null, _terrainAreaCount = -1;
+  function terrainAreaBoxes() {
     const areas = CC.terrainAreas || [];
-    for (let i = areas.length - 1; i >= 0; i--) {
-      const a = areas[i];
+    if (_terrainAreaRef === areas && _terrainAreaCount === areas.length) return _terrainAreaBoxes;
+    _terrainAreaRef = areas;
+    _terrainAreaCount = areas.length;
+    _terrainAreaBoxes = areas.map(function (a) {
       const pts = a && a.points;
-      if (!Array.isArray(pts) || pts.length < 3) continue;
-      if (pointInPoly(x, z, pts)) return a.type || 'land';
+      if (!Array.isArray(pts) || pts.length < 3) return null;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        if (!p) continue;
+        if (p[0] < minX) minX = p[0]; if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minZ) minZ = p[1]; if (p[1] > maxZ) maxZ = p[1];
+      }
+      if (!isFinite(minX)) return null;
+      // Build edge list and Z-band buckets so exact point-in-polygon tests
+      // only touch edges that can cross the query's horizontal ray.
+      const edges = [];
+      const binH = Math.max(4, (maxZ - minZ) / 128 || 8);
+      const binCount = Math.max(1, Math.min(256, Math.ceil((maxZ - minZ) / binH + 1)));
+      const bins = new Array(binCount);
+      for (let i = 0; i < binCount; i++) bins[i] = [];
+      let j = pts.length - 1;
+      for (let i = 0; i < pts.length; j = i++) {
+        const pi = pts[i], pj = pts[j];
+        if (!pi || !pj) continue;
+        const zi = pi[1], zj = pj[1];
+        if (zi === zj) continue; // horizontal edges never cross a ray
+        const idx = edges.length;
+        edges.push({ xi: pi[0], zi: zi, xj: pj[0], zj: zj });
+        const zlo = zi < zj ? zi : zj, zhi = zi > zj ? zi : zj;
+        let b0 = Math.floor((zlo - minZ) / binH);
+        let b1 = Math.floor((zhi - minZ) / binH);
+        if (b0 < 0) b0 = 0; if (b1 >= binCount) b1 = binCount - 1;
+        for (let b = b0; b <= b1; b++) bins[b].push(idx);
+      }
+      return { a: a, pts: pts, minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ,
+        edges: edges, bins: bins, binH: binH };
+    });
+    return _terrainAreaBoxes;
+  }
+  function terrainAreaAt(x, z) {
+    // Exact polygon test accelerated with cached boxes and z-binned edges.
+    const boxes = terrainAreaBoxes();
+    for (let i = boxes.length - 1; i >= 0; i--) {
+      const b = boxes[i];
+      if (!b) continue;
+      if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+      const bin = Math.floor((z - b.minZ) / b.binH);
+      if (bin < 0 || bin >= b.bins.length) continue;
+      const list = b.bins[bin], edges = b.edges;
+      let inside = false;
+      for (let k = 0; k < list.length; k++) {
+        const e = edges[list[k]];
+        const zi = e.zi, zj = e.zj;
+        if (((zi > z) !== (zj > z)) &&
+            (x < (e.xj - e.xi) * (z - zi) / ((zj - zi) || 1e-9) + e.xi)) {
+          inside = !inside;
+        }
+      }
+      if (inside) return b.a.type || 'land';
     }
     return null;
   }
@@ -554,16 +612,30 @@
             if (cnt) sm.g = sum / cnt;
           });
         });
-        // Fill the query buckets only now that grades are final.
+        // Fill the query buckets only now that grades are final. Store the
+        // station x/z alongside s so hot queries do not binary-search back.
         profiles.forEach(function (prof) {
           prof.samples.forEach(function (sm) {
             const key = cellKey(sm.x, sm.z);
             let arr = buckets.get(key);
             if (!arr) { arr = []; buckets.set(key, arr); }
-            arr.push({ prof: prof, s: sm.s });
+            arr.push({ prof: prof, s: sm.s, x: sm.x, z: sm.z });
           });
         });
       }
+      // Precompute segment geometry and arc-length offsets once per profile.
+      profiles.forEach(function (prof) {
+        let acc = 0;
+        prof.segInfo = prof.segs.map(function (seg) {
+          const a = seg[0], b = seg[1];
+          const dx = b[0] - a[0], dz = b[1] - a[1];
+          const l2 = dx * dx + dz * dz || 1e-6;
+          const segLen = Math.sqrt(l2);
+          const info = { ax: a[0], az: a[1], dx: dx, dz: dz, l2: l2, segLen: segLen, start: acc };
+          acc += segLen;
+          return info;
+        });
+      });
       // Samples are ~4 m apart but not exactly; interpolate by true arc
       // length (binary search on stored s) or the grade reads from the
       // wrong station and the corridor stops being level.
@@ -582,8 +654,18 @@
         return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, g: a.g + (b.g - a.g) * t };
       };
       const gradeAtS = function (prof, s) {
-        const r = sampleAtS(prof, s);
-        return r ? r.g : null;
+        const sm = prof.samples;
+        if (!sm.length) return null;
+        if (s <= sm[0].s) return sm[0].g;
+        let lo = 0, hi = sm.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (sm[mid].s < s) lo = mid + 1; else hi = mid;
+        }
+        const b = sm[lo], a = sm[Math.max(0, lo - 1)];
+        const span = (b.s - a.s) || 1;
+        const t = Math.max(0, Math.min(1, (s - a.s) / span));
+        return a.g + (b.g - a.g) * t;
       };
       const flattenGround = function (x, z, h) {
         if (inIsland(x, z)) return h;
@@ -592,63 +674,68 @@
         // Collect candidate profiles nearby (remembering each one's nearest
         // sample station), then project exactly within a +-24 m window of
         // that station so a hairpin's far arm cannot steal the grade.
-        const candMap = new Map();
+        // Reused scratch arrays avoid allocating a Map + result objects for
+        // every terrain vertex during generation.
+        const candProfs = [], candS = [], candD = [];
         let nearSample = false;
         for (let gx = cx - 1; gx <= cx + 1; gx++) {
           for (let gz = cz - 1; gz <= cz + 1; gz++) {
             const arr = buckets.get(gx + ',' + gz);
             if (!arr) continue;
-            for (const cand of arr) {
-              const sm = profSample(cand.prof, cand.s);
-              const d = Math.hypot(x - sm.x, z - sm.z);
+            for (let ai = 0; ai < arr.length; ai++) {
+              const cand = arr[ai];
+              const dx = x - cand.x, dz = z - cand.z;
+              const d = Math.sqrt(dx * dx + dz * dz);
               if (d < 24) nearSample = true;
-              const prev = candMap.get(cand.prof);
-              if (!prev || d < prev.d) candMap.set(cand.prof, { s: cand.s, d: d });
+              let pi = -1;
+              for (let k = 0; k < candProfs.length; k++) {
+                if (candProfs[k] === cand.prof) { pi = k; break; }
+              }
+              if (pi < 0) {
+                candProfs.push(cand.prof); candS.push(cand.s); candD.push(d);
+              } else if (d < candD[pi]) {
+                candS[pi] = cand.s; candD[pi] = d;
+              }
             }
           }
         }
-        if (!nearSample || !candMap.size) return h;
+        if (!nearSample || !candProfs.length) return h;
         // Blend candidate grades distance-weighted: at junctions where two
         // roads cross, the nearer centreline dominates but the other grade
         // still feathers in, avoiding a cross-slope step on either road.
         let sumW = 0, sumH = 0;
-        candMap.forEach(function (cand, prof) {
-          let bd = Infinity, bs = cand.s, acc = 0;
-          const s0 = cand.s;
-          for (const seg of prof.segs) {
-            const a = seg[0], b = seg[1];
-            const dx = b[0] - a[0], dz = b[1] - a[1];
-            const l2 = dx * dx + dz * dz || 1e-6;
-            const segLen = Math.sqrt(l2);
-            if (!prof.road.closed && (acc + segLen < s0 - 24 || acc > s0 + 24)) { acc += segLen; continue; }
-            let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2;
-            t = Math.max(0, Math.min(1, t));
-            const px = a[0] + dx * t, pz = a[1] + dz * t;
-            const d = Math.hypot(x - px, z - pz);
-            if (d < bd) { bd = d; bs = acc + segLen * t; }
-            acc += segLen;
+        for (let ci = 0; ci < candProfs.length; ci++) {
+          const prof = candProfs[ci];
+          const s0 = candS[ci];
+          let bd = Infinity, bs = s0;
+          const infos = prof.segInfo;
+          for (let si = 0; si < infos.length; si++) {
+            const seg = infos[si];
+            if (!prof.road.closed && (seg.start + seg.segLen < s0 - 24 || seg.start > s0 + 24)) continue;
+            let t = ((x - seg.ax) * seg.dx + (z - seg.az) * seg.dz) / seg.l2;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const px = seg.ax + seg.dx * t, pz = seg.az + seg.dz * t;
+            const ddx = x - px, ddz = z - pz;
+            const d = Math.sqrt(ddx * ddx + ddz * ddz);
+            if (d < bd) { bd = d; bs = seg.start + seg.segLen * t; }
           }
           // Flat well beyond the pavement/shoulder/guardrail line (+8 m):
           // terrain triangles near the edge must have all vertices inside
           // the flat zone or they slice up through the pavement (green
           // patches at crests). Blend out over the next 6 m.
           const halfW = (prof.width || 10) * 0.5 + 8;
-          if (bd >= halfW + 6) return;
+          if (bd >= halfW + 6) continue;
           const grade = gradeAtS(prof, bs);
-          if (grade == null) return;
+          if (grade == null) continue;
           const t = bd <= halfW ? 1 : 1 - (bd - halfW) / 6;
           const w = t * t * (3 - 2 * t);
           const candH = h + (grade - h) * w;
           const weight = w / (1 + bd);
           sumW += weight;
           sumH += candH * weight;
-        });
+        }
         return sumW > 0 ? sumH / sumW : h;
       };
-      function profSample(prof, s) {
-        const r = sampleAtS(prof, s);
-        return r || { x: 0, z: 0 };
-      }
       if (profiles.length) {
         CC.groundHeightAt = function (x, z) { return flattenGround(x, z, preFlatGround(x, z)); };
         CC.heightAt = function (x, z) {

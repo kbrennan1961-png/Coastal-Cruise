@@ -2242,39 +2242,88 @@
     });
   }
 
-  World.init = function (scene) {
+  // Staged startup description. World.init() runs it synchronously for
+  // compatibility; World.initAsync() time-slices the same stages with yields
+  // so the loading overlay can paint progress between builds.
+  World.buildInitStages = function (scene) {
     World.scene = scene;
-    if (CC.NortheastExpansion && CC.NortheastExpansion.prepare) CC.NortheastExpansion.prepare();
-    if (!World.imageMode) buildOcean(scene);
-    buildTerrain(scene);
-    buildRoads(scene);
-    buildBridges(scene);
+    const stages = [];
+    const add = function (name, fn) {
+      stages.push({ name: 'world:' + name, run: fn });
+    };
+    add('ne.prepare', function () {
+      if (CC.NortheastExpansion && CC.NortheastExpansion.prepare) CC.NortheastExpansion.prepare();
+    });
+    if (!World.imageMode) add('ocean', function () { buildOcean(scene); });
+    add('terrain', function () { buildTerrain(scene); });
+    add('roads', function () { buildRoads(scene); });
+    add('bridges', function () { buildBridges(scene); });
     if (World.imageMode) {
-      buildLandmarks(scene);
-      buildImageBuildings(scene);
-      buildImageProps(scene);
+      add('landmarks', function () { buildLandmarks(scene); });
+      add('buildings', function () { buildImageBuildings(scene); });
+      add('props', function () { buildImageProps(scene); });
     } else {
-      buildProps(scene);
+      add('props', function () { buildProps(scene); });
     }
-    buildGates(scene);
-    buildParticles(scene);
-    if (CC.Details) CC.Details.init(scene);
-    if (CC.NortheastExpansion && CC.NortheastExpansion.build) CC.NortheastExpansion.build(scene);
-    if (CC.AssetBuildings) CC.AssetBuildings.flush(scene);
-    if (CC.AssetVegetation) CC.AssetVegetation.flush(scene);
-    if (CC.AssetRocks) CC.AssetRocks.flush(scene);
+    add('gates', function () { buildGates(scene); });
+    add('particles', function () { buildParticles(scene); });
+    if (CC.Details && CC.Details.buildInitStages) {
+      const dStages = CC.Details.buildInitStages(scene);
+      for (let i = 0; i < dStages.length; i++) stages.push(dStages[i]);
+    } else if (CC.Details) {
+      add('details', function () { CC.Details.init(scene); });
+    }
+    if (CC.NortheastExpansion && CC.NortheastExpansion.buildStages) {
+      if (!CC.NortheastExpansion.ready) {
+        CC.NortheastExpansion.ready = true;
+        const nStages = CC.NortheastExpansion.buildStages(scene);
+        for (let i = 0; i < nStages.length; i++) {
+          const ns = nStages[i];
+          stages.push({
+            name: ns.name,
+            run: function () {
+              try { ns.run(); } catch (err) {
+                if (window.console) console.warn('[NortheastExpansion] build failed:', err);
+              }
+            }
+          });
+        }
+      }
+    } else if (CC.NortheastExpansion && CC.NortheastExpansion.build) {
+      add('northeast', function () { CC.NortheastExpansion.build(scene); });
+    }
+    if (CC.AssetBuildings) add('assetBuildings', function () { CC.AssetBuildings.flush(scene); });
+    if (CC.AssetVegetation) add('assetVegetation', function () { CC.AssetVegetation.flush(scene); });
+    if (CC.AssetRocks) add('assetRocks', function () { CC.AssetRocks.flush(scene); });
     // Static props exported from the offline map editor.
-    if (CC.buildMapEdits) CC.buildMapEdits(scene);
+    if (CC.buildMapEdits) add('mapEdits', function () { CC.buildMapEdits(scene); });
     // Coastal oil refinery + 50 m fuel dock + access-road gap patch. Runs
     // before grass generation so the grass mask sees the yard/roads/obstacles.
     if (CC.buildOilRefinery) {
-      try { CC.buildOilRefinery(scene); }
-      catch (err) { if (window.console) console.warn('[OilRefinery] build failed:', err); }
+      add('refinery', function () {
+        try { CC.buildOilRefinery(scene); }
+        catch (err) { if (window.console) console.warn('[OilRefinery] build failed:', err); }
+      });
     }
     // Procedural PSX/PS2 grass & coastal foliage (replaces all legacy grass).
     // Built last so its blocked mask / biome queries see every road, trail,
     // building, prop and beach dune in the final scene.
-    if (CC.buildPSXGrass) CC.buildPSXGrass(scene);
+    if (CC.buildPSXGrass) add('grass', function () { CC.buildPSXGrass(scene); });
+    return stages;
+  };
+
+  World.init = function (scene) {
+    const stages = World.buildInitStages(scene);
+    if (CC.runStagesSync) return CC.runStagesSync(stages);
+    for (let i = 0; i < stages.length; i++) stages[i].run();
+    return stages.length;
+  };
+
+  World.initAsync = async function (scene, opts) {
+    const stages = World.buildInitStages(scene);
+    if (CC.runStagesAsync) return CC.runStagesAsync(stages, opts);
+    for (let i = 0; i < stages.length; i++) stages[i].run();
+    return stages.length;
   };
 
   World._detailsTimer = 0;

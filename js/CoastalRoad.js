@@ -356,23 +356,44 @@
       return { x: dx / l, z: dz / l };
     };
     var hw = Math.max(3.5, Math.min(7, (roadWidth || DECK_W) / 2));
-    var distToRoad = function (x, z) {
-      var bd = 1e9;
-      for (var i = 0; i < spaced.length; i++) {
-        var d = Math.hypot(x - spaced[i].x, z - spaced[i].z);
-        if (d < bd) bd = d;
+    // Spatial hash of deck centreline stations. Every caller only needs the
+    // boolean "within CORR of the road", so a 3x3 cell lookup replaces the
+    // old O(items * stations) distance scan while testing the exact same
+    // squared radius.
+    var CORR = hw + 4;
+    var corr2 = CORR * CORR;
+    var roadGrid = new Map();
+    var gridCell = Math.max(4, CORR);
+    for (var gi = 0; gi < spaced.length; gi++) {
+      var gsp = spaced[gi];
+      var gkey = Math.floor(gsp.x / gridCell) + ',' + Math.floor(gsp.z / gridCell);
+      var garr = roadGrid.get(gkey);
+      if (!garr) { garr = []; roadGrid.set(gkey, garr); }
+      garr.push(gsp);
+    }
+    var nearRoad = function (x, z) {
+      var cx = Math.floor(x / gridCell), cz = Math.floor(z / gridCell);
+      for (var gx = cx - 1; gx <= cx + 1; gx++) {
+        for (var gz = cz - 1; gz <= cz + 1; gz++) {
+          var arr = roadGrid.get(gx + ',' + gz);
+          if (!arr) continue;
+          for (var k = 0; k < arr.length; k++) {
+            var p = arr[k];
+            var dx = x - p.x, dz = z - p.z;
+            if (dx * dx + dz * dz < corr2) return true;
+          }
+        }
       }
-      return bd;
+      return false;
     };
 
     /* ----- corridor purge: trees/rocks/props off the deck + shoulder ----- */
-    var CORR = hw + 4;
     var cleared = 0;
     [CC.AssetVegetation, CC.AssetRocks].forEach(function (sys) {
       if (!sys || !sys.queues) return;
       Object.keys(sys.queues).forEach(function (name) {
         var q = sys.queues[name];
-        var kept = q.filter(function (it) { return distToRoad(it.x, it.z) >= CORR; });
+        var kept = q.filter(function (it) { return !nearRoad(it.x, it.z); });
         cleared += q.length - kept.length;
         sys.queues[name] = kept;
       });
@@ -381,7 +402,7 @@
       var before = CC.World.obstacles.length;
       CC.World.obstacles = CC.World.obstacles.filter(function (o) {
         if (!/tree|rock|boulder|pine|oak|birch|palm|bush/i.test(o.type || '')) return true;
-        return distToRoad(o.x, o.z) >= CORR;
+        return !nearRoad(o.x, o.z);
       });
       cleared += before - CC.World.obstacles.length;
     }
@@ -395,9 +416,9 @@
       var arr = o.instanceMatrix.array;
       for (let i = 0; i < o.count; i++) {
         tmpV.set(arr[i * 16 + 12], arr[i * 16 + 13], arr[i * 16 + 14]);
-        var wp = o.localToWorld(tmpV.clone());
-        if (distToRoad(wp.x, wp.z) < CORR) {
-          for (let k = 0; k < 16; k++) arr[i * 16 + k] = zeroM.elements[k];
+        tmpV.applyMatrix4(o.matrixWorld);
+        if (nearRoad(tmpV.x, tmpV.z)) {
+          arr.set(zeroM.elements, i * 16);
           changed = true; cleared++;
         }
       }

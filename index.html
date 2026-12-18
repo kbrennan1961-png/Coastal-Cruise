@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Coastal Cruise — The Harbor</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div id="game"></div>
@@ -15,6 +15,7 @@
 
   <div id="splash" class="splash splashLoading" style="background: url('media/beacon.jpg') center/cover no-repeat;">
     <span id="splashStatus" class="splashStatus"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">loading</span></span>
+    <div id="splashProgress" class="splashProgress" role="progressbar" aria-label="Loading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="splashProgressFill" class="splashProgressFill"></i></div>
     <div id="splashStartArea" class="splashStartArea hidden" style="display: none; position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); align-items: center; gap: 18px;">
       <button id="startBtn" class="startBtn" disabled style="display: none;" aria-label="Start game — press Enter"><span class="psX" aria-hidden="true">X</span><span class="startLabel">Enter</span></button>
     </div>
@@ -40,9 +41,11 @@
           startBtn.style.display = '';
           startBtn.disabled = false;
         }
-        // Show loading text
+        // Show loading text (keep the spinner + text child nodes intact)
         if (splashStatus) {
-          splashStatus.textContent = 'loading';
+          var statusText = document.getElementById('splashStatusText');
+          if (statusText) statusText.textContent = 'loading';
+          else splashStatus.textContent = 'loading';
           splashStatus.classList.remove('hidden');
           splashStatus.style.display = '';
         }
@@ -289,13 +292,13 @@
 
   <script src="js/vendor/three.min.js"></script>
   <script src="js/vendor/GLTFLoader.js"></script>
-  <script src="js/config.js?v=7"></script>
+  <script src="js/config.js?v=8"></script>
   <script src="js/DrawbridgeSystem.js"></script>
   <script src="js/mapdata.js"></script>
   <script src="js/MapEdits.js?v=2"></script>
-  <script src="js/MapEditsRuntime.js?v=4"></script>
+  <script src="js/MapEditsRuntime.js?v=5"></script>
   <script src="js/imagemap.js?v=2"></script>
-  <script src="js/TextureGenerator.js"></script>
+  <script src="js/TextureGenerator.js?v=2"></script>
   <script src="js/PSXWater.global.js?v=1"></script>
   <script src="js/PSXGrass.global.js?v=1"></script>
   <script src="js/PSXClouds.global.js?v=1"></script>
@@ -312,14 +315,14 @@
   <script src="js/AssetLoader.js?v=8"></script>
   <script src="js/AnimalSystem.js"></script>
   <script src="js/FishSystem.js?v=1"></script>
-  <script src="js/world.js?v=12"></script>
+  <script src="js/world.js?v=13"></script>
   <script src="js/HarborSign.js?v=2"></script>
-  <script src="js/CoastalRoad.js?v=3"></script>
-  <script src="js/NortheastExpansion.js?v=2"></script>
-  <script src="js/details.js?v=9"></script>
+  <script src="js/CoastalRoad.js?v=4"></script>
+  <script src="js/NortheastExpansion.js?v=3"></script>
+  <script src="js/details.js?v=10"></script>
   <script src="js/OilRefinery.js?v=1"></script>
   <script src="js/StaticBatcher.js"></script>
-  <script src="js/NeonCityIsland.js?v=2"></script>
+  <script src="js/NeonCityIsland.js?v=3"></script>
   <script src="js/vehicles.js?v=8"></script>
   <script src="js/DownloadedCharacterLoader.js"></script>
   <script src="js/npcs.js?v=9"></script>
@@ -331,7 +334,7 @@
   <script src="js/radiodata.js"></script>
   <script src="js/gamepad.js"></script>
   <script src="js/weather.js?v=6"></script>
-  <script src="js/game.js?v=9"></script>
+  <script src="js/game.js?v=10"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

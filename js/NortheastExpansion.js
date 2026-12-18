@@ -41,8 +41,12 @@
   function islandVicinity(x, z) {
     const I = CC.PortalIsland && CC.PortalIsland.ISLAND;
     if (!I) return false;
-    const dx = (x - I.x) / (I.rx + 170), dz = (z - I.z) / (I.rz + 170);
-    return dx * dx + dz * dz < 1.15;
+    const xr = I.rx + 170, zr = I.rz + 170;
+    const dx = x - I.x, dz = z - I.z;
+    // Fast bounding-box reject first; only island-adjacent queries do math.
+    if (dx < -xr * 1.08 || dx > xr * 1.08 || dz < -zr * 1.08 || dz > zr * 1.08) return false;
+    const nx = dx / xr, nz = dz / zr;
+    return nx * nx + nz * nz < 1.15;
   }
 
   function inExpansion(x, z) {
@@ -59,19 +63,53 @@
     return m / 3;
   }
 
-  function trailDist(x, z) {
-    let best = Infinity;
-    for (const trail of NE.trails) {
-      const pts = trail.points;
+  // Spatial index of dirt-trail segments. All callers compare against small
+  // thresholds (<= 6.5 m), so segments are indexed into 24 m cells expanded
+  // by 10 m; queries only inspect their own cell instead of every trail.
+  let _trailIndex = null, _trailIndexRef = null, _trailIndexLen = -1;
+  const TRAIL_CELL = 24, TRAIL_REACH = 10;
+  function buildTrailIndex() {
+    const trails = NE.trails || [];
+    if (_trailIndex && _trailIndexRef === trails && _trailIndexLen === trails.length) return _trailIndex;
+    const grid = new Map();
+    for (let ti = 0; ti < trails.length; ti++) {
+      const pts = trails[ti] && trails[ti].points;
+      if (!pts || pts.length < 2) continue;
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1];
         const dx = b.x - a.x, dz = b.z - a.z;
-        const l2 = dx * dx + dz * dz || 1e-6;
-        let t = ((x - a.x) * dx + (z - a.z) * dz) / l2;
-        t = Math.max(0, Math.min(1, t));
-        const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
-        if (d < best) best = d;
+        const seg = { ax: a.x, az: a.z, dx: dx, dz: dz, l2: dx * dx + dz * dz || 1e-6 };
+        const x0 = Math.floor((Math.min(a.x, b.x) - TRAIL_REACH) / TRAIL_CELL);
+        const x1 = Math.floor((Math.max(a.x, b.x) + TRAIL_REACH) / TRAIL_CELL);
+        const z0 = Math.floor((Math.min(a.z, b.z) - TRAIL_REACH) / TRAIL_CELL);
+        const z1 = Math.floor((Math.max(a.z, b.z) + TRAIL_REACH) / TRAIL_CELL);
+        for (let cx = x0; cx <= x1; cx++) {
+          for (let cz = z0; cz <= z1; cz++) {
+            const k = cx + ',' + cz;
+            let arr = grid.get(k);
+            if (!arr) { arr = []; grid.set(k, arr); }
+            arr.push(seg);
+          }
+        }
       }
+    }
+    _trailIndexRef = trails; _trailIndexLen = trails.length;
+    _trailIndex = grid;
+    return grid;
+  }
+  function trailDist(x, z) {
+    const grid = buildTrailIndex();
+    if (!grid.size) return Infinity;
+    const arr = grid.get(Math.floor(x / TRAIL_CELL) + ',' + Math.floor(z / TRAIL_CELL));
+    if (!arr) return Infinity;
+    let best = Infinity;
+    for (let i = 0; i < arr.length; i++) {
+      const seg = arr[i];
+      let t = ((x - seg.ax) * seg.dx + (z - seg.az) * seg.dz) / seg.l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const qx = x - (seg.ax + seg.dx * t), qz = z - (seg.az + seg.dz * t);
+      const d = Math.sqrt(qx * qx + qz * qz);
+      if (d < best) best = d;
     }
     return best;
   }
@@ -428,15 +466,33 @@
         }
       } catch (err) { roadSamples = []; }
       NE.garageRoad = roadSamples;
+      const roadGridCell = 12, roadGrid = new Map();
+      for (let i = 0; i < roadSamples.length; i++) {
+        const sm = roadSamples[i];
+        const k = Math.floor(sm.x / roadGridCell) + ',' + Math.floor(sm.z / roadGridCell);
+        let arr = roadGrid.get(k);
+        if (!arr) { arr = []; roadGrid.set(k, arr); }
+        arr.push(sm);
+      }
       const roadFlatten = function (x, z, h) {
         if (!roadSamples.length) return h;
         if (x < -265 || x > 202 || z < -672 || z > -238) return h;
-        let best = null, bestD = 1e9;
-        for (let i = 0; i < roadSamples.length; i++) {
-          const d = Math.hypot(x - roadSamples[i].x, z - roadSamples[i].z);
-          if (d < bestD) { bestD = d; best = roadSamples[i]; }
+        const cx = Math.floor(x / roadGridCell), cz = Math.floor(z / roadGridCell);
+        let best = null, bestD2 = Infinity;
+        for (let gx = cx - 1; gx <= cx + 1; gx++) {
+          for (let gz = cz - 1; gz <= cz + 1; gz++) {
+            const arr = roadGrid.get(gx + ',' + gz);
+            if (!arr) continue;
+            for (let k = 0; k < arr.length; k++) {
+              const sm = arr[k];
+              const dx = x - sm.x, dz = z - sm.z, d2 = dx * dx + dz * dz;
+              if (d2 < bestD2) { bestD2 = d2; best = sm; }
+            }
+          }
         }
-        if (!best || bestD >= 12) return h;
+        if (!best) return h;
+        const bestD = Math.sqrt(bestD2);
+        if (bestD >= 12) return h;
         if (bestD <= 6) return best.y;
         const t = 1 - (bestD - 6) / 6;
         const w = t * t * (3 - 2 * t);
@@ -468,14 +524,32 @@
               });
             });
             const prevApplyAll2 = applyAll;
+            const cwGridCell = 12, cwGrid = new Map();
+            for (let i = 0; i < allSm.length; i++) {
+              const sp = allSm[i];
+              const k = Math.floor(sp.x / cwGridCell) + ',' + Math.floor(sp.z / cwGridCell);
+              let arr = cwGrid.get(k);
+              if (!arr) { arr = []; cwGrid.set(k, arr); }
+              arr.push(sp);
+            }
             const causewayFlatten = function (x, z, h) {
               if (x < mnx - 16 || x > mxx + 16 || z < mnz - 16 || z > mxz + 16) return h;
-              let best = null, bestD = 1e9;
-              for (let i = 0; i < allSm.length; i++) {
-                const d = Math.hypot(x - allSm[i].x, z - allSm[i].z);
-                if (d < bestD) { bestD = d; best = allSm[i]; }
+              const cx = Math.floor(x / cwGridCell), cz = Math.floor(z / cwGridCell);
+              let best = null, bestD2 = Infinity;
+              for (let gx = cx - 1; gx <= cx + 1; gx++) {
+                for (let gz = cz - 1; gz <= cz + 1; gz++) {
+                  const arr = cwGrid.get(gx + ',' + gz);
+                  if (!arr) continue;
+                  for (let k = 0; k < arr.length; k++) {
+                    const sm = arr[k];
+                    const dx = x - sm.x, dz = z - sm.z, d2 = dx * dx + dz * dz;
+                    if (d2 < bestD2) { bestD2 = d2; best = sm; }
+                  }
+                }
               }
-              if (!best || bestD >= 12) return h;
+              if (!best) return h;
+              const bestD = Math.sqrt(bestD2);
+              if (bestD >= 12) return h;
               if (bestD <= 6) return best.y;
               const t = 1 - (bestD - 6) / 6;
               const w = t * t * (3 - 2 * t);
@@ -786,19 +860,20 @@
       });
       roadCutAt = function (x, z) {
         const cx = Math.floor(x / SB), cz = Math.floor(z / SB);
-        let best = null, bestD = 1e9;
+        let best = null, bestD2 = Infinity;
         for (let gx = cx - 1; gx <= cx + 1; gx++) {
           for (let gz = cz - 1; gz <= cz + 1; gz++) {
             const arr = sb.get(gx + ',' + gz);
             if (!arr) continue;
             for (let k = 0; k < arr.length; k++) {
               const st = arr[k];
-              const d = Math.hypot(x - st.x, z - st.z);
-              if (d < bestD) { bestD = d; best = st; }
+              const dx = x - st.x, dz = z - st.z, d2 = dx * dx + dz * dz;
+              if (d2 < bestD2) { bestD2 = d2; best = st; }
             }
           }
         }
         if (!best) return null;
+        const bestD = Math.sqrt(bestD2);
         const Rblend = best.rf + 6;
         if (bestD >= Rblend) return null;
         let w = 1;
@@ -2425,10 +2500,65 @@
 
   // ---------- build phase ----------
 
+  NE.buildStages = function (scene) {
+    const stage = function (name, fn) { return { name: 'ne:' + name, run: fn }; };
+    return [
+      stage('trailsAndForests', function () { buildTrailsAndForests(scene); }),
+      stage('compound', function () { buildCompound(scene); }),
+      stage('workers', function () { buildWorkers(scene); }),
+      stage('meadowsAndRocks', function () { buildMeadowsAndRocks(scene); }),
+      stage('wildlife', function () { buildWildlife(scene); }),
+      stage('harborSign', function () {
+        if (!CC.buildTheHarborSign) return;
+        try {
+          NE._harborSign = CC.buildTheHarborSign(scene, function (x, z) { return groundY(x, z); });
+        } catch (err) {
+          if (window.console) console.warn('[HarborSign] build failed:', err);
+        }
+      }),
+      stage('northAirportWoods', function () {
+        try {
+          buildNorthAirportWoods(scene);
+        } catch (err) {
+          if (window.console) console.warn('[NorthAirportWoods] build failed:', err);
+        }
+      }),
+      // Marsh reeds are planted by the PSXGrass coastal foliage system
+      // (CC.PSXGrass, built after all scenery in World.init).
+      // Raised causeways (with underground-power transformers) first.
+      stage('causeways', function () {
+        if (!(NE.userCauseways && CC.buildCausewayFromSamples)) return;
+        NE.userCauseways.forEach(function (c4) {
+          try {
+            c4.built = CC.buildCausewayFromSamples(scene, c4.samples, function (x, z) { return groundY(x, z); }, c4.def && c4.def.width);
+          } catch (err) {
+            if (window.console) console.warn('[Causeway] build failed:', err);
+          }
+        });
+      }),
+      // Beach scene along the causeways (isolated: never blocks the above).
+      stage('beachScene', function () {
+        try {
+          buildBeachScene(scene);
+        } catch (err) {
+          if (window.console) console.warn('[Beach] build failed:', err);
+        }
+      }),
+      // Final sweep after every vegetation source has queued its instances and
+      // all roads/lots are in the scene; runs before World.init flushes the
+      // vegetation and rock batches.
+      stage('clearRoadside', function () { clearRoadsideTreesAndRocks(scene); })
+    ];
+  };
+
   NE.build = function (scene) {
     if (NE.ready || !scene) return;
     NE.ready = true;
-    try { buildAll(scene); } catch (err) {
+    try {
+      const stages = NE.buildStages(scene);
+      if (CC.runStagesSync) CC.runStagesSync(stages);
+      else for (let i = 0; i < stages.length; i++) stages[i].run();
+    } catch (err) {
       if (window.console) console.warn('[NortheastExpansion] build failed:', err);
     }
   };
@@ -3081,50 +3211,6 @@
 
 
 
-  // Main build: trails/forests, compound, workers, meadows, wildlife,
-  // marsh grass, raised causeways, then the beach scene. Causeway and
-  // beach are isolated so neither can block the other.
-  function buildAll(scene) {
-    buildTrailsAndForests(scene);
-    buildCompound(scene);
-    buildWorkers(scene);
-    buildMeadowsAndRocks(scene);
-    buildWildlife(scene);
-    if (CC.buildTheHarborSign) {
-      try {
-        NE._harborSign = CC.buildTheHarborSign(scene, function (x, z) { return groundY(x, z); });
-      } catch (err) {
-        if (window.console) console.warn('[HarborSign] build failed:', err);
-      }
-    }
-    try {
-      buildNorthAirportWoods(scene);
-    } catch (err) {
-      if (window.console) console.warn('[NorthAirportWoods] build failed:', err);
-    }
-    // Marsh reeds are planted by the PSXGrass coastal foliage system
-    // (CC.PSXGrass, built after all scenery in World.init).
-    // Raised causeways (with underground-power transformers) first.
-    if (NE.userCauseways && CC.buildCausewayFromSamples) {
-      NE.userCauseways.forEach(function (c4) {
-        try {
-          c4.built = CC.buildCausewayFromSamples(scene, c4.samples, function (x, z) { return groundY(x, z); }, c4.def && c4.def.width);
-        } catch (err) {
-          if (window.console) console.warn('[Causeway] build failed:', err);
-        }
-      });
-    }
-    // Beach scene along the causeways (isolated: never blocks the above).
-    try {
-      buildBeachScene(scene);
-    } catch (err) {
-      if (window.console) console.warn('[Beach] build failed:', err);
-    }
-    // Final sweep after every vegetation source has queued its instances and
-    // all roads/lots are in the scene; runs before World.init flushes the
-    // vegetation and rock batches.
-    clearRoadsideTreesAndRocks(scene);
-  }
 
   // Clip a generated trail path into drawable runs: segments never cross
   // paved roads (a run ends at the road edge), a run terminates at the

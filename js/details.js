@@ -8168,47 +8168,62 @@
   CC.buildPSXGrass = function (scene) { return PSXGrass.init(scene); };
 
   /* ---------- public lifecycle ---------- */
+  // Staged startup list: World.initAsync() executes these with yields between
+  // time slices so the loading UI stays responsive; Details.init() remains a
+  // synchronous compatibility wrapper.
+  Details.buildInitStages = function (scene) {
+    let junctions = null;
+    const stage = function (name, fn) { return { name: 'details:' + name, run: fn }; };
+    return [
+      stage('junctions', function () {
+        junctions = findJunctions();
+        Details.junctions = junctions;
+      }),
+      stage('roadMarkings', function () { buildRoadMarkings(scene, junctions); }),
+      stage('intersectionFurniture', function () { buildIntersectionFurniture(scene, junctions); }),
+      stage('drawbridgeLights', function () { buildDrawbridgeLights(scene); }),
+      stage('guardRails', function () { buildGuardRails(scene, junctions); }),
+      stage('roadSigns', function () { buildRoadSigns(scene); }),
+      stage('trailhead', function () { buildTrailhead(scene); }),
+      stage('busStops', function () { buildBusStops(scene); }),
+      stage('businesses', function () { buildBusinesses(scene); }),
+      stage('communityServices', function () { buildCommunityServices(scene); }),
+      stage('streetLamps', function () { buildStreetLamps(scene); }),
+      stage('streetFurniture', function () { buildStreetFurniture(scene); }),
+      stage('telephonePoles', function () { buildTelephonePoles(scene); }),
+      stage('marina', function () { buildMarina(scene); }),
+      stage('cellTower', function () { buildCellTower(scene); }),
+      stage('animatedWater', function () { buildAnimatedWater(scene); }),
+      stage('ponds', function () { buildPonds(scene); }),
+      stage('park', function () { buildPark(scene); }),
+      stage('farm', function () { buildFarm(scene); }),
+      stage('boardwalk', function () { buildBoardwalk(scene); }),
+      stage('amusementPark', function () { buildAmusementPark(scene); }),
+      stage('pier', function () { buildPier(scene); }),
+      stage('jetties', function () { buildJetties(scene); }),
+      stage('dolphins', function () { buildDolphins(scene); }),
+      stage('gasStation', function () { buildGasStation(scene); }),
+      stage('fastFood', function () { buildFastFood(scene); }),
+      stage('beachRecreation', function () { buildBeachRecreation(scene); }),
+      stage('seaLife', function () { buildSeaLife(scene); }),
+      // Home upgrades register obstacles first so later trees and shrubs are
+      // kept out of the pools, gazebos and formal gardens.
+      stage('homeDetails', function () { buildHomeDetails(scene); }),
+      stage('extraVegetation', function () { buildExtraVegetation(scene); }),
+      stage('beachPlants', function () { buildBeachPlants(scene); }),
+      stage('denseForest', function () { buildDenseForest(scene); }),
+      stage('homeShrubs', function () { buildHomeShrubs(scene); }),
+      stage('parkedVehicles', function () { buildParkedVehicles(scene); }),
+      stage('cleanupBridgeDebris', function () { Details.cleanupBridgeDebris(scene); }),
+      stage('auditFenceClearance', function () { Details.fencesRemoved = auditFenceClearance(scene); }),
+      stage('auditPoleClearance', function () { Details.polesRemoved = auditPoleClearance(scene); })
+    ];
+  };
   Details.init = function (scene) {
-    const junctions = findJunctions();
-    Details.junctions = junctions;
-    buildRoadMarkings(scene, junctions);
-    buildIntersectionFurniture(scene, junctions);
-    buildDrawbridgeLights(scene);
-    buildGuardRails(scene, junctions);
-    buildRoadSigns(scene);
-    buildTrailhead(scene);
-    buildBusStops(scene);
-    buildBusinesses(scene);
-    buildCommunityServices(scene);
-    buildStreetLamps(scene);
-    buildStreetFurniture(scene);
-    buildTelephonePoles(scene);
-    buildMarina(scene);
-    buildCellTower(scene);
-    buildAnimatedWater(scene);
-    buildPonds(scene);
-    buildPark(scene);
-    buildFarm(scene);
-    buildBoardwalk(scene);
-    buildAmusementPark(scene);
-    buildPier(scene);
-    buildJetties(scene);
-    buildDolphins(scene);
-    buildGasStation(scene);
-    buildFastFood(scene);
-    buildBeachRecreation(scene);
-    buildSeaLife(scene);
-    // Home upgrades register obstacles first so later trees and shrubs are
-    // kept out of the pools, gazebos and formal gardens.
-    buildHomeDetails(scene);
-    buildExtraVegetation(scene);
-    buildBeachPlants(scene);
-    buildDenseForest(scene);
-    buildHomeShrubs(scene);
-    buildParkedVehicles(scene);
-    Details.cleanupBridgeDebris(scene);
-    Details.fencesRemoved = auditFenceClearance(scene);
-    Details.polesRemoved = auditPoleClearance(scene);
+    const stages = Details.buildInitStages(scene);
+    if (CC.runStagesSync) return CC.runStagesSync(stages);
+    for (let i = 0; i < stages.length; i++) stages[i].run();
+    return stages.length;
   };
 
   Details.update = function (dt, time) {

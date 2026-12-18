@@ -78,15 +78,22 @@
   var applied = false;
   var built = false;
 
-  function hypot2(dx, dz) { return Math.hypot(dx, dz); }
+  function hypot2(dx, dz) { return Math.sqrt(dx * dx + dz * dz); }
 
   function islandN(x, z) {
-    var dx = (x - ISLAND.x) / ISLAND.rx;
-    var dz = (z - ISLAND.z) / ISLAND.rz;
-    return hypot2(dx, dz);
+    var dx = x - ISLAND.x, dz = z - ISLAND.z;
+    var nx = dx / ISLAND.rx, nz = dz / ISLAND.rz;
+    return Math.sqrt(nx * nx + nz * nz);
   }
 
-  function onIsland(x, z) { return islandN(x, z) <= 1.0; }
+  // Hot-path predicate: reject outside the island's bounding box with cheap
+  // comparisons before any division/sqrt. Called by every height/water query.
+  function onIsland(x, z) {
+    var dx = x - ISLAND.x, dz = z - ISLAND.z;
+    if (dx < -ISLAND.rx || dx > ISLAND.rx || dz < -ISLAND.rz || dz > ISLAND.rz) return false;
+    dx /= ISLAND.rx; dz /= ISLAND.rz;
+    return dx * dx + dz * dz <= 1.0;
+  }
 
   function roads() { return ISLAND_ROADS; }
 
@@ -3139,6 +3146,7 @@
   function wrapWorldInit() {
     if (!CC.World || originalWorldInit) return;
     originalWorldInit = CC.World.init;
+    var originalWorldInitAsync = CC.World.initAsync;
     CC.World.init = function (scene) {
       exportToImageMap();
       applyPatch();
@@ -3146,6 +3154,18 @@
       build(scene);
       return result;
     };
+    // Async staged boot must run the same portal island setup: patch the
+    // island roads/heights before world stages and build the island meshes
+    // once the main world finishes.
+    if (originalWorldInitAsync) {
+      CC.World.initAsync = async function (scene, opts) {
+        exportToImageMap();
+        applyPatch();
+        var result = await originalWorldInitAsync.call(CC.World, scene, opts);
+        build(scene);
+        return result;
+      };
+    }
   }
 
   // For map editor: export assets to bakedMap immediately if World isn't initialized yet

@@ -94,7 +94,10 @@
       if (d < -Math.PI) d += Math.PI * 2;
       return a + d * t;
     },
-    distance2D(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); },
+    distance2D(ax, az, bx, bz) {
+      const dx = ax - bx, dz = az - bz;
+      return Math.sqrt(dx * dx + dz * dz);
+    },
     // `out` lets tight loops reuse a scratch object instead of allocating one
     // per segment. The default keeps the original allocating behaviour for
     // callers that hold on to the result.
@@ -103,14 +106,16 @@
       const dx = bx - ax, dz = bz - az;
       const l2 = dx * dx + dz * dz;
       if (l2 < 1e-6) {
-        o.dist = Math.hypot(px - ax, pz - az);
+        const qx0 = px - ax, qz0 = pz - az;
+        o.dist = Math.sqrt(qx0 * qx0 + qz0 * qz0);
         o.t = 0; o.x = ax; o.z = az; o.dx = 0; o.dz = 1;
         return o;
       }
       let t = ((px - ax) * dx + (pz - az) * dz) / l2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
       const x = ax + dx * t, z = az + dz * t;
-      o.dist = Math.hypot(px - x, pz - z);
+      const qx = px - x, qz = pz - z;
+      o.dist = Math.sqrt(qx * qx + qz * qz);
       o.t = t; o.x = x; o.z = z;
       const inv = 1 / Math.sqrt(l2);
       o.dx = dx * inv; o.dz = dz * inv;
@@ -167,15 +172,25 @@
       { x: -360, z: 278, w: 34 }
     ]
   };
-  const _riverScratch = { dist: 0, t: 0, x: 0, z: 0, dx: 0, dz: 0 };
+  // Exact point-to-river polyline clearance. Specialised inline loop avoids
+  // per-segment scratch objects/function-call overhead in the many terrain,
+  // water-mask and vegetation queries that call this hot path.
   function riverDepth(x, z) {
     let best = Infinity;
     const pts = CC.river.points;
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1];
-      const r = util.distanceToSegment(x, z, a.x, a.z, b.x, b.z, _riverScratch);
-      const w = util.lerp(a.w, b.w, r.t);
-      if (r.dist - w < best) best = r.dist - w;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const l2 = dx * dx + dz * dz;
+      let t;
+      if (l2 < 1e-6) t = 0;
+      else {
+        t = ((x - a.x) * dx + (z - a.z) * dz) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+      }
+      const qx = x - (a.x + dx * t), qz = z - (a.z + dz * t);
+      const gap = Math.sqrt(qx * qx + qz * qz) - (a.w + (b.w - a.w) * t);
+      if (gap < best) best = gap;
     }
     return best;
   }
@@ -186,15 +201,18 @@
   const _bridgeScratch = { dist: 0, t: 0, x: 0, z: 0, dx: 0, dz: 0 };
   function onBridge(x, z, margin) {
     const segs = CC.bridgeSegments || [];
+    if (!segs.length) return false;
+    const baseMargin = margin || 0;
     for (let i = 0; i < segs.length; i++) {
       const s = segs[i];
+      const lim = s.width * 0.5 + 4 + baseMargin;
+      const minX = (s.ax < s.bx ? s.ax : s.bx) - lim;
+      const maxX = (s.ax > s.bx ? s.ax : s.bx) + lim;
+      const minZ = (s.az < s.bz ? s.az : s.bz) - lim;
+      const maxZ = (s.az > s.bz ? s.az : s.bz) + lim;
+      if (x < minX || x > maxX || z < minZ || z > maxZ) continue;
       const r = util.distanceToSegment(x, z, s.ax, s.az, s.bx, s.bz, _bridgeScratch);
-      // Increase the effective bridge width detection margin so that
-      // positions on the bridge deck are reliably detected as "on bridge",
-      // even with slight coordinate mismatches between the segment and
-      // the actual bridge geometry.
-      const effectiveWidth = s.width * 0.5 + 4; // base half-width
-      if (r.dist <= effectiveWidth + (margin || 0)) return true;
+      if (r.dist <= lim) return true;
     }
     return false;
   }
@@ -1543,6 +1561,95 @@
       gates: [[-162, 40], [-216, 78], [-252, 142], [-200, 202], [-120, 255]]
     }
   ];
+
+  /* ---------- lightweight startup profiler ---------- */
+  // Records performance.now() phase markers during boot. The timings are
+  // always kept in CC.bootTimings (cheap array of a few dozen entries) so
+  // startup regressions are measurable without changing gameplay code.
+  CC.bootStart = CC.bootStart || (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  CC.bootMarks = CC.bootMarks || [];
+  CC.bootMark = function (name) {
+    const t = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    CC.bootMarks.push({ name: name, t: t });
+    return t;
+  };
+  CC.bootMarkStart = function (name) { CC.bootMark(name + ':start'); };
+  CC.bootMarkEnd = function (name) {
+    const t = CC.bootMark(name + ':end');
+    return t;
+  };
+  // Yield back to the browser so the loading UI can paint between world
+  // generation batches. requestAnimationFrame + timeout guarantees a paint
+  // even if a stage finished inside the current frame; the timeout race keeps
+  // boot from stalling in backgrounded/headless tabs.
+  CC.yieldToBrowser = function () {
+    return new Promise(function (resolve) {
+      let done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        resolve();
+      }
+      if (typeof requestAnimationFrame === 'function' && !document.hidden) {
+        requestAnimationFrame(function () { setTimeout(finish, 0); });
+        setTimeout(finish, 80);
+      } else {
+        setTimeout(finish, 0);
+      }
+    });
+  };
+  // Run a list of { name, run } startup stages. Synchronous wrapper keeps
+  // World.init()/Details.init() compatible for callers that expect a blocking
+  // build; async wrapper time-slices them to keep loading responsive.
+  CC.runStagesSync = function (stages) {
+    const mark = CC.bootMark;
+    for (let i = 0; i < stages.length; i++) {
+      const s = stages[i];
+      if (mark && s.name) mark(s.name + ':start');
+      s.run();
+      if (mark && s.name) mark(s.name + ':end');
+    }
+    return stages.length;
+  };
+  CC.runStagesAsync = async function (stages, opts) {
+    opts = opts || {};
+    const mark = CC.bootMark;
+    const budget = opts.budget == null ? 10 : opts.budget;
+    const total = stages.length;
+    let sliceStart = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    for (let i = 0; i < total; i++) {
+      const s = stages[i];
+      if (mark && s.name) mark(s.name + ':start');
+      await s.run();
+      if (mark && s.name) mark(s.name + ':end');
+      if (opts.onProgress) opts.onProgress(i + 1, total, s);
+      if (i === total - 1) break;
+      const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      if (now - sliceStart >= budget || s.yieldAfter) {
+        await CC.yieldToBrowser();
+        sliceStart = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+      }
+    }
+    return total;
+  };
+  CC.bootTimingSummary = function () {
+    const marks = CC.bootMarks || [];
+    const out = {};
+    const list = [];
+    let prev = CC.bootStart;
+    for (let i = 0; i < marks.length; i++) {
+      const m = marks[i];
+      const dur = +(m.t - prev).toFixed(1);
+      const sinceStart = +(m.t - CC.bootStart).toFixed(1);
+      list.push({ name: m.name, delta: dur, at: sinceStart });
+      if (out[m.name] == null) out[m.name] = sinceStart;
+      prev = m.t;
+    }
+    out.marks = list;
+    out.total = marks.length ? +(marks[marks.length - 1].t - CC.bootStart).toFixed(1) : 0;
+    CC.bootTimings = out;
+    return out;
+  };
 
   /* ---------- scenery clearance helpers ---------- */
   // Painted pavement footprints live in CC._pavedRects; tagged flat pavement

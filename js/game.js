@@ -2232,15 +2232,38 @@
   }
 
   /* ---------- scene ---------- */
-  function initScene() {
+  function setLoadingProgress(percent, label) {
+    const p = Math.max(0, Math.min(100, Number(percent) || 0));
+    const fill = document.getElementById('splashProgressFill');
+    if (fill) fill.style.width = p.toFixed(1) + '%';
+    const bar = document.getElementById('splashProgress');
+    if (bar && bar.setAttribute) bar.setAttribute('aria-valuenow', String(Math.round(p)));
+    const status = document.getElementById('splashStatusText');
+    if (status && !Game.started) {
+      const splash = document.getElementById('splash');
+      if (!(splash && splash.classList.contains('townReady'))) {
+        status.textContent = label || ('loading ' + Math.round(p) + '%');
+      }
+    }
+  }
+
+  async function initScene() {
     const mark = function (name) {
       CC.bootStage = name;
       document.documentElement.setAttribute('data-boot-stage', name);
+      if (CC.bootMark) CC.bootMark(name);
     };
+    if (CC.bootMark) CC.bootMark('initScene:begin');
     mark('scene/renderer');
     // MSAA is very expensive on software/low-end GPUs and this world is mostly
     // flat-shaded; a slightly lower pixel ratio is a much better trade.
     const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    // Shader error-log reflection is a development diagnostic; skipping it
+    // in normal play removes a large synchronous startup cost. Append
+    // ?shaderdebug to re-enable Three's detailed shader logs when developing.
+    if (!/[?&]shaderdebug/.test(location.search) && renderer.debug) {
+      renderer.debug.checkShaderErrors = false;
+    }
     // Software GPUs cannot push the baked 3k-triangle house meshes at a usable
     // frame rate. Detect them up front so World builds the cheap procedural
     // homes instead, and start the whole scene at the low detail tier.
@@ -2270,6 +2293,7 @@
     renderer.toneMappingExposure = 1.08;
     document.getElementById('game').appendChild(renderer.domElement);
     Game.renderer = renderer;
+    if (CC.bootMark) CC.bootMark('scene/renderer:created');
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(C.COLORS.skyTop);
@@ -2300,9 +2324,32 @@
 
     mark('scene/world');
     if (CC.Drawbridges) CC.Drawbridges.init();
-    CC.World.init(scene);
+    if (CC.World.initAsync) {
+      await CC.World.initAsync(scene, {
+        budget: 10,
+        onProgress: function (done, total, stage) {
+          const pct = 14 + (done / Math.max(1, total)) * 64;
+          const name = (stage && stage.name) || '';
+          let label = 'building world';
+          if (name.indexOf('details:businesses') === 0 || name.indexOf('details:communityServices') === 0) label = 'building town';
+          else if (name.indexOf('ne:') === 0) label = 'growing wilderness';
+          else if (name.indexOf('grass') >= 0) label = 'growing grass';
+          else if (name.indexOf('refinery') >= 0) label = 'building refinery';
+          else if (name.indexOf('details:') === 0) label = 'dressing town';
+          setLoadingProgress(pct, label + ' ' + Math.round(pct) + '%');
+        }
+      });
+    } else {
+      CC.World.init(scene);
+    }
+    if (CC.yieldToBrowser) await CC.yieldToBrowser();
+    setLoadingProgress(79, 'building environment 79%');
     mark('scene/environment');
+    if (CC.bootMark) CC.bootMark('environment:build:begin');
     CC.EnvironmentManager.build();
+    if (CC.bootMark) CC.bootMark('environment:build:end');
+    if (CC.yieldToBrowser) await CC.yieldToBrowser();
+    setLoadingProgress(82, 'batching scenery 82%');
     mark('scene/batching');
     CC.StaticBatcher.run(scene);
 
@@ -2319,6 +2366,8 @@
       heading = Math.atan2(start.dx, start.dz);
     }
 
+    if (CC.yieldToBrowser) await CC.yieldToBrowser();
+    setLoadingProgress(86, 'spawning vehicles 86%');
     mark('scene/vehicles');
     CC.vehicleOrder.forEach(function (key, i) {
       let v;
@@ -2354,14 +2403,20 @@
       CC.AssetLoader.updateBatches(Game.vehicles[Game.activeKey].pos, 1, 420);
     }
 
+    if (CC.yieldToBrowser) await CC.yieldToBrowser();
+    setLoadingProgress(89, 'populating town 89%');
     mark('scene/npcs');
     CC.NPCSystem.init(scene);
     if (CC.AnimalSystem) CC.AnimalSystem.init(scene);
     if (CC.FishSystem) CC.FishSystem.init(scene);
     if (CC.UFOSystem) CC.UFOSystem.init(scene);
     if (CC.TeenGangSystem) CC.TeenGangSystem.init(scene);
+    if (CC.yieldToBrowser) await CC.yieldToBrowser();
+    setLoadingProgress(91, 'opening interiors 91%');
     mark('scene/interior');
     CC.InteriorSystem.init();
+    if (CC.yieldToBrowser) await CC.yieldToBrowser();
+    setLoadingProgress(93, 'starting services 93%');
     mark('scene/crime');
     CC.CrimeSystem.init();
     if (CC.DeliverySystem) CC.DeliverySystem.init(scene);
@@ -2401,14 +2456,24 @@
       // compileAsync finishes chunked across splash frames; the warm group
       // is only removed/disposed once both passes have settled.
       const warmPromises = [];
+      let warmPass = 0;
       const compileWarm = function () {
+        warmPass++;
+        if (CC.bootMark) CC.bootMark('scene/compile' + warmPass + ':start');
         if (renderer.compileAsync) {
-          warmPromises.push(renderer.compileAsync(scene, camera).catch(function () {}));
+          const pr = renderer.compileAsync(scene, camera).catch(function () {}).then(function () {
+            if (CC.bootMark) CC.bootMark('scene/compile' + warmPass + ':end');
+          });
+          warmPromises.push(pr);
         } else if (renderer.compile) {
           renderer.compile(scene, camera);
+          if (CC.bootMark) CC.bootMark('scene/compile' + warmPass + ':end');
         }
       };
       compileWarm();
+      // Let the loading UI paint between the two compile passes.
+      if (CC.yieldToBrowser) await CC.yieldToBrowser();
+      setLoadingProgress(96, 'compiling shaders 96%');
       // Second pass with the distance-gated site lights hidden, so the
       // reduced point-light-count program variants are also compiled now
       // (Details gates Walmart/chapel lights by distance at runtime).
@@ -2430,7 +2495,7 @@
         warm.traverse(function (o) { if (o.material && o.material.isLineBasicMaterial) o.material.dispose(); });
       };
       if (warmPromises.length && typeof Promise !== 'undefined' && Promise.allSettled) {
-        Promise.allSettled(warmPromises).then(cleanupWarm, cleanupWarm);
+        await Promise.allSettled(warmPromises).then(cleanupWarm, cleanupWarm);
       } else {
         cleanupWarm();
       }
@@ -4247,13 +4312,33 @@
   // simulation and WebGL render loop behind it makes slow/software GL machines
   // look hung before START is even clickable, so draw one static follow-camera
   // frame and leave the splash responsive until the player begins.
+  let _firstRenderTimed = false;
   function renderSplashFrame() {
     if (!Game.renderer || !Game.vehicles[Game.activeKey]) return;
+    const first = !_firstRenderTimed;
+    if (first && CC.bootMark) CC.bootMark('first-frame:start');
     Game.updateCamera(0, Game.vehicles[Game.activeKey], {}, true);
     Game.renderer.render(Game.scene, Game.camera);
     splashFramePending = false;
+    if (first) {
+      _firstRenderTimed = true;
+      if (CC.bootMark) CC.bootMark('first-frame:end');
+      if (CC.bootTimingSummary) {
+        const summary = CC.bootTimingSummary();
+        if (window.console && window.console.info && /[?&](profile|bootprofile)/.test(location.search)) {
+          console.info('[boot] total ' + summary.total + ' ms', summary.marks);
+        }
+      }
+    }
   }
   Game.invalidateSplashFrame = function () { splashFramePending = true; };
+  Game._firstFrameRendered = false;
+  Game.renderFirstFrame = function () {
+    if (Game._firstFrameRendered) return;
+    if (!Game.renderer || !Game.vehicles[Game.activeKey]) return;
+    Game._firstFrameRendered = true;
+    renderSplashFrame();
+  };
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -4537,6 +4622,7 @@
     const stage = function (name) {
       CC.bootStage = name;
       document.documentElement.setAttribute('data-boot-stage', name);
+      if (CC.bootMark) CC.bootMark('boot:' + name);
       const status = $('splashStatusText');
       const splash = $('splash');
       if (status && !Game.started && !(splash && splash.classList.contains('townReady'))) status.textContent = 'loading';
@@ -4559,16 +4645,28 @@
       if (!CC.Game || !CC.Game.started) fail(e.reason || e);
     });
     try {
+      setLoadingProgress(2, 'loading input 2%');
       stage('input');
       bindInput();
       CC.Gamepad.init();
+      setLoadingProgress(5, 'loading map 5%');
       stage('map');
+      if (CC.bootMark) CC.bootMark('map:load:start');
       let usingImage = await CC.ImageMap.load(CC.imageMapDef.src);
-      if (usingImage) usingImage = CC.ImageMap.apply();
+      if (CC.bootMark) CC.bootMark('map:load:end');
+      setLoadingProgress(11, 'preparing map 11%');
+      if (usingImage) {
+        if (CC.bootMark) CC.bootMark('map:apply:start');
+        usingImage = CC.ImageMap.apply();
+        if (CC.bootMark) CC.bootMark('map:apply:end');
+      }
       const loading = $('loading');
       if (loading) loading.classList.add('hidden');
+      setLoadingProgress(14, 'building world 14%');
       stage('scene');
-      initScene();
+      if (CC.bootMark) CC.bootMark('initScene:call');
+      await initScene();
+      if (CC.bootMark) CC.bootMark('initScene:returned');
       stage('hud');
       updateVehicleHud();
       let bootMessage;
@@ -4581,11 +4679,29 @@
       }
       Game.bootMessage = bootMessage;
 
+      // Draw the first rendered frame while the loading overlay is still
+      // visible (this is where WebGL uniform/buffer initialization happens),
+      // so the start button never appears before a frame is actually ready.
+      setLoadingProgress(97, 'preparing first frame 97%');
+      if (CC.yieldToBrowser) await CC.yieldToBrowser();
+      Game.renderFirstFrame();
+      // Wait for the browser to actually present that first WebGL frame
+      // (software GL can still finish compositing after render() returns)
+      // before revealing the start button / marking the game ready.
+      if (typeof requestAnimationFrame === 'function') {
+        await new Promise(function (resolve) {
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () { resolve(); });
+          });
+        });
+      }
+      setLoadingProgress(100, 'ready');
+      splashFramePending = false;
+
       // Check for autostart from cutscene - show loading spinner, then start
       var urlParams = new URLSearchParams(window.location.search);
       if (urlParams.has('autostart')) {
         stage('autostart');
-        splashFramePending = true;
         requestAnimationFrame(frame);
         // Show loading spinner (skip X-Enter when coming from cutscene)
         const splash = $('splash');
@@ -4621,8 +4737,20 @@
         }
         setSplashReady(true);
         updateSplashFocus();
+        // Let the browser paint the splash->ready transition (including the
+        // backdrop filter over the WebGL frame) before declaring ready, so
+        // the start button never appears before the page is responsive.
+        if (typeof requestAnimationFrame === 'function') {
+          await new Promise(function (resolve) {
+            requestAnimationFrame(function () {
+              requestAnimationFrame(function () { resolve(); });
+            });
+          });
+        }
+        setLoadingProgress(100, 'ready');
         stage('ready');
-        splashFramePending = true;
+        if (CC.bootTimingSummary) CC.bootTimingSummary();
+        splashFramePending = false;
         requestAnimationFrame(frame);
       }
     } catch (err) {
