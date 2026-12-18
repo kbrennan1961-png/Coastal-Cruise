@@ -2,19 +2,39 @@
 /* Headless browser smoke test: boots the game, runs a few seconds of frames,
    and reports console errors, WebGL warnings and basic runtime state. */
 const path = require('path');
+const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { chromium } = require('playwright');
 
+// Playwright's own browser download may be missing on unsupported distros;
+// fall back to any full Chromium build already in the shared Playwright cache.
+function cachedChromium() {
+  const dir = path.join(process.env.HOME || process.env.USERPROFILE || '', '.cache', 'ms-playwright');
+  try {
+    const cands = fs.readdirSync(dir)
+      .filter(n => /^chromium-\d+$/.test(n))
+      .map(n => path.join(dir, n, 'chrome-linux64', 'chrome'))
+      .filter(p => fs.existsSync(p))
+      .sort();
+    return cands.length ? cands[cands.length - 1] : null;
+  } catch (e) { return null; }
+}
+
 (async () => {
-  const browser = await chromium.launch({
-    headless: true,
-    args: [
-      '--enable-unsafe-swiftshader',
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--autoplay-policy=no-user-gesture-required'
-    ]
-  });
+  const launchArgs = [
+    '--enable-unsafe-swiftshader',
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--autoplay-policy=no-user-gesture-required'
+  ];
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: launchArgs });
+  } catch (err) {
+    const exe = cachedChromium();
+    if (!exe) throw err;
+    browser = await chromium.launch({ headless: true, executablePath: exe, args: launchArgs });
+  }
   const context = await browser.newContext({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
   const errors = [], warnings = [];

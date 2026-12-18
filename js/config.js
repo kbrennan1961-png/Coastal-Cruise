@@ -185,7 +185,12 @@
     for (let i = 0; i < segs.length; i++) {
       const s = segs[i];
       const r = util.distanceToSegment(x, z, s.ax, s.az, s.bx, s.bz, _bridgeScratch);
-      if (r.dist <= s.width * 0.5 + (margin || 0)) return true;
+      // Increase the effective bridge width detection margin so that
+      // positions on the bridge deck are reliably detected as "on bridge",
+      // even with slight coordinate mismatches between the segment and
+      // the actual bridge geometry.
+      const effectiveWidth = s.width * 0.5 + 4; // base half-width
+      if (r.dist <= effectiveWidth + (margin || 0)) return true;
     }
     return false;
   }
@@ -458,6 +463,24 @@
         });
       });
     });
+    // Fixed crossings declared by expansion content (e.g. the high harbor
+    // bridge at Playback FM): appended after the river scan and resolved by
+    // road name, so they survive every buildRoadSegments() rebuild and are
+    // skipped entirely when their road is not in the active set.
+    (CC.extraBridgeSpans || []).forEach(function (spec) {
+      const ri = (CC.roadDefs || []).findIndex(function (r) { return r && r.name === spec.roadName; });
+      if (ri < 0) return;
+      const road = CC.roadDefs[ri];
+      const a = road.points[0], b = road.points[road.points.length - 1];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!isFinite(len) || len < 8) return;
+      spans.push(Object.assign({}, spec, {
+        ax: a[0], az: a[1], bx: b[0], bz: b[1],
+        width: spec.width || road.width, type: road.type, roadIndex: ri,
+        fixed: true
+      }));
+    });
+
     spans.forEach(function (s) {
       const road = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || {};
       if (road.name === 'North Cross') {
@@ -483,13 +506,14 @@
   };
 
   // River crossings are drawbridges except the northernmost North Cross
-  // bridge, which stays fixed so ships do not travel to the top of the map.
+  // bridge, which stays fixed so ships do not travel to the top of the map,
+  // and content-declared fixed spans (the high harbor bridge).
   CC.markDrawbridges = function () {
     const spans = CC.bridgeSegments || [];
     spans.forEach(function (s) { s.drawbridge = false; s.drawbridgeIndex = -1; });
     const draw = spans.filter(function (s) {
       const road = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || {};
-      return road.name !== 'North Cross';
+      return road.name !== 'North Cross' && !s.fixed;
     }).sort(function (a, b) {
       return ((a.ax + a.bx) - (b.ax + b.bx)) * 0.5;
     });
@@ -906,7 +930,7 @@
   // work when index.html is double-clicked from file://. Missing files simply
   // leave the original splash/card flow in place.
   CC.mediaDef = {
-    splashImage: 'media/splash.png',
+    splashImage: 'media/beacon.jpg',
     introVideos: ['media/intro.webm', 'media/intro.mp4']
   };
 
@@ -1142,8 +1166,10 @@
   // verge from being lifted into the air beside an elevated crossing.
   const _bridgeLiftScratch = { dist: 0, t: 0, x: 0, z: 0, dx: 0, dz: 0 };
   CC.bridgeLateral = function (span, dist) {
-    const deckEdge = span.width * 0.5 + 0.45;
-    const outer = deckEdge + 0.75;
+    // Arch spans carry wide hill-road ribbons (road half-width + 0.9 m of
+    // paved verge), so their full-lift zone is wider than a river bridge's.
+    const deckEdge = span.width * 0.5 + (span.arch ? 1.35 : 0.45);
+    const outer = deckEdge + (span.arch ? 0.4 : 0.75);
     if (dist <= deckEdge) return 1;
     if (dist >= outer) return 0;
     return 1 - util.smoothstep(deckEdge, outer, dist);
@@ -1185,6 +1211,29 @@
           ? Math.max(ground + 1.2, -4.2)
           : deck;
         lift = Math.max(0, deckY - ground) * weight;
+      } else if (s.arch) {
+        // Content-declared fixed harbor crossing: the deck follows an
+        // absolute arch profile - bank level at the ramp ends rising to a
+        // fixed high navigation channel. Anchored to the declared bank
+        // height (not the local ground, which dives to the seabed under
+        // the side spans), the roadway never dips under the harbor.
+        const deckY = s.deckY != null ? s.deckY : deck;
+        const bankY = s.bankY != null ? s.bankY : 1.5;
+        const reach = s.approachReach || CC.BRIDGE.approachLength || 46;
+        const ws = s.waterStart == null ? 0 : s.waterStart;
+        const we = s.waterEnd == null ? len : s.waterEnd;
+        let influence = 1;
+        if (along < ws) {
+          influence = ws > 0.5
+            ? util.smoothstep(ws - Math.min(reach, ws), ws, along) : 1;
+        } else if (along > we) {
+          influence = len - we > 0.5
+            ? util.smoothstep(we + Math.min(reach, len - we), we, along) : 1;
+        }
+        weight = influence * lateral;
+        if (weight <= 0) continue;
+        const archY = bankY + (deckY - bankY) * weight;
+        lift = Math.max(0, archY - ground);
       } else {
         const reach = CC.BRIDGE.approachLength || 46;
         const ws = s.waterStart == null ? 0 : s.waterStart;

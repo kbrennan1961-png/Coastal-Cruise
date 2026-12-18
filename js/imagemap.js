@@ -729,7 +729,17 @@
               if (bridge && classes[i] === CLS.WATER) bridges[i] = 1;
               mask[i] = 1;
               if (!bridge) classes[i] = CLS.ROAD;
-              rgba[p] = 20; rgba[p + 1] = 20; rgba[p + 2] = 20;
+              if (road.causewayTex) {
+                // Expanded roads wear the causeway surface: keep a gravel
+                // underlay so no black asphalt of the old road shows past
+                // the ribbon edges.
+                rgba[p] = 152; rgba[p + 1] = 138; rgba[p + 2] = 112;
+              } else {
+                // Worn grey asphalt underlay (was near-black), with subtle
+                // aggregate noise so edges match the textured ribbon.
+                const gv = 84 + Math.floor(noise2(x, y) * 22 + noise2(x >> 1, y >> 1) * 10);
+                rgba[p] = gv; rgba[p + 1] = gv + 2; rgba[p + 2] = gv + 5;
+              }
             }
           }
         }

@@ -924,6 +924,7 @@ html, body {
 .splash.splashReady::before {
   background: linear-gradient(180deg, rgba(5,14,20,0.18), rgba(5,14,20,0.34));
 }
+.splash.splashLoading::before { display: none !important; }
 .splash.splashGone { opacity: 0; visibility: hidden; pointer-events: none; }
 .splash.splashGone .splashStartArea,
 .splash.splashGone #startBtn { display: none !important; }
@@ -1113,40 +1114,37 @@ html, body {
 }
 /* Loading state: spinner visible, X-Enter hidden */
 .splash.splashLoading .splashStartArea { display: none !important; }
-.splash.splashLoading #startBtn { display: none !important; }
+/* Show start button during loading splash */
+.splash.splashLoading #startBtn { display: inline-block !important; }
+/* Position splash content at bottom with background image */
 .splash.splashLoading .splashStatus {
   display: flex !important;
   position: absolute !important;
-  top: 50% !important;
+  bottom: 30px !important;
   left: 50% !important;
-  transform: translate(-50%, -50%) !important;
+  transform: translateX(-50%) !important;
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
   gap: 8px !important;
+  color: #ffffff !important;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8) !important;
+  background: rgba(0, 0, 0, 0.4) !important;
+  padding: 8px 16px !important;
+  border-radius: 20px !important;
 }
-.splash.splashLoading .splashSpinner { display: flex !important; }
 .splash.splashLoading .splashStatusText {
   font-size: 14px !important;
   letter-spacing: 0.18em !important;
   color: #ffffff !important;
 }
+.splash.splashLoading .splashSpinner { display: flex !important; }
+.splash.splashLoading #startBtn { display: inline-block !important; }
 #splashStatusText { text-transform: none; align-self: flex-end; font-style: italic; }
 .splashKeys { margin-top: 7px; font-size: 11px; opacity: 0.6; }
 .splashKeys b { color: #ffd166; }
 .splash.splashArt { background-size: cover; background-position: center; }
 /* splashArt no longer uses a card */
-
-/* intro cutscene iframe */
-#introIframe {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  border: none;
-  background: #05090c;
-  z-index: 55;
-}
 
 /* optional user-supplied loading video sits behind the splash card */
 .loadingVideo {

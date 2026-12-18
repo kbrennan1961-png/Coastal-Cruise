@@ -1257,27 +1257,17 @@ var elapsed = 0;
 var finished = false;
 var replayRequested = false;
 var captureMode = false;
-var overlayShown = false;
-var startOverlay = document.createElement('div');
-startOverlay.style.cssText = 'position:fixed;bottom:48px;right:24px;display:none;align-items:center;gap:12px;pointer-events:auto;z-index:1000;';
 
-// X button - white X in blue circle
-var xSpan = document.createElement('span');
-xSpan.style.cssText = 'width:48px;height:48px;border-radius:50%;background:#003791;border:2px solid #000000;color:#ffffff;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:900;cursor:pointer;';
-xSpan.textContent = 'X';
-xSpan.tabIndex = -1;
-xSpan.addEventListener('click', startGame);
-startOverlay.appendChild(xSpan);
+// Auto-start when cutscene finishes (no manual start button)
+var checkFinished = null;
+var started = false;
 
-// Enter button - italic text
-var enterLabel = document.createElement('button');
-enterLabel.style.cssText = 'padding:8px 16px;font-size:16px;font-family:"Courier New",monospace;font-weight:700;color:#ffffff;background:transparent;border:2px solid #ffffff;cursor:pointer;display:flex;align-items:center;gap:6px;';
-enterLabel.innerHTML = '<span style="font-style:italic">Enter</span>';
-enterLabel.tabIndex = 0;
-enterLabel.addEventListener('click', startGame);
-startOverlay.appendChild(enterLabel);
-
-document.body.appendChild(startOverlay);
+function checkAndStart() {
+  if (finished && !started) {
+    started = true;
+    startGame();
+  }
+}
 
 var gamepadCheckInterval = null;
 
@@ -1410,11 +1400,8 @@ function frame() {
     if (elapsed >= CLIP_DURATION) {
       elapsed = CLIP_DURATION;
       finished = true;
-      // Show overlay when cutscene finishes
-      if (!overlayShown && startOverlay) {
-        overlayShown = true;
-        startOverlay.style.display = 'flex';
-      }
+      // Auto-start the game when cutscene finishes
+      checkAndStart();
     }
     var tn = elapsed / CLIP_DURATION;
     updateCamera(tn);
@@ -1448,19 +1435,19 @@ function $(id) { return document.getElementById(id); }
 
 /* Start the game (navigate to main game page). */
 function startGame() {
-  // Hide the overlay and clean up event listeners
-  hideStartOverlay();
-
+  if (started) return;
+  started = true;
+  // Remove the title element
+  if (titleEl) titleEl.style.opacity = '0';
   if (window.parent !== window) {
     // Embedded: let the parent start the already-loaded game in place.
-    // Redirecting caused a second full boot after the cutscene.
     window.parent.postMessage({ type: 'cutsceneFinished' }, '*');
   } else {
     window.location.href = 'index.html?start=1&autostart=1';
   }
 }
 
-/* Replay the cutscene (but not after finished when X is pressed). */
+/* Replay the cutscene (any key/click before finished). */
 function replay() {
   replayRequested = true;
   batteryLowShown = false;
@@ -1486,19 +1473,6 @@ window.addEventListener('pointerdown', function(e) {
     replay();
   }
 });
-
-function hideStartOverlay() {
-  if (startOverlay) {
-    startOverlay.style.display = 'none';
-    if (startOverlay.keyHandler) {
-      window.removeEventListener('keydown', startOverlay.keyHandler);
-    }
-    if (startOverlay.gamepadCheck) {
-      clearInterval(startOverlay.gamepadCheck);
-      startOverlay.gamepadCheck = null;
-    }
-  }
-}
 
 // Tiny read-only hook for smoke tests / debugging; harmless at runtime.
 window.__harborIntro = {

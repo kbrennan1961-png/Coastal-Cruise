@@ -379,8 +379,7 @@
     // Reflect the runtime NE expansion map state: NE.prepare() applies the
     // plateau/terrace/garage-road height carves to CC.heightAt (used by the
     // 3D preview), and the carved garage road is adopted as an editor road
-    // (once saved via Apply, the game skips its runtime duplicate). The
-    // radio bridge centreline is kept as a dashed reference overlay.
+    // (once saved via Apply, the game skips its runtime duplicate).
     try {
       if (CC.NortheastExpansion && CC.NortheastExpansion.prepare) CC.NortheastExpansion.prepare();
       var ne = CC.NortheastExpansion;
@@ -391,7 +390,6 @@
           points: ne.garageRoad.map(function (p) { return [p.x, p.z]; })
         });
       }
-      state._neBridge = [[158, -636], [176, -645], [188, -648], [228, -661], [305, -615], [382, -566], [398, -558]];
     } catch (err) { /* NE reflection is best-effort */ }
     state.buildings = clone(patch && Array.isArray(patch.buildings) ? patch.buildings : baked.buildings);
     state.landmarks = clone(patch && Array.isArray(patch.landmarks) ? patch.landmarks : baked.landmarks);
@@ -620,30 +618,6 @@
         ctx.textAlign = 'left';
       }
     });
-    // Reference overlay: runtime radio bridge centreline (not an editable
-    // road; the deck itself is built by the NE expansion at runtime).
-    if (state._neBridge && state._neBridge.length) {
-      ctx.save();
-      ctx.beginPath();
-      state._neBridge.forEach(function (p, i) {
-        const s = worldToScreen(p[0], p[1]);
-        if (i === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y);
-      });
-      ctx.strokeStyle = 'rgba(255,205,90,0.95)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([7, 5]);
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.font = '10px Arial';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255,230,170,0.95)';
-      const midB = state._neBridge[Math.floor(state._neBridge.length / 2)];
-      const ms = worldToScreen(midB[0], midB[1]);
-      ctx.fillText('RADIO BRIDGE (runtime)', ms.x, ms.y - 8);
-      ctx.restore();
-    }
   }
 
   function assetColor(a, kind) {

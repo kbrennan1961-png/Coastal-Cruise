@@ -1073,6 +1073,10 @@
   // If no loading video is provided, just show the loading spinner with music.
   function applySplashMedia() {
     const splash = $('splash');
+    const splashImg = CC.mediaDef && CC.mediaDef.splashImage;
+    if (splash && splashImg) {
+      splash.style.background = "url('" + splashImg + "') center/cover no-repeat";
+    }
     splashVideoEnded = false;
     if (splash) splash.classList.remove('splashVideoEnded');
     updateSplashStartControls();

@@ -390,24 +390,72 @@
     return dirtRoadMat;
   }
 
+  // Filleted render path for a road: sharp polyline corners are replaced
+  // with tangent circular arcs (radius ~1.6x half-width) so the ribbon, its
+  // painted lines and the guardrails all follow one smooth contour and never
+  // fold back over themselves at kinks. Cached per road.
+  function roadFilletPath(road) {
+    if (road._filletPath) return road._filletPath;
+    // Build the path, then publish it so markings/props can follow the same
+    // smooth contour as the pavement ribbon.
+    const source = road.points;
+    const path = [];
+    const filletR = Math.max((road.width || 10) * 0.5 * 1.6, 2.5);
+    for (let i = 0; i < source.length; i++) {
+      if (i === 0 || i === source.length - 1) { path.push(source[i]); continue; }
+      const a = source[i - 1], b = source[i], c = source[i + 1];
+      let d1x = b[0] - a[0], d1z = b[1] - a[1];
+      let d2x = c[0] - b[0], d2z = c[1] - b[1];
+      const l1 = Math.hypot(d1x, d1z), l2 = Math.hypot(d2x, d2z);
+      if (l1 < 1e-6 || l2 < 1e-6) { path.push(b); continue; }
+      d1x /= l1; d1z /= l1; d2x /= l2; d2z /= l2;
+      const turn = Math.acos(Math.max(-1, Math.min(1, d1x * d2x + d1z * d2z)));
+      if (turn < 0.12) { path.push(b); continue; }
+      const tanH = Math.tan(turn / 2);
+      const trim = Math.min(filletR * tanH, l1 * 0.45, l2 * 0.45);
+      const R = trim / tanH;
+      let bx = -d1x + d2x, bz = -d1z + d2z;
+      const bl = Math.hypot(bx, bz) || 1;
+      bx /= bl; bz /= bl;
+      const cd = R / Math.cos(turn / 2);
+      const cx = b[0] + bx * cd, cz = b[1] + bz * cd;
+      const ix = b[0] - d1x * trim, iz = b[1] - d1z * trim;
+      const ox = b[0] + d2x * trim, oz = b[1] + d2z * trim;
+      const a0 = Math.atan2(iz - cz, ix - cx);
+      const a1 = Math.atan2(oz - cz, ox - cx);
+      let da = a1 - a0;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      const K = 6;
+      for (let k = 0; k <= K; k++) {
+        const ang = a0 + da * (k / K);
+        path.push([cx + R * Math.cos(ang), cz + R * Math.sin(ang)]);
+      }
+    }
+    road._filletPath = path;
+    return path;
+  }
+  // Shared with the markings/props code in details.js.
+  CC.roadFilletPath = roadFilletPath;
+
   function ribbonGeometry(road, halfWidth, lift) {
     // Sample every few metres instead of only at control points. Without this
     // the elevated bridge ramps would be a single long straight triangle and
     // the visible deck would not match the drivable height.
-    const source = road.points;
+    const path = roadFilletPath(road);
     const pts = [];
     // Hill roads in the expansions get 1 m sampling so the pavement edges
     // stay smooth through bends instead of saw-toothing at 2 m chords.
     const stepLen = road._hillExpansion ? 1 : 2;
-    for (let i = 0; i < source.length - 1; i++) {
-      const a = source[i], b = source[i + 1];
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1];
       const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / stepLen));
       for (let k = 0; k < steps; k++) {
         const t = k / steps;
         pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
       }
     }
-    pts.push(source[source.length - 1]);
+    pts.push(path[path.length - 1]);
     const verts = [], indices = [], uvs = [];
     let running = 0;
     // Hill roads get a 5-column cross-section, every vertex draped on the
@@ -415,11 +463,15 @@
     // through at crests/bends (green poke-through); per-vertex draping with
     // centre rows keeps the pavement glued to the visible surface.
     const cols = road._hillExpansion ? [1, 0.8, 0.6, 0.4, 0.2, 0, -0.2, -0.4, -0.6, -0.8, -1] : [1, -1];
+    // Expanded-section roads are level across: the whole cross-section
+    // takes the centreline grade (the terrain is carved to match), so the
+    // carriageway never tilts sideways on a hill slope.
+    const levelAcross = !!road._levelAcross;
     const baseAt = function (x, z) {
       let base = CC.roadSurfaceHeightAt
         ? CC.roadSurfaceHeightAt(x, z, road)
         : (CC.groundHeightAt ? CC.groundHeightAt(x, z) : CC.heightAt(x, z)) +
-          CC.bridgeLiftAt(x, z);
+          CC.bridgeLiftAt(x, z, CC.groundHeightAt ? CC.groundHeightAt(x, z) : 0);
       if (CC.meshGroundHeightAt && !(CC.inUnderpassZone && CC.inUnderpassZone(x, z))) {
         const mg = CC.meshGroundHeightAt(x, z);
         if (mg != null) base = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
@@ -435,11 +487,24 @@
       dx /= len; dz /= len;
       const nx = dz, nz = -dx;
       if (i > 0) running += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
+      // Level across: take the highest terrain sample across the pavement so
+      // the flat ribbon always sits above the (5 m-meshed) ground and the
+      // pavement never fragments against the hillside.
+      const rowBase = levelAcross ? (function () {
+        const lvlHalf = (road.width || 10) * 0.5 + 0.9;
+        let m = baseAt(p[0], p[1]);
+        for (let q = 0; q < 6; q++) {
+          const ofs = [-1, -0.6, -0.25, 0.25, 0.6, 1][q] * lvlHalf;
+          const h = baseAt(p[0] + nx * ofs, p[1] + nz * ofs);
+          if (h > m) m = h;
+        }
+        return m + lift;
+      })() : 0;
       for (let c = 0; c < cols.length; c++) {
         const frac = cols[c];
         const vx = p[0] + nx * halfWidth * frac;
         const vz = p[1] + nz * halfWidth * frac;
-        verts.push(vx, baseAt(vx, vz) + lift, vz);
+        verts.push(vx, levelAcross ? rowBase : baseAt(vx, vz) + lift, vz);
         uvs.push((1 - frac) / 2, running / 8);
       }
       if (i < pts.length - 1) {
@@ -491,14 +556,36 @@
       // Guardrails only where they are asked for: roads through the hills
       // of the north/east expansions (outside ASSET_WORLD with real relief).
       if (!road._hillExpansion) return;
+      // Bridge roads carry their own span rails; verge posts beside a high
+      // deck would float over the water.
+      if (road.noGuardrails) return;
+      // Follow the same filleted contour as the pavement ribbon so the rail
+      // sweeps around bends instead of folding back on itself at corners.
+      const path = roadFilletPath(road);
       const step = 4;
+      const gpts = [];
+      for (let i = 0; i < path.length - 1; i++) {
+        const a = path[i], b = path[i + 1];
+        const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const n = Math.max(1, Math.round(segLen / step));
+        for (let k = 0; k < n; k++) {
+          const t = k / n;
+          gpts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      gpts.push(path[path.length - 1]);
+      const grad = gpts.map(function (pt, i) {
+        const a = gpts[Math.max(0, i - 1)], b = gpts[Math.min(gpts.length - 1, i + 1)];
+        const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+        return [dx / l, dz / l];
+      });
       for (const side of [-1, 1]) {
         let prev = null;
-        for (let s = 0; s <= road._length; s += step) {
-          const p = CC.sampleRoad(road, s, smp);
-          const nx = p.dz * side, nz = -p.dx * side;
-          const ex = p.x + nx * (road.width * 0.5 + 1.1);
-          const ez = p.z + nz * (road.width * 0.5 + 1.1);
+        for (let i = 0; i < gpts.length; i++) {
+          const p = gpts[i], tg = grad[i];
+          const nx = tg[1] * side, nz = -tg[0] * side;
+          const ex = p[0] + nx * (road.width * 0.5 + 1.1);
+          const ez = p[1] + nz * (road.width * 0.5 + 1.1);
           if (nearOtherRoad(ex, ez, road._index)) { prev = null; continue; }
           const post = { x: ex, y: edgeY(ex, ez, road), z: ez };
           posts.push(post);
@@ -556,8 +643,28 @@
     const boardMat = getMat('board', C.COLORS.boardwalk);
     const concrete = CC.TextureGenerator ? CC.TextureGenerator.concrete() : null;
     const shoulderMat = World.imageMode
-      ? getMat('shoulderDark', 0x242424, { map: concrete })
+      ? getMat('shoulderDark', 0x707376, { map: concrete })
       : getMat('shoulder', 0xa99a78, { map: concrete });
+    // North-expansion roads flagged in the map patch wear the same surface
+    // as the coastal causeway deck: gravel grain, packed tyre tracks and
+    // solid yellow shoulder lines, no centreline paint.
+    let causewayMat = null;
+    if (CC.causewayRoadTexture) {
+      causewayMat = getMat('causewayRoadTex', 0xffffff, {
+        map: CC.causewayRoadTexture(), side: THREE.DoubleSide
+      });
+      causewayMat.polygonOffset = true;
+      causewayMat.polygonOffsetFactor = -2;
+      causewayMat.polygonOffsetUnits = -2;
+    }
+    // Causeway-textured roads carry a gravel skirt instead of the dark
+    // asphalt shoulder strip.
+    let causewaySkirtMat = null;
+    if (CC.causewaySkirtTexture) {
+      causewaySkirtMat = getMat('causewaySkirt', 0xffffff, {
+        map: CC.causewaySkirtTexture(), side: THREE.DoubleSide
+      });
+    }
 
     CC.roadDefs.forEach(function (road) {
       if (road.type === 'boardwalk') {
@@ -587,6 +694,12 @@
       // the normal shoulder/surface here too would double the road.
       const cwDefs = CC.NortheastExpansion && CC.NortheastExpansion.userCauseways;
       if (cwDefs && cwDefs.some(function (c) { return c.def === road; })) return;
+      // Span-lifted bridge roads (the harbor bridge) draw only their
+      // surface ribbon: the concrete deck below is the shoulder, and a
+      // ground-draped shoulder strip would curtain down to the seabed.
+      const spanLifted = (CC.bridgeSegments || []).some(function (s) {
+        return (CC.roadDefs || [])[s.roadIndex] === road;
+      });
       const isGravel = road.type === 'gravel';
       const isDirt = road.type === 'dirt' || road.dirt;
       // Hill road in the expansions? (shared with guardrails below)
@@ -601,16 +714,25 @@
           if (hh > hMax) hMax = hh;
         }
         road._hillExpansion = !!(inExp && hMax - hMin >= 4);
+        // Expanded-section roads run level across (terrain carved to the
+        // centreline grade); the ribbon uses the centreline height for the
+        // whole cross-section.
+        road._levelAcross = inExp;
       }
-      const shoulder = new THREE.Mesh(ribbonGeometry(road, road.width * 0.5 + 1.8, 0.05), shoulderMat);
-      shoulder.receiveShadow = true;
-      scene.add(shoulder);
-      const surfaceMat = isDirt ? dirtRoadMaterial() : (isGravel ? gravelMat : roadMat);
+      if (!spanLifted) {
+        const shoulderUse = causewaySkirtMat && road.causewayTex ? causewaySkirtMat : shoulderMat;
+        const shoulder = new THREE.Mesh(ribbonGeometry(road, road.width * 0.5 + 1.8, 0.05), shoulderUse);
+        shoulder.receiveShadow = true;
+        scene.add(shoulder);
+      }
+      const surfaceMat = isDirt ? dirtRoadMaterial()
+        : (causewayMat && road.causewayTex ? causewayMat
+          : (isGravel ? gravelMat : roadMat));
       // On hill roads the pavement runs almost to the guardrail line
       // (rails sit at +1.1 m), leaving only a sliver of shoulder.
       const surfHalf = road.width * 0.5 + (road._hillExpansion ? 0.9 : 0);
       const surface = new THREE.Mesh(
-        ribbonGeometry(road, surfHalf, road._hillExpansion ? 0.3 : 0.11),
+        ribbonGeometry(road, surfHalf, 0.11),
         surfaceMat
       );
       surface.receiveShadow = true;
@@ -625,7 +747,7 @@
     const dashMat = getMat('dash', C.COLORS.roadEdge);
     const transforms = [];
     CC.roadDefs.forEach(function (road) {
-      if (road.type !== 'paved') return;
+      if (road.type !== 'paved' || road.causewayTex) return;
       const cwDash = CC.NortheastExpansion && CC.NortheastExpansion.userCauseways;
       if (cwDash && cwDash.some(function (c) { return c.def === road; })) return; // causeway deck has painted markings
       for (let s = 6; s < road._length - 4; s += 9) {
@@ -1320,8 +1442,9 @@
     World.palmCount += beachPalms;
     World.beachPalmCount = beachPalms;
 
-    // CC0 ferns, bushes, grass, flowers and rocks replace most of the old
-    // scattered vegetation, batched into one instanced draw per model.
+    // CC0 ferns, bushes and rocks replace most of the old scattered
+    // vegetation, batched into one instanced draw per model. Grass and
+    // wildflowers are rendered by the instanced PSXGrass system instead.
     if (!(CC.perfQuality && CC.perfQuality < 0.75) && CC.AssetVegetation &&
         CC.AssetVegetation.available !== false) {
       let cover = 0, coverAttempts = 0;
@@ -1344,12 +1467,10 @@
         const nearWater = CC.coast.distanceToWater(x, z) < 34;
         const roll = rng();
         let model;
-        if (nearWater && roll < 0.22) model = 'fern';
-        else if (roll < 0.56) model = 'bush';
-        else if (roll < 0.70) model = 'grass';
-        else if (roll < 0.80) model = 'flowers';
-        else if (roll < 0.90) model = 'rocks';
-        else if (roll < 0.96) model = 'boulder';
+        if (nearWater && roll < 0.26) model = 'fern';
+        else if (roll < 0.64) model = 'bush';
+        else if (roll < 0.82) model = 'rocks';
+        else if (roll < 0.94) model = 'boulder';
         else model = 'stump';
         const scale = model === 'boulder' ? U.randRange(rng, 0.6, 1.4)
           : model === 'stump' ? U.randRange(rng, 0.7, 1.1)
@@ -1361,7 +1482,8 @@
       World.bakedCoverTarget = SCENERY.groundCover;
     }
 
-    // Desert cacti inland and coastal reeds at the waterline.
+    // Desert cacti inland. Coastal reeds at the waterline are now planted by
+    // the PSXGrass system (marsh / cordgrass species).
     function makeCactus(x, y, z, s) {
       const g = new THREE.Group();
       const green = getMat('cactus', 0x4f7a3f);
@@ -1378,20 +1500,8 @@
       g.position.set(x, y, z);
       return g;
     }
-    function makeReeds(x, y, z) {
-      const g = new THREE.Group();
-      const green = getMat('reed', 0x6d7a3a);
-      for (let r = 0; r < 5; r++) {
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 1.5 + (r % 3) * 0.4, 4), green);
-        blade.position.set((r - 2) * 0.16, 0.75 + (r % 3) * 0.2, (r % 2) * 0.14);
-        blade.rotation.z = (r - 2) * 0.09;
-        g.add(blade);
-      }
-      g.position.set(x, y, z);
-      return g;
-    }
-    let cacti = 0, cactusTries = 0, reeds = 0, reedTries = 0;
-    while ((cacti < 20 || reeds < 40) && cactusTries < 9000) {
+    let cacti = 0, cactusTries = 0;
+    while (cacti < 20 && cactusTries < 9000) {
       cactusTries++;
       const x = U.randRange(rng, C.ASSET_WORLD.minX + 20, C.ASSET_WORLD.maxX - 20);
       const z = U.randRange(rng, C.ASSET_WORLD.minZ + 20, C.ASSET_WORLD.maxZ - 20);
@@ -1402,12 +1512,9 @@
       if (!farFromObstacles(x, z, 1.5)) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 2) continue;
-      if (dw > 12 && cacti < 20 && rng() < 0.5) {
+      if (dw > 12 && rng() < 0.5) {
         scene.add(makeCactus(x, groundYAt(x, z), z, U.randRange(rng, 0.8, 1.3)));
         cacti++;
-      } else if (dw >= 0 && dw < 9 && reeds < 40) {
-        scene.add(makeReeds(x, groundYAt(x, z), z));
-        reeds++;
       }
     }
 
@@ -1742,6 +1849,11 @@
     // police station) for a clean safety barrier. North Cross is fixed and
     // needs full guard rails.
     const spanRoad = (CC.roadDefs && CC.roadDefs[span.roadIndex]) || {};
+    // If the road is wider than the bridge, leave a full gap at the connection
+    // point so guardrails don't overlap the bridge structure.
+    if (spanRoad.width && spanRoad.width > span.width) {
+      return { gaps: [[0, len]], intervals: [] };
+    }
     if (spanRoad.name === 'South Cross' || spanRoad.name === 'Main Street' || spanRoad.name === 'North Cross') {
       return { gaps: [], intervals: [[0, len]] };
     }
@@ -1791,7 +1903,7 @@
     const verts = [], indices = [];
     for (let k = 0; k <= steps; k++) {
       const t = t0 + (t1 - t0) * k / steps;
-      const wx = s.ax + dx * t, wz = s.az + dz * t;
+      const wx = s.ax + dx * t * len, wz = s.az + dz * t * len;
       const y = CC.heightAt(wx, wz);
       const z = (t - 0.5) * len;
       verts.push(-halfWidth, y + 0.02, z, halfWidth, y + 0.02, z,
@@ -1817,8 +1929,8 @@
   // direction). Tilting each piece by its own elevation change keeps them
   // parallel to the roadway instead of cutting across it.
   function bridgeSlopePiece(s, dx, dz, len, t0, t1, side, offset, yOffset, w, h, mat) {
-    const y0 = CC.heightAt(s.ax + dx * t0, s.az + dz * t0) + yOffset;
-    const y1 = CC.heightAt(s.ax + dx * t1, s.az + dz * t1) + yOffset;
+    const y0 = CC.heightAt(s.ax + dx * t0 * len, s.az + dz * t0 * len) + yOffset;
+    const y1 = CC.heightAt(s.ax + dx * t1 * len, s.az + dz * t1 * len) + yOffset;
     const horizontal = (t1 - t0) * len;
     const dy = y1 - y0;
     const m = new THREE.Mesh(
@@ -1842,7 +1954,7 @@
     const concrete = getMat('bridgeConcrete', 0x8d9290, { map: CC.TextureGenerator ? CC.TextureGenerator.concrete() : null });
     const steel = getMat('bridgeSteel', 0x535b60);
     const rail = getMat('bridgeRail', 0xb9c0bd);
-    const asphalt = getMat('roadPaved', 0x252525, { map: CC.TextureGenerator ? CC.TextureGenerator.asphalt ? CC.TextureGenerator.asphalt() : null : null });
+    const asphalt = getMat('roadPaved', 0xffffff, { map: CC.TextureGenerator ? CC.TextureGenerator.asphalt ? CC.TextureGenerator.asphalt() : null : null });
     const stripe = getMat('roadStripe', 0xe2d06a);
     const wood = getMat('bridgeWood', 0x6d5135);
 
@@ -1988,7 +2100,7 @@
         const t0 = i / slices, t1 = (i + 1) / slices, tm = (t0 + t1) * 0.5;
         const piece = new THREE.Group();
         const deck = new THREE.Mesh(
-          bridgeDeckSliceGeometry(s, dx, dz, len, t0, t1, s.width * 0.5 + 0.6), concrete);
+          bridgeDeckSliceGeometry(s, dx, dz, len, t0, t1, s.width * 0.5 + (s.arch ? 1.1 : 0.6)), concrete);
         deck.receiveShadow = true;
         piece.add(deck);
         const railHere = layout.intervals.some(function (part) {
@@ -2011,7 +2123,7 @@
           const posts = Math.max(1, Math.round((t1 - t0) * len / 4));
           for (let j = 0; j <= posts; j++) {
             const tt = t0 + (t1 - t0) * j / posts;
-            const wx = s.ax + dx * tt, wz = s.az + dz * tt;
+            const wx = s.ax + dx * tt * len, wz = s.az + dz * tt * len;
             piece.add(box(0.14, 1.2, 0.14, steel,
               side * (s.width * 0.5 + 0.7), CC.heightAt(wx, wz) + 0.5,
               (tt - 0.5) * len));
@@ -2036,8 +2148,26 @@
         const z = end * (len * 0.5 + 0.7);
         g.add(box(s.width + 2.2, height, 1.4, concrete, 0, (bankY - 0.8) * 0.5, z));
       });
-      // Fixed North Cross gets visible pylons supporting the level deck.
+      // Fixed level decks get visible pylons: North Cross at its regular
+      // spacing, content-declared fixed spans (the harbor bridge) at
+      // explicit positions that keep the navigation channel clear.
       const spanRoad = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || {};
+      const addPylonAt = function (t) {
+        const wx = s.ax + dx * t * len, wz = s.az + dz * t * len;
+        const deckY = CC.heightAt(wx, wz);
+        const groundY = CC.groundHeightAt(wx, wz);
+        const h = Math.max(1.4, deckY - groundY + 0.4);
+        const py = groundY + h * 0.5 - 0.2;
+        const pz = (t - 0.5) * len;
+        [-1, 1].forEach(function (side) {
+          const p = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, h, 8), concrete);
+          p.position.set(side * (s.width * 0.5 - 0.4), py, pz);
+          p.castShadow = false; p.receiveShadow = true;
+          g.add(p);
+          g.add(box(0.9, 0.32, 0.9, steel, side * (s.width * 0.5 - 0.4), deckY - 0.35, pz));
+        });
+        g.add(box(s.width * 0.9, 0.35, 0.8, steel, 0, deckY - 0.45, pz));
+      };
       if (spanRoad.name === 'North Cross') {
         const ws = s.waterStart == null ? 0 : s.waterStart;
         const we = s.waterEnd == null ? len : s.waterEnd;
@@ -2046,20 +2176,7 @@
         for (let t = 0.12; t <= 0.88; t += 0.19) {
           const along = t * len;
           if (gapHalf > 0 && Math.abs(along - mid) < gapHalf) continue; // boat gap
-          const wx = s.ax + dx * t, wz = s.az + dz * t;
-          const deckY = CC.heightAt(wx, wz);
-          const groundY = CC.groundHeightAt(wx, wz);
-          const h = Math.max(1.4, deckY - groundY + 0.4);
-          const py = groundY + h * 0.5 - 0.2;
-          const pz = (t - 0.5) * len;
-          [-1, 1].forEach(function (side) {
-            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, h, 8), concrete);
-            p.position.set(side * (s.width * 0.5 - 0.4), py, pz);
-            p.castShadow = false; p.receiveShadow = true;
-            g.add(p);
-            g.add(box(0.9, 0.32, 0.9, steel, side * (s.width * 0.5 - 0.4), deckY - 0.35, pz));
-          });
-          g.add(box(s.width * 0.9, 0.35, 0.8, steel, 0, deckY - 0.45, pz));
+          addPylonAt(t);
         }
         // Optional timber fenders at boat gap
         if (s.lowWaterCrossing) {
@@ -2070,6 +2187,10 @@
             g.add(box(0.6, 2.2, 2.0, fMat, side * (s.width * 0.5 + 1.6), 0.7, fz + gapHalf + 1.2));
           });
         }
+      } else if (s.pylonTs && s.pylonTs.length) {
+        // Content-declared fixed spans place their pylons at explicit
+        // along-fractions so the navigation channel stays clear.
+        s.pylonTs.forEach(addPylonAt);
       }
       // Floating channel marker buoys for low water crossing
       if (s.lowWaterCrossing) {
@@ -2125,6 +2246,10 @@
     if (CC.AssetRocks) CC.AssetRocks.flush(scene);
     // Static props exported from the offline map editor.
     if (CC.buildMapEdits) CC.buildMapEdits(scene);
+    // Procedural PSX/PS2 grass & coastal foliage (replaces all legacy grass).
+    // Built last so its blocked mask / biome queries see every road, trail,
+    // building, prop and beach dune in the final scene.
+    if (CC.buildPSXGrass) CC.buildPSXGrass(scene);
   };
 
   World._detailsTimer = 0;
@@ -2139,6 +2264,37 @@
       World._detailsTimer = 0.1;
     }
     if (CC.RetroWater) CC.RetroWater.updateRetroWater(dt, time);
+    if (CC.PSXGrass && CC.PSXGrass.ready) {
+      const cam = CC.Game && CC.Game.camera;
+      if (cam && cam.position) {
+        const ents = World._grassEntities || (World._grassEntities = []);
+        ents.length = 0;
+        const px = cam.position.x, pz = cam.position.z, R2 = 72 * 72;
+        const active = (CC.Game.vehicles && CC.Game.vehicles[CC.Game.activeKey]) || null;
+        const addEnt = function (obj) {
+          const op = obj && (obj.pos || obj.position);
+          if (!op || !isFinite(op.x) || !isFinite(op.z)) return;
+          const dx = op.x - px, dz = op.z - pz;
+          if (dx * dx + dz * dz > R2) return;
+          // Ignore aircraft / boats passing high above the ground.
+          if (op.y != null && isFinite(op.y)) {
+            const gy = CC.heightAt(op.x, op.z);
+            if (op.y - gy > 4.5 || op.y - gy < -3.5) return;
+          }
+          ents.push(obj);
+        };
+        if (active) addEnt(active);
+        const N = CC.NPCSystem;
+        if (N) {
+          if (N.traffic) for (let i = 0; i < N.traffic.length; i++) addEnt(N.traffic[i]);
+          if (N.policeCars) for (let i = 0; i < N.policeCars.length; i++) addEnt(N.policeCars[i]);
+          if (N.pedestrians) for (let i = 0; i < N.pedestrians.length; i++) addEnt(N.pedestrians[i]);
+        }
+        const gust = 0.46 + 0.2 * Math.sin(time * 0.37) + 0.08 * Math.sin(time * 1.21 + 0.7);
+        CC.PSXGrass.setWind(gust, [0.82, 0.57]);
+        CC.PSXGrass.update(dt, cam, ents);
+      }
+    }
     if (World.channelBuoysAnim) {
       const v = CC.Game && CC.Game.vehicles ? CC.Game.vehicles[CC.Game.activeKey] : null;
       const px = v && v.pos ? v.pos.x : 0, pz = v && v.pos ? v.pos.z : 0;

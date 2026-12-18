@@ -237,6 +237,9 @@
     var out = [];
     (roadDefs || []).forEach(function (def) {
       if (!def || !def.points || def.points.length < 2 || def.closed) return;
+      // Bridge crossings are declared as fixed spans with their own deck,
+      // ramps and rails: never grade them into low causeway profiles.
+      if (def.noCauseway || /bridge/i.test(def.name || '')) return;
       var named = /coast|causeway/i.test(def.name || '');
       if (!named && def.type && def.type !== 'paved') return;
       var pts = def.points.map(function (p) {
@@ -278,17 +281,73 @@
     scene.add(group);
 
     if (!samples || samples.length < 2) return null;
-    // Low tension: the deck hugs the linear sample polyline (the drawn road).
-    var curve = new THREE.CatmullRomCurve3(samples.map(function (p) {
-      return new THREE.Vector3(p.x, p.y, p.z);
-    }), false, 'catmullrom', 0.08);
-    var totalLen = curve.getLength();
+    // Fillet the sample polyline (radius ~ deck half-width) so the deck and
+    // its painted shoulder lines sweep around bends instead of folding over
+    // themselves at kinks, then resample the filleted path at ~1.8 m. The
+    // fillet stays close to the drawn road and the collision/collider
+    // stations follow the same smoothed centreline.
+    var hwFillet = Math.max(3.5, Math.min(7, (roadWidth || DECK_W) / 2));
+    var fillet = [];
+    var filletR = hwFillet * 1.5;
+    for (var fi = 0; fi < samples.length; fi++) {
+      if (fi === 0 || fi === samples.length - 1) { fillet.push(samples[fi]); continue; }
+      var fa = samples[fi - 1], fb = samples[fi], fc = samples[fi + 1];
+      var f1x = fb.x - fa.x, f1z = fb.z - fa.z, fl1 = Math.hypot(f1x, f1z);
+      var f2x = fc.x - fb.x, f2z = fc.z - fb.z, fl2 = Math.hypot(f2x, f2z);
+      if (fl1 < 1e-6 || fl2 < 1e-6) { fillet.push(fb); continue; }
+      f1x /= fl1; f1z /= fl1; f2x /= fl2; f2z /= fl2;
+      var fturn = Math.acos(Math.max(-1, Math.min(1, f1x * f2x + f1z * f2z)));
+      if (fturn < 0.12) { fillet.push(fb); continue; }
+      var ftan = Math.tan(fturn / 2);
+      var ftrim = Math.min(filletR * ftan, fl1 * 0.45, fl2 * 0.45);
+      var fR = ftrim / ftan;
+      // Circular arc tangent to both legs: centre on the interior bisector.
+      var fbx = -f1x + f2x, fbz = -f1z + f2z;
+      var fbl = Math.hypot(fbx, fbz) || 1;
+      fbx /= fbl; fbz /= fbl;
+      var fcd = fR / Math.cos(fturn / 2);
+      var fcx = fb.x + fbx * fcd, fcz = fb.z + fbz * fcd;
+      var fix = fb.x - f1x * ftrim, fiz = fb.z - f1z * ftrim;
+      var fox = fb.x + f2x * ftrim, foz = fb.z + f2z * ftrim;
+      var fa0 = Math.atan2(fiz - fcz, fix - fcx);
+      var fa1 = Math.atan2(foz - fcz, fox - fcx);
+      var fda = fa1 - fa0;
+      while (fda > Math.PI) fda -= Math.PI * 2;
+      while (fda < -Math.PI) fda += Math.PI * 2;
+      var fyi = fb.y + (fa.y - fb.y) * (ftrim / fl1);
+      var fyo = fb.y + (fc.y - fb.y) * (ftrim / fl2);
+      for (var fk = 0; fk <= 6; fk++) {
+        var ft = fk / 6, fang = fa0 + fda * ft;
+        fillet.push({
+          x: fcx + fR * Math.cos(fang),
+          y: fyi + (fyo - fyi) * ft,
+          z: fcz + fR * Math.sin(fang)
+        });
+      }
+    }
+    var fcum = [0];
+    for (var fci = 1; fci < fillet.length; fci++) {
+      fcum.push(fcum[fci - 1] + Math.hypot(fillet[fci].x - fillet[fci - 1].x, fillet[fci].z - fillet[fci - 1].z));
+    }
+    var totalLen = fcum[fcum.length - 1];
     var nPts = Math.max(2, Math.round(totalLen / 1.8));
-    var spaced = curve.getSpacedPoints(nPts);
+    var spaced = [];
+    var fseg = 1;
+    for (var fsi = 0; fsi <= nPts; fsi++) {
+      var ftarget = totalLen * fsi / nPts;
+      while (fseg < fillet.length - 1 && fcum[fseg] < ftarget) fseg++;
+      var fsa = fillet[fseg - 1], fsb = fillet[fseg];
+      var fsLen = (fcum[fseg] - fcum[fseg - 1]) || 1;
+      var ftt = Math.max(0, Math.min(1, (ftarget - fcum[fseg - 1]) / fsLen));
+      spaced.push(new THREE.Vector3(
+        fsa.x + (fsb.x - fsa.x) * ftt,
+        fsa.y + (fsb.y - fsa.y) * ftt,
+        fsa.z + (fsb.z - fsa.z) * ftt));
+    }
     var profY = function (t) {
-      var f = Math.max(0, Math.min(samples.length - 1, t * (samples.length - 1)));
+      var f = Math.max(0, Math.min(spaced.length - 1, t * (spaced.length - 1)));
       var i = Math.floor(f), frac = f - i;
-      var a = samples[i], b = samples[Math.min(samples.length - 1, i + 1)];
+      var a = spaced[i], b = spaced[Math.min(spaced.length - 1, i + 1)];
       return a.y + (b.y - a.y) * frac;
     };
     var tangentAt = function (i) {
@@ -417,7 +476,14 @@
         var px2 = -tg2.z * side, pz2 = tg2.x * side;
         var ew2 = hw * edgeScale[i];
         var ex = p2.x + px2 * ew2, ez = p2.z + pz2 * ew2;
-        var bx = p2.x + px2 * (ew2 + 9), bz = p2.z + pz2 * (ew2 + 9);
+        // Clamp the apron width by the local curve radius so the inner side
+        // of the skirt never folds over itself at bends.
+        var tp = tangentAt(Math.max(0, i - 2)), tn = tangentAt(Math.min(spaced.length - 1, i + 2));
+        var angS = Math.acos(Math.max(-1, Math.min(1, tp.x * tn.x + tp.z * tn.z)));
+        var eradS = angS > 1e-4 ? (4 * segSpan) / angS : 1e9;
+        var roomS = Math.max(0.5, eradS - ew2);
+        var skirtW = Math.min(9, roomS * 0.72);
+        var bx = p2.x + px2 * (ew2 + skirtW), bz = p2.z + pz2 * (ew2 + skirtW);
         sv.push(ex, y2, ez);
         sv.push(bx, getTerrainHeight(bx, bz) - 0.3, bz);
         var arc2 = i * segSpan;
@@ -527,6 +593,21 @@
     jerseyGeo.translate(0, 0, -0.5);
     var barrierOff = hw - 0.35;
     var barrierMats = [];
+    // No jersey barriers at fixed bridge mouths: the bridge's own rails
+    // take over there (the harbor bridge deck joins at the causeway start).
+    var fixedSpans = (CC.bridgeSegments || []).filter(function (s) { return s.fixed; });
+    var nearBridgeMouth = function (x, z) {
+      for (var fi = 0; fi < fixedSpans.length; fi++) {
+        var fs = fixedSpans[fi];
+        var efx = fs.bx - fs.ax, efz = fs.bz - fs.az;
+        var el2 = efx * efx + efz * efz || 1e-6;
+        var et5 = ((x - fs.ax) * efx + (z - fs.az) * efz) / el2;
+        et5 = Math.max(0, Math.min(1, et5));
+        var edx5 = x - (fs.ax + efx * et5), edz5 = z - (fs.az + efz * et5);
+        if (edx5 * edx5 + edz5 * edz5 < 26 * 26) return true;
+      }
+      return false;
+    };
     // Jersey barriers ONLY on curves (turn angle over +/-2 stations
     // above ~0.1 rad, i.e. radius under ~70 m); straights run open.
     for (let i = 0; i < spaced.length - 1; i++) {
@@ -535,6 +616,7 @@
       var bang5 = Math.atan2(Math.abs(bta5.x * btb5.z - bta5.z * btb5.x), bta5.x * btb5.x + bta5.z * btb5.z);
       if (bang5 < 0.1) continue;
       var bp = spaced[i], bn = spaced[i + 1];
+      if (nearBridgeMouth(bp.x, bp.z)) continue;
       var by = profY(i / (spaced.length - 1));
       var byn = profY((i + 1) / (spaced.length - 1));
       var tg5 = tangentAt(i);
@@ -784,4 +866,5 @@
   CC.buildCausewayFromSamples = buildCausewayFromSamples;
   CC.causewayProfileSamples = causewayProfileSamples;
   CC.detectCausewayRoads = detectCausewayRoads;
+  CC.causewaySkirtTexture = gravelTexture;
 })();

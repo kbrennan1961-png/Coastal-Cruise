@@ -74,107 +74,16 @@
 
   function getWaterHeight(x, z, elapsedTime) {
     const t = Number(elapsedTime) || 0;
+    const psx = state && state.psx;
+    if (psx) {
+      // PSXWater: CPU mirror of the vertex shader (includes the baked
+      // river/shore calm attenuation from the height map).
+      return psx.getWaterHeightAt(x, z, t);
+    }
     return seaLevel() + waveSum(x, z, t) * waveFactor(x, z);
   }
 
-  /* ---------- blue triangle water texture ----------
-     Small triangles in varied blues with occasional white highlights.
-     Two scrolling layers (base + highlight pass) create the moving water look.
-     `ridgesOnly` draws only light/white highlights for the top shimmer layer. */
-  function makePixelWaterTexture(repeat, opts) {
-    const o = opts || {};
-    const size = 128;
-    const phase = Number(o.phase) || 0;
-    const ridgesOnly = !!o.ridgesOnly;
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    let seed = (phase + 7) >>> 0;
-    function rand() {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    }
 
-    // Base water fill.
-    ctx.fillStyle = ridgesOnly ? 'rgba(0,0,0,0)' : '#1e6fb3';
-    ctx.fillRect(0, 0, size, size);
-
-    const blues = ['#1a5fa3', '#2474b8', '#2d8fd0', '#3aa0de', '#1f6aa8', '#4bb3e6', '#165a96'];
-    const whites = ['#dff4ff', '#ffffff', '#bfe9ff', '#eaf9ff'];
-
-    function tri(x1,y1,x2,y2,x3,y3,color,alpha) {
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.lineTo(x3,y3);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    // Draw a grid of small triangles with slight jitter.
-    const step = ridgesOnly ? 16 : 12;
-    for (let y = -step; y < size + step; y += step) {
-      for (let x = -step; x < size + step; x += step) {
-        const jx = (rand() - 0.5) * step * 0.45;
-        const jy = (rand() - 0.5) * step * 0.45;
-        const x0 = x + jx, y0 = y + jy;
-        const x1 = x + step + (rand() - 0.5) * step * 0.45;
-        const y1 = y + (rand() - 0.5) * step * 0.45;
-        const x2 = x + (rand() - 0.5) * step * 0.45;
-        const y2 = y + step + (rand() - 0.5) * step * 0.45;
-        const x3 = x + step + (rand() - 0.5) * step * 0.45;
-        const y3 = y + step + (rand() - 0.5) * step * 0.45;
-
-        if (ridgesOnly) {
-          // Sparse white/bright highlights only.
-          if (rand() < 0.22) {
-            const c = whites[(rand() * whites.length) | 0];
-            tri(x0,y0,x1,y1,x2,y2,c,0.18 + rand() * 0.35);
-          }
-          if (rand() < 0.18) {
-            const c = whites[(rand() * whites.length) | 0];
-            tri(x1,y1,x3,y3,x2,y2,c,0.12 + rand() * 0.28);
-          }
-        } else {
-          const c1 = blues[(rand() * blues.length) | 0];
-          const c2 = blues[(rand() * blues.length) | 0];
-          tri(x0,y0,x1,y1,x2,y2,c1,0.75 + rand() * 0.25);
-          tri(x1,y1,x3,y3,x2,y2,c2,0.75 + rand() * 0.25);
-          // Occasional white glint.
-          if (rand() < 0.12) {
-            const c = whites[(rand() * whites.length) | 0];
-            tri(x0,y0,x1,y1,x2,y2,c,0.20 + rand() * 0.25);
-          }
-        }
-      }
-    }
-
-    // A few larger soft white highlight triangles for sparkle.
-    const sparkCount = ridgesOnly ? 18 : 10;
-    for (let i = 0; i < sparkCount; i++) {
-      const cx = rand() * size, cy = rand() * size;
-      const s = 4 + rand() * (ridgesOnly ? 10 : 7);
-      const c = whites[(rand() * whites.length) | 0];
-      tri(cx - s, cy + s * 0.6, cx + s, cy + s * 0.6, cx + (rand()-0.5)*s, cy - s, c, ridgesOnly ? (0.18 + rand() * 0.25) : (0.08 + rand() * 0.15));
-    }
-
-    ctx.globalAlpha = 1;
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true;
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    const rx = Array.isArray(repeat) ? repeat[0] : (repeat || 14);
-    const ry = Array.isArray(repeat) ? repeat[1] : rx;
-    tex.repeat.set(rx, ry);
-    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
-  // The river is drawn as a separate, dead-flat sheet, so the animated sheets
-  // must be masked out of the channel. Both masks come from the same water
-  // classification pass, which guarantees no seam or uncovered gap at the bank.
   const RIVER_CALM_EDGE = 6;
 
   function inCalmRiver(x, z) {
@@ -284,67 +193,105 @@
     };
   }
 
-  /* ---------- animated water planes ---------- */
+  /* ---------- PSXWater integration ---------- */
   let state = null;
 
-  // Reused every buoyancy call so the physics loop allocates nothing.
-  const CORNERS = [{ x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }];
-  const SAMPLES = [
-    { x: 0, z: 0, waterY: 0, depth: 0 }, { x: 0, z: 0, waterY: 0, depth: 0 },
-    { x: 0, z: 0, waterY: 0, depth: 0 }, { x: 0, z: 0, waterY: 0, depth: 0 }
-  ];
-  const BUOY_RESULT = { submersion: 0, averageDepth: 0, corners: SAMPLES };
-
-  // One geometry is shared by both sheets. With flatShading the GPU derives
-  // face normals itself, so no normal buffer is ever rebuilt at runtime.
-  function makeWaterGeometry(width, height, cx, cz, segments) {
-    const geo = new THREE.PlaneGeometry(width, height, segments, segments);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    const wx = new Float32Array(pos.count);
-    const wz = new Float32Array(pos.count);
-    const wf = new Float32Array(pos.count);
-    const baseY = seaLevel();
-    for (let i = 0; i < pos.count; i++) {
-      wx[i] = cx + pos.getX(i);
-      wz[i] = cz + pos.getZ(i);
-      wf[i] = waveFactor(wx[i], wz[i]);
-      pos.setY(i, waveSum(wx[i], wz[i], 0) * wf[i]);
-    }
-    pos.needsUpdate = true;
-    return { geometry: geo, wx: wx, wz: wz, wf: wf, baseY: baseY };
+  // Terrain depth / wave-attenuation sampler for the PSX water height map:
+  // live ground height (carved by the northeast expansion / deep-water pass),
+  // the analytic river + shoreline calm factor, and shallow stamps for piers
+  // and no-boat zones so shoreline foam rings form around solid structures.
+  function makeHeightSampler() {
+    const pier = CC.Details && CC.Details.pierRect;
+    const zones = (CC.World && CC.World.noBoatZones) || [];
+    return function (x, z) {
+      let h = CC.groundHeightAt ? CC.groundHeightAt(x, z) : (CC.heightAt ? CC.heightAt(x, z) : 0);
+      const sl = seaLevel();
+      // Town/river water sits on the baked 0 m plane: synthesise a depth
+      // profile (shallow river channel and shoreline shelves, deeper bay)
+      // so PSX depth absorption and shoreline foam rings read correctly.
+      if (CC.coast && CC.coast.isWater && CC.coast.isWater(x, z) && h > sl - 0.6) {
+        const dw = CC.coast.distanceToWater ? CC.coast.distanceToWater(x, z) : 0;
+        if (dw < 6) h = sl - (0.35 + Math.min(1.9, Math.max(0, -dw) * 0.18));
+        else h = sl - (0.35 + Math.min(3.4, Math.max(0, -dw) * 0.5));
+      }
+      if (pier && x > pier.endX - 2 && x < pier.startX + 2 && Math.abs(z - pier.z) < pier.halfZ + 2) {
+        h = Math.min(h, sl - 0.1);
+      }
+      for (let i = 0; i < zones.length; i++) {
+        const q = zones[i];
+        if (Math.abs(x - q.x) < (q.hw || 20) && Math.abs(z - q.z) < (q.hz || 20)) {
+          h = Math.min(h, seaLevel() - 0.1);
+          break;
+        }
+      }
+      return { height: h, calm: waveFactor(x, z) };
+    };
   }
 
-  function makeLayer(plane, cx, cz, baseY, tex, mask, opacity, scroll, order, dynamic) {
-    // Blue water with a subtle cool emissive so it reads blue in shade.
-    const mat = new THREE.MeshLambertMaterial({
-      map: tex,
-      color: 0xffffff,
-      emissive: 0x0a2a4a,
-      flatShading: true,
-      side: THREE.FrontSide,
-      transparent: opacity < 1,
-      opacity: opacity,
-      depthWrite: opacity >= 1
+  function createRetroWater(scene, size) {
+    if (state) {
+      if (state.psx) state.psx.dispose();
+      if (state.masks) {
+        if (state.masks.calm) state.masks.calm.dispose();
+        if (state.masks.river) state.masks.river.dispose();
+        if (state.masks.gridSea) state.masks.gridSea.dispose();
+      }
+      state = null;
+    }
+    const masks = makeWaterMasks();
+    const W = C.WORLD;
+    const width = size && size.width ? size.width : W.maxX - W.minX;
+    const height = size && size.height ? size.height : W.maxZ - W.minZ;
+    const cx = size && size.cx != null ? size.cx : (W.minX + W.maxX) * 0.5;
+    const cz = size && size.cz != null ? size.cz : (W.minZ + W.maxZ) * 0.5;
+    const PSX = window.PSXWater || (CC && CC.PSXWater);
+    if (!PSX) {
+      console.warn('[PSXWater] js/PSXWater.global.js not loaded');
+      state = { scene: scene, psx: null, masks: masks, width: width, height: height, layers: [], allLayers: [] };
+      CC.RetroWater.state = state;
+      return state;
+    }
+    const psx = new PSX({
+      THREE: window.THREE,
+      scene: scene,
+      width: width, height: height, cx: cx, cz: cz,
+      seaLevel: seaLevel(),
+      segmentsX: 180, segmentsZ: 264,
+      skirtSize: 8000,
+      preset: 'OPEN_OCEAN',
+      presetOverrides: {
+        // Game-tuned open-bay palette + moderate swell so boats/buoyancy
+        // keep their tuned floating feel while the PSX waves animate.
+        waveHeight: 0.62,
+        waveSpeed: 1.0,
+        foamThreshold: 0.58,
+        reflectivity: 0.5,
+        specular: 1.0,
+        shallowColor: '#2fae9a',
+        deepColor: '#0a2a4e',
+        skyColor: '#9fc9e8'
+      }
     });
-    if (mask) {
-      mat.alphaMap = mask;
-      mat.alphaTest = 0.42;
-    }
-    const mesh = new THREE.Mesh(plane.geometry, mat);
-    mesh.position.set(cx, baseY, cz);
-    mesh.renderOrder = order;
-    mesh.receiveShadow = false;
-    mesh.castShadow = false;
-    // StaticBatcher must never freeze an animated surface. The river sheet
-    // opts out because it is deliberately static.
-    if (dynamic !== false) mesh.userData.dynamic = true;
-    return { mesh: mesh, texture: tex, scroll: scroll };
+    psx.bakeHeightMap(makeHeightSampler(), { res: 288 });
+    psx.setTime(CC.Game ? CC.Game.time || 0 : 0);
+    state = {
+      scene: scene, psx: psx, masks: masks,
+      width: width, height: height,
+      layers: [], allLayers: [psx.mesh]
+    };
+    if (CC.World) CC.World.ocean = psx.mesh;
+    if (CC.Details) CC.Details.waterMaterial = psx.material;
+    CC.RetroWater.state = state;
+    return state;
   }
 
-  /* Grid-sea test for one world point (mirrors the gridSea mask built in
-     makeWaterMasks): outside the baked town and not editor land/island,
-     with terrain no higher than the flat grid clamp + shore allowance. */
+  function updateRetroWater(deltaTime, elapsedTime) {
+    if (!state || !state.psx) return;
+    // Keep the shader clock on the host game clock so the CPU height queries
+    // (waterYFor / getWaterHeight / buoyancy) match what is drawn.
+    state.psx.setTime(Number(elapsedTime) || 0);
+  }
+
   function gridSeaAt(wx, wz) {
     const A = (CC.C && CC.C.ASSET_WORLD) || null;
     if (!A) return false;
@@ -369,162 +316,6 @@
      survey grid reads as open sea. Vertices outside grid-sea cells drop
      10 m below the surface (and the alpha mask gates fragments), so dry
      land is never covered. */
-  function makeGridSeaGeometry(width, height, cx, cz) {
-    const geo = new THREE.PlaneGeometry(width, height, 110, 140);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position;
-    const baseY = seaLevel();
-    for (let i = 0; i < pos.count; i++) {
-      const wx = cx + pos.getX(i);
-      const wz = cz + pos.getZ(i);
-      if (gridSeaAt(wx, wz)) {
-        const gy = CC.groundHeightAt ? CC.groundHeightAt(wx, wz) : baseY;
-        pos.setY(i, Math.max(gy + 0.35, baseY) - baseY);
-      } else {
-        pos.setY(i, -10);
-      }
-    }
-    pos.needsUpdate = true;
-    geo.computeVertexNormals();
-    return { geometry: geo };
-  }
-
-  /* Create (or replace) the retro water surface.
-     size may be { width, height, cx, cz, segments }. */
-  function createRetroWater(scene, size) {
-    if (!scene || !THREE) return null;
-    if (state) {
-      state.allLayers.forEach(function (l) {
-        if (l.mesh.parent) l.mesh.parent.remove(l.mesh);
-        l.texture.dispose();
-      });
-      if (state.masks) {
-        state.masks.calm.dispose();
-        if (state.masks.river) state.masks.river.dispose();
-        if (state.masks.gridSea) state.masks.gridSea.dispose();
-      }
-      state.planes.forEach(function (p) { p.geometry.dispose(); });
-      state = null;
-    }
-    const W = C.WORLD;
-    const width = size && size.width ? size.width : W.maxX - W.minX;
-    const height = size && size.height ? size.height : W.maxZ - W.minZ;
-    const cx = size && size.cx != null ? size.cx : (W.minX + W.maxX) * 0.5;
-    const cz = size && size.cz != null ? size.cz : (W.minZ + W.maxZ) * 0.5;
-    // 32 subdivisions keeps the visible facets while cutting the per-frame
-    // wave upload by more than half compared with the old 48x48 sheet.
-    const segments = size && size.segments ? size.segments : 32;
-    const masks = makeWaterMasks();
-    const texA = makePixelWaterTexture(14, { phase: 0 });
-    const texB = makePixelWaterTexture(20, { phase: 3, ridgesOnly: true });
-    const plane = makeWaterGeometry(width, height, cx, cz, segments);
-    const planes = [plane];
-
-    const base = makeLayer(plane, cx, cz, seaLevel(), texA,
-      masks ? masks.calm : null, 1, { x: 0.016, y: 0.010 }, 1);
-    // A second, semi-transparent sheet with ridge-only diamonds scrolling at a
-    // different angle produces the shimmering cross-hatch from the harbour
-    // reference without extra shader work.
-    const top = makeLayer(plane, cx, cz, seaLevel() + 0.12, texB,
-      masks ? masks.calm : null, 0.42, { x: -0.024, y: 0.018 }, 2);
-    texB.offset.set(0.37, 0.21);
-
-    const allLayers = [base, top];
-    scene.add(base.mesh);
-    scene.add(top.mesh);
-
-    // The channel gets its own static, unscrolled sheet. Its vertices never
-    // move, so boats in the river sit on genuinely still water instead of
-    // inheriting wave interpolation from neighbouring bay vertices.
-    let riverLayer = null;
-    if (masks && masks.river) {
-      // The river is masked and unscrolled, so two triangles render identically
-      // to a full 48x48 clone of the animated bay mesh.
-      const flatGeo = new THREE.PlaneGeometry(width, height, 1, 1);
-      flatGeo.rotateX(-Math.PI / 2);
-      const flat = { geometry: flatGeo };
-      planes.push(flat);
-      riverLayer = makeLayer(flat, cx, cz, seaLevel() + 0.03,
-        makePixelWaterTexture(10, { phase: 8 }),
-        masks.river, 1, { x: 0, y: 0 }, 1.5, false);
-      allLayers.push(riverLayer);
-      scene.add(riverLayer.mesh);
-    }
-
-    // Grid-sea overlay: water texture over the gridded extension cells
-    // (the flat survey plane sits above the sea-level sheet, so without
-    // this drape the grid shows through the open ocean). Masked to
-    // grid-sea cells only — genuine land stays dry.
-    let gridLayer = null;
-    if (masks && masks.gridSea) {
-      const gridPlane = makeGridSeaGeometry(width, height, cx, cz);
-      planes.push(gridPlane);
-      gridLayer = makeLayer(gridPlane, cx, cz, seaLevel(),
-        makePixelWaterTexture(14, { phase: 11 }), masks.gridSea, 1,
-        { x: 0.016, y: 0.010 }, 1.8, false);
-      gridLayer.mesh.frustumCulled = false;
-      allLayers.push(gridLayer);
-      scene.add(gridLayer.mesh);
-    }
-
-    // Horizon skirt: an unmasked 8 km sheet centred on the world so the
-    // horizon is water in every direction (no void/grid past the WORLD
-    // rect). It sits 1.25 m below sea level — under the deepest wave trough
-    // (waveSum min is about -1.09) — so it can never poke through the
-    // animated plane, and UVs are scaled to keep the same texel density.
-    const SKIRT = 8000;
-    const skirtGeo = new THREE.PlaneGeometry(SKIRT, SKIRT, 1, 1);
-    skirtGeo.rotateX(-Math.PI / 2);
-    const skirtUV = skirtGeo.attributes.uv;
-    for (let i = 0; i < skirtUV.count; i++) {
-      skirtUV.setXY(i, skirtUV.getX(i) * (SKIRT / width), skirtUV.getY(i) * (SKIRT / height));
-    }
-    planes.push({ geometry: skirtGeo });
-    const skirtLayer = makeLayer({ geometry: skirtGeo }, cx, cz, seaLevel() - 1.25,
-      makePixelWaterTexture(14, { phase: 5 }), null, 1, { x: 0, y: 0 }, 0, false);
-    skirtLayer.mesh.frustumCulled = false;
-    allLayers.push(skirtLayer);
-    scene.add(skirtLayer.mesh);
-
-    state = {
-      scene: scene, layers: [base, top], allLayers: allLayers, masks: masks,
-      riverLayer: riverLayer, gridLayer: gridLayer, plane: plane, planes: planes,
-      width: width, height: height, lastVertTime: -1
-    };
-    if (CC.World) CC.World.ocean = base.mesh;
-    if (CC.Details) CC.Details.waterMaterial = base.mesh.material;
-    CC.RetroWater.state = state;
-    updateRetroWater(0, CC.Game ? CC.Game.time || 0 : 0);
-    return state;
-  }
-
-  /* Scroll UVs every frame (cheap), but only re-displace vertices at 30 Hz.
-     The waves move at ~1 rad/sec, so 30 Hz is visually indistinguishable and
-     halves the CPU/buffer-upload cost. */
-  function updateRetroWater(deltaTime, elapsedTime) {
-    if (!state) return;
-    const dt = Math.min(0.1, Math.max(0, Number(deltaTime) || 0));
-    const t = Number(elapsedTime) || 0;
-    for (let li = 0; li < state.layers.length; li++) {
-      const l = state.layers[li];
-      l.texture.offset.x = (l.texture.offset.x + l.scroll.x * dt) % 1;
-      l.texture.offset.y = (l.texture.offset.y + l.scroll.y * dt) % 1;
-    }
-    if (state.gridLayer) {
-      const gl = state.gridLayer;
-      gl.texture.offset.x = (gl.texture.offset.x + gl.scroll.x * dt) % 1;
-      gl.texture.offset.y = (gl.texture.offset.y + gl.scroll.y * dt) % 1;
-    }
-    if (state.lastVertTime >= 0 && t - state.lastVertTime < 1 / 30) return;
-    state.lastVertTime = t;
-    const pos = state.plane.geometry.attributes.position;
-    const wx = state.plane.wx, wz = state.plane.wz, wf = state.plane.wf;
-    for (let i = 0; i < pos.count; i++) {
-      pos.setY(i, waveSum(wx[i], wz[i], t) * wf[i]);
-    }
-    pos.needsUpdate = true;
-  }
-
   /* ---------- 4-corner pontoon buoyancy ----------
      object3D needs .position and optionally .rotation. physicsState supplies
      velocity/angularVelocity vectors (plain {x,y,z} objects) and tuning:
@@ -627,35 +418,16 @@
   function refreshMasks() {
     if (!state) return false;
     const masks = makeWaterMasks();
-    if (!masks) return false;
-    // Dispose old masks
-    if (state.masks) {
-      if (state.masks.calm) state.masks.calm.dispose();
-      if (state.masks.river) state.masks.river.dispose();
-      if (state.masks.gridSea) state.masks.gridSea.dispose();
-    }
-    state.masks = masks;
-    // Update calm/sea layers (base + top)
-    for (let i = 0; i < state.layers.length; i++) {
-      const mesh = state.layers[i].mesh;
-      if (mesh && mesh.material) {
-        mesh.material.alphaMap = masks.calm;
-        mesh.material.alphaTest = 0.42;
-        mesh.material.needsUpdate = true;
+    if (masks) {
+      if (state.masks) {
+        if (state.masks.calm) state.masks.calm.dispose();
+        if (state.masks.river) state.masks.river.dispose();
+        if (state.masks.gridSea) state.masks.gridSea.dispose();
       }
+      state.masks = masks;
     }
-    // Update river layer if present
-    if (state.riverLayer && state.riverLayer.mesh && state.riverLayer.mesh.material) {
-      state.riverLayer.mesh.material.alphaMap = masks.river;
-      state.riverLayer.mesh.material.alphaTest = 0.42;
-      state.riverLayer.mesh.material.needsUpdate = true;
-    }
-    if (state.gridLayer && state.gridLayer.mesh && state.gridLayer.mesh.material) {
-      state.gridLayer.mesh.material.alphaMap = masks.gridSea;
-      state.gridLayer.mesh.material.alphaTest = 0.42;
-      state.gridLayer.mesh.material.needsUpdate = true;
-    }
-    return true;
+    if (state.psx) state.psx.refreshHeightMap();
+    return !!(masks || state.psx);
   }
 
   CC.RetroWater = {

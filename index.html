@@ -13,13 +13,9 @@
   <video id="loadingVideo" class="loadingVideo hidden" playsinline preload="auto" muted autoplay></video>
   <audio id="loadingAudio" preload="auto"></audio>
 
-  <!-- Intro cutscene displayed via iframe (src set when shown, so it does
-       not build a second scene in parallel with the main boot) -->
-  <iframe id="introIframe" data-src="intro-cutscene.html" class="introIframe hidden"></iframe>
-
-  <div id="splash" class="splash splashLoading">
+  <div id="splash" class="splash splashLoading" style="background: url('media/beacon.jpg') center/cover no-repeat;">
     <span id="splashStatus" class="splashStatus"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">loading</span></span>
-    <div id="splashStartArea" class="splashStartArea hidden" style="display: none; position: absolute; bottom: 7vh; left: 50%; transform: translateX(-50%); align-items: center; gap: 18px;">
+    <div id="splashStartArea" class="splashStartArea hidden" style="display: none; position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); align-items: center; gap: 18px;">
       <button id="startBtn" class="startBtn" disabled style="display: none;" aria-label="Start game — press Enter"><span class="psX" aria-hidden="true">X</span><span class="startLabel">Enter</span></button>
     </div>
   </div>
@@ -27,56 +23,46 @@
   <audio id="introMusic" preload="auto" loop></audio>
 
   <script>
-    // Handle intro cutscene iframe and start flow
+    // Loading splash flow: show spinner and start button, then start the game on click
     (function() {
-      var introIframe = document.getElementById('introIframe');
-      var urlParams = new URLSearchParams(window.location.search);
-      var fromCutscene = urlParams.has('start');
-      var autostart = urlParams.has('autostart');
       var splash = document.getElementById('splash');
+      var startArea = document.getElementById('splashStartArea');
+      var startBtn = document.getElementById('startBtn');
+      var splashStatus = document.getElementById('splashStatus');
 
-      // Function to show the cutscene iframe
-      function showIntroCutscene() {
-        if (splash && introIframe) {
-          splash.classList.add('splashGone');
-          setTimeout(function() {
-            splash.style.display = 'none';
-            if (!introIframe.getAttribute('src')) {
-              introIframe.setAttribute('src', introIframe.getAttribute('data-src'));
-            }
-            introIframe.classList.remove('hidden');
-          }, 500); // Match the splash transition duration
-        } else if (introIframe) {
-          if (!introIframe.getAttribute('src')) {
-            introIframe.setAttribute('src', introIframe.getAttribute('data-src'));
-          }
-          introIframe.classList.remove('hidden');
+      // Ensure loading splash is visible with spinner and "loading" text
+      if (splash) {
+        splash.classList.add('splashLoading');
+        splash.classList.remove('splashGone');
+        splash.style.display = '';
+        // The start button is already hidden by default CSS; we'll show it for loading mode
+        if (startBtn) {
+          startBtn.style.display = '';
+          startBtn.disabled = false;
+        }
+        // Show loading text
+        if (splashStatus) {
+          splashStatus.textContent = 'loading';
+          splashStatus.classList.remove('hidden');
+          splashStatus.style.display = '';
         }
       }
 
-      // Coming from cutscene: hide iframe, game.js will handle loading spinner and autostart
-      if (fromCutscene && introIframe) {
-        introIframe.remove();
-        // The loading spinner is already visible (not hidden in HTML)
-        // game.js will handle the rest
-      } else if (!autostart) {
-        // Fresh load: wait for game to load, then show cutscene
-        window.addEventListener('gameLoaded', function() {
-          showIntroCutscene();
+      // Start the game when the start button is clicked, or Enter key pressed
+      if (startBtn) {
+        var startGame = function() {
+          if (window.CC && CC.Game && CC.Game.finishStart) {
+            CC.Game.finishStart();
+          }
+        };
+        startBtn.onclick = startGame;
+        // Allow Enter key to start
+        document.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') {
+            startGame();
+          }
         });
       }
-      // Note: if autostart is true (but not fromCutscene, which shouldn't happen normally),
-      // the loading spinner is already visible
-
-      // Handle postMessage from cutscene
-      window.addEventListener('message', function(e) {
-        if (e.data && e.data.type === 'cutsceneFinished') {
-          // Game is already loaded behind the cutscene: drop the iframe
-          // and start in place (no reload / second boot).
-          if (introIframe) introIframe.remove();
-          if (window.CC && CC.Game && CC.Game.finishStart) CC.Game.finishStart();
-        }
-      });
     })();
   </script>
 
@@ -198,7 +184,7 @@
         <span>X / Y</span><span>Change camera / reset</span>
         <span>LB / RB</span><span>Previous / next vehicle</span>
         <span>D-pad ↑ / ↓</span><span>Next radio station / horn &amp; pickups</span>
-        <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles, steal a nearby vehicle, use a safe house</span>
+        <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
         <span>Start / Back</span><span>Controls or spawn on foot at the waypoint / full waypoint map</span>
       </div>
       <div class="helpNote">Explore the coast at your own pace. Hitting pedestrians or police cars, or stealing any nearby vehicle, starts a chase and earns wanted stars. More stars send more cruisers; four stars bring police helicopters. Cruisers can only ram your car; cops arrest you only after you bail out, and you can mash <b>A/D</b> or <b>W/S</b> to resist for a few seconds. Stay out of sight for three minutes to lose the heat, or duck into a teal-marked <b>safe house</b>. Roving gangs rob people and steal cars; the air-defense battery near the river shoots down hostile drones. The first few crashes only damage the car; later impacts make it smoke heavily, catch fire and explode — only that explosion can waste you. Press <b>R</b> to reset or <b>E</b> to bail out. Stop at a restaurant pickup window to start a <b>food delivery</b> gig, follow the GPS marker to the numbered home, then stop at the porch to hand the order to the resident and collect the fare. Teen motorcycle crews tear donuts through parks and lawns by day; after dark they burglarize homes and steal cars, and cruisers chase them until they are caught. Press <b>Q</b> or <b>Esc</b> from gameplay to return to the main menu. Downloaded character models are credited in <a href="ATTRIBUTION.md" target="_blank" rel="noopener">ATTRIBUTION.md</a>.</div>
@@ -234,7 +220,7 @@
           <span>Left stick</span><span>Steer / walk</span>
           <span>RT / LT</span><span>Accelerate / brake &amp; reverse</span>
           <span>A / B</span><span>Handbrake / descend, or boost / climb</span>
-          <span>X / Y</span><span>Camera / reset</span>
+          <span>X / Y</span><span>Change camera / reset</span>
           <span>LB / RB</span><span>Previous / next vehicle</span>
           <span>D-pad ↑ / ↓</span><span>Next station / horn</span>
           <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
@@ -309,7 +295,9 @@
   <script src="js/MapEditsRuntime.js?v=3"></script>
   <script src="js/imagemap.js?v=2"></script>
   <script src="js/TextureGenerator.js"></script>
-  <script src="js/RetroWater.js?v=6"></script>
+  <script src="js/PSXWater.global.js?v=1"></script>
+  <script src="js/PSXGrass.global.js?v=1"></script>
+  <script src="js/RetroWater.js?v=7"></script>
   <script src="js/LightingSystem.js?v=1"></script>
   <script src="js/EnvironmentManager.js?v=1"></script>
   <script src="js/GeneratedAssets.js"></script>

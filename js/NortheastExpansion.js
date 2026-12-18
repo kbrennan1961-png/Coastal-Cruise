@@ -353,8 +353,8 @@
         const w = t * t * (3 - 2 * t);
         return h + (terrY - h) * w;
       };
-      // Paved road carved from the bridge west end (188,-648): it bears
-      // left (south) off the bridge, loops around the hill's south
+      // Paved road carved from the old harbor crossing point (188,-648):
+      // it bears left (south) off the shore, loops around the hill's south
       // shoulder clear of the garage and office building, then continues
       // west and north along the beach/inlet shore, around a gentle curve
       // at (-198,-353), and south to join the existing town road at
@@ -388,7 +388,7 @@
         roadSamples = spaced.map(function (p) { return { x: p.x, z: p.z, y: baseGround(p.x, p.z) }; });
         if (roadSamples.length > 1) {
           const roadEndY = baseGround(roadCtrl[roadCtrl.length - 1].x, roadCtrl[roadCtrl.length - 1].z);
-          roadSamples[0].y = roadSamples[0].y + 0.6;   // bridge deck end level
+          roadSamples[0].y = roadSamples[0].y + 0.6;   // shore end held just above the waterline
           roadSamples[roadSamples.length - 1].y = roadEndY; // existing-road level at (-173,-256)
           // Smooth, then clamp the grade (max ~12%) until converged over
           // the whole route (long hill swings need many propagation passes).
@@ -495,7 +495,407 @@
         const lift = CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, g0) : 0;
         return applyAll(x, z, g0) + lift;
       };
+      // Open harbor/sea wherever the editor did not draw land: runs after
+      // the wrappers above so the carve has the final word on heights.
+      installDeepWaterCarve();
     } catch (err) { /* plateau is best-effort */ }
+  };
+
+  /* ---------- deep water for undrawn expansion areas ----------
+     Everywhere in the north/east extension that the map editor did not
+     draw land (no land/grass/beach terrain polygon, no painted hill) is
+     open harbor, not a drivable grid pan: the ground is carved down to a
+     real seabed so the water sheet, marine traffic and vehicle swimming
+     all read it as deep water. Roads without their own bridge lift keep a
+     strip of graded bed around them so their ribbons stay above the
+     waterline; span-lifted bridge roads carve right through. */
+  let carveWaterAt = null;
+
+  function installDeepWaterCarve() {
+    if (carveWaterAt) return;
+    const A = C.ASSET_WORLD;
+    const areas = CC.terrainAreas || [];
+    if (!A || !areas.length) return;
+
+    // Raster mask over the drawn-land bounding box: nonzero = keep dry.
+    let mnx = Infinity, mxx = -Infinity, mnz = Infinity, mxz = -Infinity;
+    areas.forEach(function (a) {
+      (a.points || []).forEach(function (p) {
+        if (!p) return;
+        if (p[0] < mnx) mnx = p[0];
+        if (p[0] > mxx) mxx = p[0];
+        if (p[1] < mnz) mnz = p[1];
+        if (p[1] > mxz) mxz = p[1];
+      });
+    });
+    if (!isFinite(mnx)) return;
+    mnx -= 6; mxx += 6; mnz -= 6; mxz += 6;
+    const cell = 2;
+    const nx = Math.max(1, Math.ceil((mxx - mnx) / cell));
+    const nz = Math.max(1, Math.ceil((mxz - mnz) / cell));
+    const dry = new Uint8Array(nx * nz);
+
+    // Scanline-fill every land/grass/beach polygon into the mask.
+    areas.forEach(function (a) {
+      const t = a.type || 'land';
+      if (t !== 'land' && t !== 'grass' && t !== 'beach' && t !== 'sand') return;
+      const pts = a.points || [];
+      if (pts.length < 3) return;
+      let pz0 = Infinity, pz1 = -Infinity;
+      pts.forEach(function (p) { if (p[1] < pz0) pz0 = p[1]; if (p[1] > pz1) pz1 = p[1]; });
+      const iz0 = Math.max(0, Math.floor((pz0 - mnz) / cell));
+      const iz1 = Math.min(nz - 1, Math.ceil((pz1 - mnz) / cell));
+      for (let iz = iz0; iz <= iz1; iz++) {
+        const zc = mnz + (iz + 0.5) * cell;
+        const xs = [];
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const zi = pts[i][1], zj = pts[j][1];
+          if ((zi > zc) !== (zj > zc)) {
+            const t2 = (zc - zi) / (zj - zi);
+            xs.push(pts[i][0] + t2 * (pts[j][0] - pts[i][0]));
+          }
+        }
+        if (xs.length < 2) continue;
+        xs.sort(function (p, q) { return p - q; });
+        for (let k = 0; k + 1 < xs.length; k += 2) {
+          const ix0 = Math.max(0, Math.floor((xs[k] - mnx) / cell));
+          const ix1 = Math.min(nx - 1, Math.ceil((xs[k + 1] - mnx) / cell));
+          for (let ix = ix0; ix <= ix1; ix++) dry[iz * nx + ix] = 1;
+        }
+      }
+    });
+
+    // Painted elevation hills rasterize as land in the editor terrain grid.
+    if (CC.editorTerrainTypeAt) {
+      for (let iz = 0; iz < nz; iz++) {
+        const zc = mnz + (iz + 0.5) * cell;
+        for (let ix = 0; ix < nx; ix++) {
+          if (dry[iz * nx + ix]) continue;
+          if (CC.editorTerrainTypeAt(mnx + (ix + 0.5) * cell, zc) === 1) dry[iz * nx + ix] = 1;
+        }
+      }
+    }
+
+    // Roads that rely on their graded terrain bed (everything except the
+    // span-lifted harbor bridge) keep a dry strip so their ribbons and
+    // embankments stay above the waterline.
+    const lifted = {};
+    (CC.bridgeSegments || []).forEach(function (s) { lifted[s.roadIndex] = 1; });
+    (CC.roadSegments || []).forEach(function (seg) {
+      if (lifted[seg.roadIndex]) return;
+      const r = seg.width * 0.5 + 12;
+      const len = Math.hypot(seg.bx - seg.ax, seg.bz - seg.az) || 1;
+      const steps = Math.max(1, Math.ceil(len / 2));
+      for (let k = 0; k <= steps; k++) {
+        const px = seg.ax + (seg.bx - seg.ax) * k / steps;
+        const pz = seg.az + (seg.bz - seg.az) * k / steps;
+        const ix0 = Math.max(0, Math.floor((px - r - mnx) / cell));
+        const ix1 = Math.min(nx - 1, Math.ceil((px + r - mnx) / cell));
+        const iz0 = Math.max(0, Math.floor((pz - r - mnz) / cell));
+        const iz1 = Math.min(nz - 1, Math.ceil((pz + r - mnz) / cell));
+        for (let iz = iz0; iz <= iz1; iz++) {
+          const zc = mnz + (iz + 0.5) * cell;
+          const dz2 = (zc - pz) * (zc - pz);
+          for (let ix = ix0; ix <= ix1; ix++) {
+            if (dry[iz * nx + ix]) continue;
+            const xc = mnx + (ix + 0.5) * cell;
+            if ((xc - px) * (xc - px) + dz2 <= r * r) dry[iz * nx + ix] = 2;
+          }
+        }
+      }
+    });
+
+    // Seabed: 3.7 - 5.4 m down, well below any hull (container ships draw
+    // ~2 m), with gentle undulation so the harbor floor is not a flat pan.
+    const seabed = function (x, z) {
+      return -4.6 + 0.55 * Math.sin(x * 0.021) * Math.cos(z * 0.017) +
+        0.3 * Math.sin((x + z) * 0.011);
+    };
+
+    let roadCutAt = null;
+    // ---- level road grades for expanded-section roads ----
+    // Every expansion road (except the span-lifted harbor bridge and the
+    // raised causeways, which carry their own decks) gets a smooth,
+    // grade-limited centreline profile; the terrain is carved to it well
+    // across the carriageway, so roads stay level across and cut cleanly
+    // through hills instead of tilting on the hillside.
+    const liftedIdx = {};
+    (CC.bridgeSegments || []).forEach(function (s) { liftedIdx[s.roadIndex] = 1; });
+    const causewayDefs = (NE.userCauseways || []).map(function (c) { return c.def; });
+    const gradeRoads = [];
+    (CC.roadDefs || []).forEach(function (road, ri) {
+      if (liftedIdx[ri] || causewayDefs.indexOf(road) >= 0) return;
+      if (!road.points || road.points.length < 2 || !road._length) return;
+      const smp = {};
+      const step = 2;
+      const nSt = Math.max(2, Math.floor(road._length / step) + 1);
+      const gs = new Float32Array(nSt);
+      const st = [];
+      let inExp = false;
+      for (let i = 0; i < nSt; i++) {
+        const s = Math.min(road._length, i * step);
+        const p = CC.sampleRoad(road, s, smp);
+        if (p.z < -360 || p.x > 430) inExp = true;
+        gs[i] = CC.groundHeightAt(p.x, p.z);
+        st.push({ x: p.x, z: p.z, g: 0, s: s });
+      }
+      if (!inExp) return;
+      // The portal airbase island handles its own flat heightfield.
+      if (islandVicinity(st[0].x, st[0].z)) return;
+      // Smooth, then grade-limit (~9%): hills are carved down to a smooth
+      // ramp instead of the road climbing over them.
+      for (let pass = 0; pass < 3; pass++) {
+        const src = gs.slice();
+        for (let i = 1; i < nSt - 1; i++) {
+          let sum = 0, cnt = 0;
+          for (let k = -3; k <= 3; k++) {
+            const j = Math.max(0, Math.min(nSt - 1, i + k));
+            sum += src[j]; cnt++;
+          }
+          gs[i] = sum / cnt;
+        }
+      }
+      const maxStep = step * 0.09;
+      const jn = new Uint8Array(nSt);
+      const limit = function () {
+        for (let pass = 0; pass < 8; pass++) {
+          for (let i = 1; i < nSt; i++) {
+            if (jn[i]) continue;
+            const d = gs[i] - gs[i - 1];
+            if (d > maxStep) gs[i] = gs[i - 1] + maxStep;
+            else if (d < -maxStep) gs[i] = gs[i - 1] - maxStep;
+          }
+          for (let i = nSt - 2; i >= 0; i--) {
+            if (jn[i]) continue;
+            const d = gs[i + 1] - gs[i];
+            if (d > maxStep) gs[i] = gs[i + 1] - maxStep;
+            else if (d < -maxStep) gs[i] = gs[i + 1] + maxStep;
+          }
+        }
+      };
+      limit();
+      gradeRoads.push({ road: road, gs: gs, st: st, nSt: nSt, limit: limit, jn: jn,
+        halfW: (road.width || 10) * 0.5 + 8 });
+    });
+    // Junction grade sharing: where roads meet, harmonize their profiles so
+    // the two surfaces line up at the crossroads, then re-limit.
+    if (gradeRoads.length) {
+      const BCELL = 16;
+      const buckets = new Map();
+      const keyOf = function (x, z) { return Math.floor(x / BCELL) + ',' + Math.floor(z / BCELL); };
+      gradeRoads.forEach(function (gr, gi) {
+        gr.gi = gi;
+        gr.st.forEach(function (s2m, i) {
+          const k = keyOf(s2m.x, s2m.z);
+          let arr = buckets.get(k);
+          if (!arr) { arr = []; buckets.set(k, arr); }
+          arr.push({ gr: gr, i: i, sm: s2m });
+        });
+      });
+      // Mark stations at junctions (another road's station within 12 m).
+      gradeRoads.forEach(function (gr) {
+        gr.st.forEach(function (sm, i) {
+          const cx = Math.floor(sm.x / BCELL), cz = Math.floor(sm.z / BCELL);
+          for (let gx = cx - 1; gx <= cx + 1 && !gr.jn[i]; gx++) {
+            for (let gz = cz - 1; gz <= cz + 1 && !gr.jn[i]; gz++) {
+              const arr = buckets.get(gx + ',' + gz);
+              if (!arr) continue;
+              for (const o of arr) {
+                if (o.sm === sm) continue;
+                if (o.gr === gr && Math.abs(o.sm.s - sm.s) < 40) continue;
+                if (Math.hypot(sm.x - o.sm.x, sm.z - o.sm.z) < 12) { gr.jn[i] = 1; break; }
+              }
+            }
+          }
+        });
+      });
+      // Average junction stations across roads, then re-limit the approaches
+      // around the pinned junctions.
+      for (let round = 0; round < 3; round++) {
+        const snap = gradeRoads.map(function (gr) { return gr.gs.slice(); });
+        gradeRoads.forEach(function (gr, gi) {
+          gr.st.forEach(function (sm, i) {
+            if (!gr.jn[i]) return;
+            const cx = Math.floor(sm.x / BCELL), cz = Math.floor(sm.z / BCELL);
+            let sum = snap[gi][i], cnt = 1;
+            for (let gx = cx - 1; gx <= cx + 1; gx++) {
+              for (let gz = cz - 1; gz <= cz + 1; gz++) {
+                const arr = buckets.get(gx + ',' + gz);
+                if (!arr) continue;
+                for (const o of arr) {
+                  if (o.sm === sm) continue;
+                  if (o.gr === gr && Math.abs(o.sm.s - sm.s) < 40) continue;
+                  if (Math.hypot(sm.x - o.sm.x, sm.z - o.sm.z) >= 12) continue;
+                  sum += snap[o.gr.gi][o.i]; cnt++;
+                }
+              }
+            }
+            gr.gs[i] = sum / cnt;
+          });
+        });
+        gradeRoads.forEach(function (gr) { gr.limit(); });
+      }
+      // Smooth pinned junction runs so adjacent pinned stations agree.
+      gradeRoads.forEach(function (gr) {
+        for (let pass = 0; pass < 2; pass++) {
+          const src = gr.gs.slice();
+          for (let i = 1; i < gr.nSt - 1; i++) {
+            if (gr.jn[i] && gr.jn[i - 1] && gr.jn[i + 1]) gr.gs[i] = (src[i - 1] + src[i] * 2 + src[i + 1]) / 4;
+          }
+        }
+      });
+    }
+    // Station buckets for the query: terrain within each road corridor takes
+    // the grade of the nearest expansion road station (level across, blends
+    // out over 6 m beyond the flat zone).
+    {
+      const SB = 16;
+      const sb = new Map();
+      gradeRoads.forEach(function (gr) {
+        gr.st.forEach(function (s2m, i) {
+          const st = { x: s2m.x, z: s2m.z, g: gr.gs[i], rf: gr.halfW };
+          const k = Math.floor(st.x / SB) + ',' + Math.floor(st.z / SB);
+          let arr = sb.get(k);
+          if (!arr) { arr = []; sb.set(k, arr); }
+          arr.push(st);
+        });
+      });
+      roadCutAt = function (x, z) {
+        const cx = Math.floor(x / SB), cz = Math.floor(z / SB);
+        let best = null, bestD = 1e9;
+        for (let gx = cx - 1; gx <= cx + 1; gx++) {
+          for (let gz = cz - 1; gz <= cz + 1; gz++) {
+            const arr = sb.get(gx + ',' + gz);
+            if (!arr) continue;
+            for (let k = 0; k < arr.length; k++) {
+              const st = arr[k];
+              const d = Math.hypot(x - st.x, z - st.z);
+              if (d < bestD) { bestD = d; best = st; }
+            }
+          }
+        }
+        if (!best) return null;
+        const Rblend = best.rf + 6;
+        if (bestD >= Rblend) return null;
+        let w = 1;
+        if (bestD > best.rf) w = 1 - (bestD - best.rf) / 6;
+        w = w * w * (3 - 2 * w);
+        return { grade: best.g, w: w };
+      };
+      NE._roadGradeAt = roadCutAt;
+      NE._roadGradeStations = gradeRoads.map(function (gr) {
+        return { name: gr.road.name, pts: gr.st.map(function (s2m, i) {
+          return [+s2m.x.toFixed(1), +s2m.z.toFixed(1), +gr.gs[i].toFixed(2), Math.round(s2m.s)];
+        }) };
+      });
+    }
+    carveWaterAt = function (x, z) {
+      if (!inExpansion(x, z)) return null;
+      if (x < mnx || x > mxx || z < mnz || z > mxz) return seabed(x, z);
+      const ix = Math.floor((x - mnx) / cell);
+      const iz = Math.floor((z - mnz) / cell);
+      if (ix < 0 || iz < 0 || ix >= nx || iz >= nz) return seabed(x, z);
+      if (dry[iz * nx + ix]) return null;
+      return seabed(x, z);
+    };
+
+    const prevGround = CC.groundHeightAt;
+    const prevHeight = CC.heightAt;
+    CC.groundHeightAt = function (x, z) {
+      const w = carveWaterAt(x, z);
+      if (w != null) return w;
+      let g = prevGround(x, z);
+      const rg = roadCutAt ? roadCutAt(x, z) : null;
+      if (rg) g = g + (rg.grade - g) * rg.w;
+      const dy = DUNE_FIELD.at(x, z);
+      return dy > g ? dy : g;
+    };
+    CC.heightAt = function (x, z) {
+      const w = carveWaterAt(x, z);
+      if (w != null) {
+        // Deep water: the bridge lift still applies on top so the harbor
+        // bridge deck and its ramps ride above the channel.
+        return w + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, w) : 0);
+      }
+      let h = prevHeight(x, z);
+      const rg = roadCutAt ? roadCutAt(x, z) : null;
+      if (rg) h = h + (rg.grade - h) * rg.w;
+      const dy = DUNE_FIELD.at(x, z);
+      return dy > h ? dy : h;
+    };
+    // Grounding on dunes: the mound is the walkable surface, not the flat
+    // terrain mesh underneath it.
+    if (CC.meshAwareGround && !CC.meshAwareGround._duneAware) {
+      const prevMAG = CC.meshAwareGround;
+      CC.meshAwareGround = function (x, z, analyticY) {
+        const dy = DUNE_FIELD.at(x, z);
+        if (dy > 0.02) return dy;
+        return prevMAG(x, z, analyticY);
+      };
+      CC.meshAwareGround._duneAware = true;
+    }
+    // Gameplay predicates follow the carve: cars swim, pedestrians and
+    // wildlife stay ashore, boats read the harbor as navigable deep water.
+    if (CC.coast && typeof CC.coast.isWater === 'function' && !CC.coast._neCarvePatched) {
+      const baseWater = CC.coast.isWater.bind(CC.coast);
+      CC.coast.isWater = function (x, z) {
+        if (carveWaterAt(x, z) != null) return true;
+        return baseWater(x, z);
+      };
+      if (typeof CC.coast.distanceToWater === 'function') {
+        const baseDist = CC.coast.distanceToWater.bind(CC.coast);
+        CC.coast.distanceToWater = function (x, z) {
+          if (carveWaterAt(x, z) != null) return -6;
+          return baseDist(x, z);
+        };
+      }
+      CC.coast._neCarvePatched = true;
+    }
+  }
+
+  // ---------- walkable sand dunes ----------
+  // Dune mounds are visual meshes with no terrain footprint: without a
+  // ground overlay, pedestrians and wildlife ground on the flat terrain
+  // and walk straight through them. Builders stamp each mound's profile
+  // into this raster; the ground wrappers max() it into every height
+  // query so everyone stands on the sand.
+  const DUNE_FIELD = (function () {
+    const minX = -440, maxX = 840, minZ = -840, maxZ = 384, cell = 2;
+    const nx = Math.ceil((maxX - minX) / cell), nz = Math.ceil((maxZ - minZ) / cell);
+    const grid = new Float32Array(nx * nz);
+    function stamp(cx, cz, r, baseY, peakY) {
+      r = Math.max(1, r);
+      const ix0 = Math.max(0, Math.floor((cx - r - minX) / cell));
+      const ix1 = Math.min(nx - 1, Math.ceil((cx + r - minX) / cell));
+      const iz0 = Math.max(0, Math.floor((cz - r - minZ) / cell));
+      const iz1 = Math.min(nz - 1, Math.ceil((cz + r - minZ) / cell));
+      for (let iz = iz0; iz <= iz1; iz++) {
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const x = minX + (ix + 0.5) * cell, z = minZ + (iz + 0.5) * cell;
+          const d = Math.hypot(x - cx, z - cz);
+          if (d >= r) continue;
+          const y = baseY + (peakY - baseY) * (1 - d / r);
+          const i = iz * nx + ix;
+          if (y > grid[i]) grid[i] = y;
+        }
+      }
+    }
+    function at(x, z) {
+      if (x < minX || x >= maxX - cell || z < minZ || z >= maxZ - cell) return 0;
+      const gx = (x - minX) / cell - 0.5, gz = (z - minZ) / cell - 0.5;
+      const ix = Math.floor(gx), iz = Math.floor(gz);
+      if (ix < 0 || iz < 0 || ix >= nx - 1 || iz >= nz - 1) return 0;
+      const fx = gx - ix, fz = gz - iz;
+      const a = grid[iz * nx + ix], b = grid[iz * nx + ix + 1];
+      const c = grid[(iz + 1) * nx + ix], d = grid[(iz + 1) * nx + ix + 1];
+      return a * (1 - fx) * (1 - fz) + b * fx * (1 - fz) + c * (1 - fx) * fz + d * fx * fz;
+    }
+    return { stamp: stamp, at: at };
+  })();
+  // Public: dune builders call this once per mound (base = terrain height
+  // under the centre, peak = top of the mound, r = ground radius).
+  CC.duneGroundAdd = function (x, z, r, baseY, peakY) {
+    DUNE_FIELD.stamp(x, z, r, baseY, peakY);
   };
 
   // ---------- trails ----------
@@ -559,6 +959,35 @@
     if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
+  // Shared with the world road builder: north-expansion roads flagged
+  // "causewayTex" in the map patch draw their surface with this exact
+  // texture so the whole expansion matches the coastal causeway road.
+  CC.causewayRoadTexture = asphaltTexture;
+
+  // Fixed high harbor bridge (188,-648) -> (398,-551), back on the alignment
+  // of the original crossing at the Playback FM compound. The span is
+  // declared here and appended by CC.buildBridgeSegments() on every road
+  // graph rebuild whenever the patch road "HARBOR BRIDGE ROAD" is active:
+  //   - arch profile: ramps rise from bank level to a fixed deck at deckY
+  //     over the navigation channel [waterStart, waterEnd]; the profile is
+  //     absolute, so the side spans stay above the harbor surface instead
+  //     of sinking with the seabed
+  //   - 16 m deck clears commercial marine traffic (container ships are
+  //     ~8.8 m air draft, tankers ~5.9 m) with a wide margin
+  //   - width matches the road it joins (Editor Road 2, 12 m)
+  //   - pylons stand at explicit along-fractions that keep the channel clear
+  CC.extraBridgeSpans = [{
+    roadName: 'HARBOR BRIDGE ROAD',
+    arch: true,
+    deckY: 16,
+    bankY: 1.1,
+    approachReach: 116,
+    waterStart: 118,
+    waterEnd: 125,
+    fixed: true,
+    pylons: true,
+    pylonTs: [0.17, 0.3, 0.41, 0.65, 0.8, 0.91]
+  }];
 
   // Smooth level paved road over the graded profile samples ({x,z,y}):
   // dense CatmullRom centreline in XZ, grade profile interpolated from the
@@ -1191,134 +1620,15 @@
       NE.elevator = { x: shaftX, z: shaftZ, botY: botY, topY: topY, cab: cab };
     })();
 
-    // Raised bridge replacing the dirt trail (188,-648) -> (382,-566):
-    // the deck curve is tangent to the carved garage road at the west end
-    // and extends into both banks, so bridge and road line up with no
-    // step or block in the traffic path. Abutments sit UNDER the deck
-    // ends (top below the road surface). Arched midspan clears fishing
-    // boats; guard rails follow the deck contour. The paved road continues
-    // west from the garage along the beach to the town road network.
-    (function buildBridgeAndGarageRoad() {
-      var A = { x: 188, z: -648 }, B = { x: 382, z: -566 };
-      var ctrl = [
-        { x: 158, z: -636 }, { x: 176, z: -645 }, A,
-        { x: 228, z: -661 }, { x: 305, z: -615 }, B, { x: 398, z: -558 }
-      ];
-      var curve = new THREE.CatmullRomCurve3(ctrl.map(function (cp) {
-        return new THREE.Vector3(cp.x, 0, cp.z);
-      }));
-      var NJ = 36;
-      var jpts = curve.getSpacedPoints(NJ);
-      var yW = groundY(ctrl[0].x, ctrl[0].z) + 0.12;
-      var yE = groundY(ctrl[ctrl.length - 1].x, ctrl[ctrl.length - 1].z) + 0.12;
-      var arch = 8;
-      for (var si2 = 0.2; si2 <= 0.8; si2 += 0.05) {
-        var sp2 = curve.getPointAt(si2);
-        var need2 = (groundY(sp2.x, sp2.z) + 11) - (yW + (yE - yW) * si2);
-        arch = Math.max(arch, need2 / Math.sin(Math.PI * si2));
-      }
-      arch = Math.max(8, Math.min(18, arch));
-      var deckTopAt = function (t) { return yW + (yE - yW) * t + arch * Math.sin(Math.PI * t); };
-      var joints = jpts.map(function (pt, i) {
-        var t = i / NJ;
-        return { x: pt.x, y: deckTopAt(t), z: pt.z, t: t };
-      });
-      var tangentAt = function (i) {
-        var a = joints[Math.max(0, i - 1)], b = joints[Math.min(NJ, i + 1)];
-        var dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
-        return { x: dx / l, z: dz / l };
-      };
-      var perpAt = function (i) { var tg = tangentAt(i); return { x: -tg.z, z: tg.x }; };
-      var deckMat = lam(0x6a7076);
-      var edgeMat = lam(0x3f4449);
-      var railMat = lam(0xb9c1c6);
-      var pierMat = lam(0x8f959a);
-      var segLenAt = function (i) {
-        var a = joints[i], b = joints[i + 1];
-        return Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-      };
-      for (var i = 0; i < NJ; i++) {
-        var p0 = joints[i], p1 = joints[i + 1];
-        var pq = perpAt(i);
-        var segLen = segLenAt(i);
-        var mx = (p0.x + p1.x) / 2, my = (p0.y + p1.y) / 2, mz = (p0.z + p1.z) / 2;
-        var deck = new THREE.Mesh(new THREE.BoxGeometry(9, 0.85, segLen + 0.5), deckMat);
-        deck.position.set(mx, my - 0.42, mz);
-        deck.lookAt(p1.x, p1.y - 0.42, p1.z);
-        deck.castShadow = true; deck.receiveShadow = true;
-        g.add(deck);
-        [-4.3, 4.3].forEach(function (off) {
-          var beam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.2, segLen + 0.5), edgeMat);
-          beam.position.set(mx + pq.x * off, my - 0.4, mz + pq.z * off);
-          beam.lookAt(p1.x + pq.x * off, p1.y - 0.4, p1.z + pq.z * off);
-          beam.castShadow = true;
-          g.add(beam);
-        });
-      }
-      // Guard rails following the deck contour.
-      [-4.35, 4.35].forEach(function (off) {
-        for (var j = 0; j <= NJ; j++) {
-          var jp = joints[j], pq2 = perpAt(j);
-          var post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 0.18), railMat);
-          post.position.set(jp.x + pq2.x * off, jp.y + 0.57, jp.z + pq2.z * off);
-          post.castShadow = true;
-          g.add(post);
-          if (j < NJ) {
-            var q0 = joints[j], q1 = joints[j + 1];
-            var pq3 = perpAt(j + 1);
-            [1.12, 0.62].forEach(function (rh) {
-              var rail = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, segLenAt(j) + 0.25), railMat);
-              rail.position.set((q0.x + q1.x) / 2 + pq2.x * off, (q0.y + q1.y) / 2 + rh, (q0.z + q1.z) / 2 + pq2.z * off);
-              rail.lookAt(q1.x + pq3.x * off, q1.y + rh, q1.z + pq3.z * off);
-              g.add(rail);
-            });
-          }
-        }
-      });
-      // Piers with crossbeams, standing in the water.
-      [0.25, 0.5, 0.75].forEach(function (sf) {
-        var ji = Math.round(sf * NJ);
-        var pc = joints[ji], pq4 = perpAt(ji);
-        [-3.2, 3.2].forEach(function (off) {
-          var pxp = pc.x + pq4.x * off, pzp = pc.z + pq4.z * off;
-          var gy2 = groundY(pxp, pzp) - 2;
-          var top2 = pc.y - 0.85;
-          var hgt = Math.max(2, top2 - gy2);
-          var pile = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.4, hgt, 10), pierMat);
-          pile.position.set(pxp, gy2 + hgt / 2, pzp);
-          pile.castShadow = true;
-          g.add(pile);
-          addObstacle(pxp, pzp, 1.6, 'landmark', gy2);
-        });
-        var beam2 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 9.6), pierMat);
-        beam2.position.set(pc.x, pc.y - 1.25, pc.z);
-        beam2.lookAt(pc.x + pq4.x * 10, pc.y - 1.25, pc.z + pq4.z * 10);
-        beam2.castShadow = true;
-        g.add(beam2);
-      });
-      // Proper abutments: single blocks UNDER each deck end (top flush
-      // with the deck underside, below traffic level), inset from the
-      // deck ends which extend into the banks. Nothing sits on the road.
-      [[0, 1], [NJ, -1]].forEach(function (cfg) {
-        var ji2 = cfg[0];
-        var inward = cfg[1];
-        var tg2 = tangentAt(ji2);
-        var ej = joints[ji2];
-        var acx = ej.x + tg2.x * inward * 1.8, acz = ej.z + tg2.z * inward * 1.8;
-        var baseY = groundY(acx, acz) - 2;
-        var topY = ej.y - 0.85;
-        var ah = Math.max(1.5, topY - baseY);
-        var ab = new THREE.Mesh(new THREE.BoxGeometry(12, ah, 4), pierMat);
-        ab.position.set(acx, baseY + ah / 2, acz);
-        ab.lookAt(acx + tg2.x * inward * 10, baseY + ah / 2, acz + tg2.z * inward * 10);
-        ab.castShadow = true; ab.receiveShadow = true;
-        g.add(ab);
-      });
-      NE.bridge = { ax: A.x, az: A.z, bx: B.x, bz: B.z, deckYMid: deckTopAt(0.5), arch: arch };
-
-      // Paved road on the carved profile: bridge west end -> garage ->
-      // west along the beach/inlet -> curve at (-198,-353) -> south to the
-      // existing town road at (-173,-256).
+    // The harbor crossing (188,-648) -> (398,-551) is the fixed high
+    // HARBOR BRIDGE ROAD: declared in CC.extraBridgeSpans above and built
+    // by the game's bridge system (deck, ramps, rails and pylons) with a
+    // 16 m navigation channel for commercial ships. Only the paved garage
+    // road is built here: it runs west along the beach from the bridge's
+    // west end to the town road network.
+    (function buildGarageRoad() {
+      // Paved road on the carved profile: garage -> west along the beach/inlet
+      // -> curve at (-198,-353) -> south to the existing town road at (-173,-256).
       var roadPts = (NE.garageRoad && NE.garageRoad.length)
         ? NE.garageRoad.map(function (sp) { return { x: sp.x, z: sp.z }; })
         : (NE.garageRoadCtrl || []).map(function (sp) { return { x: sp.x, z: sp.z }; });
@@ -2101,7 +2411,7 @@
   function clearRoadsideTreesAndRocks() {
     const roadBad = function (x, z) {
       if (inExpansion(x, z) && onSand(x, z)) return true;
-      if (CC.roadClearance && CC.roadClearance(x, z, 0) < 2.5) return true;
+      if (CC.roadClearance && CC.roadClearance(x, z, 0) < 4.0) return true;
       if (nearGarageRoad(x, z, 6)) return true;
       if (NE.trails && NE.trails.length && trailDist(x, z) < 4.5) return true;
       return false;
@@ -2130,8 +2440,9 @@
   // ============ BEACH SCENE ALONG COASTAL CAUSEWAY ============
   // Resamples each detected causeway (NE.userCauseways from prepare(), the
   // same roads built as raised causeways) at 3 m arc-length steps, then:
-  //  - sand shelf 30-50 m wide into the ocean on the water side (raised to
-  //    just above sea level so it is VISIBLE over water, not buried seabed)
+  //  - sand shelf 10-30 m wide with an irregular shoreline on the water
+  //    side (dry crest raised ~1 m above the wave crests so the sea never
+  //    shows through it, outer edge diving below the waterline)
   //  - dunes + driftwood, umbrella/chair/towel clusters, beachballs,
   //    trash cans, coolers, bags every ~12 m on dry ground only
   //  - NO parking areas (removed): wide open beach for ATV riding etc.
@@ -2200,6 +2511,25 @@
     const shelfY = function (x, z) { return Math.max(groundY(x, z), seaY + 0.5); };
     const rngB = CC.rng ? CC.rng(777) : Math.random;
     NE._beachRng = rngB;
+    // Cross-section profile (fraction of width -> height relative to sea
+    // level). The dry crest sits ~1 m up (well above the PSX wave crests),
+    // then slopes beneath the waterline at the outer edge so the visible
+    // shoreline forms a natural irregular curve. Shared by the ribbon mesh,
+    // dune placement and CC.beachSurfaceAt().
+    const XS_FRAC = [0, 0.22, 0.5, 0.72, 0.88, 1.0];
+    const XS_H = [1.0, 0.96, 0.84, 0.62, 0.28, -1.5];
+    const profileAt = function (f) {
+      f = Math.max(0, Math.min(1, f));
+      for (let i = 1; i < XS_FRAC.length; i++) {
+        if (f <= XS_FRAC[i]) {
+          const t = (f - XS_FRAC[i - 1]) / (XS_FRAC[i] - XS_FRAC[i - 1]);
+          return XS_H[i - 1] + (XS_H[i] - XS_H[i - 1]) * t;
+        }
+      }
+      return XS_H[XS_H.length - 1];
+    };
+    // Default no-op surface query until the ribbon stations are hashed below.
+    CC.beachSurfaceAt = function () { return -Infinity; };
 
     function resample(pts, step) {
       const out = [];
@@ -2231,6 +2561,35 @@
     const coolerMat = lam(0xffffff);
     const bagMat = lam(0xff69b4);
 
+    // Dune warning sign face: "KEEP OFF THE DUNES / $500 FINE".
+    const duneSignTex = (function () {
+      const c = document.createElement('canvas');
+      c.width = 320; c.height = 200;
+      const g = c.getContext('2d');
+      g.fillStyle = '#efe6cf'; g.fillRect(0, 0, 320, 200);
+      g.strokeStyle = '#4a3521'; g.lineWidth = 10; g.strokeRect(8, 8, 304, 184);
+      g.fillStyle = '#3a2a18';
+      g.textAlign = 'center';
+      g.font = 'bold 38px Arial';
+      g.fillText('KEEP OFF', 160, 70);
+      g.fillText('THE DUNES', 160, 112);
+      g.fillStyle = '#8c2f1f';
+      g.font = 'bold 36px Arial';
+      g.fillText('$500 FINE', 160, 164);
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearFilter;
+      if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    })();
+    const duneSignMat = new THREE.MeshLambertMaterial({ map: duneSignTex, side: THREE.DoubleSide });
+    const duneSignWood = lam(0x7a5a3a);
+    // Shell scatter: three low-poly shapes, per-instance colours.
+    const shellPalette = [0xf2e8d8, 0xe8c9b0, 0xf0d9b0, 0xd8b28f, 0xe6d5c4, 0xe8a98f, 0xc9b7a2, 0xf4ede2];
+    const shellInst = [[], [], []];
+    const beachStations = [];
+    let shells = 0, duneSigns = 0;
+
     const canQueueTrees = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
     const allSpaced = [];
     let sandPatches = 0, dunes = 0, clusters = 0, lots = 0, palms = 0;
@@ -2241,9 +2600,11 @@
       spaced.forEach(function (p) { allSpaced.push(p); });
       const roadHW = Math.max(4.5, (rd.width || 9) / 2);
       const beachStart = roadHW + 1.5;
-      const beachExt = 60 + rngB() * 65; // 60-125 m wide (extended 30-50 m)
       const far = roadHW + 8;
-      const oceanSides = spaced.map(function (p) {
+      // Raw ocean side per station, then majority-filter and gap-fill so the
+      // beach runs continuously along the whole coastline instead of
+      // vanishing in pockets where both sides read as wet.
+      let oceanSides = spaced.map(function (p) {
         const leftWet = isWet(p.x + p.nx * far, p.z + p.nz * far);
         const rightWet = isWet(p.x - p.nx * far, p.z - p.nz * far);
         let side = leftWet && !rightWet ? 1 : (rightWet && !leftWet ? -1 : 0);
@@ -2254,20 +2615,71 @@
         }
         return side;
       });
-
-      // Draped beach ribbon: a terrain-following sand sheet from the road
-      // edge out to beachExt, every vertex at shelfY (dry, above water).
-      // Replaces flat slab boxes that floated over sloping seabed.
+      oceanSides = oceanSides.map(function (side, i) {
+        let l = 0, r = 0;
+        for (let k = Math.max(0, i - 3); k <= Math.min(oceanSides.length - 1, i + 3); k++) {
+          if (oceanSides[k] === 1) l++; else if (oceanSides[k] === -1) r++;
+        }
+        return l > r ? 1 : (r > l ? -1 : side);
+      });
       {
-        const crossFracs = [0, 0.35, 0.7, 1];
+        let last = 0;
+        for (let i = 0; i < oceanSides.length; i++) {
+          if (oceanSides[i]) last = oceanSides[i];
+          else if (last) oceanSides[i] = last;
+        }
+        last = 0;
+        for (let i = oceanSides.length - 1; i >= 0; i--) {
+          if (oceanSides[i]) last = oceanSides[i];
+          else if (last) oceanSides[i] = last;
+        }
+      }
+
+      // Irregular 10-30 m beach width: smooth multi-frequency variation along
+      // the road plus a short-wavelength wiggle for the shoreline.
+      const beachPhase = rngB() * Math.PI * 2;
+      const widthAt = function (st) {
+        const n = 0.5 + 0.5 * (
+          0.42 * Math.sin(st * 0.038 + beachPhase) +
+          0.30 * Math.sin(st * 0.093 + beachPhase * 2.1) +
+          0.20 * Math.sin(st * 0.21 + beachPhase * 3.7) +
+          0.08 * Math.sin(st * 0.63 + beachPhase * 5.3));
+        const wiggle = 1.1 * Math.sin(st * 0.47 + beachPhase * 4.0) + 0.6 * Math.sin(st * 1.13 + beachPhase);
+        return Math.max(9, Math.min(31, 10 + 20 * n + wiggle));
+      };
+      // Beach surface height at an offset from the road for one station.
+      const sandTopAt = function (p, side, off) {
+        const ext = widthAt(p.s);
+        const f = (off - beachStart) / Math.max(1, ext);
+        const x = p.x + p.nx * side * off, z = p.z + p.nz * side * off;
+        return Math.max(groundY(x, z), seaY + profileAt(f));
+      };
+      // Record the ribbon stations so CC.beachSurfaceAt() can answer
+      // arbitrary (x, z) height queries after the beach is built.
+      spaced.forEach(function (p2, idx2) {
+        const side2 = oceanSides[idx2];
+        if (!side2) return;
+        beachStations.push({
+          x: p2.x, z: p2.z, nx: p2.nx, nz: p2.nz, dx: p2.dx, dz: p2.dz,
+          side: side2, ext: widthAt(p2.s), beachStart: beachStart
+        });
+      });
+
+      // Draped beach ribbon: 6-column sand sheet from the road edge out to
+      // the irregular 10-30 m shoreline, dry crest raised above the waves
+      // and outer edge dipping under the waterline.
+      {
+        const NC = XS_FRAC.length;
         const verts = [], uvs = [], indices = [];
         let rowStart = -1, rowSide = 0;
         const pushRow = function (p, side) {
-          crossFracs.forEach(function (f) {
-            const off = beachStart + beachExt * f;
+          const ext = widthAt(p.s);
+          XS_FRAC.forEach(function (f, ci) {
+            const off = beachStart + ext * f;
             const x = p.x + p.nx * side * off, z = p.z + p.nz * side * off;
-            verts.push(x, shelfY(x, z) + 0.03, z);
-            uvs.push(f * beachExt / 8, p.s / 8);
+            const y = Math.max(groundY(x, z), seaY + XS_H[ci]) + 0.03;
+            verts.push(x, y, z);
+            uvs.push(f * ext / 8, p.s / 8);
           });
         };
         spaced.forEach(function (p, idx) {
@@ -2276,12 +2688,12 @@
             rowSide = side;
             if (!side) { rowStart = -1; return; }
             pushRow(p, side);
-            rowStart = verts.length / 3 - 4;
+            rowStart = verts.length / 3 - NC;
             return;
           }
           pushRow(p, side);
-          const a = rowStart, b = a + 4;
-          for (let k = 0; k < 3; k++) indices.push(a + k, b + k, a + k + 1, b + k, b + k + 1, a + k + 1);
+          const a = rowStart, b = a + NC;
+          for (let k = 0; k < NC - 1; k++) indices.push(a + k, b + k, a + k + 1, b + k, b + k + 1, a + k + 1);
           rowStart = b;
           sandPatches++;
         });
@@ -2299,28 +2711,72 @@
 
       spaced.forEach(function (p, idx) {
         const oceanSide = oceanSides[idx];
+        const ext = widthAt(p.s);
 
-        // --- dunes between road and water ---
-        if (oceanSide && idx % 2 === 0 && rngB() < 0.55) {
-          const off = beachStart + 1 + rngB() * Math.max(2, beachExt - 4);
-          const gx = p.x + p.nx * oceanSide * off + (rngB() - 0.5) * 4;
-          const gz = p.z + p.nz * oceanSide * off + (rngB() - 0.5) * 4;
-          const gy = shelfY(gx, gz);
+        // --- dunes along the road edge, with warning signs ---
+        if (oceanSide && idx % 2 === 0 && rngB() < 0.62) {
+          const off = beachStart + 0.8 + rngB() * Math.min(5.5, Math.max(1.5, ext * 0.3));
+          const gx = p.x + p.nx * oceanSide * off + (rngB() - 0.5) * 3;
+          const gz = p.z + p.nz * oceanSide * off + (rngB() - 0.5) * 3;
+          const gy = sandTopAt(p, oceanSide, off) - 0.03;
           const ds = 2 + rngB() * 3, dh = 1 + rngB() * 1.8;
           const dune = new THREE.Mesh(new THREE.ConeGeometry(ds, dh, 7), duneMat);
           dune.position.set(gx, gy + dh / 2 - 0.1, gz);
           dune.castShadow = true;
           scene.add(dune);
           addObstacle(gx, gz, ds * 0.6, 'dune', gy);
+          // Walkable: stamp the mound into the ground overlay so
+          // pedestrians and wildlife stand on the sand, not inside it.
+          if (CC.duneGroundAdd) CC.duneGroundAdd(gx, gz, ds, gy, gy + dh - 0.1);
+          // "KEEP OFF THE DUNES / $500 FINE" sign beside every ~4th dune,
+          // planted on the road side and facing the road.
+          if (idx % 12 === 0) {
+            const sOff = Math.max(beachStart + 0.35, off - ds * 0.7 - 1.2);
+            const sx = p.x + p.nx * oceanSide * sOff, sz = p.z + p.nz * oceanSide * sOff;
+            const sy = sandTopAt(p, oceanSide, sOff) - 0.03;
+            const sign = new THREE.Group();
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.5, 0.12), duneSignWood);
+            post.position.y = 0.75; post.castShadow = true; sign.add(post);
+            const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.94), duneSignMat);
+            board.position.y = 1.38; board.castShadow = true; sign.add(board);
+            sign.position.set(sx, sy, sz);
+            sign.rotation.y = Math.atan2(-p.nx * oceanSide, -p.nz * oceanSide);
+            scene.add(sign);
+            addObstacle(sx, sz, 0.35, 'sign', sy);
+            duneSigns++;
+          }
           dunes++;
+        }
+
+        // --- shells scattered from the water's edge back 10 m up the sand ---
+        if (oceanSide && rngB() < 0.9) {
+          const waterFrac = 0.9;
+          const bandLo = Math.max(0.18, waterFrac - 10 / Math.max(1, ext));
+          const nShells = 2 + Math.floor(rngB() * 3);
+          for (let si = 0; si < nShells; si++) {
+            const frac = bandLo + rngB() * (0.95 - bandLo);
+            const off = beachStart + ext * frac;
+            const along = (rngB() - 0.5) * 3.2;
+            const sx = p.x + p.nx * oceanSide * off + p.dx * along;
+            const sz = p.z + p.nz * oceanSide * off + p.dz * along;
+            const sy = sandTopAt(p, oceanSide, off) - 0.03;
+            const kind = Math.floor(rngB() * 3);
+            const size = 0.9 + rngB() * 0.9;
+            shellInst[kind].push({
+              x: sx, y: sy + 0.01, z: sz,
+              sx: 0.13 * size, sy: (0.06 + rngB() * 0.03) * size, sz: 0.16 * size,
+              yaw: rngB() * Math.PI * 2, pitch: (rngB() - 0.5) * 0.25,
+              color: shellPalette[Math.floor(rngB() * shellPalette.length)]
+            });
+          }
         }
 
         // --- driftwood near the outer edge ---
         if (oceanSide && idx % 6 === 0 && rngB() < 0.4) {
-          const off = beachStart + beachExt - 2 - rngB() * 4;
+          const off = beachStart + Math.max(3, ext - 2 - rngB() * 4);
           const gx = p.x + p.nx * oceanSide * off + (rngB() - 0.5) * 5;
           const gz = p.z + p.nz * oceanSide * off + (rngB() - 0.5) * 5;
-          const gy = shelfY(gx, gz);
+          const gy = sandTopAt(p, oceanSide, off) - 0.03;
           const log = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, 2 + rngB() * 2, 6), logMat);
           log.position.set(gx, gy + 0.25, gz);
           log.rotation.set((rngB() - 0.5) * 0.3, rngB() * Math.PI, Math.PI / 2 + (rngB() - 0.5) * 0.4);
@@ -2328,19 +2784,21 @@
           scene.add(log);
         }
 
-        // --- small beach items on DRY ground only (towels, coolers, bags,
+        // --- small beach items on DRY sand only (towels, coolers, bags,
         //     trash cans near the road). No umbrellas, chairs, beachballs
         //     or volleyball nets: they all ended up standing in the water.
         if (oceanSide && idx % 4 === 2 && rngB() < 0.9) {
-          const off = beachStart + 2 + rngB() * 10;
+          const frac = 0.12 + rngB() * 0.45;
+          const off = beachStart + ext * frac;
           const px0 = p.x + p.nx * oceanSide * off;
           const pz0 = p.z + p.nz * oceanSide * off;
-          if (groundY(px0, pz0) > seaY + 0.3) {
+          const sandY = sandTopAt(p, oceanSide, off) - 0.03;
+          if (sandY > seaY + 0.5) {
             const towelCount = 1 + Math.floor(rngB() * 2);
             for (let t = 0; t < towelCount; t++) {
               const tx2 = px0 + (rngB() - 0.5) * 2.5, tz2 = pz0 + (rngB() - 0.5) * 2.5;
               const towel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 0.9), towelMat);
-              towel.position.set(tx2, groundY(tx2, tz2) + 0.08, tz2);
+              towel.position.set(tx2, sandY + 0.08, tz2);
               towel.rotation.y = rngB() * Math.PI * 2;
               towel.castShadow = true;
               scene.add(towel);
@@ -2348,7 +2806,7 @@
             if (rngB() < 0.35) {
               const cx2 = px0 + (rngB() - 0.5) * 2, cz2 = pz0 + (rngB() - 0.5) * 2;
               const cooler = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.5), coolerMat);
-              cooler.position.set(cx2, groundY(cx2, cz2) + 0.25, cz2);
+              cooler.position.set(cx2, sandY + 0.25, cz2);
               cooler.rotation.y = rngB() * Math.PI * 2;
               cooler.castShadow = true;
               scene.add(cooler);
@@ -2356,19 +2814,20 @@
             if (rngB() < 0.45) {
               const bx2 = px0 + (rngB() - 0.5) * 1.5, bz2 = pz0 + (rngB() - 0.5) * 1.5;
               const bag = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.6), bagMat);
-              bag.position.set(bx2, groundY(bx2, bz2) + 0.2, bz2);
+              bag.position.set(bx2, sandY + 0.2, bz2);
               bag.rotation.y = rngB() * Math.PI * 2;
               bag.castShadow = true;
               scene.add(bag);
             }
             if (rngB() < 0.7) {
               const canX = px0 + (rngB() - 0.5) * 3, canZ = pz0 + (rngB() - 0.5) * 3;
-              const canY = groundY(canX, canZ);
-              const can = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.1, 8), trashcanMat);
-              can.position.set(canX, canY + 0.55, canZ);
-              can.castShadow = true;
-              scene.add(can);
-              addObstacle(canX, canZ, 0.45, 'trashcan', canY);
+              if (!(CC.roadClearance && CC.roadClearance(canX, canZ, 0) < 0.8)) {
+                const can = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.1, 8), trashcanMat);
+                can.position.set(canX, sandY + 0.55, canZ);
+                can.castShadow = true;
+                scene.add(can);
+                addObstacle(canX, canZ, 0.45, 'trashcan', sandY);
+              }
             }
             clusters++;
           }
@@ -2380,7 +2839,13 @@
             const off = roadHW + 3.5 + rngB() * 4;
             const gx = p.x + p.nx * side * off + (rngB() - 0.5) * 2;
             const gz = p.z + p.nz * side * off + (rngB() - 0.5) * 2;
-            const gy = Math.max(groundY(gx, gz), seaY + 0.2);
+            // Never place a tree on any roadway (another road, or the bare
+            // shoulder/bridge approach this station sits beside).
+            if (CC.roadClearance && CC.roadClearance(gx, gz, 0) < 1.5) return;
+            const onOcean = oceanSide === side;
+            const gy = onOcean
+              ? sandTopAt(p, side, off)
+              : Math.max(groundY(gx, gz), seaY + 0.2);
             const rollT = rngB();
             const modelT = rollT < 0.55 ? 'oak' : (rollT < 0.8 ? 'pine' : 'birch');
             const sT = 0.9 + rngB() * 0.6;
@@ -2416,15 +2881,16 @@
           });
         }
 
-        // --- beach people + dogs every ~51 m ---
+        // --- beach people + dogs on the dry sand every ~51 m ---
         if (oceanSide && idx % 17 === 5 && CC.NPCSystem && CC.NPCSystem.spawnBeachPedestrian) {
           const people = 1 + Math.floor(rngB() * 3);
           let firstPed = null;
           for (let pi = 0; pi < people; pi++) {
-            const off = beachStart + 4 + rngB() * Math.max(2, beachExt - 8);
+            const frac = 0.15 + rngB() * 0.5;
+            const off = beachStart + ext * frac;
             const bx = p.x + p.nx * oceanSide * off + (rngB() - 0.5) * 4;
             const bz = p.z + p.nz * oceanSide * off + (rngB() - 0.5) * 4;
-            const by = shelfY(bx, bz);
+            const by = sandTopAt(p, oceanSide, off) - 0.03;
             const ped = CC.NPCSystem.spawnBeachPedestrian(scene, bx, bz, by, 16, null, null);
             if (ped && !firstPed) firstPed = ped;
           }
@@ -2436,6 +2902,86 @@
 
       });
     });
+
+    // --- instanced shells (three shapes, per-instance colours) ---
+    {
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      const geos = [
+        new THREE.SphereGeometry(1, 7, 4, 0, Math.PI),   // scallop fan
+        new THREE.ConeGeometry(0.75, 1.8, 5),            // spiral shell
+        new THREE.DodecahedronGeometry(0.85, 0)          // clam
+      ];
+      const shellMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+      geos.forEach(function (geo, gi) {
+        const list = shellInst[gi];
+        if (!list.length) return;
+        const mesh = new THREE.InstancedMesh(geo, shellMat, list.length);
+        list.forEach(function (c, i) {
+          dummy.position.set(c.x, c.y + c.sy * 0.5, c.z);
+          dummy.rotation.set(c.pitch, c.yaw, 0);
+          dummy.scale.set(c.sx, c.sy, c.sz);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+          col.setHex(c.color);
+          mesh.setColorAt(i, col);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        mesh.castShadow = false;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        shells += list.length;
+      });
+    }
+    // --- beach surface queries (PSXGrass + ground-aware placement) ---
+    // Spatial hash of the ribbon stations, 24 m cells. Within a station's
+    // beach band the surface is the higher of the terrain and the sand shelf
+    // profile (matching the draped ribbon + 0.03 offset).
+    {
+      const CELL = 24;
+      const hash = new Map();
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      beachStations.forEach(function (st) {
+        if (st.x < minX) minX = st.x;
+        if (st.x > maxX) maxX = st.x;
+        if (st.z < minZ) minZ = st.z;
+        if (st.z > maxZ) maxZ = st.z;
+        const cx = Math.floor(st.x / CELL), cz = Math.floor(st.z / CELL);
+        const key = (cx + 100) * 1000 + (cz + 100);
+        let arr = hash.get(key);
+        if (!arr) { arr = []; hash.set(key, arr); }
+        arr.push(st);
+      });
+      CC.beachSurfaceAt = function (x, z, baseY) {
+        if (!beachStations.length) return -Infinity;
+        if (x < minX - 40 || x > maxX + 40 || z < minZ - 40 || z > maxZ + 40) return -Infinity;
+        const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+        let best = null, bestAlong = 2.2;
+        for (let gx = cx - 2; gx <= cx + 2; gx++) {
+          for (let gz = cz - 2; gz <= cz + 2; gz++) {
+            const arr = hash.get((gx + 100) * 1000 + (gz + 100));
+            if (!arr) continue;
+            for (let i = 0; i < arr.length; i++) {
+              const st = arr[i];
+              const wx = x - st.x, wz = z - st.z;
+              const off = (wx * st.nx + wz * st.nz) * st.side;
+              if (off < st.beachStart - 0.5 || off > st.beachStart + st.ext + 1.0) continue;
+              const along = Math.abs(wx * st.dx + wz * st.dz);
+              if (along < bestAlong) { bestAlong = along; best = st; }
+            }
+          }
+        }
+        if (!best) return -Infinity;
+        const wx = x - best.x, wz = z - best.z;
+        const off = (wx * best.nx + wz * best.nz) * best.side;
+        const f = (off - best.beachStart) / Math.max(1, best.ext);
+        const shelf = seaY + profileAt(f);
+        const base = baseY != null ? baseY : groundY(x, z);
+        return Math.max(base, shelf) + 0.03;
+      };
+      NE._beachStations = beachStations.length;
+    }
 
     // --- seagulls over the beach ---
     NE.seagulls = [];
@@ -2475,7 +3021,8 @@
     }
 
     NE._beachStats = {
-      roads: defs.length, sandPatches: sandPatches, dunes: dunes,
+      roads: defs.length, sandPatches: sandPatches, dunes: dunes, duneSigns: duneSigns,
+      shells: shells, stations: NE._beachStations,
       clusters: clusters, lots: lots, palms: palms, gulls: NE.seagulls.length
     };
     if (window.console) console.info('[Beach] built:', JSON.stringify(NE._beachStats));
@@ -2500,7 +3047,8 @@
       }
     }
     clearRoadsideTreesAndRocks();
-    buildMarshGrass(scene);
+    // Marsh reeds are planted by the PSXGrass coastal foliage system
+    // (CC.PSXGrass, built after all scenery in World.init).
     // Raised causeways (with underground-power transformers) first.
     if (NE.userCauseways && CC.buildCausewayFromSamples) {
       NE.userCauseways.forEach(function (c4) {
@@ -2559,8 +3107,9 @@
         NE._trailClip.depotTruncated++;
         break;
       }
-      // Erase the dirt trail where the new bridge replaces it (188,-648 ->
-      // 382,-566) and the spur west of the bridge end (136,-665 -> 188,-648).
+      // Erase the dirt trail across the harbor (188,-648 -> 382,-566) —
+      // the high bridge carries that crossing now, so no trail may run
+      // over the water — and the spur west of that point (136,-665 -> 188,-648).
       let inErasedSeg = false;
       for (let ei = 0; ei < BRIDGE_ERASE.length; ei++) {
         const es = BRIDGE_ERASE[ei];
@@ -2575,6 +3124,13 @@
         if (cur.length) runs.push(cur);
         cur = [];
         NE._trailClip.bridgeErased = (NE._trailClip.bridgeErased || 0) + 1;
+        continue;
+      }
+      // The carved deep water is harbor: trails end at its shoreline.
+      if (carveWaterAt && carveWaterAt(p.x, p.z) != null) {
+        if (cur.length) runs.push(cur);
+        cur = [];
+        NE._trailClip.waterErased = (NE._trailClip.waterErased || 0) + 1;
         continue;
       }
       const onRoad = CC.roadClearance && CC.roadClearance(p.x, p.z, 1.7) < 0.5;
@@ -2743,8 +3299,9 @@
         addObstacle(x, z, 0.55 * s, 'tree', y);
         placed++;
       }
-      // Dense brush understory inside the pocket (ferns, shrub tufts and
-      // bush models where available), held off roads/trails like the trees.
+      // Dense brush understory inside the pocket (ferns and bush models
+      // where available), held off roads/trails like the trees. Grass is
+      // handled by the PSXGrass system.
       if (canQueue) {
         let bPlaced = 0, bTries = 0;
         while (bPlaced < 114 && bTries++ < 114 * 10) {
@@ -2758,7 +3315,7 @@
           if (slopeAt(bx, bz) > 0.65) continue;
           if (NE.site && Math.hypot(bx - NE.site.x, bz - NE.site.z) < 50) continue;
           const roll2 = rng();
-          const bModel = roll2 < 0.4 ? 'fern' : (roll2 < 0.75 ? 'grass' : 'bush');
+          const bModel = roll2 < 0.55 ? 'fern' : 'bush';
           const bs = bModel === 'fern' ? U.randRange(rng, 1.6, 2.6) : U.randRange(rng, 1.1, 2.0);
           CC.AssetVegetation.queue(bModel, bx, groundY(bx, bz), bz, bs, rng() * Math.PI * 2);
           bPlaced++;
@@ -2816,39 +3373,12 @@
   }
 
   function buildMeadowsAndRocks(scene) {
-    const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
-    // Meadow patches of tall grass + wildflowers covering open fields.
-    let patches = 0, tries = 0;
-    // Dense wildflower fields by rejection sampling over real land
-    // (fixed seed grids mostly land on the flat grid-sea, which fails
-    // landOK): up to ~90 patches, ~2x plants per patch, wildflowers the
-    // majority where a patch takes hold.
-    for (let seedTries = 0; seedTries < 9000 && patches < 270; seedTries++) {
-        const x = -380 + rng() * 1800, z = -2320 + rng() * 2690;
-        if (!landOK(x, z, 1.8) || !isClearOfPaths(x, z, 2)) continue;
-        if (nearGarageRoad(x, z, 8)) continue;
-        if (onSand(x, z)) continue;
-        if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 60) continue;
-        patches++;
-        const n = 110 + Math.floor(rng() * 60);
-        for (let i = 0; i < n; i++) {
-          const a = rng() * Math.PI * 2, r = 22 * Math.sqrt(rng());
-          const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
-          if (!landOK(px, pz, 1.4) || !isClearOfPaths(px, pz, 0.5)) continue;
-          if (nearGarageRoad(px, pz, 6)) continue;
-          if (onSand(px, pz)) continue;
-          if (NE.site && Math.hypot(px - NE.site.x, pz - NE.site.z) < 34) continue;
-          const model = rng() < 0.42 ? 'grass' : (rng() < 0.88 ? 'flowers' : 'fern');
-          if (canQueue) {
-            CC.AssetVegetation.queue(model, px, groundY(px, pz), pz,
-              model === 'flowers' ? U.randRange(rng, 1.2, 2.1) : U.randRange(rng, 1.0, 1.8),
-              rng() * Math.PI * 2);
-          }
-        }
-    }
+    // Open meadow grass and wildflowers are now rendered by the instanced
+    // PSXGrass system (meadow / dune / marsh species), so this pass only
+    // scatters the boulders and rocks that dress the expansion fields.
     // Scattered rocks/boulders off-road.
     const canRocks = CC.AssetRocks && CC.AssetRocks.queue;
-    let rocks = 0; tries = 0;
+    let rocks = 0, tries = 0;
     while (rocks < 192 && tries++ < 9000) {
       const x = -400 + rng() * 1820, z = -2340 + rng() * 2700;
       if (!landOK(x, z, 1.4) || !isClearOfPaths(x, z, 1.6)) continue;
@@ -2862,61 +3392,6 @@
       addObstacle(x, z, 0.9 * s, 'rock', y);
       rocks++;
     }
-  }
-
-  // Tall marsh grass along the west coastal shore and the small inlet
-  // south-east of the radio station: dense tufts at the waterline mudflat
-  // (shallow points where land meets water), held off roads/trails.
-  // Runs after the roadside/sand sweep, so shoreline tufts survive it.
-  function buildMarshGrass(scene) {
-    const canQueue = CC.AssetVegetation && CC.AssetVegetation.available !== false && CC.AssetVegetation.queue;
-    if (!canQueue) return;
-    let placed = 0;
-    const tuft = function (x, z) {
-      if (nearGarageRoad(x, z, 6)) return;
-      if (!isClearOfPaths(x, z, 1)) return;
-      if (CC.roadClearance && CC.roadClearance(x, z, 0) < 3) return;
-      const model = rng() < 0.65 ? 'grass' : 'fern';
-      const s = model === 'grass' ? U.randRange(rng, 2.2, 3.4) : U.randRange(rng, 1.5, 2.4);
-      CC.AssetVegetation.queue(model, x, groundY(x, z), z, s, rng() * Math.PI * 2);
-      placed++;
-    };
-    // West shore: step down the coast, tufts just inland of the waterline.
-    if (CC.coast && CC.coast.westLine) {
-      for (let z = -2350; z <= -380; z += 11) {
-        const wl = CC.coast.westLine(z);
-        for (const off of [3, 9, 16]) {
-          const x = wl + off + (rng() - 0.5) * 4;
-          const zz = z + (rng() - 0.5) * 8;
-          const h = CC.heightAt(x, zz);
-          if (!inExpansion(x, zz) || h < -0.6 || h > 2.4) continue;
-          tuft(x, zz);
-          if (rng() < 0.5) tuft(x + (rng() - 0.5) * 5, zz + (rng() - 0.5) * 5);
-        }
-      }
-    }
-    // Inlet near the radio station: shoreline scan of the low ground
-    // south/east of the site (any point within ±6 m of a wet/dry edge).
-    const isWet = function (x, z) {
-      return CC.coast.isWater(x, z) ||
-        (CC.RetroWater && CC.RetroWater.gridSeaAt && CC.RetroWater.gridSeaAt(x, z));
-    };
-    for (let x = 110; x <= 340; x += 9) {
-      for (let z = -730; z <= -520; z += 9) {
-        const h = CC.heightAt(x, z);
-        if (h < -0.8 || h > 1.8) continue;
-        const wet = isWet(x, z);
-        let edge = false;
-        const nb = [[7, 0], [-7, 0], [0, 7], [0, -7]];
-        for (let ni = 0; ni < nb.length; ni++) {
-          if (isWet(x + nb[ni][0], z + nb[ni][1]) !== wet) { edge = true; break; }
-        }
-        if (!edge) continue;
-        tuft(x + (rng() - 0.5) * 4, z + (rng() - 0.5) * 4);
-        if (rng() < 0.6) tuft(x + (rng() - 0.5) * 6, z + (rng() - 0.5) * 6);
-      }
-    }
-    NE._marshTufts = placed;
   }
 
   function buildWildlife(scene) {

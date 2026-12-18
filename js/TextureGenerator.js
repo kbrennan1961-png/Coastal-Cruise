@@ -77,54 +77,113 @@
   function asphaltCanvas() {
     const s = surface(512);
     const g = s.ctx, n = s.canvas.width;
-    g.fillStyle = '#15171a';
+    // GTA San Andreas-style worn mid-grey asphalt: clearly grey rather than
+    // black, with layered aggregate, resurfacing patches, tar seams, cracks,
+    // oil stains, faint wheel wear and a faded dashed yellow centre line.
+    // Ribbon UV v runs along the road at 8 m per tile.
+    const random = rng(7731);
+
+    // Base grey.
+    g.fillStyle = '#565a5e';
     g.fillRect(0, 0, n, n);
 
-    const random = rng(7731);
-    // Coarse aggregate patches give the road a worn, uneven base.
-    for (let i = 0; i < 210; i++) {
-      const x = random() * n, y = random() * n;
-      const r = 8 + random() * 48;
-      const shade = Math.floor(18 + random() * 26);
+    // Large tonal patches (resurfacing / wear) in lighter and darker greys.
+    for (let i = 0; i < 24; i++) {
+      const w = 40 + random() * 110, h = 30 + random() * 90;
+      const x = random() * (n - w), y = random() * (n - h);
+      const v = 74 + Math.floor(random() * 36); // 74..110
+      g.fillStyle = 'rgba(' + v + ',' + (v + 3) + ',' + (v + 6) + ',' + (0.35 + random() * 0.3).toFixed(2) + ')';
+      g.fillRect(x, y, w, h);
+    }
+
+    // Worn wheel tracks along the road direction (subtle darker bands) and a
+    // lighter polished strip in the middle.
+    g.fillStyle = 'rgba(48,52,55,0.32)';
+    g.fillRect(n * 0.20, 0, n * 0.13, n);
+    g.fillRect(n * 0.67, 0, n * 0.13, n);
+    g.fillStyle = 'rgba(124,128,132,0.22)';
+    g.fillRect(n * 0.46, 0, n * 0.07, n);
+
+    // Coarse aggregate grain: thousands of 1-3 px grey stones.
+    for (let i = 0; i < 9000; i++) {
+      const v = 56 + Math.floor(random() * 112);
+      g.fillStyle = 'rgba(' + v + ',' + (v + 2) + ',' + (v + 4) + ',' + (0.35 + random() * 0.5).toFixed(2) + ')';
+      const sz = random() < 0.18 ? 3 : (random() < 0.45 ? 2 : 1);
+      g.fillRect(Math.floor(random() * n), Math.floor(random() * n), sz, sz);
+    }
+    // Bright quartz chips catching the light.
+    for (let i = 0; i < 1400; i++) {
+      const v = 150 + Math.floor(random() * 60);
+      g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 4) + ',0.55)';
+      g.fillRect(Math.floor(random() * n), Math.floor(random() * n), 1, 1);
+    }
+
+    // Oil stains / damp patches.
+    for (let i = 0; i < 14; i++) {
+      const x = random() * n, y = random() * n, r = 10 + random() * 34;
       const grad = g.createRadialGradient(x, y, 0, x, y, r);
-      grad.addColorStop(0, 'rgba(' + shade + ',' + shade + ',' + (shade + 2) + ',0.5)');
-      grad.addColorStop(1, 'rgba(12,12,14,0)');
+      grad.addColorStop(0, 'rgba(30,33,36,0.32)');
+      grad.addColorStop(1, 'rgba(30,33,36,0)');
       g.fillStyle = grad;
       g.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    grain(g, n, n, 3319, 46);
 
-    // Tiny pale stones and tar seams.
-    for (let i = 0; i < 5200; i++) {
-      const v = Math.floor(42 + random() * 62);
-      g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 3) + ',' + (0.12 + random() * 0.4).toFixed(2) + ')';
-      g.fillRect(random() * n, random() * n, random() < 0.15 ? 2 : 1, 1);
-    }
+    // Cracks and tar seams.
     g.lineCap = 'round';
-    for (let i = 0; i < 22; i++) {
+    for (let i = 0; i < 26; i++) {
       let x = random() * n, y = random() * n;
-      g.strokeStyle = 'rgba(5,6,7,' + (0.24 + random() * 0.38).toFixed(2) + ')';
-      g.lineWidth = 0.6 + random() * 1.4;
+      g.strokeStyle = 'rgba(28,31,34,' + (0.45 + random() * 0.35).toFixed(2) + ')';
+      g.lineWidth = 1 + random() * 2.2;
       g.beginPath(); g.moveTo(x, y);
-      for (let k = 0; k < 5; k++) {
-        x += (random() - 0.5) * 58;
-        y += 18 + random() * 52;
+      for (let k = 0; k < 6; k++) {
+        x += (random() - 0.5) * 44;
+        y += (random() - 0.5) * 44;
+        g.lineTo(x, y);
+      }
+      g.stroke();
+    }
+    // Long tar crack-seal lines running mostly along the road.
+    for (let i = 0; i < 5; i++) {
+      let x = random() * n;
+      g.strokeStyle = 'rgba(30,32,35,0.7)';
+      g.lineWidth = 2.5 + random() * 2;
+      g.beginPath(); g.moveTo(x, 0);
+      for (let y = 0; y <= n; y += 36) {
+        x += (random() - 0.5) * 16;
         g.lineTo(x, y);
       }
       g.stroke();
     }
 
-    // A dashed centre line is baked into the asphalt. UV.v runs along each
-    // road at 8 m per tile, so this repeats as a believable short dash.
+    // Old patched repair squares (slightly lighter with a dark outline).
+    for (let i = 0; i < 5; i++) {
+      const w = 46 + random() * 84, h = 36 + random() * 64;
+      const x = random() * (n - w), y = random() * (n - h);
+      const v = 98 + Math.floor(random() * 26);
+      g.fillStyle = 'rgba(' + v + ',' + (v + 3) + ',' + (v + 6) + ',0.5)';
+      g.fillRect(x, y, w, h);
+      g.strokeStyle = 'rgba(34,37,40,0.6)';
+      g.lineWidth = 2;
+      g.strokeRect(x, y, w, h);
+    }
+
+    // Faded dashed yellow centre line (v runs along the road at 8 m/tile).
     g.save();
-    g.globalAlpha = 0.86;
-    g.fillStyle = '#d8c15c';
+    g.globalAlpha = 0.78;
+    g.fillStyle = '#cdb355';
     g.fillRect(n * 0.49, 10, n * 0.02, 300);
     g.fillRect(n * 0.49, 330, n * 0.02, 172);
-    g.globalAlpha = 0.28;
-    g.fillStyle = '#fff0a6';
+    g.globalAlpha = 0.22;
+    g.fillStyle = '#f0e2a0';
     g.fillRect(n * 0.493, 12, n * 0.006, 296);
     g.restore();
+
+    // Wear speckle back over everything (including the paint).
+    for (let j = 0; j < 1800; j++) {
+      const v2 = 70 + Math.floor(random() * 60);
+      g.fillStyle = 'rgba(' + v2 + ',' + (v2 + 2) + ',' + (v2 + 4) + ',0.28)';
+      g.fillRect(Math.floor(random() * n), Math.floor(random() * n), 2, 2);
+    }
     return s.canvas;
   }
 

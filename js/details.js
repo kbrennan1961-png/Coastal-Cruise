@@ -409,8 +409,48 @@
   }
 
   // A rectangle aligned with the road; offset is measured along the right normal.
+  // Sample a road along its filleted render path (the same contour as the
+  // pavement ribbon and guardrails) so painted lines hug the road through
+  // bends instead of cutting corners on the raw polyline.
+  function roadPathCum(road) {
+    const path = CC.roadFilletPath ? CC.roadFilletPath(road) : null;
+    if (!path || path.length < 2) return null;
+    if (!road._fillPathSrc || road._fillPathSrc !== path) {
+      const cum = [0];
+      for (let i = 1; i < path.length; i++) {
+        cum.push(cum[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+      }
+      road._fillCum = cum;
+      road._fillPathSrc = path;
+    }
+    return { path: path, cum: road._fillCum, len: road._fillCum[road._fillCum.length - 1] };
+  }
+  function roadPathLength(road) {
+    const r = roadPathCum(road);
+    return r ? r.len : road._length;
+  }
+  function roadPathSample(road, s) {
+    const r = roadPathCum(road);
+    if (!r) return CC.sampleRoad(road, s);
+    const path = r.path, cum = r.cum;
+    s = Math.max(0, Math.min(r.len, s));
+    let lo = 0, hi = cum.length - 1;
+    while (lo < hi - 1) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] <= s) lo = mid; else hi = mid;
+    }
+    const a = path[lo], b = path[Math.min(path.length - 1, lo + 1)];
+    const segLen = (cum[Math.min(cum.length - 1, lo + 1)] - cum[lo]) || 1;
+    const t = (s - cum[lo]) / segLen;
+    const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+    const pa = path[Math.max(0, lo - 1)], pb = path[Math.min(path.length - 1, lo + 2)];
+    let dx = pb[0] - pa[0], dz = pb[1] - pa[1];
+    const l = Math.hypot(dx, dz) || 1;
+    return { x: x, z: z, dx: dx / l, dz: dz / l };
+  }
+
   function roadRect(buf, road, s0, s1, offset, halfWidth, lift) {
-    const p0 = CC.sampleRoad(road, s0), p1 = CC.sampleRoad(road, s1);
+    const p0 = roadPathSample(road, s0), p1 = roadPathSample(road, s1);
     const n0x = p0.dz, n0z = -p0.dx, n1x = p1.dz, n1z = -p1.dx;
     const ax = p0.x + n0x * (offset - halfWidth), az = p0.z + n0z * (offset - halfWidth);
     const bx = p0.x + n0x * (offset + halfWidth), bz = p0.z + n0z * (offset + halfWidth);
@@ -618,7 +658,14 @@
     const step = 1.6;
     CC.roadDefs.forEach(function (road, ri) {
       if (road.type !== 'paved') return;
-      const end = road._length - 0.02;
+      // Causeway-textured expansion roads already carry their painted yellow
+      // shoulder lines in the pavement texture, and their design has no
+      // centre line: no overlay markings there (they would double up).
+      if (road.causewayTex) return;
+      // Town asphalt already has a baked dashed yellow centre line in its
+      // texture (which follows the ribbon contour), so only the shoulder
+      // lines are painted here to avoid doubled-up yellow centre lines.
+      const end = Math.min(road._length, roadPathLength(road)) - 0.02;
       const index = road._index == null ? ri : road._index;
       const blocked = gaps[index] || [];
       for (let s = 0; s < end; s += step) {
@@ -630,11 +677,8 @@
           }
         }
         if (skip) continue;
-        // Double yellow centre line. A little extra lift keeps the paint from
-        // z-fighting with the ribbon and breaking into missing dashes.
-        roadRect(yellow, road, s, s1, -0.23, 0.075, 0.24);
-        roadRect(yellow, road, s, s1, 0.23, 0.075, 0.24);
-        // One solid yellow line down each edge of the pavement.
+        // One solid yellow line down each edge of the pavement, following
+        // the filleted road contour.
         const edge = road.width * 0.5 - 0.7;
         roadRect(yellow, road, s, s1, -edge, 0.08, 0.24);
         roadRect(yellow, road, s, s1, edge, 0.08, 0.24);
@@ -953,12 +997,15 @@
       const major = isMajor(junction);
       // The sharp wooded hairpin gets neither zebra stripes nor stop signs.
       const noFurniture = sharp.indexOf(junction) !== -1;
+      // No zebra crossings / white transverse lines around the Editor Road 2
+      // terminal junction near (266, 293).
+      const noCrosswalk = noFurniture || Math.hypot(junction.x - 266, junction.z - 293) < 24;
       let nameSignPlaced = false;
       junction.arms.forEach(function (arm, ai) {
         [-1, 1].forEach(function (sign) {
           const ap = approachPoint(arm, sign, 3.7);
           if (!ap) return;
-          if (!noFurniture && addCrosswalk(white, arm, sign)) Details.crosswalks++;
+          if (!noCrosswalk && addCrosswalk(white, arm, sign)) Details.crosswalks++;
 
           // Signalised junctions use lights instead of STOP signs. Other
           // approaches get a STOP on the right-hand corner only.
@@ -1134,15 +1181,21 @@
       for (let k = -5; k <= 5; k++) {
         const a = baseAngle + k * 0.16, r = 12.5;
         const x = j.x + Math.cos(a) * r, z = j.z + Math.sin(a) * r;
-        pts.push({ x: x, z: z, y: CC.heightAt(x, z) });
+        // Keep the rail off the carriageway: where the arc crosses another
+        // road (e.g. a terminal junction beside an editor road), omit that
+        // section so no fence is left across the pavement.
+        const onRoad = CC.roadClearance && CC.roadClearance(x, z, 0) < 1.0;
+        pts.push({ x: x, z: z, y: CC.heightAt(x, z), clear: !onRoad });
       }
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1];
+        if (!a.clear || !b.clear) continue;
         [0.62, 1.06].forEach(function (h) {
           beamBetween(scene, a.x, a.y + h, a.z, b.x, b.y + h, b.z, 0.085, metal);
         });
       }
       pts.forEach(function (p, i) {
+        if (!p.clear) return;
         beamBetween(scene, p.x, p.y - 0.1, p.z, p.x, p.y + 1.15, p.z, 0.13, post);
         const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), metal);
         cap.position.set(p.x, p.y + 1.2, p.z);
@@ -1773,6 +1826,14 @@
     const b = buffer();
     quad(b, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]);
     commitBuffer(scene, b, color);
+    // Painted surfaces (paths, aprons, skate park, pools) are kept clear of
+    // grass; the green park lawn patch is left open so PSXGrass fills it.
+    if (color !== 0x669c55) {
+      (CC._pavedRects = CC._pavedRects || []).push({
+        x0: Math.min(x0, x1), z0: Math.min(z0, z1),
+        x1: Math.max(x0, x1), z1: Math.max(z0, z1)
+      });
+    }
   }
   function paintLine(scene, x0, z0, x1, z1, y, color, thick) {
     const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
@@ -3324,7 +3385,7 @@
     const q = CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.fastfood;
     if (!q) return;
     const y = CC.heightAt(q.x, q.z);
-    const asphalt = 0x2b2c2d;
+    const asphalt = 0x5a5d60;
     // Entry, around-the-building lane and exit, connected to the main road.
     paintRect(scene, q.x + 12, q.z - 14, q.x + 20, q.z + 22, y + 0.07, asphalt);
     paintRect(scene, q.x - 16, q.z - 18, q.x + 20, q.z - 10, y + 0.07, asphalt);
@@ -3435,13 +3496,39 @@
     const c = document.createElement('canvas');
     c.width = 512; c.height = 128;
     const g = c.getContext('2d');
-    g.fillStyle = '#242526'; g.fillRect(0, 0, 512, 128);
-    for (let i = 0; i < 1600; i++) {
-      const v = Math.floor(U.randRange(rng, 40, 78));
-      g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-      g.fillRect(rng() * 512, rng() * 128, 1, 1);
+    // Worn grey asphalt (matches the GTA-SA-style road texture, not black):
+    // tonal patches, coarse aggregate speckle, cracks and oil stains.
+    g.fillStyle = '#54585c'; g.fillRect(0, 0, 512, 128);
+    for (let i = 0; i < 14; i++) {
+      const w = 30 + rng() * 70, h = 20 + rng() * 50;
+      const v = Math.floor(72 + rng() * 34);
+      g.fillStyle = 'rgba(' + v + ',' + (v + 3) + ',' + (v + 6) + ',0.4)';
+      g.fillRect(rng() * (512 - w), rng() * (128 - h), w, h);
     }
-    g.strokeStyle = '#d9d9cf'; g.lineWidth = 3;
+    for (let i = 0; i < 2600; i++) {
+      const v = Math.floor(U.randRange(rng, 58, 148));
+      g.fillStyle = 'rgba(' + v + ',' + (v + 2) + ',' + (v + 4) + ',0.55)';
+      const sz = rng() < 0.2 ? 2 : 1;
+      g.fillRect(rng() * 512, rng() * 128, sz, sz);
+    }
+    for (let i = 0; i < 10; i++) {
+      const x = rng() * 512, y = rng() * 128, r = 8 + rng() * 22;
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, 'rgba(30,33,36,0.3)');
+      grad.addColorStop(1, 'rgba(30,33,36,0)');
+      g.fillStyle = grad;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    g.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      let x = rng() * 512, y = rng() * 128;
+      g.strokeStyle = 'rgba(30,33,36,0.55)';
+      g.lineWidth = 1 + rng() * 1.4;
+      g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 4; k++) { x += (rng() - 0.5) * 30; y += (rng() - 0.5) * 22; g.lineTo(x, y); }
+      g.stroke();
+    }
+    g.strokeStyle = '#e6e6dc'; g.lineWidth = 3;
     for (let i = 0; i <= stalls; i++) {
       const x = 8 + i * (496 / stalls);
       g.beginPath(); g.moveTo(x, 14); g.lineTo(x, 114); g.stroke();
@@ -3556,6 +3643,7 @@
       lot.rotation.x = -Math.PI / 2;
       lot.position.set(0, 0.07, lotZ);
       lot.receiveShadow = true;
+      lot.userData.paved = true;
       g.add(lot);
       // Parked cars in the stalls.
       const carColors = [0xd9d6c9, 0x7d9ab5, 0xc67d6a, 0x9fb08b, 0xd6b45f, 0xe8e5dc];
@@ -3632,6 +3720,7 @@
     m.rotation.x = -Math.PI / 2;
     m.position.y = y == null ? 0.06 : y;
     m.receiveShadow = true;
+    m.userData.paved = true;
     g.add(m);
     return m;
   }
@@ -3712,7 +3801,7 @@
     const lotFront = q.h * 0.5 - 1.6;
     const lotDepth = Math.max(7, lotFront - lotBack);
     const lotCenter = (lotFront + lotBack) * 0.5;
-    servicePad(g, q.w - 5, lotDepth, 0x424647, 0.07).position.z = lotCenter;
+    servicePad(g, q.w - 5, lotDepth, 0x5c5f62, 0.07).position.z = lotCenter;
     const lineMat = getMat('svcLotLine', 0xe8e8df);
     const stalls = Math.max(3, Math.floor((q.w - 9) / 3.4));
     for (let i = 0; i <= stalls; i++) {
@@ -3885,7 +3974,7 @@
 
     // Asphalt drive runs from the office to the Main Street shoulder.
     const driveLen = q.h * 0.5 - front + 3;
-    servicePad(g, 7.2, driveLen, 0x3e4243, 0.08).position.z = front + driveLen * 0.5 - 1;
+    servicePad(g, 7.2, driveLen, 0x5a5d60, 0.08).position.z = front + driveLen * 0.5 - 1;
 
     // Freestanding street sign, same black-and-white branding as the office.
     const signZ = q.h * 0.5 - 2.8;
@@ -3917,7 +4006,7 @@
     const site = serviceSite('motel');
     if (!site) return;
     const g = site.g, q = site.q;
-    const asphalt = 0x4d4c4a;
+    const asphalt = 0x5e6164;
     servicePad(g, q.w - 3, q.h - 3, 0x77706a, 0.06);
     serviceFence(g, q.w - 3, q.h - 3, 5.5);
 
@@ -5395,7 +5484,7 @@
     const g = new THREE.Group();
     g.position.set(cx, CC.heightAt(cx, cz), cz);
     const pad = box(w, 0.08, d, getMat('dukeLotPad', 0x7f8688), 0, 0.04, 0);
-    pad.receiveShadow = true; g.add(pad);
+    pad.receiveShadow = true; pad.userData.paved = true; g.add(pad);
 
     const lineMat = getMat('dukeLotLine', 0xe7e2d5);
     const stallW = 3.3, stallD = 6.2, rows = 4, cols = 12;
@@ -5710,7 +5799,7 @@
     const glowMat = beaconBasic('beaconWindowGlow', 0xffc25a, { map: windowTex });
     const signMat = beaconBasic('beaconSignFace', 0xffffff, { map: signTex, side: THREE.DoubleSide });
     const lampMat = beaconBasic('beaconDeckLamp', 0xffd98a);
-    const asphaltMat = getMat('beaconAsphalt', 0x3b3d3e);
+    const asphaltMat = getMat('beaconAsphalt', 0x56595c);
     const lineMat = beaconBasic('beaconLotLine', 0xe6d9a8);
     const headMat = beaconBasic('beaconCarHead', 0xffe7a8);
     const tailMat = beaconBasic('beaconCarTail', 0xb8352c);
@@ -5875,8 +5964,8 @@
     lot.name = 'Beacon Seafood parking lot';
     g.add(lot);
     const lotCx = 18, lotCz = -52, lotW = 46, lotD = 30;
-    part(lot, lotW, 0.08, lotD, asphaltMat, lotCx, 0.08, lotCz);
-    part(lot, 12, 0.06, 24, asphaltMat, lotCx, 0.06, lotCz - 28);
+    part(lot, lotW, 0.08, lotD, asphaltMat, lotCx, 0.08, lotCz).userData.paved = true;
+    part(lot, 12, 0.06, 24, asphaltMat, lotCx, 0.06, lotCz - 28).userData.paved = true;
     const spotXs = [];
     for (let x = lotCx - 18; x <= lotCx + 18; x += 6) spotXs.push(x);
     spotXs.forEach(function (x) {
@@ -5980,84 +6069,18 @@
     serviceDone(site);
   }
 
-  function buildMarshReeds() {
-    const river = CC.river;
-    if (!river || !river.points || !serviceScene) return;
-    const stalks = [];
-    const tips = [];
-    for (let i = 0; i < river.points.length - 1; i++) {
-      const a = river.points[i], b = river.points[i + 1];
-      const dx = b.x - a.x, dz = b.z - a.z;
-      const len = Math.hypot(dx, dz) || 1;
-      const nx = -dz / len, nz = dx / len;
-      for (let s = 0; s < len; s += 5) {
-        const t = s / len;
-        const w = U.lerp(a.w, b.w, t);
-        [1, -1].forEach(function (side) {
-          const off = w + U.randRange(rng, 2, 21);
-          const x = a.x + dx * t + nx * off * side;
-          const z = a.z + dz * t + nz * off * side;
-          const d = CC.coast.riverDepth(x, z);
-          if (d < 1 || d > CC.river.marshWidth - 2) return;
-          if (CC.coast.onBridge && CC.coast.onBridge(x, z, 1)) return;
-          if (CC.roadClearance && CC.roadClearance(x, z, 0.5) < 2) return;
-          stalks.push({ x: x, z: z, s: U.randRange(rng, 0.7, 1.5), r: rng() * Math.PI });
-          if (rng() < 0.32) tips.push({ x: x, z: z, s: U.randRange(rng, 0.7, 1.3) });
-        });
-      }
-    }
-    if (!stalks.length) return;
-    const dummy = new THREE.Object3D();
-    if (!(CC.perfQuality && CC.perfQuality < 0.75) && CC.AssetVegetation &&
-        CC.AssetVegetation.available !== false) {
-      // The CC0 grass model makes much richer marsh edges than the old cylinders.
-      stalks.forEach(function (p) {
-        CC.AssetVegetation.queue('grass', p.x, CC.heightAt(p.x, p.z), p.z,
-          p.s * 2.0, p.r);
-      });
-    } else {
-      const reedMat = getMat('marshReed', 0x69884a, { side: THREE.DoubleSide });
-      const reed = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.035, 0.09, 1.8, 4), reedMat, stalks.length);
-      stalks.forEach(function (p, i) {
-        dummy.position.set(p.x, CC.heightAt(p.x, p.z) + 0.85 * p.s, p.z);
-        dummy.rotation.set(0, p.r, U.randRange(rng, -0.12, 0.12));
-        dummy.scale.set(p.s, p.s, p.s);
-        dummy.updateMatrix();
-        reed.setMatrixAt(i, dummy.matrix);
-      });
-      reed.instanceMatrix.needsUpdate = true;
-      reed.castShadow = false; reed.receiveShadow = true;
-      serviceScene.add(reed);
-    }
-    if (tips.length) {
-      const tip = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.11, 0.13, 0.55, 6),
-        getMat('marshCattail', 0x6a4b2c), tips.length);
-      tips.forEach(function (p, i) {
-        dummy.position.set(p.x, CC.heightAt(p.x, p.z) + 1.75 * p.s, p.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.setScalar(p.s);
-        dummy.updateMatrix();
-        tip.setMatrixAt(i, dummy.matrix);
-      });
-      tip.instanceMatrix.needsUpdate = true;
-      tip.castShadow = false;
-      serviceScene.add(tip);
-    }
-    Details.marshReeds = stalks.length;
-  }
+  // River marsh reeds (and the pond fringe reeds below) are planted by the
+  // PSXGrass coastal foliage system instead of legacy CC0 grass / cylinder
+  // reeds; see CC.buildPSXGrass near the end of this file.
 
   // The baked map owns the water classification (so driving, swimming, the
-  // minimap and the animated water shader all see these ponds). This pass only
-  // adds the visible surface, a muddy bank and a tall reed fringe.
+  // minimap and the animated water shader all see these ponds). This pass adds
+  // the visible surface and muddy bank; CC.PSXGrass plants the reed fringe.
   function buildPonds(scene) {
     const ponds = (CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.ponds) || [];
     Details.ponds = ponds.slice();
     if (!ponds.length) return;
     Details.pondWater = 0;
-    const dummy = new THREE.Object3D();
-    const stalks = [], tips = [];
     ponds.forEach(function (p) {
       if (!p || !(p.r > 0)) return;
       const y = CC.heightAt(p.x, p.z);
@@ -6079,65 +6102,9 @@
       water.receiveShadow = false;
       scene.add(water);
       Details.pondWater++;
-
-      const count = Math.max(28, Math.round(2 * Math.PI * p.r / 2.1));
-      for (let i = 0; i < count; i++) {
-        const a = (i + U.randRange(rng, -0.32, 0.32)) / count * Math.PI * 2;
-        const radius = p.r + U.randRange(rng, 1.2, 4.8);
-        const x = p.x + Math.cos(a) * radius;
-        const z = p.z + Math.sin(a) * radius;
-        if (CC.coast.isWater(x, z)) continue;
-        if (CC.coast.inMarsh && CC.coast.inMarsh(x, z)) continue;
-        if (isRoad(x, z) || inPlayZone(x, z)) continue;
-        if (CC.roadClearance && CC.roadClearance(x, z, 0.5) < 1.5) continue;
-        let blocked = false;
-        const obstacles = CC.World.obstacles || [];
-        for (let k = 0; k < obstacles.length; k++) {
-          const o = obstacles[k];
-          if (U.distance2D(x, z, o.x, o.z) < o.r + 0.5) { blocked = true; break; }
-        }
-        if (blocked) continue;
-        const s = U.randRange(rng, 1.0, 1.9);
-        stalks.push({ x: x, z: z, s: s, r: rng() * Math.PI * 2 });
-        if (rng() < 0.3) tips.push({ x: x, z: z, s: s * 0.85 });
-      }
     });
-    if (stalks.length && !(CC.perfQuality && CC.perfQuality < 0.75) &&
-        CC.AssetVegetation && CC.AssetVegetation.available !== false) {
-      stalks.forEach(function (p) {
-        CC.AssetVegetation.queue('grass', p.x, CC.heightAt(p.x, p.z), p.z, p.s * 1.9, p.r);
-      });
-    } else if (stalks.length) {
-      const reed = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.045, 0.1, 1.9, 4),
-        getMat('pondReed', 0x6f8f4a, { side: THREE.DoubleSide }), stalks.length);
-      stalks.forEach(function (p, i) {
-        dummy.position.set(p.x, CC.heightAt(p.x, p.z) + 0.95 * p.s, p.z);
-        dummy.rotation.set(0, p.r, U.randRange(rng, -0.14, 0.14));
-        dummy.scale.setScalar(p.s);
-        dummy.updateMatrix();
-        reed.setMatrixAt(i, dummy.matrix);
-      });
-      reed.instanceMatrix.needsUpdate = true;
-      reed.castShadow = false; reed.receiveShadow = true;
-      scene.add(reed);
-    }
-    if (tips.length) {
-      const tip = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.12, 0.14, 0.6, 6),
-        getMat('pondCattail', 0x6a4b2c), tips.length);
-      tips.forEach(function (p, i) {
-        dummy.position.set(p.x, CC.heightAt(p.x, p.z) + 1.7 * p.s, p.z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.setScalar(p.s);
-        dummy.updateMatrix();
-        tip.setMatrixAt(i, dummy.matrix);
-      });
-      tip.instanceMatrix.needsUpdate = true;
-      tip.castShadow = false;
-      scene.add(tip);
-    }
-    Details.pondGrass = stalks.length;
+    // Pond fringe reeds are planted by CC.PSXGrass (marsh species).
+    Details.pondGrass = 0;
   }
 
   /* ---------- river container terminal ---------- */
@@ -6349,7 +6316,6 @@
     buildPort(scene);
     buildPalmLoopPylons(scene);
     buildChannelMarkers(scene);
-    buildMarshReeds();
     serviceScene = null;
   }
 
@@ -6721,7 +6687,7 @@
   /* ---------- beach plants, dunes, dense forest and trails ---------- */
   function buildBeachPlants(scene) {
     const IM = CC.ImageMap, W = C.ASSET_WORLD;
-    const dunes = [], seaGrass = [], weeds = [];
+    const dunes = [];
     let attempts = 0;
     while (dunes.length < 340 && attempts < 40000) {
       attempts++;
@@ -6735,19 +6701,6 @@
       if (isRoad(x, z)) continue;
       dunes.push([x, z, U.randRange(rng, 1.6, 4.2)]);
     }
-    attempts = 0;
-    while (seaGrass.length < 1500 && attempts < 50000) {
-      attempts++;
-      const x = U.randRange(rng, W.minX + 6, W.maxX - 6);
-      const z = U.randRange(rng, W.minZ + 6, W.maxZ - 6);
-      const sand = CC.World.imageMode && IM && IM.classify ?
-        IM.classify(x, z) === CLS.SAND : CC.surfaceAt(x, z) === 'sand';
-      if (!sand || isRoad(x, z)) continue;
-      const dw = CC.coast.distanceToWater(x, z);
-      if (dw < 1 || dw > 26) continue;
-      (rng() < 0.72 ? seaGrass : weeds).push([x, z, U.randRange(rng, 0.7, 1.8)]);
-    }
-
     function inst(geo, material, spots, placeFn, colors) {
       tiledInstances(scene, geo, material, spots, placeFn, colors, false);
     }
@@ -6756,23 +6709,18 @@
         d.position.set(s[0], CC.heightAt(s[0], s[1]) + 0.15 * s[2], s[1]);
         d.rotation.set(0, rng() * 6.28, 0);
         d.scale.set(s[2] * 1.5, s[2] * 0.32, s[2]);
+        // Solid + walkable: vehicles collide with the mound and
+        // pedestrians ground on it instead of walking through it.
+        const base = CC.heightAt(s[0], s[1]);
+        if (CC.World && CC.World.obstacles) {
+          CC.World.obstacles.push({ x: s[0], z: s[1], r: s[2] * 0.8, y: base, type: 'dune' });
+        }
+        if (CC.duneGroundAdd) CC.duneGroundAdd(s[0], s[1], s[2] * 1.3, base, base + 0.32 * s[2]);
       }, [0xe0cfa4, 0xd2bd8e, 0xe8d8b2]);
-    // Low rounded beach grasses instead of the old three-sided cones, which
-    // read as sharp spikes sticking out of the sand (especially at the launch).
-    inst(new THREE.IcosahedronGeometry(0.32, 0),
-      getMat('seaGrass', 0x7f9b62), seaGrass, function (d, s) {
-        d.position.set(s[0], CC.heightAt(s[0], s[1]) + 0.12 * s[2], s[1]);
-        d.rotation.set(0, rng() * 6.28, 0);
-        d.scale.set(s[2] * 1.2, s[2] * 0.26, s[2]);
-      }, [0x6f8f54, 0x93a86c, 0xb0a86a]);
-    inst(new THREE.IcosahedronGeometry(0.35, 0),
-      getMat('beachWeed', 0x6d844f), weeds, function (d, s) {
-        d.position.set(s[0], CC.heightAt(s[0], s[1]) + 0.25 * s[2], s[1]);
-        d.rotation.set(0, rng() * 6.28, 0);
-        d.scale.set(s[2], s[2] * 0.5, s[2]);
-      });
+    // Coastal sea oats, dune grass and shore reeds are rendered by the
+    // instanced PSXGrass system (dune / marsh species).
     Details.dunes = dunes.length;
-    Details.seaGrass = seaGrass.length + weeds.length;
+    Details.seaGrass = 0;
   }
 
   function buildDenseForest(scene) {
@@ -7817,94 +7765,8 @@
     Details.bushes = bushes.length;
   }
 
-  // A small radial cluster of tapered blades, used as an instanced grass tuft.
-  function grassTuftGeometry(blades, height, width) {
-    const pos = [], idx = [];
-    for (let b = 0; b < blades; b++) {
-      const a = b / blades * Math.PI * 2 + 0.35;
-      const dx = Math.cos(a), dz = Math.sin(a);
-      const px = -dz * width * 0.5, pz = dx * width * 0.5;
-      const bend = 0.22 * height;
-      const o = pos.length / 3;
-      pos.push(-px, 0, -pz, px, 0, pz,
-        dx * bend + px * 0.2, height, dz * bend + pz * 0.2);
-      idx.push(o, o + 1, o + 2);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    return g;
-  }
-
-  function buildGroundCover(scene) {
-    const W = C.ASSET_WORLD;
-    const grass = [], weeds = [], flowers = [];
-    let attempts = 0;
-    while (weeds.length < 1600 && attempts < 50000) {
-      attempts++;
-      const x = U.randRange(rng, W.minX + 6, W.maxX - 6);
-      const z = U.randRange(rng, W.minZ + 6, W.maxZ - 6);
-      if (!isGreen(x, z) || isRoad(x, z) || inPlayZone(x, z)) continue;
-      weeds.push([x, z, U.randRange(rng, 0.7, 1.6)]);
-    }
-    attempts = 0;
-    while (grass.length < 8500 && attempts < 110000) {
-      attempts++;
-      const x = U.randRange(rng, W.minX + 6, W.maxX - 6);
-      const z = U.randRange(rng, W.minZ + 6, W.maxZ - 6);
-      if (!isGreen(x, z) || isRoad(x, z) || inPlayZone(x, z)) continue;
-      grass.push([x, z, U.randRange(rng, 0.5, 1.2)]);
-    }
-    attempts = 0;
-    while (flowers.length < 1200 && attempts < 45000) {
-      attempts++;
-      const x = U.randRange(rng, W.minX + 6, W.maxX - 6);
-      const z = U.randRange(rng, W.minZ + 6, W.maxZ - 6);
-      if (!isGreen(x, z) || isRoad(x, z) || inPlayZone(x, z)) continue;
-      flowers.push([x, z, U.randRange(rng, 0.7, 1.4), rng()]);
-    }
-    if (grass.length) {
-      const grassColor = new THREE.Color();
-      tiledInstances(scene, grassTuftGeometry(4, 0.3, 0.34),
-        new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide, flatShading: true }),
-        grass, function (d, s) {
-          d.position.set(s[0], CC.heightAt(s[0], s[1]), s[1]);
-          d.rotation.set(0, rng() * Math.PI * 2, rng() * 0.16 - 0.08);
-          d.scale.set(s[2], s[2], s[2]);
-        }, function () {
-          return grassColor.setHSL(0.25 + rng() * 0.06, 0.32 + rng() * 0.18,
-            0.31 + rng() * 0.15).getHex();
-        }, false);
-    }
-    if (weeds.length) {
-      tiledInstances(scene, new THREE.IcosahedronGeometry(0.34, 0), getMat('weed', 0x7b8a50),
-        weeds, function (d, s) {
-          d.position.set(s[0], CC.heightAt(s[0], s[1]) + 0.2 * s[2], s[1]);
-          d.rotation.set(0, rng() * Math.PI * 2, 0);
-          d.scale.set(s[2], s[2] * 0.55, s[2]);
-        }, null, false);
-    }
-    if (flowers.length) {
-      const palette = [0xffd166, 0xff8fa3, 0xf3f0e6, 0xb69cff, 0xff9f45];
-      tiledInstances(scene, new THREE.CylinderGeometry(0.02, 0.02, 0.36, 4),
-        getMat('flowerStem', 0x4f7f3f), flowers, function (d, s) {
-          d.position.set(s[0], CC.heightAt(s[0], s[1]) + 0.18 * s[2], s[1]);
-          d.rotation.set(0, rng() * Math.PI * 2, 0);
-          d.scale.setScalar(s[2]);
-        }, null, false);
-      tiledInstances(scene, new THREE.IcosahedronGeometry(0.16, 0),
-        new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
-        flowers, function (d, s) {
-          d.position.set(s[0], CC.heightAt(s[0], s[1]) + 0.4 * s[2], s[1]);
-          d.rotation.set(0, rng() * Math.PI * 2, 0);
-          d.scale.setScalar(s[2]);
-        }, function (s) { return palette[Math.floor(s[3] * palette.length) % palette.length]; }, false);
-    }
-    Details.grassTufts = grass.length;
-    Details.weeds = weeds.length;
-    Details.flowers = flowers.length;
-  }
+  // Grass fields, roadside tufts, weeds and wildflowers are all rendered by
+  // the chunked instanced PSXGrass system (CC.PSXGrass).
 
   function buildHomeShrubs(scene) {
     const homes = CC.World.obstacles.filter(function (o) { return o.type === 'home'; });
@@ -7991,6 +7853,263 @@
     });
   }
 
+  /* ---------- PSXGrass procedural grass & coastal foliage ---------- */
+  // Replaces every legacy grass generator (old instanced ground cover, beach
+  // sea-grass blobs, marsh / pond reeds and the CC0 grass & flower cards) with
+  // the chunked instanced PSXGrass system: inland meadow, coastal dune sea
+  // oats and tidal marsh reeds. Built after all roads, trails, buildings,
+  // scenery and beach dunes exist so masks and biome hooks see the final world.
+  const GRASS_MASK = { minX: -475, maxX: 895, minZ: -2255, maxZ: 425, cell: 2 };
+  let grassMask = null, grassMaskW = 0, grassMaskH = 0;
+
+  function stampGrassDisc(x, z, r) {
+    const M = GRASS_MASK, c = M.cell, r2 = r * r;
+    const ix0 = Math.max(0, Math.floor((x - r - M.minX) / c));
+    const ix1 = Math.min(grassMaskW - 1, Math.floor((x + r - M.minX) / c));
+    const iz0 = Math.max(0, Math.floor((z - r - M.minZ) / c));
+    const iz1 = Math.min(grassMaskH - 1, Math.floor((z + r - M.minZ) / c));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      const cz = M.minZ + (iz + 0.5) * c;
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const cx = M.minX + (ix + 0.5) * c;
+        const dx = cx - x, dz = cz - z;
+        if (dx * dx + dz * dz <= r2) grassMask[iz * grassMaskW + ix] = 1;
+      }
+    }
+  }
+  function stampGrassSegment(ax, az, bx, bz, r) {
+    const len = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.ceil(len / 1.4));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      stampGrassDisc(ax + (bx - ax) * t, az + (bz - az) * t, r);
+    }
+  }
+  function stampGrassRect(x0, z0, x1, z1) {
+    const M = GRASS_MASK, c = M.cell;
+    const ix0 = Math.max(0, Math.floor((x0 - 0.6 - M.minX) / c));
+    const ix1 = Math.min(grassMaskW - 1, Math.floor((x1 + 0.6 - M.minX) / c));
+    const iz0 = Math.max(0, Math.floor((z0 - 0.6 - M.minZ) / c));
+    const iz1 = Math.min(grassMaskH - 1, Math.floor((z1 + 0.6 - M.minZ) / c));
+    for (let iz = iz0; iz <= iz1; iz++) {
+      for (let ix = ix0; ix <= ix1; ix++) grassMask[iz * grassMaskW + ix] = 1;
+    }
+  }
+  function buildGrassMask(scene) {
+    const M = GRASS_MASK, c = M.cell;
+    grassMaskW = Math.ceil((M.maxX - M.minX) / c);
+    grassMaskH = Math.ceil((M.maxZ - M.minZ) / c);
+    grassMask = new Uint8Array(grassMaskW * grassMaskH);
+    // Painted ground rectangles (paths, aprons, skate park, pools).
+    (CC._pavedRects || []).forEach(function (r) {
+      stampGrassRect(r.x0, r.z0, r.x1, r.z1);
+    });
+    // Tagged flat pavement meshes (service pads, parking lots, parking aprons).
+    if (scene && scene.traverse) {
+      scene.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      scene.traverse(function (o) {
+        if (!o || !o.isMesh || o.isInstancedMesh || !o.geometry) return;
+        if (!(o.userData && o.userData.paved)) return;
+        const g = o.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        if (!g.boundingBox) return;
+        box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+        if (!isFinite(box.min.x) || !isFinite(box.max.x)) return;
+        stampGrassRect(box.min.x, box.min.z, box.max.x, box.max.z);
+      });
+    }
+    // Paved roads, gravel roads, shoulders and bridges.
+    (CC.roadSegments || []).forEach(function (seg) {
+      stampGrassSegment(seg.ax, seg.az, seg.bx, seg.bz, seg.width * 0.5 + 2.05);
+    });
+    // Dirt trails: town nature trails + Northeast Expansion footpaths.
+    function stampPath(path, radius) {
+      if (!path || path.length < 2) return;
+      for (let i = 1; i < path.length; i++) {
+        const a = path[i - 1], b = path[i];
+        if (!a || !b) continue;
+        stampGrassSegment(a.x, a.z, b.x, b.z, radius);
+      }
+    }
+    try {
+      const runs = CC.natureTrailPaths ? CC.natureTrailPaths() : [];
+      runs.forEach(function (group) {
+        (group || []).forEach(function (path) { stampPath(path, 2.0); });
+      });
+    } catch (err) { /* trail data unavailable */ }
+    if (CC.NortheastExpansion && CC.NortheastExpansion.trails) {
+      CC.NortheastExpansion.trails.forEach(function (t) {
+        if (t && t.points) stampPath(t.points, 1.9);
+      });
+    }
+    // Blocking structures and large props. Small / natural scenery (trees,
+    // rocks, dunes, signs, fences, lamps...) is left alone so grass grows
+    // naturally around trunks, posts and rocks.
+    const SKIP = {
+      tree: 1, palm: 1, dune: 1, rock: 1, sign: 1, 'harbor sign': 1,
+      fence: 1, guardrail: 1, busstop: 1, trashcan: 1, trash: 1, umbrella: 1,
+      lamp: 1, hydrant: 1, coastalBarrier: 1, boat: 1, 'map edit tree': 1
+    };
+    ((CC.World && CC.World.obstacles) || []).forEach(function (o) {
+      if (!o || o.disabled || SKIP[o.type]) return;
+      if (!isFinite(o.x) || !isFinite(o.z)) return;
+      stampGrassDisc(o.x, o.z, Math.max(0.5, Number(o.r) || 0.5) + 0.35);
+    });
+  }
+  function grassMasked(x, z) {
+    const M = GRASS_MASK, c = M.cell;
+    const ix = Math.floor((x - M.minX) / c), iz = Math.floor((z - M.minZ) / c);
+    if (ix < 0 || iz < 0 || ix >= grassMaskW || iz >= grassMaskH) return true;
+    return grassMask[iz * grassMaskW + ix] !== 0;
+  }
+
+  const PSXGrass = (CC.PSXGrass = {
+    ready: false,
+    systems: [],
+    stats: null,
+    init: function (scene) {
+      if (PSXGrass.ready) return PSXGrass;
+      const Grass = CC.PSXGrassSystem;
+      if (!Grass) {
+        if (window.console) console.warn('[PSXGrass] PSXGrass.global.js is not loaded');
+        return PSXGrass;
+      }
+      const t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+      buildGrassMask(scene);
+      const IM = CC.ImageMap;
+      const CLS = (IM && IM.CLS) || { WATER: 1, GRASS: 2, ROAD: 3, BUILDING: 4, SAND: 5, FOREST: 6, MARSH: 7 };
+      const seaY = (C && typeof C.SEA_LEVEL === 'number') ? C.SEA_LEVEL : 0;
+      const ponds = Details.ponds || [];
+      // Draped NE beach ribbons (Editor Road 2 corridor) live on a spatial hash
+      // inside NortheastExpansion; this box rejects all other queries cheaply.
+      const beachIn = function (x, z) { return x > 200 && x < 880 && z > -650 && z < 405; };
+      const beachAt = function (x, z, base) {
+        if (!CC.beachSurfaceAt || !beachIn(x, z)) return -Infinity;
+        return CC.beachSurfaceAt(x, z, base);
+      };
+      const getHeightAt = function (x, z) {
+        const base = CC.heightAt(x, z);
+        const b = beachAt(x, z, base);
+        return b > base ? b : base;
+      };
+      const isBlocked = function (x, z) {
+        if (grassMasked(x, z)) return true;
+        const bev = beachAt(x, z, 0);
+        if (bev === -Infinity && CC.coast.isWater(x, z)) return true;
+        if (IM && IM.classify) {
+          const cls = IM.classify(x, z);
+          if (cls === CLS.ROAD || cls === CLS.BUILDING) return true;
+          if (cls === CLS.WATER && bev === -Infinity) return true;
+        }
+        return false;
+      };
+      const isSandy = function (x, z, h) {
+        const bev = beachAt(x, z, h);
+        if (bev > seaY + 0.45 && bev < seaY + 7.5) return true; // dry beach ribbon & dunes
+        const cls = IM && IM.classify ? IM.classify(x, z) : CLS.GRASS;
+        if (cls === CLS.SAND) return h > seaY + 0.5;
+        if (cls === CLS.MARSH || cls === CLS.WATER) return false;
+        if (CC.coast.distanceToWater) {
+          const dw = CC.coast.distanceToWater(x, z);
+          if (dw >= 0 && dw <= 36 && h > seaY + 0.7 && h < seaY + 4.8) return true;
+        }
+        return false;
+      };
+      const isMarsh = function (x, z, h) {
+        if (h > seaY + 2.4) return false;
+        const cls = IM && IM.classify ? IM.classify(x, z) : 0;
+        if (cls === CLS.MARSH) return true;
+        if (CC.coast.inMarsh && CC.coast.inMarsh(x, z)) return true;
+        for (let i = 0; i < ponds.length; i++) {
+          const p = ponds[i];
+          if (!p || !(p.r > 0)) continue;
+          const dx = x - p.x, dz = z - p.z, rr = p.r + 4.5;
+          if (dx * dx + dz * dz < rr * rr) return true;
+        }
+        const bev = beachAt(x, z, h);
+        if (bev > -Infinity && bev <= seaY + 0.95) return true; // wet sand fringe -> cordgrass
+        if (cls !== CLS.SAND && cls !== CLS.WATER && CC.coast.distanceToWater && h <= seaY + 1.7) {
+          const dw = CC.coast.distanceToWater(x, z);
+          if (dw >= 0 && dw <= 12) return true;
+        }
+        return false;
+      };
+      const regions = [
+        { bounds: { minX: -380, maxX: 452, minZ: -336, maxZ: 392 }, attempts: 150000, maxTufts: 27000, maxRenderDistance: 172, seed: 4101 },
+        { bounds: { minX: -440, maxX: 860, minZ: -862, maxZ: -336 }, attempts: 175000, maxTufts: 28000, maxRenderDistance: 178, seed: 4102 },
+        { bounds: { minX: -270, maxX: 430, minZ: -2220, maxZ: -1600 }, attempts: 60000, maxTufts: 5200, maxRenderDistance: 165, seed: 4103 }
+      ];
+      regions.forEach(function (r) {
+        const sys = new Grass({
+          THREE: THREE, scene: scene,
+          bounds: r.bounds,
+          waterLevel: seaY,
+          getHeightAt: getHeightAt,
+          isBlocked: isBlocked,
+          isSandy: isSandy,
+          isMarsh: isMarsh,
+          marshRange: 20,
+          coastalRange: 34,
+          marshMaxHeight: 2.4,
+          maxSlope: 1.05,
+          attempts: r.attempts,
+          maxTufts: r.maxTufts,
+          chunkSize: 56,
+          maxRenderDistance: r.maxRenderDistance,
+          psxJitter: false,
+          windStrength: 0.5,
+          windDirection: [0.82, 0.57],
+          seed: r.seed
+        });
+        sys.init();
+        PSXGrass.systems.push(sys);
+      });
+      const totals = { meadow: 0, dune: 0, marsh: 0, total: 0 };
+      PSXGrass.systems.forEach(function (sys) {
+        const pl = (sys.stats && sys.stats.placed) || {};
+        totals.meadow += pl.meadow || 0;
+        totals.dune += pl.dune || 0;
+        totals.marsh += pl.marsh || 0;
+        totals.total += (sys.stats && sys.stats.total) || 0;
+      });
+      PSXGrass.stats = totals;
+      PSXGrass.ready = true;
+      if (window.console) {
+        const now = (window.performance && performance.now) ? performance.now() : Date.now();
+        console.info('[PSXGrass] built:', JSON.stringify({
+          meadow: totals.meadow, dune: totals.dune, marsh: totals.marsh,
+          total: totals.total,
+          chunks: PSXGrass.systems.reduce(function (n, sys) { return n + sys.chunks.length; }, 0),
+          ms: Math.round(now - t0)
+        }));
+      }
+      return PSXGrass;
+    },
+    update: function (dt, camera, entities) {
+      if (!PSXGrass.ready) return;
+      const systems = PSXGrass.systems;
+      for (let i = 0; i < systems.length; i++) systems[i].update(dt, camera, entities);
+    },
+    setWind: function (strength, direction) {
+      const systems = PSXGrass.systems;
+      for (let i = 0; i < systems.length; i++) systems[i].setWind(strength, direction);
+    },
+    setPSXJitter: function (on, resolution) {
+      const systems = PSXGrass.systems;
+      for (let i = 0; i < systems.length; i++) systems[i].setPSXJitter(on, resolution);
+    },
+    dispose: function () {
+      const systems = PSXGrass.systems;
+      for (let i = 0; i < systems.length; i++) systems[i].dispose();
+      systems.length = 0;
+      PSXGrass.ready = false;
+      PSXGrass.stats = null;
+      grassMask = null;
+    }
+  });
+  CC.buildPSXGrass = function (scene) { return PSXGrass.init(scene); };
+
   /* ---------- public lifecycle ---------- */
   Details.init = function (scene) {
     const junctions = findJunctions();
@@ -8026,7 +8145,6 @@
     // kept out of the pools, gazebos and formal gardens.
     buildHomeDetails(scene);
     buildExtraVegetation(scene);
-    buildGroundCover(scene);
     buildBeachPlants(scene);
     buildDenseForest(scene);
     buildHomeShrubs(scene);
