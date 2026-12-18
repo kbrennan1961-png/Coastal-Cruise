@@ -875,24 +875,33 @@
 
   function makeMobileHome(doubleWide) {
     const g = new THREE.Group();
+    const P = CC.PSXBuildings || null;
     const w = doubleWide ? 7.4 : 4.3;
     const l = doubleWide ? 15 : 13.5;
     const bodyColor = U.pick(rng, pastels);
     const roofColor = U.pick(rng, roofColors);
 
-    const skirting = box(w + 0.25, 0.85, l + 0.25, getMat('skirt', 0x8d8c83), 0, 0.42, 0);
+    const skirting = box(w + 0.25, 0.85, l + 0.25,
+      P ? P.wallMaterial('cinder', 0x8d8c85) : getMat('skirt', 0x8d8c83), 0, 0.42, 0);
     g.add(skirting);
-    const body = box(w, 2.9, l, sidingMaterial(bodyColor), 0, 2.25, 0);
+    const body = box(w, 2.9, l,
+      P ? P.wallMaterial('clapboard', bodyColor) : sidingMaterial(bodyColor), 0, 2.25, 0);
     g.add(body);
 
-    const roofMat = roofMaterial(roofColor);
-    for (const side of [-1, 1]) {
-      const roof = box(w / 2 + 0.45, 0.18, l + 0.7, roofMat, side * w * 0.25, 3.78, 0);
-      roof.rotation.z = side * -0.085;
-      g.add(roof);
+    const roofMat = P ? P.roofMaterial(doubleWide ? 'shingle' : 'tin', roofColor) : roofMaterial(roofColor);
+    if (P) {
+      const rise = doubleWide ? 0.95 : 0.8;
+      P.addGableRoof(g, w, l, rise, roofMat, 0, 3.7, 0);
+      P.addBox(g, P.trimMaterial(0x777f7f), 0.24, 0.12, l + 0.72, 0, 3.7 + rise + 0.02, 0);
+    } else {
+      for (const side of [-1, 1]) {
+        const roof = box(w / 2 + 0.45, 0.18, l + 0.7, roofMat, side * w * 0.25, 3.78, 0);
+        roof.rotation.z = side * -0.085;
+        g.add(roof);
+      }
+      const ridge = box(0.35, 0.28, l + 0.7, roofMat, 0, 3.92, 0);
+      g.add(ridge);
     }
-    const ridge = box(0.35, 0.28, l + 0.7, roofMat, 0, 3.92, 0);
-    g.add(ridge);
 
     // Porch + steps at local +Z (front).
     const porch = box(w + 0.5, 0.22, 2.5, getMat('deck', 0xa67f55), 0, 0.78, l / 2 + 1.2);
@@ -907,20 +916,50 @@
     g.add(box(2.2, 0.16, 0.75, getMat('step', 0x9c906f), w * 0.28, 0.35, l / 2 + 2.75));
 
     // Door, windows, AC.
-    const dark = getMat('window', 0x27485c, { emissive: 0x0d1d26 });
-    g.add(box(1.1, 2.1, 0.12, getMat('door', 0x6d8a86), -w * 0.25, 1.85, l / 2 + 0.06));
-    const winCount = doubleWide ? 3 : 2;
-    for (let i = 0; i < winCount; i++) {
-      const wx = -w * 0.05 + i * (w / (winCount + 0.6));
-      g.add(box(1.35, 1.1, 0.13, dark, wx, 2.2, l / 2 + 0.08));
-      g.add(box(1.5, 0.12, 0.2, getMat('trim', 0xf0ead9), wx, 2.8, l / 2 + 0.1));
+    if (P) {
+      g.add(box(1.3, 2.3, 0.08, P.trimMaterial(0xf0ead9), -w * 0.25, 1.85, l / 2 + 0.02));
+      g.add(box(1.1, 2.1, 0.12, P.doorMaterial(0x6d8a86), -w * 0.25, 1.85, l / 2 + 0.07));
+      P.addSconce(g, -w * 0.25 + 1.0, 2.6, l / 2 + 0.08, 0, 'warm');
+      P.addWallPool(g, -w * 0.25 + 1.0, 2.5, l / 2 + 0.19, 2.3, 1.9, 0, 'warm');
+      P.addGroundPool(g, -w * 0.25 + 1.0, 0.115, l / 2 + 1.45, 3.2, 2.1, 'warm');
+      const variants = ['warm', 'warmDim', 'tv', 'fluor', 'warm'];
+      const wseed = Math.abs(Math.round(bodyColor * 3 + (doubleWide ? 17 : 5)));
+      const winCount = doubleWide ? 3 : 2;
+      for (let i = 0; i < winCount; i++) {
+        const wx = -w * 0.05 + i * (w / (winCount + 0.6));
+        const variant = variants[(wseed + i * 2) % variants.length];
+        P.addPane(g, variant, 1.35, 1.1, wx, 2.2, l / 2 + 0.08, 0);
+        g.add(box(1.55, 0.12, 0.18, P.trimMaterial(0xf0ead9), wx, 2.8, l / 2 + 0.1));
+        g.add(box(1.55, 0.12, 0.18, P.trimMaterial(0xf0ead9), wx, 1.62, l / 2 + 0.1));
+        P.addWallShutters(g, wx, 2.2, l / 2 + 0.13, 0, 1.35, 1.1, 0x587a72);
+      }
+      for (const side of [-1, 1]) {
+        const variant = variants[(wseed + (side > 0 ? 1 : 3)) % variants.length];
+        P.addPane(g, variant, 1.5, 1.1, side * (w / 2 + 0.075), 2.2, -l * 0.18,
+          side > 0 ? Math.PI / 2 : -Math.PI / 2);
+        g.add(box(0.14, 0.12, 1.65, P.trimMaterial(0xf0ead9), side * (w / 2 + 0.1), 2.8, -l * 0.18));
+        g.add(box(0.14, 0.12, 1.65, P.trimMaterial(0xf0ead9), side * (w / 2 + 0.1), 1.62, -l * 0.18));
+      }
+      P.addAC(g, w / 2, 2.35, -l * 0.34, Math.PI / 2);
+      // hose reel / outdoor cleanout on the side wall
+      P.addBox(g, P.trimMaterial(0x4b5a5c), 0.35, 0.55, 0.14, -w / 2 - 0.12, 1.25, l * 0.12);
+      P.addBox(g, P.trimMaterial(0x6d4a35), 0.25, 0.25, 0.25, -w / 2 - 0.25, 1.25, l * 0.12);
+    } else {
+      const dark = getMat('window', 0x27485c, { emissive: 0x0d1d26 });
+      g.add(box(1.1, 2.1, 0.12, getMat('door', 0x6d8a86), -w * 0.25, 1.85, l / 2 + 0.06));
+      const winCount = doubleWide ? 3 : 2;
+      for (let i = 0; i < winCount; i++) {
+        const wx = -w * 0.05 + i * (w / (winCount + 0.6));
+        g.add(box(1.35, 1.1, 0.13, dark, wx, 2.2, l / 2 + 0.08));
+        g.add(box(1.5, 0.12, 0.2, getMat('trim', 0xf0ead9), wx, 2.8, l / 2 + 0.1));
+      }
+      for (const side of [-1, 1]) {
+        g.add(box(0.13, 1.1, 1.5, dark, side * (w / 2 + 0.07), 2.2, -l * 0.18));
+      }
+      const ac = box(0.55, 0.55, 0.75, getMat('ac', 0xd6d9d4), w / 2 + 0.35, 2.4, -l * 0.34);
+      g.add(ac);
+      for (let i = 0; i < 4; i++) g.add(box(0.06, 0.4, 0.06, getMat('acVent', 0x8f9797), w / 2 + 0.66, 2.4, -l * 0.34 - 0.25 + i * 0.17));
     }
-    for (const side of [-1, 1]) {
-      g.add(box(0.13, 1.1, 1.5, dark, side * (w / 2 + 0.07), 2.2, -l * 0.18));
-    }
-    const ac = box(0.55, 0.55, 0.75, getMat('ac', 0xd6d9d4), w / 2 + 0.35, 2.4, -l * 0.34);
-    g.add(ac);
-    for (let i = 0; i < 4; i++) g.add(box(0.06, 0.4, 0.06, getMat('acVent', 0x8f9797), w / 2 + 0.66, 2.4, -l * 0.34 - 0.25 + i * 0.17));
 
     // Propane tank.
     const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.15, 8), getMat('propane', C.COLORS.rust));
@@ -1221,22 +1260,38 @@
         else CC.AssetBuildings.queueTrailer(name, b.x, y + 0.08, b.z, rotation, scale);
         b.asset = name;
       } else {
-        const body = box(b.w, b.h, b.l, sidingMaterial(b.color), 0, y + 0.1 + b.h * 0.5, 0);
-        group.add(body);
         const roofColor = [0x7f8b90, 0x949a9b, 0xa8a196][i % 3];
-        const roof = box(b.w + 0.4, 0.22, b.l + 0.4, getMat('imgRoof' + (i % 3), roofColor), 0, y + 0.1 + b.h + 0.11, 0);
-        group.add(roof);
-        // Architectural relief: roof parapet lip and occasional HVAC unit.
-        detailParapet.push({
-          x: b.x, y: y + 0.1 + b.h + 0.36, z: b.z,
-          w: b.w + 0.9, h: 0.34, l: b.l + 0.9
-        });
-        if (i % 3 === 0) {
-          detailHvac.push({
-            x: b.x + (i % 2 ? 1 : -1) * Math.min(2.5, b.w * 0.2),
-            y: y + 0.1 + b.h + 0.6, z: b.z,
-            w: Math.min(3, b.w * 0.35), h: 0.8, l: Math.min(2.4, b.l * 0.35)
+        if (CC.PSXBuildings) {
+          const wall = CC.PSXBuildings.wallMaterial('clapboard', b.color);
+          const body = box(b.w, b.h, b.l, wall, 0, y + 0.1 + b.h * 0.5, 0);
+          group.add(body);
+          const roofMat = CC.PSXBuildings.roofMaterial(i % 2 ? 'tin' : 'shingle', roofColor);
+          const rise = Math.min(2.0, Math.max(0.9, Math.min(b.w, b.l) * 0.3));
+          CC.PSXBuildings.addGableRoof(group, b.w, b.l, rise, roofMat, 0, y + 0.1 + b.h, 0);
+          // Brick chimney with stone cap, kept inside the old lawn margin.
+          const chimneyH = Math.max(1.3, rise + 0.5);
+          const cx = -b.w * 0.26, cz = -b.l * 0.18;
+          CC.PSXBuildings.addBox(group, CC.PSXBuildings.wallMaterial('brick', 0x9a6b56),
+            0.62, chimneyH, 0.62, cx, y + 0.1 + b.h + rise * 0.55, cz);
+          CC.PSXBuildings.addBox(group, CC.PSXBuildings.trimMaterial(0xcfc8b8),
+            0.78, 0.12, 0.78, cx, y + 0.1 + b.h + rise * 0.55 + chimneyH * 0.5 + 0.05, cz);
+        } else {
+          const body = box(b.w, b.h, b.l, sidingMaterial(b.color), 0, y + 0.1 + b.h * 0.5, 0);
+          group.add(body);
+          const roof = box(b.w + 0.4, 0.22, b.l + 0.4, getMat('imgRoof' + (i % 3), roofColor), 0, y + 0.1 + b.h + 0.11, 0);
+          group.add(roof);
+          // Architectural relief: roof parapet lip and occasional HVAC unit.
+          detailParapet.push({
+            x: b.x, y: y + 0.1 + b.h + 0.36, z: b.z,
+            w: b.w + 0.9, h: 0.34, l: b.l + 0.9
           });
+          if (i % 3 === 0) {
+            detailHvac.push({
+              x: b.x + (i % 2 ? 1 : -1) * Math.min(2.5, b.w * 0.2),
+              y: y + 0.1 + b.h + 0.6, z: b.z,
+              w: Math.min(3, b.w * 0.35), h: 0.8, l: Math.min(2.4, b.l * 0.35)
+            });
+          }
         }
       }
       // Grounded contact grime: a dark skirt where the walls meet the ground.
@@ -1315,19 +1370,40 @@
 
       if (l.type === 'store' || l.type === 'restaurant') {
         const bodyColor = l.type === 'store' ? 0xe6d6ad : 0xd9c7a8;
-        group.add(box(l.w, 4.6, l.l, sidingMaterial(bodyColor), 0, 2.45, 0));
-        group.add(box(l.w + 1.2, 0.55, l.l + 1.4,
-          getMat(l.type + 'Roof', l.type === 'store' ? 0x9b5c46 : 0x7a4f45), 0, 4.95, 0));
-        const awning = box(l.w + 1.4, 0.22, 3.2,
-          getMat('awn' + i, l.type === 'restaurant' ? 0xc8503f : 0x2f7d88), 0, 3.35, front + 1.4);
-        awning.rotation.x = -0.13;
-        group.add(awning);
-        const dark = getMat('shopWindow', 0x2b4f5e, { emissive: 0x0d1d26 });
-        for (const side of [-1, 1]) {
-          group.add(box(l.w * 0.26, 1.7, 0.14, dark, side * l.w * 0.3, 2.15, front + 0.08));
-          group.add(box(l.w * 0.28, 0.16, 0.2, getMat('shopTrim', 0xf3ead6), side * l.w * 0.3, 3.06, front + 0.2));
+        if (CC.PSXBuildings) {
+          const edge = l.type === 'store' ? 0x9b5c46 : 0x7a4f45;
+          const wall = CC.PSXBuildings.wallMaterial(l.type === 'store' ? 'clapboard' : 'stucco', bodyColor);
+          const roof = CC.PSXBuildings.roofMaterial('shingle', edge);
+          group.add(box(l.w, 4.6, l.l, wall, 0, 2.45, 0));
+          group.add(box(l.w + 1.2, 0.55, l.l + 1.4, roof, 0, 4.95, 0));
+          CC.PSXBuildings.decorateStorefront(group, {
+            name: l.name,
+            sub: l.type === 'restaurant' ? 'SEAFOOD & GRILL' : 'GROCERY & PROVISIONS',
+            w: l.w, l: l.l, h: 4.6, bz: 0, front: front,
+            kind: l.type === 'restaurant' ? 'restaurant' : 'market',
+            trim: 0xece2cc, roofY: 5.225,
+            awning1: l.type === 'restaurant' ? '#9b3b30' : '#2f7d88',
+            awning2: '#efe4c9',
+            signBg: l.type === 'restaurant' ? '#6e2a26' : '#1f5663',
+            signFg: '#fff2d0',
+            doorColor: l.type === 'restaurant' ? 0x6b3f34 : 0x3f6360,
+            signW: Math.min(l.w - 2.2, 16), signY: 6.05
+          });
+        } else {
+          group.add(box(l.w, 4.6, l.l, sidingMaterial(bodyColor), 0, 2.45, 0));
+          group.add(box(l.w + 1.2, 0.55, l.l + 1.4,
+            getMat(l.type + 'Roof', l.type === 'store' ? 0x9b5c46 : 0x7a4f45), 0, 4.95, 0));
+          const awning = box(l.w + 1.4, 0.22, 3.2,
+            getMat('awn' + i, l.type === 'restaurant' ? 0xc8503f : 0x2f7d88), 0, 3.35, front + 1.4);
+          awning.rotation.x = -0.13;
+          group.add(awning);
+          const dark = getMat('shopWindow', 0x2b4f5e, { emissive: 0x0d1d26 });
+          for (const side of [-1, 1]) {
+            group.add(box(l.w * 0.26, 1.7, 0.14, dark, side * l.w * 0.3, 2.15, front + 0.08));
+            group.add(box(l.w * 0.28, 0.16, 0.2, getMat('shopTrim', 0xf3ead6), side * l.w * 0.3, 3.06, front + 0.2));
+          }
+          group.add(box(1.8, 2.6, 0.16, getMat('shopDoor', 0x5c7d78), 0, 1.55, front + 0.1));
         }
-        group.add(box(1.8, 2.6, 0.16, getMat('shopDoor', 0x5c7d78), 0, 1.55, front + 0.1));
         addLandmarkObstacle(l.x, l.z, Math.max(l.w, l.l) * 0.52);
 
       } else if (l.type === 'launch') {
@@ -2297,6 +2373,10 @@
     if (CC.AssetRocks) add('assetRocks', function () { CC.AssetRocks.flush(scene); });
     // Static props exported from the offline map editor.
     if (CC.buildMapEdits) add('mapEdits', function () { CC.buildMapEdits(scene); });
+    // Flush shared PSX building fixtures (AC units, sconces, floodlights,
+    // roof vents and additive night light pools) into InstancedMeshes once
+    // every building/prop stage has queued its transforms.
+    if (CC.PSXBuildings) add('psxBuildings', function () { CC.PSXBuildings.flush(scene); });
     // Coastal oil refinery + 50 m fuel dock + access-road gap patch. Runs
     // before grass generation so the grass mask sees the yard/roads/obstacles.
     if (CC.buildOilRefinery) {

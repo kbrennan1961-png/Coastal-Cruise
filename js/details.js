@@ -2447,8 +2447,16 @@
     return tex;
   }
   function addShopSign(group, text, w, h, bg, fg, x, y, z, yaw) {
-    const shopMat = new THREE.MeshBasicMaterial({ map: shopTexture(text, bg, fg) });
-    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(shopMat);
+    const tex = shopTexture(text, bg, fg);
+    let shopMat = null;
+    if (CC.PSXBuildings && CC.PSXBuildings.signMaterialFromTexture) {
+      shopMat = CC.PSXBuildings.signMaterialFromTexture(
+        'detailShopSign|' + text + '|' + bg + '|' + fg, tex);
+    }
+    if (!shopMat) {
+      shopMat = new THREE.MeshBasicMaterial({ map: tex });
+      if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(shopMat);
+    }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), shopMat);
     sign.position.set(x, y, z);
     sign.rotation.y = yaw || 0;
@@ -3500,10 +3508,18 @@
 
   /* ---------- businesses and parking lots ---------- */
   const businessDefs = [
-    { name: 'COASTAL FUEL', sub: 'GAS & SNACKS', x: 258, z: -145, w: 18, l: 12, color: 0xe8e2d2, roof: 0xb5553f, stalls: 5, noFence: true },
-    { name: 'SEASIDE DINER', sub: 'OPEN ALL DAY', x: -125, z: -145, w: 20, l: 14, color: 0xf0e4c8, roof: 0x3f6b8a, stalls: 6 },
-    { name: 'BAY HARDWARE', sub: 'TOOLS & SUPPLIES', x: 258, z: 115, w: 22, l: 14, color: 0xd8dfd2, roof: 0x9a5e3c, stalls: 6, noFrontFence: true },
-    { name: 'DRIFTWOOD MOTEL', sub: 'VACANCY', x: -205, z: 212, w: 24, l: 12, color: 0xe6d9c4, roof: 0x6a5a72, stalls: 7 }
+    { name: 'COASTAL FUEL', sub: 'GAS & SNACKS', x: 258, z: -145, w: 18, l: 12, color: 0xe8e2d2, roof: 0xb5553f, stalls: 5, noFence: true,
+      style: 'clapboard', roofStyle: 'shingle', kind: 'market', awning1: '#b64836', awning2: '#efe4c9',
+      signBg: '#9a3a2c', signFg: '#fff2cf', doorColor: 0x4c6863 },
+    { name: 'SEASIDE DINER', sub: 'OPEN ALL DAY', x: -125, z: -145, w: 20, l: 14, color: 0xf0e4c8, roof: 0x3f6b8a, stalls: 6,
+      style: 'stucco', roofStyle: 'shingle', kind: 'diner', awning1: '#2f6f86', awning2: '#f0e4c8',
+      signBg: '#1f4f68', signFg: '#fff1c8', doorColor: 0x395866 },
+    { name: 'BAY HARDWARE', sub: 'TOOLS & SUPPLIES', x: 258, z: 115, w: 22, l: 14, color: 0xd8dfd2, roof: 0x9a5e3c, stalls: 6, noFrontFence: true,
+      style: 'brick', roofStyle: 'shingle', kind: 'hardware', awning1: '#8a5a34', awning2: '#e6d6b8',
+      signBg: '#4c3623', signFg: '#ffe3a6', doorColor: 0x5b3e2c },
+    { name: 'DRIFTWOOD MOTEL', sub: 'VACANCY', x: -205, z: 212, w: 24, l: 12, color: 0xe6d9c4, roof: 0x6a5a72, stalls: 7,
+      style: 'stucco', roofStyle: 'shingle', kind: 'motel', awning1: '#6a4d74', awning2: '#e6d9c4',
+      signBg: '#48112f', signFg: '#ffd166', doorColor: 0x4b3941 }
   ];
 
   function parkingTexture(stalls) {
@@ -3612,41 +3628,66 @@
       const y = CC.heightAt(x, z);
       const g = new THREE.Group();
 
-      // Building body and roof.
-      const wall = facadeMat(b.color, 'brick');
-      const roof = getMat('bizRoof' + b.name, b.roof);
-      g.add(box(b.w, 4.6, b.l, wall, 0, 2.3, 0));
-      g.add(box(b.w + 1.2, 0.5, b.l + 1.2, roof, 0, 4.85, 0));
-      // Horizontal siding lines.
-      const siding = getMat('bizSiding', 0xbfc3ba);
-      for (let ry = 0.7; ry < 4.5; ry += 0.85) {
-        g.add(box(b.w + 0.06, 0.08, b.l + 0.06, siding, 0, ry, 0));
-      }
-      // Storefront glazing and door on the front (+Z) face.
-      const glass = new THREE.MeshStandardMaterial({
-        color: 0x9fc4d4, emissive: 0x18303a, emissiveIntensity: 0.35,
-        metalness: 0.25, roughness: 0.25
-      });
-      const doorMat = getMat('bizDoor', 0x6b4a33);
+      // Building body and roof. Footprint, centre, elevation and rotation
+      // stay exactly as generated; only the facade/roof dressing changes.
       const front = b.l * 0.5 + 0.04;
-      const winW = b.w / 5;
-      for (let i = 0; i < 5; i++) {
-        if (i === 2) {
-          g.add(box(winW * 0.8, 2.9, 0.14, doorMat, (i - 2) * winW, 1.45, front));
-          g.add(box(0.16, 0.16, 0.16, getMat('bizKnob', 0xd9c27a), (i - 2) * winW + 0.5, 1.5, front + 0.12));
+      const P = CC.PSXBuildings || null;
+      if (P) {
+        const wall = P.wallMaterial(b.style || 'brick', b.color);
+        const roof = P.roofMaterial(b.roofStyle || 'shingle', b.roof);
+        g.add(box(b.w, 4.6, b.l, wall, 0, 2.3, 0));
+        g.add(box(b.w + 1.2, 0.5, b.l + 1.2, roof, 0, 4.85, 0));
+        if (b.kind === 'motel') {
+          P.decorateMotelBlock(g, {
+            name: b.name, sub: b.sub, w: b.w, l: b.l, h: 4.6, rooms: 6,
+            bz: 0, front: front, trim: 0xe4d7b9, roofY: 5.1,
+            doorColor: b.doorColor, signW: 11, signY: 5.95,
+            signBg: b.signBg, signFg: b.signFg, porchRail: true, railDepth: 1.65
+          });
         } else {
-          g.add(box(winW * 0.85, 2.3, 0.14, glass, (i - 2) * winW, 2.5, front));
+          P.decorateStorefront(g, {
+            name: b.name, sub: b.sub, w: b.w, l: b.l, h: 4.6, bz: 0, front: front,
+            kind: b.kind || 'shop', trim: 0xe1d6bf, roofY: 5.1,
+            awning1: b.awning1, awning2: b.awning2,
+            signBg: b.signBg, signFg: b.signFg, doorColor: b.doorColor,
+            signW: Math.min(b.w - 2.2, 13.5), signY: 5.95
+          });
         }
+      } else {
+        const wall = facadeMat(b.color, 'brick');
+        const roof = getMat('bizRoof' + b.name, b.roof);
+        g.add(box(b.w, 4.6, b.l, wall, 0, 2.3, 0));
+        g.add(box(b.w + 1.2, 0.5, b.l + 1.2, roof, 0, 4.85, 0));
+        // Horizontal siding lines.
+        const siding = getMat('bizSiding', 0xbfc3ba);
+        for (let ry = 0.7; ry < 4.5; ry += 0.85) {
+          g.add(box(b.w + 0.06, 0.08, b.l + 0.06, siding, 0, ry, 0));
+        }
+        // Storefront glazing and door on the front (+Z) face.
+        const glass = new THREE.MeshStandardMaterial({
+          color: 0x9fc4d4, emissive: 0x18303a, emissiveIntensity: 0.35,
+          metalness: 0.25, roughness: 0.25
+        });
+        const doorMat = getMat('bizDoor', 0x6b4a33);
+        const winW = b.w / 5;
+        for (let i = 0; i < 5; i++) {
+          if (i === 2) {
+            g.add(box(winW * 0.8, 2.9, 0.14, doorMat, (i - 2) * winW, 1.45, front));
+            g.add(box(0.16, 0.16, 0.16, getMat('bizKnob', 0xd9c27a), (i - 2) * winW + 0.5, 1.5, front + 0.12));
+          } else {
+            g.add(box(winW * 0.85, 2.3, 0.14, glass, (i - 2) * winW, 2.5, front));
+          }
+        }
+        // Awning.
+        g.add(box(b.w + 1, 0.22, 2.6, roof, 0, 4.0, front + 1.3));
+        // Fascia sign with business name.
+        const fasciaMat = new THREE.MeshLambertMaterial({ map: signFaceTexture(b.name, 'plain') });
+        if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(fasciaMat);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(b.w, 20), 2.1), fasciaMat);
+        sign.position.set(0, 5.9, front + 0.3);
+        g.add(sign);
+        g.add(box(0.16, 0.16, 0.16, roof, 0, 5.0, front + 1.0));
       }
-      // Awning.
-      g.add(box(b.w + 1, 0.22, 2.6, roof, 0, 4.0, front + 1.3));
-      // Fascia sign with business name.
-      const fasciaMat = new THREE.MeshLambertMaterial({ map: signFaceTexture(b.name, 'plain') });
-      if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(fasciaMat);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(b.w, 20), 2.1), fasciaMat);
-      sign.position.set(0, 5.9, front + 0.3);
-      g.add(sign);
-      g.add(box(0.16, 0.16, 0.16, roof, 0, 5.0, front + 1.0));
 
       // Parking lot in front of the building.
       const lotZ = front + 12;
@@ -3780,37 +3821,61 @@
   let serviceScene = null;
   function sceneAdd(group) { if (serviceScene) serviceScene.add(group); }
 
-  // A compact storefront shell shared by the six small town businesses.
+  // A compact storefront shell shared by the seven small town businesses.
   function storeShell(site, opts) {
     const g = site.g, q = site.q;
     const w = Math.min(opts.w || 24, q.w - 13);
     const l = 10, wallH = 5.2;
     const bz = -Math.max(4, q.h * 0.16);
-    const wall = facadeMat(opts.wall, 'stucco');
-    const roof = getMat('svcRoof' + site.name, opts.roof);
+    const P = CC.PSXBuildings || null;
+    const wall = P ? P.wallMaterial(opts.style || 'stucco', opts.wall) : facadeMat(opts.wall, 'stucco');
+    const roof = P ? P.roofMaterial(opts.roofStyle || 'shingle', opts.roof) : getMat('svcRoof' + site.name, opts.roof);
     g.add(box(w, wallH, l, wall, 0, wallH * 0.5, bz));
     g.add(box(w + 1.2, 0.5, l + 1.2, roof, 0, wallH + 0.25, bz));
-    // Trim and corner pilasters keep the small boxes from looking like sheds.
-    [-w * 0.5 + 0.5, w * 0.5 - 0.5].forEach(function (x) {
-      g.add(box(0.9, wallH + 0.5, 0.9, roof, x, (wallH + 0.5) * 0.5, bz + l * 0.5 - 0.4));
-    });
     const front = bz + l * 0.5 + 0.06;
-    const glass = getMat('svcGlass' + site.name, 0x9fc4d4, { emissive: 0x183440 });
-    const door = getMat('svcDoor' + site.name, 0x3f4a50);
-    for (let i = -2; i <= 2; i++) {
-      const wx = i * (w / 5.4);
-      if (i === 0) {
-        g.add(box(2.1, 3.1, 0.14, door, wx, 1.55, front));
-        g.add(box(0.14, 0.14, 0.14, getMat('svcKnob', 0xe0c976), wx + 0.7, 1.55, front + 0.12));
-      } else {
-        g.add(box(w / 6, 2.4, 0.14, glass, wx, 2.7, front));
+    if (P) {
+      P.decorateStorefront(g, {
+        name: opts.sign || opts.name, sub: opts.sub, w: w, l: l, h: wallH, bz: bz, front: front,
+        kind: opts.kind || 'shop', trim: 0xe8dec9, roofY: wallH + 0.5,
+        awning1: opts.awning1, awning2: opts.awning2, awningY: opts.awningY,
+        signBg: cssHex(opts.bg), signFg: cssHex(opts.fg),
+        signW: Math.min(w - 2.2, 15.5),
+        signY: opts.signY == null ? wallH + 1.55 : opts.signY,
+        signH: opts.signH, parapet: opts.parapet, roofClutter: opts.roofClutter,
+        doorColor: opts.doorColor == null ? 0x3f4a50 : opts.doorColor,
+        neon: opts.neon !== false
+      });
+      // Matching rear sign face, still blank-backed via the shared shader.
+      if (opts.backSign !== false) {
+        P.addSign(g, opts.sign || opts.name,
+          Math.min(w - 2.2, 15.5), opts.signH == null ? 1.35 : opts.signH,
+          0, opts.signY == null ? wallH + 1.55 : opts.signY,
+          bz - l * 0.5 - 0.1, Math.PI, {
+            sub: opts.sub, bg: cssHex(opts.bg), fg: cssHex(opts.fg), neon: opts.neon !== false
+          });
       }
+    } else {
+      // Trim and corner pilasters keep the small boxes from looking like sheds.
+      [-w * 0.5 + 0.5, w * 0.5 - 0.5].forEach(function (x) {
+        g.add(box(0.9, wallH + 0.5, 0.9, roof, x, (wallH + 0.5) * 0.5, bz + l * 0.5 - 0.4));
+      });
+      const glass = getMat('svcGlass' + site.name, 0x9fc4d4, { emissive: 0x183440 });
+      const door = getMat('svcDoor' + site.name, 0x3f4a50);
+      for (let i = -2; i <= 2; i++) {
+        const wx = i * (w / 5.4);
+        if (i === 0) {
+          g.add(box(2.1, 3.1, 0.14, door, wx, 1.55, front));
+          g.add(box(0.14, 0.14, 0.14, getMat('svcKnob', 0xe0c976), wx + 0.7, 1.55, front + 0.12));
+        } else {
+          g.add(box(w / 6, 2.4, 0.14, glass, wx, 2.7, front));
+        }
+      }
+      g.add(box(w + 0.8, 0.22, 1.9, roof, 0, 4.0, front + 0.85));
+      addShopSign(g, opts.sign || opts.name, Math.min(w - 1, 22), 3.1, opts.bg, opts.fg,
+        0, wallH + 2.1, front + 0.1, 0);
+      addShopSign(g, opts.sign || opts.name, Math.min(w - 1, 22), 3.1, opts.bg, opts.fg,
+        0, wallH + 2.1, bz - l * 0.5 - 0.1, Math.PI);
     }
-    g.add(box(w + 0.8, 0.22, 1.9, roof, 0, 4.0, front + 0.85));
-    addShopSign(g, opts.sign || opts.name, Math.min(w - 1, 22), 3.1, opts.bg, opts.fg,
-      0, wallH + 2.1, front + 0.1, 0);
-    addShopSign(g, opts.sign || opts.name, Math.min(w - 1, 22), 3.1, opts.bg, opts.fg,
-      0, wallH + 2.1, bz - l * 0.5 - 0.1, Math.PI);
 
     const lotBack = front + 1.9;
     const lotFront = q.h * 0.5 - 1.6;
@@ -3833,19 +3898,25 @@
 
   const communityShops = [
     { zone: 'nightclub', name: 'THE CORAL CLUB', sign: 'CORAL CLUB', wall: 0x5c3365, roof: 0x271b34,
-      bg: 0x321342, fg: 0xff77c4 },
+      bg: 0x321342, fg: 0xff77c4, style: 'stucco', awning1: '#4b2458', awning2: '#efc6df' },
     { zone: 'pawn', name: 'HARBOR PAWN', sign: 'PAWN & LOAN', wall: 0x8f8869, roof: 0x5b5036,
-      bg: 0x4d432a, fg: 0xf2cf68 },
+      bg: 0x4d432a, fg: 0xf2cf68, style: 'brick', awning1: '#6f6040', awning2: '#e6dcc2',
+      signY: 6.35, signH: 1.1 },
     { zone: 'liquor', name: 'BAY LIQUOR', sign: 'LIQUOR STORE', wall: 0x6d8a6e, roof: 0x34503b,
-      bg: 0x21442e, fg: 0xeaf3d9, fence: false },
+      bg: 0x21442e, fg: 0xeaf3d9, fence: false, style: 'stucco',
+      awning1: '#2f5b3c', awning2: '#e7ecd7', awningY: 4.15 },
     { zone: 'postOffice', name: 'COASTAL POST OFFICE', sign: 'POST OFFICE', wall: 0xb27662, roof: 0x6d4640,
-      bg: 0x234f73, fg: 0xffffff, w: 28 },
+      bg: 0x234f73, fg: 0xffffff, w: 28, style: 'brick',
+      awning1: '#28557a', awning2: '#f2eee2', sub: 'MAIL & SHIPPING' },
     { zone: 'massage', name: 'SERENITY MASSAGE', sign: 'MASSAGE', wall: 0x9c86a8, roof: 0x5d4a68,
-      bg: 0x5b466c, fg: 0xffe1ad },
+      bg: 0x5b466c, fg: 0xffe1ad, style: 'stucco', awning1: '#6a5078', awning2: '#efe0d4' },
     { zone: 'gunStore', name: 'SHORE GUNS & AMMO', sign: 'GUNS & AMMO', wall: 0x747c78, roof: 0x3d4644,
-      bg: 0x2f3a38, fg: 0xe7d8a8 },
+      bg: 0x2f3a38, fg: 0xe7d8a8, style: 'cinder', awning1: '#3a4140', awning2: '#d9d2b8',
+      signBg: '#2f3a38', sub: 'FIREARMS & TACKLE' },
     { zone: 'chinese', name: 'GOLDEN DRAGON', sign: 'GOLDEN DRAGON', wall: 0xa94b3f, roof: 0x7b241f,
-      bg: 0x8f1f1a, fg: 0xffd469, w: 28 }
+      bg: 0x8f1f1a, fg: 0xffd469, w: 28, style: 'stucco',
+      awning1: '#8f1f1a', awning2: '#ffd469', awningY: 4.2,
+      signY: 7.35, signH: 1.0, parapet: false, roofClutter: false }
   ];
 
   function buildCommunityShops() {
@@ -3970,21 +4041,60 @@
     servicePad(g, q.w - 3, q.h - 3, 0x747068, 0.06);
 
     const w = 21, l = 9, wallH = 4.8, bz = -5.5;
-    const wall = facadeMat(0xd9d1be, 'stucco');
-    const roof = getMat('realtyRoof', 0x27313a);
-    const trim = getMat('realtyTrim', 0xf1ede2);
+    const P = CC.PSXBuildings || null;
+    const wall = P ? P.wallMaterial('stucco', 0xd9d1be) : facadeMat(0xd9d1be, 'stucco');
+    const roof = P ? P.roofMaterial('concrete', 0x27313a) : getMat('realtyRoof', 0x27313a);
+    const trim = P ? P.trimMaterial(0xf1ede2) : getMat('realtyTrim', 0xf1ede2);
     const glass = getMat('realtyGlass', 0x9fc4d4, { emissive: 0x183440 });
     g.add(box(w, wallH, l, wall, 0, wallH * 0.5, bz));
     g.add(box(w + 1.2, 0.45, l + 1.2, roof, 0, wallH + 0.25, bz));
     const front = bz + l * 0.5 + 0.07;
-    [-w * 0.5 + 0.6, w * 0.5 - 0.6].forEach(function (x) {
-      g.add(box(0.8, wallH + 0.45, 0.8, roof, x, (wallH + 0.45) * 0.5, front - 0.3));
-    });
-    g.add(box(2.2, 3.0, 0.14, getMat('realtyDoor', 0x3d474c), 0, 1.5, front));
-    [-w * 0.31, w * 0.31].forEach(function (x) {
-      g.add(box(4.2, 2.1, 0.12, glass, x, 2.7, front));
-    });
-    g.add(box(w + 0.6, 0.18, 1.8, trim, 0, 3.95, front + 0.85));
+    if (P) {
+      [-w * 0.5 + 0.6, w * 0.5 - 0.6].forEach(function (x) {
+        g.add(box(0.8, wallH + 0.45, 0.8, trim, x, (wallH + 0.45) * 0.5, front - 0.3));
+      });
+      // Plate-glass office windows with warm/cool interior glow.
+      [-w * 0.31, w * 0.31].forEach(function (x, i) {
+        P.addPane(g, i ? 'shopWarm' : 'shopCool', 4.2, 2.1, x, 2.7, front + 0.07, 0);
+        const fm = P.trimMaterial(0x3a4141);
+        P.addBox(g, fm, 4.42, 0.14, 0.12, x, 3.81, front + 0.08);
+        P.addBox(g, fm, 4.42, 0.16, 0.16, x, 1.6, front + 0.1);
+        [-2.16, 0, 2.16].forEach(function (dx) {
+          P.addBox(g, fm, 0.12, 2.14, 0.12, x + dx, 2.7, front + 0.08);
+        });
+      });
+      // Recessed glass entry door with transom and handle.
+      P.addBox(g, P.trimMaterial(0x2d3536), 2.04, 3.12, 0.18, 0, 1.56, front);
+      P.addBox(g, P.doorMaterial(0x3d474c), 1.72, 2.76, 0.12, 0, 1.38, front + 0.1);
+      P.addPane(g, 'warmDim', 1.2, 0.38, 0, 2.96, front + 0.16, 0);
+      P.addBox(g, P.trimMaterial(0xd6b55a), 0.1, 0.1, 0.1, 0.62, 1.35, front + 0.2);
+      // Striped canvas awning across the storefront.
+      P.addAwning(g, {
+        w: w - 0.6, depth: 1.7, y: 3.95, z: front + 0.06,
+        c1: '#27313a', c2: '#f1ede2'
+      });
+      P.addCornerPilasters(g, { w: w, h: wallH, front: front, trim: 0xf1ede2, bz: bz, l: l });
+      P.addParapet(g, { w: w, l: l, bz: bz, h: wallH, trim: 0xf1ede2, roofY: wallH + 0.475, hgt: 0.32 });
+      P.addRoofClutter(g, { w: w, l: l, h: wallH, bz: bz, roofY: wallH + 0.475, seed: 9911 });
+      [-8.6, 8.6].forEach(function (x, i) {
+        P.addSconce(g, x, 3.35, front + 0.14, 0, i ? 'warm' : 'cool');
+        P.addWallPool(g, x, 3.2, front + 0.24, 3.2, 2.5, 0, i ? 'warm' : 'cool');
+        P.addGroundPool(g, x, 0.115, front + 1.3, 4.2, 2.3, i ? 'warm' : 'cool');
+      });
+      // Support posts for the Harber Realty fascia board.
+      [-4.8, 4.8].forEach(function (x) {
+        P.addBox(g, P.trimMaterial(0x1f262a), 0.16, 2.64, 0.14, x, 6.6, front + 0.04);
+      });
+    } else {
+      [-w * 0.5 + 0.6, w * 0.5 - 0.6].forEach(function (x) {
+        g.add(box(0.8, wallH + 0.45, 0.8, roof, x, (wallH + 0.45) * 0.5, front - 0.3));
+      });
+      g.add(box(2.2, 3.0, 0.14, getMat('realtyDoor', 0x3d474c), 0, 1.5, front));
+      [-w * 0.31, w * 0.31].forEach(function (x) {
+        g.add(box(4.2, 2.1, 0.12, glass, x, 2.7, front));
+      });
+      g.add(box(w + 0.6, 0.18, 1.8, trim, 0, 3.95, front + 0.85));
+    }
     addHarberSign(g, 'office', 16, 2.5, 0, wallH + 1.8, front + 0.12, 0);
 
     // Asphalt drive runs from the office to the Main Street shoulder.
@@ -4027,8 +4137,9 @@
 
     // Two-storey room block along the back of the lot.
     const blockW = 42, blockL = 10, bz = -9;
-    const wall = facadeMat(0xb9a48f, 'stucco');
-    const roof = getMat('motelRoof', 0x5c342f);
+    const P = CC.PSXBuildings || null;
+    const wall = P ? P.wallMaterial('stucco', 0xb9a48f) : facadeMat(0xb9a48f, 'stucco');
+    const roof = P ? P.roofMaterial('shingle', 0x5c342f) : getMat('motelRoof', 0x5c342f);
     const trim = getMat('motelTrim', 0xe8d9b8);
     const concrete = getMat('motelConcrete', 0x9d9489);
     g.add(box(blockW, 6.8, blockL, wall, 0, 3.4, bz));
@@ -4040,25 +4151,51 @@
         g.add(box(2.6, 0.18, 0.5, concrete, x, 0.55 + st * 0.8, bz + blockL * 0.5 + 2.4 - st * 0.42));
       }
     });
-    const doorMat = getMat('motelDoor', 0x4b3941);
-    const glow = getMat('motelRoomGlow', 0xffd98c, { emissive: 0xffb64d, emissiveIntensity: 0.5 });
-    const darkGlass = getMat('motelGlass', 0x284b58, { emissive: 0x0c222c });
-    for (let i = 0; i < 10; i++) {
-      const x = (i - 4.5) * 4.05;
-      [1.35, 4.85].forEach(function (y, tier) {
-        g.add(box(2.2, 2.9, 0.16, doorMat, x, y, bz + blockL * 0.5 + 0.12));
-        g.add(box(1.35, 0.85, 0.1, (i + tier) % 3 === 0 ? glow : darkGlass,
-          x + 0.25, y + 0.85, bz + blockL * 0.5 + 0.23));
-        g.add(box(0.12, 0.12, 0.12, trim, x - 0.82, y, bz + blockL * 0.5 + 0.24));
-        g.add(box(2.5, 0.16, 0.5, roof, x, y + 1.6, bz + blockL * 0.5 + 0.32));
+    if (P) {
+      P.decorateMotelBlock(g, {
+        name: 'NO TELL MOTEL', sub: 'COLOR TV / POOL', w: blockW, l: blockL, h: 6.8,
+        rooms: 10, tiers: 2, acAll: true, bz: bz, front: bz + blockL * 0.5 + 0.04,
+        trim: 0xe8d9b8, roofY: 7.4, signW: 18, signY: 8.55,
+        signBg: '#48112f', signFg: '#ff56a8', doorColor: 0x4b3941,
+        porchRail: true, railY: 3.68, railDepth: 2.3, railInset: 3.2, railPosts: 8
       });
+    } else {
+      const doorMat = getMat('motelDoor', 0x4b3941);
+      const glow = getMat('motelRoomGlow', 0xffd98c, { emissive: 0xffb64d, emissiveIntensity: 0.5 });
+      const darkGlass = getMat('motelGlass', 0x284b58, { emissive: 0x0c222c });
+      for (let i = 0; i < 10; i++) {
+        const x = (i - 4.5) * 4.05;
+        [1.35, 4.85].forEach(function (y, tier) {
+          g.add(box(2.2, 2.9, 0.16, doorMat, x, y, bz + blockL * 0.5 + 0.12));
+          g.add(box(1.35, 0.85, 0.1, (i + tier) % 3 === 0 ? glow : darkGlass,
+            x + 0.25, y + 0.85, bz + blockL * 0.5 + 0.23));
+          g.add(box(0.12, 0.12, 0.12, trim, x - 0.82, y, bz + blockL * 0.5 + 0.24));
+          g.add(box(2.5, 0.16, 0.5, roof, x, y + 1.6, bz + blockL * 0.5 + 0.32));
+        });
+      }
     }
     // Small office tucked beside the room block.
-    g.add(box(9, 4.4, 7, wall, -q.w * 0.5 + 8, 2.2, 5));
-    g.add(box(9.8, 0.4, 7.8, roof, -q.w * 0.5 + 8, 4.6, 5));
-    g.add(box(1.8, 2.8, 0.14, glow, -q.w * 0.5 + 8, 1.4, 8.6));
-    addShopSign(g, 'OFFICE', 5.5, 1.4, 0x3b2430, 0xffdf9a,
-      -q.w * 0.5 + 8, 3.6, 8.75, 0);
+    const officeX = -q.w * 0.5 + 8;
+    if (P) {
+      const office = new THREE.Group();
+      office.position.set(officeX, 0, 5);
+      office.add(box(9, 4.4, 7, wall, 0, 2.2, 0));
+      office.add(box(9.8, 0.4, 7.8, roof, 0, 4.6, 0));
+      g.add(office);
+      P.decorateStorefront(office, {
+        name: 'OFFICE', w: 9, l: 7, h: 4.4, bz: 0, front: 3.5 + 0.02,
+        kind: 'shop', trim: 0xe8d9b8, roofY: 4.8,
+        awning1: '#6a4d74', awning2: '#e6d9c4',
+        signBg: '#3b2430', signFg: '#ffdf9a',
+        doorColor: 0x4b3941, signW: 6.8, signY: 5.6
+      });
+    } else {
+      const glow = getMat('motelRoomGlow', 0xffd98c, { emissive: 0xffb64d, emissiveIntensity: 0.5 });
+      g.add(box(9, 4.4, 7, wall, officeX, 2.2, 5));
+      g.add(box(9.8, 0.4, 7.8, roof, officeX, 4.6, 5));
+      g.add(box(1.8, 2.8, 0.14, glow, officeX, 1.4, 8.6));
+      addShopSign(g, 'OFFICE', 5.5, 1.4, 0x3b2430, 0xffdf9a, officeX, 3.6, 8.75, 0);
+    }
 
     // Striped parking apron in front of the rooms.
     servicePad(g, q.w - 6, 23, asphalt, 0.07).position.z = 6;
@@ -4144,9 +4281,24 @@
     [-28, 4, 34].forEach(function (x) {
       beamBetween(g, x, 2.2, -38, x, 2.2, 36, 0.42, getMat('treatPipe', 0x6f8b8e));
     });
-    g.add(box(19, 5.2, 13, getMat('treatOffice', 0xd7d2c4), -31, 2.6, 32));
-    g.add(box(20, 0.5, 14, concrete, -31, 5.4, 32));
-    addShopSign(g, 'WATER TREATMENT', 15, 2.6, 0x22577a, 0xffffff, -31, 6.7, 38.7, 0);
+    const P = CC.PSXBuildings || null;
+    if (P) {
+      const house = new THREE.Group();
+      house.position.set(-31, 0, 32);
+      house.add(box(19, 5.2, 13, P.wallMaterial('cinder', 0xd7d2c4), 0, 2.6, 0));
+      house.add(box(20, 0.5, 14, P.roofMaterial('concrete', 0x8f9694), 0, 5.4, 0));
+      g.add(house);
+      P.decorateIndustrial(house, {
+        name: 'WATER TREATMENT', sub: 'CITY UTILITY', w: 19, h: 5.2, d: 13,
+        x: 0, z: 0, front: 6.5, bays: 1, trim: 0xb9b8ac,
+        doorColor: 0x8c9b9c, roofY: 5.65, signW: 15, signY: 6.65,
+        signBg: '#22577a', signFg: '#ffffff', loadingDock: true
+      });
+    } else {
+      g.add(box(19, 5.2, 13, getMat('treatOffice', 0xd7d2c4), -31, 2.6, 32));
+      g.add(box(20, 0.5, 14, concrete, -31, 5.4, 32));
+      addShopSign(g, 'WATER TREATMENT', 15, 2.6, 0x22577a, 0xffffff, -31, 6.7, 38.7, 0);
+    }
     servicePylon(g, 'WATER WORKS', -42, 40, 0x22577a, 0xffffff, 9);
     serviceObstacle(site, -31, 32, 11);
     serviceDone(site);
@@ -5068,10 +5220,34 @@
       }
     }
     // Yard office and a small parts shed.
-    g.add(box(14, 5.4, 9, getMat('boatyardOffice', 0xd8d3c1), 12, 2.7, 21));
-    g.add(box(15, 0.5, 10, getMat('boatyardOfficeRoof', 0x4f6f7a), 12, 5.65, 21));
-    addShopSign(g, 'HARBOR BOATYARD', 13, 2.6, 0x22577a, 0xffffff, 12, 6.9, 25.6, 0);
-    g.add(box(6, 3.2, 6, getMat('boatyardShed', 0xb0a99a), -5, 1.6, 21));
+    const P = CC.PSXBuildings || null;
+    if (P) {
+      const office = new THREE.Group();
+      office.position.set(12, 0, 21);
+      office.add(box(14, 5.4, 9, P.wallMaterial('corrugated', 0xd8d3c1), 0, 2.7, 0));
+      office.add(box(15, 0.5, 10, P.roofMaterial('tin', 0x4f6f7a), 0, 5.65, 0));
+      g.add(office);
+      P.decorateIndustrial(office, {
+        name: 'HARBOR BOATYARD', sub: 'SALES & SERVICE', w: 14, h: 5.4, d: 9,
+        x: 0, z: 0, front: 4.5 + 0.02, bays: 1, trim: 0xb9b8ac,
+        doorColor: 0x9fb0b4, roofY: 5.9, signW: 12.4, signY: 6.9,
+        signBg: '#22577a', signFg: '#ffffff', noDumpster: true
+      });
+      const shed = new THREE.Group();
+      shed.position.set(-5, 0, 21);
+      shed.add(box(6, 3.2, 6, P.wallMaterial('cinder', 0xb0a99a), 0, 1.6, 0));
+      g.add(shed);
+      P.decorateIndustrial(shed, {
+        w: 6, h: 3.2, d: 6, x: 0, z: 0, front: 3.0 + 0.02, bays: 1,
+        trim: 0xb0aa9c, doorColor: 0x9ca7a6, roofY: 3.2,
+        noDumpster: true, roofClutter: false
+      });
+    } else {
+      g.add(box(14, 5.4, 9, getMat('boatyardOffice', 0xd8d3c1), 12, 2.7, 21));
+      g.add(box(15, 0.5, 10, getMat('boatyardOfficeRoof', 0x4f6f7a), 12, 5.65, 21));
+      addShopSign(g, 'HARBOR BOATYARD', 13, 2.6, 0x22577a, 0xffffff, 12, 6.9, 25.6, 0);
+      g.add(box(6, 3.2, 6, getMat('boatyardShed', 0xb0a99a), -5, 1.6, 21));
+    }
     servicePylon(g, 'BOATYARD', -11, 24, 0x22577a, 0xffffff, 8);
     serviceObstacle(site, -21, 0, 6);
     serviceObstacle(site, 12, 21, 8);
@@ -6223,9 +6399,21 @@
     const shed = new THREE.Group();
     shed.position.set(-30, 0, -8);
     site.g.add(shed);
-    shed.add(box(14, 7, 20, wall, 0, 3.5, 0));
-    shed.add(box(15.5, 0.5, 21.5, concrete, 0, 7.25, 0));
-    addShopSign(shed, 'RIVER PORT', 12, 2.6, 0x2f5d70, 0xffe9b0, 0, 5.2, 10.08, 0);
+    const P = CC.PSXBuildings || null;
+    if (P) {
+      shed.add(box(14, 7, 20, P.wallMaterial('corrugated', 0xd8d8cf), 0, 3.5, 0));
+      shed.add(box(15.5, 0.5, 21.5, P.roofMaterial('tin', 0x8d989b), 0, 7.25, 0));
+      P.decorateIndustrial(shed, {
+        name: 'RIVER PORT', sub: 'CARGO TERMINAL', w: 14, h: 7, d: 20,
+        x: 0, z: 0, front: 10.0 + 0.02, bays: 2, trim: 0xb9b8ac,
+        doorColor: 0xb4bcbc, roofY: 7.5, signW: 12, signY: 8.5,
+        signBg: '#2f5d70', signFg: '#ffe9b0', loadingDock: true
+      });
+    } else {
+      shed.add(box(14, 7, 20, wall, 0, 3.5, 0));
+      shed.add(box(15.5, 0.5, 21.5, concrete, 0, 7.25, 0));
+      addShopSign(shed, 'RIVER PORT', 12, 2.6, 0x2f5d70, 0xffe9b0, 0, 5.2, 10.08, 0);
+    }
     servicePylon(site.g, 'RIVER PORT', -2, 17, 0x2f5d70, 0xffe9b0, 12);
 
     // A berthed ship makes the terminal read as a working cargo port. The
@@ -6863,7 +7051,8 @@
       });
     }
     const winXf = [], frameXf = [], doorXf = [], postXf = [], railXf = [], flowerXf = [];
-    const winDarkXf = [], winLitXf = [], porchXf = [];
+    const winDarkXf = [], winLitXf = [], porchXf = [], shutterXf = [];
+    const winLitBuckets = { warm: [], warmDim: [], tv: [], fluor: [] };
     // Parked driveway props are instanced so a whole neighbourhood of campers
     // and boat trailers still costs only a handful of draw calls.
     const camperBodyXf = [], camperRoofXf = [], camperCabXf = [], camperGlassXf = [];
@@ -7150,10 +7339,33 @@
       const homeLit = rng() < 0.46;
       let litHere = 0;
 
-      function addWindow(p) {
+      function addWindow(p, wallOutX, wallOutZ) {
         winXf.push(p);
-        if (homeLit && rng() < 0.72) { winLitXf.push(p); litHere++; }
-        else winDarkXf.push(p);
+        if (homeLit && rng() < 0.72) {
+          const idx = winLitXf.length;
+          winLitXf.push(p);
+          // Deterministic warm / TV-blue / fluorescent mix (no extra RNG draw).
+          const variants = ['warm', 'warm', 'warmDim', 'tv', 'fluor', 'warm'];
+          const hv = Math.abs(Math.floor(b.x * 7.31 + b.z * 13.17)) + idx * 5;
+          winLitBuckets[variants[hv % variants.length]].push(p);
+          litHere++;
+        } else {
+          winDarkXf.push(p);
+        }
+        if (CC.PSXBuildings) {
+          const rx = p.ry || 0;
+          const outX = wallOutX == null ? Math.sin(rx) : wallOutX;
+          const outZ = wallOutZ == null ? Math.cos(rx) : wallOutZ;
+          const tx = Math.cos(rx), tz = -Math.sin(rx);
+          [-1, 1].forEach(function (side) {
+            shutterXf.push({
+              x: p.x + tx * side * 1.195 + outX * 0.075,
+              y: p.y,
+              z: p.z + tz * side * 1.195 + outZ * 0.075,
+              ry: rx
+            });
+          });
+        }
       }
 
       function facePos(off, y, out) {
@@ -7168,7 +7380,7 @@
       [-b.w * 0.27, b.w * 0.27].forEach(function (off) {
         if (alongZ) { /* front is along X, use b.w offset */ }
         const p = alongX ? facePos(off * (b.l / b.w), h * 0.55, 0.09) : facePos(off, h * 0.55, 0.09);
-        addWindow(p);
+        addWindow(p, sx, sz);
         const fp = alongX ? facePos(off * (b.l / b.w), h * 0.55, 0.06) : facePos(off, h * 0.55, 0.06);
         frameXf.push(fp);
       });
@@ -7207,12 +7419,12 @@
       // Additional windows on the two side walls.
       if (alongX) {
         [-1, 1].forEach(function (side) {
-          addWindow({ x: b.x + side * (b.w * 0.5 + 0.09), y: baseY + h * 0.55, z: b.z, ry: Math.PI / 2 });
+          addWindow({ x: b.x + side * (b.w * 0.5 + 0.09), y: baseY + h * 0.55, z: b.z, ry: Math.PI / 2 }, side, 0);
           frameXf.push({ x: b.x + side * (b.w * 0.5 + 0.06), y: baseY + h * 0.55, z: b.z, ry: Math.PI / 2 });
         });
       } else {
         [-1, 1].forEach(function (side) {
-          addWindow({ x: b.x, y: baseY + h * 0.55, z: b.z + side * (b.l * 0.5 + 0.09), ry: 0 });
+          addWindow({ x: b.x, y: baseY + h * 0.55, z: b.z + side * (b.l * 0.5 + 0.09), ry: 0 }, 0, side);
           frameXf.push({ x: b.x, y: baseY + h * 0.55, z: b.z + side * (b.l * 0.5 + 0.06), ry: 0 });
         });
       }
@@ -7451,14 +7663,6 @@
       return mesh;
     }
     const frameMat = getMat('homeFrame', 0xf2efe4);
-    const darkGlassMat = new THREE.MeshStandardMaterial({
-      color: 0x9dc6d8, emissive: 0x1b3540, emissiveIntensity: 0.25,
-      metalness: 0.3, roughness: 0.2
-    });
-    homeLitWindowMat = new THREE.MeshStandardMaterial({
-      color: 0xffe6a8, emissive: 0xffc466, emissiveIntensity: 0.08,
-      metalness: 0.15, roughness: 0.35
-    });
     homePorchMat = new THREE.MeshStandardMaterial({
       color: 0xffdf9e, emissive: 0xffc46a, emissiveIntensity: 0.08, flatShading: true
     });
@@ -7468,8 +7672,28 @@
     });
     const windowGeo = new THREE.BoxGeometry(1.6, 1.2, 0.13);
     place(frameXf, new THREE.BoxGeometry(1.95, 1.55, 0.1), frameMat);
-    place(winDarkXf, windowGeo, darkGlassMat);
-    place(winLitXf, windowGeo, homeLitWindowMat);
+    if (CC.PSXBuildings) {
+      const wx = CC.PSXBuildings.windowMaterial;
+      place(winDarkXf, windowGeo, wx('unlit'));
+      place(winLitBuckets.warm, windowGeo, wx('warm'));
+      place(winLitBuckets.warmDim, windowGeo, wx('warmDim'));
+      place(winLitBuckets.tv, windowGeo, wx('tv'));
+      place(winLitBuckets.fluor, windowGeo, wx('fluor'));
+      place(shutterXf, new THREE.PlaneGeometry(0.44, 1.3),
+        CC.PSXBuildings.shutterMaterial(0x557a72));
+      Details.homeShutters = shutterXf.length;
+    } else {
+      const darkGlassMat = new THREE.MeshStandardMaterial({
+        color: 0x9dc6d8, emissive: 0x1b3540, emissiveIntensity: 0.25,
+        metalness: 0.3, roughness: 0.2
+      });
+      homeLitWindowMat = new THREE.MeshStandardMaterial({
+        color: 0xffe6a8, emissive: 0xffc466, emissiveIntensity: 0.08,
+        metalness: 0.15, roughness: 0.35
+      });
+      place(winDarkXf, windowGeo, darkGlassMat);
+      place(winLitXf, windowGeo, homeLitWindowMat);
+    }
     place(doorXf, new THREE.BoxGeometry(1.3, 2.25, 0.14), getMat('homeDoor', 0x6b4a33));
     if (porchXf.length) {
       place(porchXf, new THREE.SphereGeometry(0.22, 8, 6), homePorchMat);
@@ -8255,6 +8479,9 @@
     const pz = player && player.pos ? player.pos.z : 0;
     const near = function (x, z, r) { const dx = x - px, dz = z - pz; return dx * dx + dz * dz < r * r; };
     const night = CC.Weather ? U.clamp(CC.Weather.night || 0, 0, 1) : 0;
+    if (CC.PSXBuildings) {
+      CC.PSXBuildings.updateLighting(CC.Weather ? CC.Weather.timeOfDay : null, night);
+    }
     // No need to reassign every Walmart light every frame once it is dark;
     // only refresh when the night level actually moves a visible amount.
     if (Math.abs((Details._lastNight || -1) - night) > 0.01) {

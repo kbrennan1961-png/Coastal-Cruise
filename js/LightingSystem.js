@@ -305,6 +305,7 @@
 
       if (CC.TextureGenerator) CC.TextureGenerator.setNight(night);
       if (CC.EnvironmentManager) CC.EnvironmentManager.setNight(night);
+      if (CC.PSXBuildings) CC.PSXBuildings.updateLighting(tod, night);
     }
   });
 })();
