@@ -79,8 +79,11 @@
   // CRITICAL placement rule: nothing spawns on roads (+ shoulder buffer)
   // or on/near generated dirt trails.
   function isClearOfPaths(x, z, radius) {
-    if (CC.roadClearance && CC.roadClearance(x, z, radius || 0) <= 2) return false;
-    if (trailDist(x, z) <= 4.5 + (radius || 0)) return false;
+    const r = radius || 0;
+    if (CC.roadClearance && CC.roadClearance(x, z, r) <= 2) return false;
+    if (CC.pointInPaved && CC.pointInPaved(x, z, r + 0.5)) return false;
+    if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, r + 0.5)) return false;
+    if (trailDist(x, z) <= 4.5 + r) return false;
     return true;
   }
   NE.isClearOfPaths = isClearOfPaths;
@@ -2433,10 +2436,14 @@
   // Final sweep before the vegetation/rock flush: drop any queued tree,
   // bush or rock instance (and its collision obstacle) that sits on a
   // roadway, on the new garage road, or on a dirt trail.
-  function clearRoadsideTreesAndRocks() {
+  function clearRoadsideTreesAndRocks(scene) {
+    // Collect up-to-date parking/paved footprints after all structures exist.
+    if (CC.refreshPavedFootprints) CC.refreshPavedFootprints(scene || null);
     const roadBad = function (x, z) {
       if (inExpansion(x, z) && onSand(x, z)) return true;
       if (CC.roadClearance && CC.roadClearance(x, z, 0) < 4.0) return true;
+      if (CC.pointInPaved && CC.pointInPaved(x, z, 0.5)) return true;
+      if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, 0.35)) return true;
       if (nearGarageRoad(x, z, 6)) return true;
       if (NE.trails && NE.trails.length && trailDist(x, z) < 4.5) return true;
       return false;
@@ -2454,12 +2461,26 @@
     if (CC.World && CC.World.obstacles) {
       const before = CC.World.obstacles.length;
       CC.World.obstacles = CC.World.obstacles.filter(function (o) {
-        if (!/tree|rock|boulder|pine|oak|birch|palm/i.test(o.type || '')) return true;
+        if (!/tree|rock|boulder|pine|oak|birch|palm|map edit tree/i.test(o.type || '')) return true;
         return !roadBad(o.x, o.z);
       });
       removed += before - CC.World.obstacles.length;
     }
-    NE._roadsideCleared = removed;
+    // Also remove procedural tree groups placed directly into the scene
+    // (e.g. beach palms) if a later-built road or paved lot landed under one.
+    if (scene && scene.traverse) {
+      const doomed = [];
+      scene.traverse(function (o) {
+        if (!o || !o.userData || !o.userData.sceneryTree) return;
+        if (roadBad(o.userData.treeX, o.userData.treeZ)) doomed.push(o);
+      });
+      doomed.forEach(function (o) {
+        if (o.parent) o.parent.remove(o);
+        removed++;
+      });
+    }
+    NE._roadsideCleared = (NE._roadsideCleared || 0) + removed;
+    return removed;
   }
 
   // ============ BEACH SCENE ALONG COASTAL CAUSEWAY ============
@@ -2607,7 +2628,9 @@
       if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     })();
-    const duneSignMat = new THREE.MeshLambertMaterial({ map: duneSignTex, side: THREE.DoubleSide });
+    const duneSignMat = CC.blankBackSignMaterial
+      ? CC.blankBackSignMaterial(new THREE.MeshLambertMaterial({ map: duneSignTex }))
+      : new THREE.MeshLambertMaterial({ map: duneSignTex, side: THREE.DoubleSide });
     const duneSignWood = lam(0x7a5a3a);
     // Shell scatter: three low-poly shapes, per-instance colours.
     const shellPalette = [0xf2e8d8, 0xe8c9b0, 0xf0d9b0, 0xd8b28f, 0xe6d5c4, 0xe8a98f, 0xc9b7a2, 0xf4ede2];
@@ -2865,8 +2888,11 @@
             const gx = p.x + p.nx * side * off + (rngB() - 0.5) * 2;
             const gz = p.z + p.nz * side * off + (rngB() - 0.5) * 2;
             // Never place a tree on any roadway (another road, or the bare
-            // shoulder/bridge approach this station sits beside).
+            // shoulder/bridge approach this station sits beside), a paved lot,
+            // or the refinery service corridor.
             if (CC.roadClearance && CC.roadClearance(gx, gz, 0) < 1.5) return;
+            if (CC.pointInPaved && CC.pointInPaved(gx, gz, 1.3)) return;
+            if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(gx, gz, 1.0)) return;
             const onOcean = oceanSide === side;
             const gy = onOcean
               ? sandTopAt(p, side, off)
@@ -2875,7 +2901,7 @@
             const modelT = rollT < 0.55 ? 'oak' : (rollT < 0.8 ? 'pine' : 'birch');
             const sT = 0.9 + rngB() * 0.6;
             if (canQueueTrees) {
-              CC.AssetVegetation.queue(modelT, gx, gy, gz, sT, rngB() * Math.PI * 2);
+              if (!CC.AssetVegetation.queue(modelT, gx, gy, gz, sT, rngB() * Math.PI * 2)) return;
             } else {
               const tree = new THREE.Group();
               const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.3, 2.4, 6), palmTrunkMat);
@@ -3076,7 +3102,6 @@
     } catch (err) {
       if (window.console) console.warn('[NorthAirportWoods] build failed:', err);
     }
-    clearRoadsideTreesAndRocks();
     // Marsh reeds are planted by the PSXGrass coastal foliage system
     // (CC.PSXGrass, built after all scenery in World.init).
     // Raised causeways (with underground-power transformers) first.
@@ -3095,6 +3120,10 @@
     } catch (err) {
       if (window.console) console.warn('[Beach] build failed:', err);
     }
+    // Final sweep after every vegetation source has queued its instances and
+    // all roads/lots are in the scene; runs before World.init flushes the
+    // vegetation and rock batches.
+    clearRoadsideTreesAndRocks(scene);
   }
 
   // Clip a generated trail path into drawable runs: segments never cross
@@ -3504,6 +3533,8 @@
       if (CC.coast.distanceToWater && CC.coast.distanceToWater(x, z) <= (kind === 'flower' ? 2.5 : 3.5)) return false;
       if (isNorthSand(x, z)) return false;
       if (CC.roadClearance && CC.roadClearance(x, z, 0) < 4.4) return false;
+      if (CC.pointInPaved && CC.pointInPaved(x, z, kind === 'tree' ? 1.6 : 1.0)) return false;
+      if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, kind === 'tree' ? 1.0 : 0.5)) return false;
       if (nearGarageRoad(x, z, 6.2)) return false;
       if (nearNorthCoastalRoad(x, z, 30)) return false;
       if (trailDist(x, z) < (kind === 'tree' ? 6.5 : 5.0)) return false;
@@ -3664,11 +3695,15 @@
       if (!landOK(x, z, 1.4) || !isClearOfPaths(x, z, 1.6)) continue;
       if (nearGarageRoad(x, z, 6.5)) continue;
       if (onSand(x, z)) continue;
+      if (CC.pointInPaved && CC.pointInPaved(x, z, 1.2)) continue;
+      if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, 0.8)) continue;
       if (NE.site && Math.hypot(x - NE.site.x, z - NE.site.z) < 40) continue;
       const name = 'downloadedRock' + Math.floor(rng() * 5);
       const s = U.randRange(rng, 0.8, 2.4);
       const y = groundY(x, z);
-      if (canRocks) CC.AssetRocks.queue(name, x, y - 0.25 * s, z, s, rng() * Math.PI * 2);
+      if (canRocks) {
+        if (!CC.AssetRocks.queue(name, x, y - 0.25 * s, z, s, rng() * Math.PI * 2)) continue;
+      }
       addObstacle(x, z, 0.9 * s, 'rock', y);
       rocks++;
     }

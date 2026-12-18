@@ -2011,6 +2011,7 @@
       const x = p.x + p.dz * side * off;
       const z = p.z - p.dx * side * off;
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 6) continue;
+      if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, 1.2)) continue;
       let blocked = false;
       const obstacles = CC.World.obstacles;
       for (let j = 0; j < obstacles.length; j++) {

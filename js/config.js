@@ -277,7 +277,11 @@
     [
       { x: 176, z: -385, w: 15 },
       { x: 181, z: -416, w: 17 },
-      { x: 193, z: -450, w: 19 },
+      // Swing seaward around the refinery's 50 m fuel dock, tanker and barge.
+      { x: 165.5, z: -433.8, w: 18 },
+      { x: 146.3, z: -451.5, w: 19 },
+      { x: 164.4, z: -473.0, w: 20 },
+      { x: 190.8, z: -487.1, w: 20.5 },
       { x: 214, z: -488, w: 21 },
       { x: 244, z: -531, w: 23 },
       { x: 282, z: -582, w: 25 },
@@ -1539,4 +1543,108 @@
       gates: [[-162, 40], [-216, 78], [-252, 142], [-200, 202], [-120, 255]]
     }
   ];
+
+  /* ---------- scenery clearance helpers ---------- */
+  // Painted pavement footprints live in CC._pavedRects; tagged flat pavement
+  // meshes (service pads, parking lots, park aprons) are collected into
+  // CC._pavedMeshRects. Refresh after structures are added so tree and rock
+  // placement sees every lot, not just the baked image-map road pixels.
+  CC._pavedRects = CC._pavedRects || [];
+  CC._pavedMeshRects = CC._pavedMeshRects || [];
+  CC._pavedFootprints = CC._pavedFootprints || [];
+  CC.addPavedRect = function (x0, z0, x1, z1) {
+    CC._pavedRects.push({
+      x0: Math.min(x0, x1), z0: Math.min(z0, z1),
+      x1: Math.max(x0, x1), z1: Math.max(z0, z1)
+    });
+  };
+  CC.refreshPavedFootprints = function (scene) {
+    const rects = [];
+    if (scene && scene.traverse) {
+      if (scene.updateMatrixWorld) scene.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      scene.traverse(function (o) {
+        if (!o || !o.isMesh || o.isInstancedMesh || !o.geometry) return;
+        if (!(o.userData && o.userData.paved)) return;
+        const g = o.geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        if (!g.boundingBox) return;
+        box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+        if (!isFinite(box.min.x) || !isFinite(box.max.x) ||
+            !isFinite(box.min.z) || !isFinite(box.max.z)) return;
+        rects.push({ x0: box.min.x, z0: box.min.z, x1: box.max.x, z1: box.max.z });
+      });
+    }
+    CC._pavedMeshRects = rects;
+    CC._pavedFootprints = (CC._pavedRects || []).concat(rects);
+    return CC._pavedFootprints;
+  };
+  CC.pointInPaved = function (x, z, pad) {
+    const p = pad || 0;
+    function hit(list) {
+      if (!list) return false;
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        if (!r) continue;
+        if (x >= r.x0 - p && x <= r.x1 + p && z >= r.z0 - p && z <= r.z1 + p) return true;
+      }
+      return false;
+    }
+    if (hit(CC._pavedRects)) return true;
+    return hit(CC._pavedMeshRects);
+  };
+  // True when a tree/rock/bush centred at (x,z) with the given footprint
+  // radius would sit on a roadway/shoulder, a paved lot, or inside the oil
+  // refinery service corridor.
+  CC.isSceneryBlocked = function (x, z, extent, margin) {
+    const e = extent || 0;
+    const m = margin == null ? 0.35 : margin;
+    if (CC.roadClearance && CC.roadClearance(x, z, e) < m) return true;
+    if (CC.pointInPaved(x, z, e + 0.35)) return true;
+    if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, e + 0.35)) return true;
+    return false;
+  };
+
+  /* ---------- blank-back sign material ---------- */
+  // Sign planes stay single-mesh with a double-sided material, but fragment
+  // shading replaces the map colour with a plain sign-back grey on back faces
+  // (gl_FrontFacing == false). The map's alpha still cuts out the silhouette,
+  // so octagonal STOP signs and triangular YIELD signs keep their shape on the
+  // back while no reversed lettering is rendered.
+  CC.blankBackSignMaterial = function (material, backColor) {
+    if (!material) return material;
+    const c = backColor || [0.38, 0.41, 0.43];
+    material.side = THREE.DoubleSide;
+    // Three r160 renders transparent double-sided meshes in two single-sided
+    // passes (each pass makes that face gl_FrontFacing), which would defeat the
+    // back-face branch. Force one double-sided pass so gl_FrontFacing reflects
+    // the actual side of the sign plane.
+    material.forceSinglePass = true;
+    const prevCompile = material.onBeforeCompile;
+    material.onBeforeCompile = function (shader, renderer) {
+      if (typeof prevCompile === 'function') prevCompile.call(this, shader, renderer);
+      if (shader.fragmentShader.indexOf('#include <map_fragment>') !== -1) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          '#include <map_fragment>\n' +
+          'if (!gl_FrontFacing) diffuseColor.rgb = vec3(' +
+          c[0].toFixed(3) + ', ' + c[1].toFixed(3) + ', ' + c[2].toFixed(3) + ');'
+        );
+      }
+      if (shader.fragmentShader.indexOf('#include <emissivemap_fragment>') !== -1) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n' +
+          'if (!gl_FrontFacing) totalEmissiveRadiance = vec3(0.0);'
+        );
+      }
+    };
+    const prevKey = material.customProgramCacheKey;
+    material.customProgramCacheKey = function () {
+      return 'blankBackSign|' + (typeof prevKey === 'function' ? prevKey.call(this) : '');
+    };
+    material.userData = material.userData || {};
+    material.userData.blankBackSign = true;
+    return material;
+  };
 })();

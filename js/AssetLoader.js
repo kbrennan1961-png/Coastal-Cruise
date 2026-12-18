@@ -436,6 +436,9 @@
 
     queue: function (name, x, y, z, scale, rotation) {
       if (!assets.models[name]) return false;
+      // Never queue vegetation on a roadway, in a parking/paved lot, or in
+      // the refinery access corridor.
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.75)) return false;
       if (!this.queues[name]) this.queues[name] = [];
       this.queues[name].push({
         x: x, y: y, z: z, scale: scale || 1, rotation: rotation || 0
@@ -457,7 +460,7 @@
             d.position.set(it.x, it.y - minY * it.scale, it.z);
             d.rotation.set(0, it.rotation, 0);
             d.scale.setScalar(it.scale);
-          }, null, false);
+          }, null, false, 'vegetation:' + name);
         this.counts[name] = items.length;
       }
       this.queues = {};
@@ -474,7 +477,7 @@
   const INSTANCE_TILE = 160;
   const _tileDummy = new THREE.Object3D();
   const _tileTint = new THREE.Color();
-  function flushTiled(scene, geo, mat, items, makeMatrix, colorFor, castShadow) {
+  function flushTiled(scene, geo, mat, items, makeMatrix, colorFor, castShadow, tag) {
     if (!geo || !mat || !items || !items.length) return 0;
     const buckets = new Map();
     for (let i = 0; i < items.length; i++) {
@@ -500,6 +503,10 @@
       mesh.receiveShadow = true;
       mesh.frustumCulled = true;
       mesh.computeBoundingSphere();
+      if (tag) {
+        mesh.name = tag;
+        mesh.userData.assetTag = tag;
+      }
       scene.add(mesh);
       staticBatches.push(mesh);
       count += bucket.length;
@@ -516,6 +523,7 @@
 
     queue: function (name, x, y, z, scale, rotation) {
       if (!assets.models[name]) return false;
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.85)) return false;
       if (!this.queues[name]) this.queues[name] = [];
       this.queues[name].push({
         x: x, y: y, z: z, scale: scale || 1, rotation: rotation || 0
@@ -536,7 +544,7 @@
             d.position.set(it.x, it.y, it.z);
             d.rotation.set(0, it.rotation, 0);
             d.scale.setScalar(it.scale);
-          }, null, true);
+          }, null, true, 'rock:' + name);
         });
         total += items.length;
         this.counts[name] = items.length;

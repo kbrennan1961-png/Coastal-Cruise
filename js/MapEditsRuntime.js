@@ -1079,14 +1079,28 @@
     const assets = CC.mapEdits && CC.mapEdits.assets;
     mapEditRigs.length = 0;
     if (!scene || !Array.isArray(assets) || assets.length === 0) return null;
+    if (CC.refreshPavedFootprints) CC.refreshPavedFootprints(scene);
     const group = new THREE.Group();
     group.name = 'Map editor assets';
     assets.forEach(function (a) {
       if (!a || a.hidden) return;
+      if (a.type === 'tree' &&
+          CC.isSceneryBlocked && CC.isSceneryBlocked(a.x, a.z, 1.2)) return;
+      if (a.type === 'tree' && CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(a.x, a.z)) return;
       if (a.type === 'building') buildBuilding(group, a);
       else if (a.type === 'bridge') buildBridge(group, a);
       else if (a.type === 'tree') buildTree(group, a);
-      else if (a.type === 'model' || a.type === 'glb' || a.type === 'gltf') buildModel(group, a);
+      else if (a.type === 'model' || a.type === 'glb' || a.type === 'gltf') {
+        const key = a.model || a.modelKey || a.key || '';
+        const rec = CC.AssetLoader && CC.AssetLoader.models && CC.AssetLoader.models[key];
+        const kind = (rec && rec.kind) || a.kind || '';
+        // Only vegetation/rock models get the scenery clearance test; props
+        // such as aircraft are allowed on paved aprons.
+        if (/tree|rock|boulder|pine|oak|birch|palm|bush|fern/i.test(String(kind) + ' ' + key)) {
+          if (CC.isSceneryBlocked && CC.isSceneryBlocked(a.x, a.z, 1.2)) return;
+        }
+        buildModel(group, a);
+      }
     });
     scene.add(group);
     CC.World.mapEditGroup = group;

@@ -563,10 +563,14 @@
       var nR = (i % 8 === 0) ? 3 : 1;
       for (let k = 0; k < nR; k++) {
         var side4 = k % 2 === 0 ? 1 : -1;
-        var off4 = hw + 1 + rand() * 3.5;
-        var bxp = rp.x + px4 * side4 * off4 + (rand() - 0.5) * 3;
-        var bzp = rp.z + pz4 * side4 * off4 + (rand() - 0.5) * 3;
+        var rOff = rand(), rAlong = rand(), rSide = rand();
         var bs = 0.9 + rand() * 2.4;
+        // Keep the whole boulder (not just its centre) off the deck and
+        // shoulder: place it at least radius + 1.2 m outside the road edge.
+        var off4 = hw + bs + 1.2 + rOff * 3.0;
+        var along4 = (rAlong - 0.5) * 4.0;
+        var bxp = rp.x + px4 * side4 * off4 + tg4.x * along4;
+        var bzp = rp.z + pz4 * side4 * off4 + tg4.z * along4;
         dummy.position.set(bxp, getTerrainHeight(bxp, bzp) + bs * 0.25, bzp);
         dummy.rotation.set(rand() * 0.7, rand() * Math.PI * 2, rand() * 0.7);
         dummy.scale.set(bs, bs * 0.72, bs);

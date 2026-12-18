@@ -586,7 +586,15 @@
           const nx = tg[1] * side, nz = -tg[0] * side;
           const ex = p[0] + nx * (road.width * 0.5 + 1.1);
           const ez = p[1] + nz * (road.width * 0.5 + 1.1);
-          if (nearOtherRoad(ex, ez, road._index)) { prev = null; continue; }
+          // Cut the guardrail where the oil refinery service road branches
+          // off the map road and along the refinery access corridor. The
+          // refinery road defs are registered later, so nearOtherRoad() alone
+          // cannot see this connection yet.
+          if (nearOtherRoad(ex, ez, road._index) ||
+              (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(ex, ez, 0.9))) {
+            prev = null;
+            continue;
+          }
           const post = { x: ex, y: edgeY(ex, ez, road), z: ez };
           posts.push(post);
           if (prev) rails.push({ a: prev, b: post });
@@ -851,6 +859,11 @@
       t.position.set(x, y, z);
       t.rotation.y = rotation;
       t.scale.setScalar(s);
+      t.name = 'sceneryTree';
+      t.userData.sceneryTree = true;
+      t.userData.treeX = x;
+      t.userData.treeZ = z;
+      t.userData.treeType = type;
       scene.add(t);
     }
     World.obstacles.push({ x, z, r: (type === 'palm' ? 0.7 : 1.0) * s, type: 'tree' });
@@ -1102,6 +1115,7 @@
       if (nr && nr.dist < nr.width * 0.5 + 4) continue;
       if (!farFromObstacles(x, z, 3.5)) continue;
       if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 1.0)) continue;
       const nearBeach = CC.coast.distanceToWater(x, z) < 85;
       placeTree(scene, nearBeach || rng() < 0.45 ? 'palm' : 'pine', x, z);
       trees++;
@@ -1399,6 +1413,7 @@
       if (nearBusStop(x, z, 5.5)) continue;
       // Leave some open sand for umbrellas and beachgoers.
       if (c === IM.CLS.SAND && rng() > 0.32) continue;
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 1.0)) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 3.2) continue;
       if (!farFromObstacles(x, z, 3.2)) continue;
@@ -1433,6 +1448,7 @@
       })) continue;
       if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
       if (nearBusStop(x, z, 6)) continue;
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.9)) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 5) continue;
       if (!farFromObstacles(x, z, 4.5)) continue;
@@ -1461,6 +1477,7 @@
         })) continue;
         if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
         if (nearBusStop(x, z, 4.5)) continue;
+        if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.6)) continue;
         const nr = CC.nearestRoad(x, z);
         if (nr && nr.dist < nr.width * 0.5 + 3.4) continue;
         if (!farFromObstacles(x, z, 1.15)) continue;
@@ -1509,6 +1526,7 @@
       if (c === IM.CLS.WATER || c === IM.CLS.ROAD || c === IM.CLS.BUILDING) continue;
       if (CC.coast.isWater(x, z)) continue;
       const dw = CC.coast.distanceToWater(x, z);
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.6)) continue;
       if (!farFromObstacles(x, z, 1.5)) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 2) continue;
@@ -1539,6 +1557,7 @@
         })) continue;
         if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
         if (nearBusStop(x, z, 5)) continue;
+        if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.9)) continue;
         const nr = CC.nearestRoad(x, z);
         if (nr && nr.dist < nr.width * 0.5 + 3.8) continue;
         if (!farFromObstacles(x, z, 2.4)) continue;
@@ -2246,6 +2265,12 @@
     if (CC.AssetRocks) CC.AssetRocks.flush(scene);
     // Static props exported from the offline map editor.
     if (CC.buildMapEdits) CC.buildMapEdits(scene);
+    // Coastal oil refinery + 50 m fuel dock + access-road gap patch. Runs
+    // before grass generation so the grass mask sees the yard/roads/obstacles.
+    if (CC.buildOilRefinery) {
+      try { CC.buildOilRefinery(scene); }
+      catch (err) { if (window.console) console.warn('[OilRefinery] build failed:', err); }
+    }
     // Procedural PSX/PS2 grass & coastal foliage (replaces all legacy grass).
     // Built last so its blocked mask / biome queries see every road, trail,
     // building, prop and beach dune in the final scene.
@@ -2264,6 +2289,7 @@
       World._detailsTimer = 0.1;
     }
     if (CC.RetroWater) CC.RetroWater.updateRetroWater(dt, time);
+    if (CC.OilRefinery && CC.OilRefinery.update) CC.OilRefinery.update(time);
     if (CC.PSXGrass && CC.PSXGrass.ready) {
       const cam = CC.Game && CC.Game.camera;
       if (cam && cam.position) {

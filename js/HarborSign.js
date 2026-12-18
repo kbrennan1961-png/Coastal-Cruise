@@ -474,6 +474,7 @@
     // Warning signs on the south fence
     var warnTex = warningSignTexture();
     var warnMat = new THREE.MeshLambertMaterial({ map: warnTex, flatShading: true });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(warnMat);
     [CX - 34, CX + 6, CX + 44].forEach(function (wx2) {
       var wz2 = fenceRect.z1 + 0.06;
       var sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.5), warnMat);

@@ -848,13 +848,11 @@
     const g = new THREE.Group();
     g.add(cylinder(0.075, 0.095, postH, 6, getMat('signPost', 0x9aa2a5), 0, postH * 0.5, 0));
     const wh = faceSize(kind, size);
-    const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(wh[0], wh[1]),
-      new THREE.MeshLambertMaterial({
-        map: signFaceTexture(text, kind), transparent: true, alphaTest: 0.25,
-        side: THREE.DoubleSide
-      })
-    );
+    const faceMat = new THREE.MeshLambertMaterial({
+      map: signFaceTexture(text, kind), transparent: true, alphaTest: 0.25
+    });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(faceMat);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(wh[0], wh[1]), faceMat);
     face.position.y = postH + wh[1] * 0.42;
     g.add(face);
     g.position.set(x, CC.heightAt(x, z), z);
@@ -873,11 +871,11 @@
       { text: nameA, ry: 0, y: 3.55 },
       { text: nameB, ry: Math.PI / 2, y: 2.35 }
     ].forEach(function (blade) {
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.05),
-        new THREE.MeshLambertMaterial({
-          map: signFaceTexture(blade.text, 'street'), transparent: true,
-          alphaTest: 0.25, side: THREE.DoubleSide
-        }));
+      const bladeMat = new THREE.MeshLambertMaterial({
+        map: signFaceTexture(blade.text, 'street'), transparent: true, alphaTest: 0.25
+      });
+      if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(bladeMat);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.05), bladeMat);
       face.position.y = blade.y;
       face.rotation.y = blade.ry;
       g.add(face);
@@ -1429,8 +1427,9 @@
     const textures = spiritualSayings.map(spiritualSignTexture);
     const material = new THREE.MeshStandardMaterial({
       map: textures[0], emissive: 0xffffff, emissiveMap: textures[0],
-      emissiveIntensity: 0.18, roughness: 0.82, side: THREE.DoubleSide
+      emissiveIntensity: 0.18, roughness: 0.82
     });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(material);
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(22, 9.6), material);
     panel.position.y = 11.6;
     panel.castShadow = true;
@@ -1505,8 +1504,9 @@
       const post = beamBetween(sign, ox, 0, 0, ox, 6.8, 0, 0.24, postMat);
       post.castShadow = true;
     });
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(14, 7),
-      new THREE.MeshLambertMaterial({ map: trailSignTexture(), side: THREE.DoubleSide }));
+    const trailMat = new THREE.MeshLambertMaterial({ map: trailSignTexture() });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(trailMat);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), trailMat);
     panel.position.y = 6.6;
     panel.castShadow = true;
     sign.add(panel);
@@ -1776,6 +1776,11 @@
         const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
         if (CC.coast.isWater(x, z) || CC.surfaceAt(x, z) === 'water') continue;
         if (nearCauseway(x, z, 18)) { Details.telephonePolesSkipped++; continue; }
+        // Keep poles out of the refinery service-road / compound corridor.
+        if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, 1.0)) {
+          Details.telephonePolesSkipped++;
+          continue;
+        }
         // A pole offset from one road can still land in the middle of the
         // crossing street at an intersection, or on top of a bus shelter.
         const clear = CC.roadClearance ? CC.roadClearance(x, z, 1.4) : 99;
@@ -2170,8 +2175,9 @@
     // Park entrance sign, benches, bins and lamps.
     g.add(cylinder(0.14, 0.18, 3, 6, metal, -52, 1.5, 0));
     g.add(cylinder(0.14, 0.18, 3, 6, metal, -52, 1.5, 4));
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 2),
-      new THREE.MeshLambertMaterial({ map: signFaceTexture('HARBOR PARK', 'plain'), side: THREE.DoubleSide }));
+    const parkSignMat = new THREE.MeshLambertMaterial({ map: signFaceTexture('HARBOR PARK', 'plain') });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(parkSignMat);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 2), parkSignMat);
     sign.position.set(-52, 3.6, 2);
     sign.rotation.y = -Math.PI / 2;
     g.add(sign);
@@ -2206,7 +2212,10 @@
       const a = i / 34 * Math.PI * 2;
       const tx = Math.cos(a) * (q.w * 0.5 - 4);
       const tz = Math.sin(a) * (q.h * 0.5 - 4);
-      if (clearOfPlay(tx, tz, 1.5)) treeSpots.push([tx, tz]);
+      if (!clearOfPlay(tx, tz, 1.5)) continue;
+      // Park boundary trees must stay off the surrounding roads and lots.
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(q.x + tx, q.z + tz, 1.2)) continue;
+      treeSpots.push([tx, tz]);
     }
     const dummy = new THREE.Object3D();
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.3, 2.4, 5),
@@ -2404,8 +2413,9 @@
     }
     g.add(cylinder(0.12, 0.16, 3, 6, fenceMat, -50, 1.5, 0));
     g.add(cylinder(0.12, 0.16, 3, 6, fenceMat, -50, 1.5, 4));
-    const farmSign = new THREE.Mesh(new THREE.PlaneGeometry(7, 2),
-      new THREE.MeshLambertMaterial({ map: signFaceTexture('PINEY ACRE FARM', 'plain'), side: THREE.DoubleSide }));
+    const farmSignMat = new THREE.MeshLambertMaterial({ map: signFaceTexture('PINEY ACRE FARM', 'plain') });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(farmSignMat);
+    const farmSign = new THREE.Mesh(new THREE.PlaneGeometry(7, 2), farmSignMat);
     farmSign.position.set(-50, 3.6, 2);
     farmSign.rotation.y = -Math.PI / 2;
     g.add(farmSign);
@@ -2435,8 +2445,9 @@
     return tex;
   }
   function addShopSign(group, text, w, h, bg, fg, x, y, z, yaw) {
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ map: shopTexture(text, bg, fg), side: THREE.DoubleSide }));
+    const shopMat = new THREE.MeshBasicMaterial({ map: shopTexture(text, bg, fg) });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(shopMat);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), shopMat);
     sign.position.set(x, y, z);
     sign.rotation.y = yaw || 0;
     group.add(sign);
@@ -2479,8 +2490,9 @@
     const key = 'harberSign' + kind;
     if (!tmpMat[key]) {
       tmpMat[key] = new THREE.MeshBasicMaterial({
-        map: harberSignTexture(kind), side: THREE.DoubleSide
+        map: harberSignTexture(kind)
       });
+      if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(tmpMat[key]);
       tmpMat[key].name = key;
     }
     return tmpMat[key];
@@ -3627,10 +3639,9 @@
       // Awning.
       g.add(box(b.w + 1, 0.22, 2.6, roof, 0, 4.0, front + 1.3));
       // Fascia sign with business name.
-      const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(Math.min(b.w, 20), 2.1),
-        new THREE.MeshLambertMaterial({ map: signFaceTexture(b.name, 'plain'), side: THREE.DoubleSide })
-      );
+      const fasciaMat = new THREE.MeshLambertMaterial({ map: signFaceTexture(b.name, 'plain') });
+      if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(fasciaMat);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(b.w, 20), 2.1), fasciaMat);
       sign.position.set(0, 5.9, front + 0.3);
       g.add(sign);
       g.add(box(0.16, 0.16, 0.16, roof, 0, 5.0, front + 1.0));
@@ -5326,8 +5337,9 @@
   }
 
   function walmartSign(group, w, h, x, y, z, yaw) {
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ map: walmartSignTexture(), side: THREE.DoubleSide }));
+    const walmartMat = new THREE.MeshBasicMaterial({ map: walmartSignTexture() });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(walmartMat);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), walmartMat);
     sign.position.set(x, y, z);
     sign.rotation.y = yaw || 0;
     group.add(sign);
@@ -5799,6 +5811,7 @@
     const potMat = getMat('beaconCrabPot', 0x6b6a52);
     const glowMat = beaconBasic('beaconWindowGlow', 0xffc25a, { map: windowTex });
     const signMat = beaconBasic('beaconSignFace', 0xffffff, { map: signTex, side: THREE.DoubleSide });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(signMat);
     const lampMat = beaconBasic('beaconDeckLamp', 0xffd98a);
     const asphaltMat = getMat('beaconAsphalt', 0x56595c);
     const lineMat = beaconBasic('beaconLotLine', 0xe6d9a8);
@@ -6418,10 +6431,11 @@
     });
     const sign = new THREE.Group();
     sign.add(cylinder(0.1, 0.13, 3.2, 6, postMat, 0, 1.6, 0));
-    const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(8, 2),
-      new THREE.MeshLambertMaterial({ map: signFaceTexture('MARINA', 'plain'), transparent: true, side: THREE.DoubleSide })
-    );
+    const marinaSignMat = new THREE.MeshLambertMaterial({
+      map: signFaceTexture('MARINA', 'plain'), transparent: true
+    });
+    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(marinaSignMat);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), marinaSignMat);
     face.position.y = 3.3;
     sign.add(face);
     sign.position.set(pierStart - 2, CC.heightAt(pierStart - 2, z0 + 4.5), z0 + 4.5);
@@ -6714,6 +6728,7 @@
       const dw = CC.coast.distanceToWater(x, z);
       if (dw < 2 || dw > 34) continue;
       if (isRoad(x, z)) continue;
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 1.5)) continue;
       // Keep the working waterfront between the boatyard and Beacon Seafood
       // free of sand dunes (dock approach, parking and shoreline).
       if (x < -225 && z > -15 && z < 248) continue;
@@ -6745,6 +6760,7 @@
     const IM = CC.ImageMap;
     const forests = (IM && IM.zones && IM.zones.forest) || [];
     if (!forests.length) return;
+    if (CC.refreshPavedFootprints) CC.refreshPavedFootprints(scene);
     const pines = [], broads = [];
     const trailPaths = CC.natureTrailPaths ? CC.natureTrailPaths() : [];
     const trailSegments = [];
@@ -6790,6 +6806,7 @@
         const a = rng() * Math.PI * 2, rr = Math.sqrt(rng()) * r;
         const x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
         if (!dry(x, z) || isRoad(x, z) || inPlayZone(x, z)) continue;
+        if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 1.0)) continue;
         // Canopies overhang the dirt ribbon, so leave a generous green tunnel.
         if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
         if (!clearOfObstacles(x, z, 1.5)) continue;
@@ -7475,9 +7492,9 @@
       labelTex.minFilter = THREE.LinearFilter;
       labelTex.magFilter = THREE.LinearFilter;
       labelTex.generateMipmaps = false;
-      const labelMesh = new THREE.Mesh(labelGeo, new THREE.MeshLambertMaterial({
-        map: labelTex, side: THREE.DoubleSide
-      }));
+      const labelMat = new THREE.MeshLambertMaterial({ map: labelTex });
+      if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(labelMat);
+      const labelMesh = new THREE.Mesh(labelGeo, labelMat);
       labelMesh.castShadow = false; labelMesh.receiveShadow = false;
       scene.add(labelMesh);
     }
@@ -7713,6 +7730,7 @@
   function buildExtraVegetation(scene) {
     const IM = CC.ImageMap;
     const W = C.ASSET_WORLD;
+    if (CC.refreshPavedFootprints) CC.refreshPavedFootprints(scene);
     const pines = [], broads = [], bushes = [];
     let attempts = 0;
     while (pines.length + broads.length < 1500 && attempts < 60000) {
@@ -7720,6 +7738,8 @@
       const x = U.randRange(rng, W.minX + 10, W.maxX - 10);
       const z = U.randRange(rng, W.minZ + 10, W.maxZ - 10);
       if (!dry(x, z) || !isGreen(x, z) || isRoad(x, z) || inPlayZone(x, z)) continue;
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 1.0)) continue;
+      if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z)) continue;
       if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
       if (!clearOfObstacles(x, z, 2.6)) continue;
       (rng() < 0.62 ? pines : broads).push([x, z, U.randRange(rng, 0.75, 1.35)]);
@@ -7730,6 +7750,8 @@
       const x = U.randRange(rng, W.minX + 8, W.maxX - 8);
       const z = U.randRange(rng, W.minZ + 8, W.maxZ - 8);
       if (inPlayZone(x, z)) continue;
+      if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.5)) continue;
+      if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z)) continue;
       if (CC.nearNatureTrail && CC.nearNatureTrail(x, z, 4.8)) continue;
       if (!clearOfObstacles(x, z, 0.5)) continue;
       if (!dry(x, z) || !isGreen(x, z) || isRoad(x, z)) {
@@ -7796,6 +7818,8 @@
         const r = h.r + U.randRange(rng, 1.4, 4.2);
         const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
         if (!dry(x, z) || isRoad(x, z)) continue;
+        if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.5)) continue;
+        if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z)) continue;
         if (!clearOfObstacles(x, z, 0.6)) continue;
         spots.push([x, z, U.randRange(rng, 0.55, 1.15), rng()]);
       }
