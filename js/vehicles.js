@@ -1064,7 +1064,8 @@
         m.material.opacity = fireAmt * (0.45 + flick * 0.45);
       });
       // Occasional damaged vehicles belch extra smoke.
-      if (world && world.particles && stage > 0 && this.heavySmoker) {
+      if (world && world.particles && stage > 0 && this.heavySmoker &&
+          !(CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode)) {
         this.exhaustTimer -= dt;
         if (this.exhaustTimer <= 0) {
           this.exhaustTimer = 0.06 + Math.random() * 0.08;
@@ -1353,7 +1354,8 @@
 
       // Dust / spray.
       this.dustTimer -= dt;
-      if (this.dustTimer <= 0 && speedAbs > 4 && world && world.particles) {
+      if (this.dustTimer <= 0 && speedAbs > 4 && world && world.particles &&
+          !(CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode)) {
         if (boat) {
           const back = this._back || (this._back = { x: 0, z: 0 });
           back.x = -fwd.x * 3.0; back.z = -fwd.z * 3.0;
@@ -1534,6 +1536,7 @@
      */
     emitExhaust(dt, speedAbs, input) {
       const world = CC.World;
+      if (CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode) return;
       if (!world || !world.particles || this.exploded || this.spec.water) return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
@@ -1732,7 +1735,8 @@
         this.vy = Math.max(0, this.vy);
         this.speed *= 0.94;
         this.dustTimer -= dt;
-        if (this.dustTimer <= 0 && world && world.particles && Math.abs(this.speed) > 6) {
+        if (this.dustTimer <= 0 && world && world.particles && Math.abs(this.speed) > 6 &&
+            !(CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode)) {
           world.particles.spawn(this.pos.x, floor, this.pos.z, 5, 0xe8d4a2, 0.8);
           this.dustTimer = 0.35;
         }
@@ -1761,6 +1765,7 @@
      */
     emitExhaust(dt, speed) {
       const world = CC.World;
+      if (CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode) return;
       if (!world || !world.particles || this.spec.jetpack) return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;

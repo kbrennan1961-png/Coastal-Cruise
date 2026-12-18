@@ -2348,8 +2348,27 @@
     if (CC.bootMark) CC.bootMark('environment:build:begin');
     CC.EnvironmentManager.build();
     if (CC.bootMark) CC.bootMark('environment:build:end');
+    if (CC.PSXDetailPass && CC.PSXDetailPass.buildAsync) {
+      if (CC.bootMark) CC.bootMark('scene/psxdetail:begin');
+      setLoadingProgress(81, 'dressing streets 81%');
+      await CC.PSXDetailPass.buildAsync(scene, {
+        budgetMs: 9,
+        getTerrainHeight: function (x, z) {
+          return CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : CC.heightAt(x, z);
+        },
+        roads: CC.roadDefs,
+        buildings: CC.World.imageBuildings,
+        colliders: CC.World.obstacles,
+        assetCache: CC.AssetLoader,
+        onProgress: function (done, total, name) {
+          const pct = 81 + Math.min(1, done / Math.max(1, total)) * 5;
+          setLoadingProgress(pct, 'dressing streets ' + Math.round(pct) + '%');
+        }
+      });
+      if (CC.bootMark) CC.bootMark('scene/psxdetail:end');
+    }
     if (CC.yieldToBrowser) await CC.yieldToBrowser();
-    setLoadingProgress(82, 'batching scenery 82%');
+    setLoadingProgress(86, 'batching scenery 86%');
     mark('scene/batching');
     CC.StaticBatcher.run(scene);
 
@@ -4480,6 +4499,7 @@
     if (renderWorld) {
       CC.Weather.update(dt, Game.time, v);
       CC.LightingSystem.update(dt, Game.time, v, CC.Weather);
+      if (CC.PSXDetailPass && CC.PSXDetailPass.update) CC.PSXDetailPass.update(dt, Game.time, CC.Weather);
       const q = Game.detailQuality || 1;
       if (CC.StaticBatcher && CC.StaticBatcher.update) {
         const staticRadius = q >= 1 ? 560 : q >= 0.75 ? 400 : 280;

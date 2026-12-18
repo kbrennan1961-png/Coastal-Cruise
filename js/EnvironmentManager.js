@@ -93,6 +93,9 @@
   let beamGeometry = null;
   let streetBeamMesh = null;
   const litterClusters = [];
+  // World-space footprints of generated roadside clutter, shared with the
+  // additive PSX detail pass so new props never stack on existing ones.
+  const occupied = [];
   const counts = {
     lamps: 0, palms: 0, hydrants: 0, trashCans: 0,
     manholes: 0, skids: 0, crosswalkScuffs: 0, lightCones: 0,
@@ -480,6 +483,10 @@
     counts.hydrants = hydrants.length;
     counts.trashCans = trash.length;
     counts.lightCones = streetCones.length;
+    lamps.forEach(function (s) { occupied.push({ x: s.x, z: s.z, r: 0.6 }); });
+    hydrants.forEach(function (s) { occupied.push({ x: s.x, z: s.z, r: 0.5 }); });
+    trash.forEach(function (s) { occupied.push({ x: s.x, z: s.z, r: 0.55 }); });
+    palms.forEach(function (s) { occupied.push({ x: s.x, z: s.z, r: 0.8 }); });
     trash.forEach(function (t) { litterClusters.push({ x: t.x, z: t.z }); });
     // Street furniture is solid: register colliders so vehicles/pedestrians
     // slide around poles, palms and street hardware instead of through them.
@@ -558,6 +565,7 @@
     instanced(new THREE.BoxGeometry(0.82, 0.82, 0.82), crateMat, crates, function (d, s) {
       d.position.set(s.x, s.y, s.z); d.rotation.y = s.r;
     });
+    crates.forEach(function (s) { occupied.push({ x: s.x, z: s.z, r: 0.55 }); });
 
     counts.oilStains = stains.length;
     counts.litter = litter.length;
@@ -566,6 +574,7 @@
 
   const EnvironmentManager = (CC.EnvironmentManager = {
     counts: counts,
+    occupied: occupied,
 
     shadowCount() { return blobs.length; },
 

@@ -473,6 +473,7 @@
 
     emitExhaust(dt) {
       const world = CC.World;
+      if (CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode) return;
       if (!world || !world.particles || this.disabled) return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
@@ -858,6 +859,7 @@
 
     emitExhaust(dt) {
       const world = CC.World;
+      if (CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode) return;
       if (!world || !world.particles || this.disabled || this.kind === 'boat') return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
@@ -1113,6 +1115,7 @@
 
     emitExhaust(dt) {
       const world = CC.World;
+      if (CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode) return;
       if (!world || !world.particles || this.disabled) return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
