@@ -157,9 +157,11 @@
       let group = groups.get(key);
       if (!group) {
         group = { material: mat, items: [], castShadow: mesh.castShadow,
-          receiveShadow: mesh.receiveShadow, renderOrder: mesh.renderOrder };
+          receiveShadow: mesh.receiveShadow, renderOrder: mesh.renderOrder,
+          alwaysVisible: false };
         groups.set(key, group);
       }
+      if (mesh.userData && mesh.userData.alwaysVisible) group.alwaysVisible = true;
       group.items.push(mesh);
     });
 
@@ -175,6 +177,7 @@
       merged.castShadow = group.castShadow;
       merged.receiveShadow = group.receiveShadow;
       merged.renderOrder = group.renderOrder;
+      if (group.alwaysVisible) merged.userData.alwaysVisible = true;
       merged.matrixAutoUpdate = false;
       merged.updateMatrix();
       scene.add(merged);
@@ -200,6 +203,10 @@
     const r = radius || 520;
     for (let i = 0; i < Batcher.merged.length; i++) {
       const m = Batcher.merged[i];
+      if (m.userData && m.userData.alwaysVisible) {
+        if (!m.visible) m.visible = true;
+        continue;
+      }
       const bs = m.geometry && m.geometry.boundingSphere;
       if (!bs) continue;
       const dx = bs.center.x - playerPos.x;

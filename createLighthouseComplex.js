@@ -1530,6 +1530,11 @@
     lighthouse.lensGroup.traverse(function (o) {
       if (o.isMesh) o.userData.dynamic = true;
     });
+    // Keep the landmark's static batches exempt from StaticBatcher's 280-560 m
+    // distance cull so the tower never vanishes from the skyline at range.
+    root.traverse(function (o) {
+      if (o.isMesh) o.userData.alwaysVisible = true;
+    });
 
     var targetNight = 0;
     var currentNight = 0;
@@ -1608,7 +1613,7 @@
     CC.LighthouseComplex = controller;
     if (CC.World) CC.World.lighthouseColliders = controller.colliders;
     if (window.console && console.info) {
-      console.info('[Lighthouse] built Cape Hatteras complex; 12 m clear zone active (' +
+      console.info('[Lighthouse] built Cape Hatteras complex at (-298, 361); 12 m clear zone active (' +
         (cleanup.trees + cleanup.rocks + cleanup.queued) + ' residual trees/rocks removed)');
     }
     return controller;

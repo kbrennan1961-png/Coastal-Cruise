@@ -2383,6 +2383,12 @@
     if (CC.createLukoilBillboard) {
       Game.lukoilBillboard = CC.createLukoilBillboard(scene, CC.World.obstacles);
     }
+    // Safety net: if the world-stage lighthouse build was skipped (for example
+    // a cached older world.js), build it here after batching so it still shows.
+    if (!CC.LighthouseComplex && CC.buildLighthouseComplex) {
+      try { CC.buildLighthouseComplex(scene); }
+      catch (err) { if (window.console) console.warn('[Lighthouse] late build failed:', err); }
+    }
     Game.lighthouseComplex = CC.LighthouseComplex || null;
 
     // Spawn on the main road (the longest one on a traced picture map).
@@ -3789,6 +3795,25 @@
       }
     });
 
+    // Cape Hatteras Lighthouse landmark marker (shown on both the full planner
+    // map and the compact HUD minimap).
+    if (CC.LighthouseComplex && CC.LighthouseComplex.site) {
+      const lh = CC.LighthouseComplex.site.lighthouse;
+      const q = proj.pt(lh.x, lh.z);
+      const r = compact ? 5.2 : Math.max(6, 10 * (w / 1200));
+      g.save();
+      g.translate(q.x, q.y);
+      g.fillStyle = 'rgba(3,12,17,0.72)';
+      g.beginPath(); g.arc(0, 0, r * 2.15, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#f6f1e4'; g.fillRect(-r * 0.34, -r * 1.05, r * 0.68, r * 1.65);
+      g.fillStyle = '#c32b2d'; g.fillRect(-r * 0.36, -r * 0.63, r * 0.72, r * 0.34);
+      g.fillRect(-r * 0.36, -r * 0.03, r * 0.72, r * 0.32);
+      g.fillStyle = '#20262a'; g.fillRect(-r * 0.55, -r * 1.5, r * 1.1, r * 0.28);
+      g.beginPath(); g.moveTo(-r * 0.62, -r * 1.5); g.lineTo(0, -r * 2.15);
+      g.lineTo(r * 0.62, -r * 1.5); g.closePath(); g.fillStyle = '#b62c2d'; g.fill();
+      g.restore();
+    }
+
     // Gameplay POIs stay visible on the full map. These are live objects from
     // the same world, not labels baked into an unrelated picture.
     if (!compact) {
@@ -3886,6 +3911,11 @@
       (CC.World && CC.World.imageLandmarks || []).forEach(function (l) {
         addPoi(l.name, l.x, l.z, '#c9b6ff', 88);
       });
+      if (CC.LighthouseComplex && CC.LighthouseComplex.site) {
+        const ls = CC.LighthouseComplex.site;
+        addPoi('Cape Hatteras Lighthouse', ls.lighthouse.x, ls.lighthouse.z, '#ffd9a0', 102);
+        addPoi("Keeper's House", ls.keeper.x, ls.keeper.z, '#ffe7bc', 52);
+      }
       (CC.Details && CC.Details.rideStations || []).forEach(function (r) {
         addPoi(r.name, r.x, r.z, '#9fe9ff', 84);
       });
