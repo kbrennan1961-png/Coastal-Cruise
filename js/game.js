@@ -2371,6 +2371,15 @@
     setLoadingProgress(86, 'batching scenery 86%');
     mark('scene/batching');
     CC.StaticBatcher.run(scene);
+    if (CC.initShellBeachBillboards) {
+      Game.shellBeachBillboards = CC.initShellBeachBillboards(scene, {
+        terrain: CC.World.terrain,
+        welcomeTexture: 'textures/welcome_shell_beach.jpg',
+        leavingTexture: 'textures/leaving_shell_beach.jpg',
+        initialTime: (CC.Weather && typeof CC.Weather.timeOfDay === 'number') ? CC.Weather.timeOfDay : 12,
+        obstacles: CC.World.obstacles
+      });
+    }
 
     // Spawn on the main road (the longest one on a traced picture map).
     // Standalone blank maps have no roads, so fall back to the map centre.
@@ -4500,6 +4509,9 @@
       CC.Weather.update(dt, Game.time, v);
       CC.LightingSystem.update(dt, Game.time, v, CC.Weather);
       if (CC.PSXDetailPass && CC.PSXDetailPass.update) CC.PSXDetailPass.update(dt, Game.time, CC.Weather);
+      if (Game.shellBeachBillboards && Game.shellBeachBillboards.update) {
+        Game.shellBeachBillboards.update(CC.Weather.timeOfDay);
+      }
       const q = Game.detailQuality || 1;
       if (CC.StaticBatcher && CC.StaticBatcher.update) {
         const staticRadius = q >= 1 ? 560 : q >= 0.75 ? 400 : 280;
