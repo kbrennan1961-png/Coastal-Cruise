@@ -526,6 +526,9 @@
      *   - {@code assetModel} {string|null} Asset model name if loaded from external source
      */
     build(key, colorOverride, variant) {
+      // Unknown keys build as the sedan fallback instead of throwing: a bad
+      // key here would otherwise abort the whole frame loop mid-tick.
+      if (!CC.vehicleSpecs[key]) key = 'car';
       const spec = CC.vehicleSpecs[key];
       const color = colorOverride == null ? spec.color : colorOverride;
       const bodyMat = paint(color);
@@ -1481,6 +1484,19 @@
       const fwd = this.forward();
       const right = this._right || (this._right = { x: 0, z: 0 });
       right.x = Math.cos(this.heading); right.z = -Math.sin(this.heading);
+      const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
+      const sf = storm ? U.clamp(storm.intensity, 0, 1) : 0;
+
+      // Wind drift and crosswind pressure. The hull keeps its heading but the
+      // sea pushes it sideways, especially in a squall.
+      if (boat && storm && sf > 0.01) {
+        const cross = storm.windDirX * right.x + storm.windDirZ * right.z;
+        const along = storm.windDirX * fwd.x + storm.windDirZ * fwd.z;
+        this.latVel += cross * sf * (0.40 + storm.gust * 0.85) * dt;
+        this.latVel = U.clamp(this.latVel, -14, 14);
+        this.speed += along * sf * (0.22 + storm.gust * 0.35) * dt;
+      }
+
       const vel = this._buoyVel || (this._buoyVel = { x: 0, y: 0, z: 0 });
       vel.x = fwd.x * this.speed + right.x * this.latVel;
       vel.y = this.vy || 0;
@@ -1492,8 +1508,12 @@
       });
       const st = this._buoyState || (this._buoyState = {});
       st.velocity = vel; st.angularVelocity = ang; st.yaw = this.heading;
-      st.halfLength = boat ? 2.9 : Math.max(1.6, (spec.radius || 1) * 1.6);
-      st.halfWidth = boat ? 1.25 : Math.max(0.8, (spec.radius || 1) * 0.8);
+      // Wider pontoons for the player boat so storm swells read as pitch and
+      // roll instead of a single bobbing point.
+      st.halfLength = boat ? Math.max(2.4, (spec.radius || 2.1) * 1.38)
+        : Math.max(1.6, (spec.radius || 1) * 1.6);
+      st.halfWidth = boat ? Math.max(1.0, (spec.radius || 2.1) * 0.58)
+        : Math.max(0.8, (spec.radius || 1) * 0.8);
       st.centerOffsetY = boat ? 0.32 : (spec.wheelRadius || 0.45);
       st.buoyancyFactor = boat ? 2.6 : 0.62;
       st.stiffness = boat ? 40 : 12;
@@ -1502,14 +1522,40 @@
       st.verticalDamping = boat ? 5.5 : 2.6;
       st.forwardDrag = boat ? 0.45 : 2.6;
       st.lateralDrag = boat ? 1.9 : 3.2;
-      st.pitchStiffness = boat ? 10 : 5;
-      st.rollStiffness = boat ? 10 : 5;
-      st.angularDamping = 4.5;
-      CC.RetroWater.applyBuoyancy(body, st, time, dt);
+      st.pitchStiffness = boat ? 10 + sf * 2.5 : 5;
+      st.rollStiffness = boat ? 10 + sf * 3.5 : 5;
+      st.angularDamping = boat ? Math.max(3.0, 4.5 - sf * 1.5) : 4.5;
+      const result = CC.RetroWater.applyBuoyancy(body, st, time, dt);
       this.vy = vel.y;
       this.speed = vel.x * fwd.x + vel.z * fwd.z;
       this.latVel = vel.x * right.x + vel.z * right.z;
       this.inWater = true;
+
+      // Bow spray on a crest slam, plus a steady wind-blown plume in storms.
+      if (boat && CC.World && CC.World.particles &&
+          !(CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode)) {
+        this._bowSprayTimer = (this._bowSprayTimer || 0) - dt;
+        const slam = result ? result.slam || 0 : 0;
+        const wantSlam = slam > 1.6;
+        const wantPlume = sf > 0.42 && Math.abs(this.speed) > 3.5;
+        if (this._bowSprayTimer <= 0 && (wantSlam || wantPlume)) {
+          this._bowSprayTimer = wantSlam ? 0.09 : 0.16;
+          const bx = this.pos.x + fwd.x * (st.halfLength + 0.4);
+          const bz = this.pos.z + fwd.z * (st.halfLength + 0.4);
+          const by = this.pos.y + 0.22;
+          const windPush = storm ? storm.windSpeed * 0.035 : 0;
+          const opts = this._bowSprayOpts || (this._bowSprayOpts = {});
+          opts.spread = 0.9 + sf * 0.8;
+          opts.rise = wantSlam ? 2.2 : 1.0;
+          opts.vy = wantSlam ? 2.6 : 1.0;
+          opts.vxz = 1.1 + sf * 1.8;
+          opts.life = wantSlam ? 0.85 : 0.55;
+          opts.vx = fwd.x * 1.8 + (storm ? storm.windDirX * windPush : 0);
+          opts.vz = fwd.z * 1.8 + (storm ? storm.windDirZ * windPush : 0);
+          const count = wantSlam ? 3 + Math.round(sf * 4) : 1 + Math.round(sf * 2);
+          CC.World.particles.spawn(bx, by, bz, count, 0xdff2ff, 0.55 + sf * 0.85, opts);
+        }
+      }
     }
 
     /**
@@ -1754,6 +1800,20 @@
         const targetVy = -this.pitchSmoothed * spec.climb * (0.35 + 0.65 * air) + levelLift;
         this.vy = U.damp(this.vy, targetVy, 2.8, dt);
         this.pos.y += this.vy * dt;
+      }
+
+      // Storm wind pushes aircraft off track and buffets them vertically.
+      const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
+      if (storm) {
+        const sf = U.clamp(storm.intensity, 0, 1);
+        if (sf > 0.02) {
+          const push = (0.02 + sf * 0.055) * storm.windSpeed;
+          this.pos.x += storm.windDirX * push * dt;
+          this.pos.z += storm.windDirZ * push * dt;
+          const buffet = Math.sin(time * 1.35 + this.pos.x * 0.011 + this.pos.z * 0.017);
+          this.vy += buffet * sf * 1.8 * dt;
+          this.pos.y += buffet * sf * 0.22 * dt;
+        }
       }
 
       const tunF = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);

@@ -226,9 +226,13 @@
         golden > morning ? 'Golden Hour' : morning > 0.15 ? 'Morning' : 'Day';
 
       // Exponential haze thickens at golden hour, dusk, night and during rain.
-      // Damped so scrubbing the time slider glides instead of popping.
+      // A nor'easter pulls the fog in hard; the squared term keeps a breeze
+      // subtle while a severe storm closes the horizon down to a few hundred m.
+      const stormAmt = CC.StormSystem && CC.StormSystem.ready
+        ? U.clamp(CC.StormSystem.intensity, 0, 1) : 0;
       const fogTarget = 0.00098 + golden * 0.00032 + dusk * 0.00046 +
-        night * 0.0005 + rain * 0.00045;
+        night * 0.0005 + rain * 0.00045 +
+        stormAmt * 0.0024 + stormAmt * stormAmt * 0.0026;
       this.scene.fog.density = dt > 0
         ? U.damp(this.scene.fog.density, fogTarget, 1.6, dt)
         : fogTarget;

@@ -977,7 +977,7 @@
       "_length": 41.77319714841084
     },
     {
-      "name": "Editor Road",
+      "name": "US 158",
       "type": "paved",
       "width": 14,
       "closed": false,
@@ -1686,7 +1686,7 @@
       ]
     },
     {
-      "name": "Editor Road 2",
+      "name": "NC 12",
       "type": "paved",
       "width": 12,
       "closed": false,
@@ -1779,7 +1779,7 @@
       ]
     },
     {
-      "name": "Editor Road 3",
+      "name": "US 64",
       "type": "gravel",
       "width": 12,
       "closed": false,

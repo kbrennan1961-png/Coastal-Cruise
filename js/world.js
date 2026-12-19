@@ -56,8 +56,14 @@
     if (plain) plainMatCache[color] = m;
     return m;
   }
+  // Foliage/trunk materials that should lean and flutter in the storm wind
+  // (shared wind uniforms come from CC.windifyMaterial, set up by AssetLoader).
+  const TREE_MATS = { trunk: 1, pine: 1, broadleaf: 1, palm: 1 };
   function getMat(key, color, opts) {
-    if (!tmpMat[key]) tmpMat[key] = mat(color, opts);
+    if (!tmpMat[key]) {
+      tmpMat[key] = mat(color, opts);
+      if (TREE_MATS[key] && CC.windifyMaterial) CC.windifyMaterial(tmpMat[key]);
+    }
     return tmpMat[key];
   }
   function box(w, h, d, material, x, y, z) {
@@ -2827,8 +2833,12 @@
           if (N.policeCars) for (let i = 0; i < N.policeCars.length; i++) addEnt(N.policeCars[i]);
           if (N.pedestrians) for (let i = 0; i < N.pedestrians.length; i++) addEnt(N.pedestrians[i]);
         }
-        const gust = 0.46 + 0.2 * Math.sin(time * 0.37) + 0.08 * Math.sin(time * 1.21 + 0.7);
-        CC.PSXGrass.setWind(gust, [0.82, 0.57]);
+        const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
+        const gust = storm
+          ? 0.40 + storm.intensity * 0.78 + storm.gust * 0.16 * storm.intensity
+          : 0.46 + 0.2 * Math.sin(time * 0.37) + 0.08 * Math.sin(time * 1.21 + 0.7);
+        const windDir = storm ? [storm.windDirX, storm.windDirZ] : [0.82, 0.57];
+        CC.PSXGrass.setWind(gust, windDir);
         CC.PSXGrass.update(dt, cam, ents);
       }
     }

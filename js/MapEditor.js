@@ -1756,7 +1756,7 @@
     }
     pushUndo();
     const road = {
-      name: uniqueRoadName('Editor Road'),
+      name: uniqueRoadName('Coastal Road'),
       type: $('roadType').value,
       width: Number($('roadWidth').value) || 12,
       closed: false,

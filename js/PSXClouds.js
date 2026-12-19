@@ -773,14 +773,15 @@ export class PSXCloudSystem {
     this.starAmount = 0;
     this.sunPower = 1;
 
-    // Storm palette anchors (linear working colours).
-    this._stormZenith = new THREE.Color('#526176');
-    this._stormHorizon = new THREE.Color('#9aa6b3');
-    this._stormGround = new THREE.Color('#495461');
-    this._stormSun = new THREE.Color('#d8dce0');
-    this._stormCloudTop = new THREE.Color('#a7b1bd');
-    this._stormCloudBottom = new THREE.Color('#3d4759');
-    this._stormCirrus = new THREE.Color('#8b98a8');
+    // Storm palette anchors (linear working colours): bruised slate-grey
+    // cloud bases under a deep navy zenith.
+    this._stormZenith = new THREE.Color('#0b1320');
+    this._stormHorizon = new THREE.Color('#3d4654');
+    this._stormGround = new THREE.Color('#171f2b');
+    this._stormSun = new THREE.Color('#c8d0d9');
+    this._stormCloudTop = new THREE.Color('#566273');
+    this._stormCloudBottom = new THREE.Color('#101824');
+    this._stormCirrus = new THREE.Color('#3c4756');
 
     // Prebuild palette keyframes with working-space colors.
     this._palette = CLOUD_PALETTES.map((key) => {
@@ -1095,12 +1096,18 @@ export class PSXCloudSystem {
     return this;
   }
 
-  setWeather(coverage, windSpeed) {
+  setWeather(coverage, windSpeed, windDirX, windDirZ) {
     if (coverage != null && isFinite(Number(coverage))) {
       this.coverage = clamp(Number(coverage), 0, 1);
     }
     if (windSpeed != null && isFinite(Number(windSpeed))) {
       this.windSpeed = Math.max(0, Number(windSpeed));
+    }
+    if (windDirX != null && windDirZ != null &&
+        isFinite(Number(windDirX)) && isFinite(Number(windDirZ))) {
+      this.windDirection.set(Number(windDirX), Number(windDirZ));
+      if (this.windDirection.lengthSq() < 1e-6) this.windDirection.set(0.86, 0.5);
+      this.windDirection.normalize();
     }
     this._computeAtmosphereColors();
     if (this.ready) this._syncUniforms();
@@ -1180,22 +1187,22 @@ export class PSXCloudSystem {
     const c = base.colors;
     const storm = smoothstep(0.55, 0.95, this.coverage);
     const s = storm;
-    this._tmpColor.copy(c.zenith).lerp(this._stormZenith, s * 0.62);
+    this._tmpColor.copy(c.zenith).lerp(this._stormZenith, s * 0.90);
     this.zenithColor.copy(this._tmpColor);
-    this._tmpColor.copy(c.horizon).lerp(this._stormHorizon, s * 0.50);
+    this._tmpColor.copy(c.horizon).lerp(this._stormHorizon, s * 0.78);
     this.horizonColor.copy(this._tmpColor);
-    this._tmpColor.copy(c.ground).lerp(this._stormGround, s * 0.45);
+    this._tmpColor.copy(c.ground).lerp(this._stormGround, s * 0.70);
     this.groundColor.copy(this._tmpColor);
-    this._tmpColor.copy(c.sun).lerp(this._stormSun, s * 0.35);
+    this._tmpColor.copy(c.sun).lerp(this._stormSun, s * 0.55);
     this.sunColor.copy(this._tmpColor);
-    this.sunDiscColor.copy(c.sunDisc).lerp(this._stormSun, s * 0.35);
-    this._tmpColor.copy(c.cloudTop).lerp(this._stormCloudTop, s * 0.55);
+    this.sunDiscColor.copy(c.sunDisc).lerp(this._stormSun, s * 0.55);
+    this._tmpColor.copy(c.cloudTop).lerp(this._stormCloudTop, s * 0.80);
     this.cloudTopColor.copy(this._tmpColor);
-    this._tmpColor.copy(c.cloudBottom).lerp(this._stormCloudBottom, s * 0.50);
+    this._tmpColor.copy(c.cloudBottom).lerp(this._stormCloudBottom, s * 0.78);
     this.cloudBottomColor.copy(this._tmpColor);
-    this._tmpColor.copy(c.cloudRim).lerp(this._stormSun, s * 0.35);
+    this._tmpColor.copy(c.cloudRim).lerp(this._stormSun, s * 0.55);
     this.cloudRimColor.copy(this._tmpColor);
-    this._tmpColor.copy(c.cirrus).lerp(this._stormCirrus, s * 0.55);
+    this._tmpColor.copy(c.cirrus).lerp(this._stormCirrus, s * 0.86);
     this.cirrusColor.copy(this._tmpColor);
 
     this.golden = base.scalars.golden * (1 - s * 0.62);

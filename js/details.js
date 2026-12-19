@@ -72,6 +72,7 @@
     busStopShelters: 0,
     riverDocks: 0,
     fishingBoats: 0,
+    floatingBodies: [],
     marshReeds: 0,
     ponds: [],
     pondWater: 0,
@@ -269,10 +270,13 @@
     if (plain) plainMatCache[color] = m;
     return m;
   }
+  // Park/forest tree materials sway with the shared storm wind uniforms.
+  const TREE_MATS = { extraTrunk: 1, extraPine: 1, extraBroad: 1, parkCrown: 1 };
   function getMat(key, color, opts) {
     if (!tmpMat[key]) {
       tmpMat[key] = mat(color, opts);
       tmpMat[key].name = key;
+      if (TREE_MATS[key] && CC.windifyMaterial) CC.windifyMaterial(tmpMat[key]);
     }
     return tmpMat[key];
   }
@@ -1009,7 +1013,7 @@
       const major = isMajor(junction);
       // The sharp wooded hairpin gets neither zebra stripes nor stop signs.
       const noFurniture = sharp.indexOf(junction) !== -1;
-      // No zebra crossings / white transverse lines around the Editor Road 2
+      // No zebra crossings / white transverse lines around NC 12
       // terminal junction near (266, 293).
       const noCrosswalk = noFurniture || Math.hypot(junction.x - 266, junction.z - 293) < 24;
       let nameSignPlaced = false;
@@ -2752,7 +2756,8 @@
       beamBetween(b, 2.4, 0.2, 5.7, 2.4, 2.6, 5.7, 0.07, getMat('rack', 0xb6b9b8));
       beamBetween(b, -2.4, 2.5, 5.7, 2.4, 2.5, 5.7, 0.07, getMat('rack', 0xb6b9b8));
       for (let i = 0; i < 8; i++) {
-        b.add(box(0.85, 0.95, 0.12, getMat('shirt' + shirtColors[i], shirtColors[i]),
+        const sc = shirtColors[i % shirtColors.length];
+        b.add(box(0.85, 0.95, 0.12, getMat('shirt' + sc, sc),
           -2.0 + i * 0.57, 1.95, 5.7));
       }
       addSurfboard(b, -4.7, 0, 6.1, 0xe6644f, 0.18);
@@ -6446,6 +6451,15 @@
       boat.position.set(spec.x, waterY + 0.4, spec.z);
       boat.rotation.y = spec.yaw;
       g.add(boat);
+      boat.traverse(function (o) { o.userData.dynamic = true; });
+      if (CC.StormSystem && CC.StormSystem.ready && CC.StormSystem.registerFloatingBody) {
+        CC.StormSystem.registerFloatingBody(boat, {
+          halfLength: 5.2, halfWidth: 2.2, forwardAxis: 'z',
+          centerOffsetY: -0.34, stiffness: 36, buoyancyFactor: 2.4,
+          maxDepth: 0.9, verticalDamping: 5.4,
+          pitchStiffness: 7.0, rollStiffness: 8.0, angularDamping: 3.8
+        });
+      } else Details.floatingBodies.push(boat);
     });
     Details.fishingBoats += 4;
 
@@ -6720,6 +6734,15 @@
         2.1 + level * 1.7, -11 + Math.floor(i / 2) * 4));
     }
     ship.add(box(3, 2.4, 3, getMat('portShipCabin', 0xe6e2d6), 0, 3.2, 12));
+    ship.traverse(function (o) { o.userData.dynamic = true; });
+    if (CC.StormSystem && CC.StormSystem.ready && CC.StormSystem.registerFloatingBody) {
+      CC.StormSystem.registerFloatingBody(ship, {
+        halfLength: 16.0, halfWidth: 2.8, forwardAxis: 'z',
+        centerOffsetY: -0.34, stiffness: 30, buoyancyFactor: 2.0,
+        maxDepth: 2.2, verticalDamping: 4.6,
+        pitchStiffness: 0.9, rollStiffness: 1.1, angularDamping: 2.4
+      });
+    } else Details.floatingBodies.push(ship);
 
     serviceObstacle(site, -30, -8, 12);
     serviceObstacle(site, -6, -22, 6);
@@ -8594,7 +8617,7 @@
       const CLS = (IM && IM.CLS) || { WATER: 1, GRASS: 2, ROAD: 3, BUILDING: 4, SAND: 5, FOREST: 6, MARSH: 7 };
       const seaY = (C && typeof C.SEA_LEVEL === 'number') ? C.SEA_LEVEL : 0;
       const ponds = Details.ponds || [];
-      // Draped NE beach ribbons (Editor Road 2 corridor) live on a spatial hash
+      // Draped NE beach ribbons (NC 12 corridor) live on a spatial hash
       // inside NortheastExpansion; this box rejects all other queries cheaply.
       const beachIn = function (x, z) { return x > 200 && x < 880 && z > -650 && z < 405; };
       const beachAt = function (x, z, base) {

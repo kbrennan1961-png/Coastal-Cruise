@@ -1050,7 +1050,7 @@
             pos.push(p.x, p.y, p.z);
             nor.push(0, 1, 0);
           });
-          for (let i = 0; i < st.points.length - 1; i += 2) {
+          for (let i = 0; i + 3 < st.points.length; i += 2) {
             idx.push(base + i, base + i + 1, base + i + 2,
               base + i + 1, base + i + 3, base + i + 2);
           }
@@ -2867,6 +2867,8 @@
     const tmpVec = new THREE.Vector3();
     const tmpVec2 = new THREE.Vector3();
     const tmpVec3 = new THREE.Vector3();
+    const tmpQuat = new THREE.Quaternion();
+    const tmpFwd = new THREE.Vector3();
     const curvePts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     function placeSegment(mesh, a, b, radius) {
       tmpVec.subVectors(b, a);
@@ -2876,26 +2878,71 @@
       mesh.quaternion.setFromUnitVectors(VY, tmpVec);
       mesh.scale.set(radius, len, radius);
     }
+    let lastVesselTime = -1;
     function update(time) {
       const t = Number(time) || 0;
-      // Vessels bob and roll gently.
+      const dt = lastVesselTime < 0 ? 0.016 : Math.min(0.12, Math.max(0.001, t - lastVesselTime));
+      lastVesselTime = t;
+      const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
+      // Vessels bob and roll gently; in a storm the full four-corner wave
+      // sample pitches and lifts the moored tanker with the swell.
       const tanker = vesselState.tanker;
       if (tanker) {
         const g = tanker.group;
-        g.position.set(tanker.base.x, Math.sin(t * 0.62 + tanker.phase) * 0.065, tanker.base.z);
-        g.rotation.x = Math.sin(t * 0.5 + 0.7) * 0.013;
-        g.rotation.z = Math.sin(t * 0.42 + 1.2) * 0.019;
-        g.rotation.y = Math.sin(t * 0.11 + 0.3) * 0.006;
+        if (storm && storm.sampleHullPose) {
+          g.updateWorldMatrix(true, false);
+          g.getWorldPosition(tmpVec);
+          g.getWorldQuaternion(tmpQuat);
+          tmpFwd.set(1, 0, 0).applyQuaternion(tmpQuat);
+          tmpFwd.y = 0;
+          if (tmpFwd.lengthSq() < 1e-6) tmpFwd.set(1, 0, 0);
+          tmpFwd.normalize();
+          const pose = storm.sampleHullPose(tmpVec.x, tmpVec.z, t,
+            16.2, 3.3, tmpFwd.x, tmpFwd.z);
+          const targetY = g.position.y + (pose.y - tmpVec.y) * 0.62;
+          const k = 1 - Math.exp(-1.45 * dt), kr = 1 - Math.exp(-1.05 * dt);
+          g.position.x = tanker.base.x;
+          g.position.z = tanker.base.z;
+          g.position.y += (targetY - g.position.y) * k;
+          g.rotation.x += (-pose.roll * 0.72 - g.rotation.x) * kr;
+          g.rotation.z += (-pose.pitch * 0.72 - g.rotation.z) * kr;
+          g.rotation.y = Math.sin(t * 0.11 + 0.3) * 0.006;
+        } else {
+          g.position.set(tanker.base.x, Math.sin(t * 0.62 + tanker.phase) * 0.065, tanker.base.z);
+          g.rotation.x = Math.sin(t * 0.5 + 0.7) * 0.013;
+          g.rotation.z = Math.sin(t * 0.42 + 1.2) * 0.019;
+          g.rotation.y = Math.sin(t * 0.11 + 0.3) * 0.006;
+        }
         g.updateMatrix();
         if (tanker.radar) tanker.radar.rotation.y = t * 1.35;
       }
       const barge = vesselState.barge;
       if (barge) {
         const g = barge.group;
-        g.position.set(barge.base.x + Math.sin(t * 0.31) * 0.04, Math.sin(t * 0.74 + barge.phase) * 0.05, barge.base.z);
-        g.rotation.z = Math.sin(t * 0.58 + 0.4) * 0.016;
-        g.rotation.x = Math.sin(t * 0.47 + 1.1) * 0.021;
-        g.rotation.y = Math.sin(t * 0.13 + 0.7) * 0.006;
+        if (storm && storm.sampleHullPose) {
+          g.updateWorldMatrix(true, false);
+          g.getWorldPosition(tmpVec);
+          g.getWorldQuaternion(tmpQuat);
+          tmpFwd.set(1, 0, 0).applyQuaternion(tmpQuat);
+          tmpFwd.y = 0;
+          if (tmpFwd.lengthSq() < 1e-6) tmpFwd.set(1, 0, 0);
+          tmpFwd.normalize();
+          const pose = storm.sampleHullPose(tmpVec.x, tmpVec.z, t,
+            9.0, 2.8, tmpFwd.x, tmpFwd.z);
+          const targetY = g.position.y + (pose.y - tmpVec.y) * 0.68;
+          const k = 1 - Math.exp(-1.9 * dt), kr = 1 - Math.exp(-1.4 * dt);
+          g.position.x = barge.base.x;
+          g.position.z = barge.base.z;
+          g.position.y += (targetY - g.position.y) * k;
+          g.rotation.x += (-pose.roll * 0.8 - g.rotation.x) * kr;
+          g.rotation.z += (-pose.pitch * 0.8 - g.rotation.z) * kr;
+          g.rotation.y = Math.sin(t * 0.13 + 0.7) * 0.006;
+        } else {
+          g.position.set(barge.base.x + Math.sin(t * 0.31) * 0.04, Math.sin(t * 0.74 + barge.phase) * 0.05, barge.base.z);
+          g.rotation.z = Math.sin(t * 0.58 + 0.4) * 0.016;
+          g.rotation.x = Math.sin(t * 0.47 + 1.1) * 0.021;
+          g.rotation.y = Math.sin(t * 0.13 + 0.7) * 0.006;
+        }
         g.updateMatrix();
       }
       // Anchored hawsers.

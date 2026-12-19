@@ -1573,9 +1573,11 @@
     const w = CC.Weather;
     if (!w) return;
     const clock = clockText(w.timeOfDay);
+    const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
     const icon = w.night > 0.45 ? '☾' : w.rain > 0.35 ? '☂' : '☀';
-    const weatherName = w.weather.toUpperCase();
-    setText('worldStatus', icon + ' ' + clock + ' • ' + weatherName);
+    const weatherName = storm ? storm.stateLabel : w.weather.toUpperCase();
+    const intensity = storm ? ' ' + Math.round(storm.intensity * 100) + '%' : '';
+    setText('worldStatus', icon + ' ' + clock + ' • ' + weatherName + intensity);
     setText('gameClock', clock);
     setText('weatherBtn', weatherName);
 
@@ -1606,6 +1608,12 @@
   Game.updateWantedHud = updateWantedHud;
 
   function cycleWeather() {
+    if (CC.StormSystem && CC.StormSystem.ready) {
+      const label = CC.StormSystem.cycle(false);
+      toast('Weather: ' + label, 1.6);
+      updateWorldUI();
+      return;
+    }
     if (!CC.Weather) return;
     const order = ['clear', 'cloudy', 'rain'];
     const next = order[(order.indexOf(CC.Weather.weather) + 1) % order.length];
@@ -2316,6 +2324,7 @@
     Game.fill = fill;
     mark('scene/lighting');
     CC.Weather.init(scene, sun, hemi);
+    if (CC.StormSystem) CC.StormSystem.init(scene, { sun: sun, hemi: hemi, weather: CC.Weather });
     CC.EnvironmentManager.init(scene, renderer);
     CC.LightingSystem.init(scene, { sun: sun, hemi: hemi, renderer: renderer });
 
@@ -4540,6 +4549,7 @@
     // While the map is open the scene is frozen, so update it only when the
     // throttled WebGL refresh actually renders a frame.
     if (renderWorld) {
+      if (CC.StormSystem && CC.StormSystem.ready) CC.StormSystem.update(dt, Game.time, v, Game.camera);
       CC.Weather.update(dt, Game.time, v);
       CC.LightingSystem.update(dt, Game.time, v, CC.Weather);
       if (CC.PSXDetailPass && CC.PSXDetailPass.update) CC.PSXDetailPass.update(dt, Game.time, CC.Weather);
@@ -4801,6 +4811,10 @@
         setTimeout(function() {
           startIntroMusic();
           finishStart();
+          // The autostart flow skips the X-Enter beat, so declare ready here
+          // too — tools and the cutscene handoff wait on bootStage === 'ready'.
+          setLoadingProgress(100, 'ready');
+          stage('ready');
         }, 500);
       } else {
         // Normal flow: set splash ready and show X-Enter

@@ -60,7 +60,8 @@
     }
 
     const modules = [CC.Details, CC.World, CC.Drawbridges, CC.EnvironmentManager,
-      CC.Weather, CC.LightingSystem, CC.RetroWater, CC.NortheastExpansion, CC.PortalIsland];
+      CC.Weather, CC.LightingSystem, CC.RetroWater, CC.NortheastExpansion, CC.PortalIsland,
+      CC.StormSystem];
     for (let i = 0; i < modules.length; i++) {
       const mod = modules[i];
       if (!mod) continue;

@@ -3931,6 +3931,70 @@
       this.update(0);
     }
 
+    // Four-point buoyancy shared by every AI vessel. Big hulls use wider
+    // pontoons and heavy damping; runabouts stay lively and slap over chop.
+    applyWaterMotion(dt) {
+      const big = this.kind === 'ship' || this.kind === 'warship' || this.kind === 'tanker';
+      if (!CC.RetroWater || !CC.RetroWater.applyBuoyancy) {
+        this.group.position.y = C.SEA_LEVEL + 0.22 +
+          Math.sin(this.t * 1.5 + this.phase) * (big ? 0.12 : 0.2);
+        return null;
+      }
+      const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
+      const sf = storm ? U.clamp(storm.intensity, 0, 1) : 0;
+      if (dt <= 0) {
+        this.group.position.y = CC.RetroWater.waterYFor(
+          this.pos.x, this.pos.z, this.t, big ? 0.16 : 0.20);
+        this.group.rotation.y = this.heading;
+        return null;
+      }
+      const st = this._buoyState || (this._buoyState = {
+        velocity: { x: 0, y: 0, z: 0 },
+        angularVelocity: { x: 0, y: 0, z: 0 }
+      });
+      st.velocity.x = 0;
+      st.velocity.z = 0;
+      st.yaw = this.heading;
+      st.halfLength = this.halfLen * (big ? 0.72 : 0.76);
+      st.halfWidth = this.halfBeam * (big ? 0.74 : 0.82);
+      st.centerOffsetY = big ? -0.32 : -0.28;
+      st.buoyancyFactor = big ? 2.0 : 2.6;
+      st.stiffness = big ? 26 : 40;
+      st.gravity = C.GRAVITY || 9.8;
+      st.maxDepth = big ? 2.2 : 1.0;
+      st.verticalDamping = big ? 5.0 : 5.8;
+      st.forwardDrag = 1.0;
+      st.lateralDrag = 1.0;
+      st.pitchStiffness = big ? 1.3 + sf * 0.8 : 7 + sf * 3;
+      st.rollStiffness = big ? 1.5 + sf * 1.0 : 8 + sf * 4;
+      st.angularDamping = big ? 2.8 : Math.max(3.2, 4.2 - sf * 1.2);
+      this.group.position.x = this.pos.x;
+      this.group.position.z = this.pos.z;
+      this.group.rotation.y = this.heading;
+      const res = CC.RetroWater.applyBuoyancy(this.group, st, this.t, dt);
+
+      // Bow spray when a runabout slams down after a crest.
+      if (storm && res && res.slam > 1.8 && CC.World && CC.World.particles) {
+        const cam = CC.Game && CC.Game.camera;
+        const dx = cam ? this.pos.x - cam.position.x : 0;
+        const dz = cam ? this.pos.z - cam.position.z : 0;
+        if (dx * dx + dz * dz < 190 * 190) {
+          const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+          const opts = this._sprayOpts || (this._sprayOpts = {});
+          opts.spread = 0.8 + sf;
+          opts.rise = 1.4 + sf * 1.4;
+          opts.vy = 1.4 + sf * 1.6;
+          opts.vxz = 1.0 + sf * 1.5;
+          opts.life = 0.7 + sf * 0.4;
+          opts.vx = fx * 1.4;
+          opts.vz = fz * 1.4;
+          CC.World.particles.spawn(this.pos.x + fx * this.halfLen, this.group.position.y + 0.3,
+            this.pos.z + fz * this.halfLen, big ? 3 : 2, 0xdff2ff, 0.6 + sf * 0.8, opts);
+        }
+      }
+      return res;
+    }
+
     insidePier(x, z, pad) {
       const p = CC.Details && CC.Details.pierRect;
       if (p && x > p.endX - pad && x < p.startX + pad &&
@@ -4176,13 +4240,8 @@
       } else {
         t.index += t.dir;
       }
-      this.group.position.set(
-        this.pos.x,
-        CC.RetroWater ? CC.RetroWater.waterYFor(this.pos.x, this.pos.z, this.t, 0.22)
-          : C.SEA_LEVEL + 0.22 + Math.sin(this.t * 1.5 + this.phase) * 0.12,
-        this.pos.z);
       this.group.rotation.y = this.heading;
-      this.group.rotation.z = Math.sin(this.t * 0.8 + this.phase) * 0.03;
+      this.applyWaterMotion(dt);
     }
 
     update(dt) {
@@ -4205,15 +4264,10 @@
             this.speed = U.randRange(rng, 5, 7);
           }
         } else if (this.updateShip(dt)) {
-          this.group.position.set(
-            this.pos.x,
-            CC.RetroWater
-              ? CC.RetroWater.waterYFor(this.pos.x, this.pos.z, this.t, 0.22)
-              : C.SEA_LEVEL + 0.22 + Math.sin(this.t * 1.5 + this.phase) * 0.12,
-            this.pos.z
-          );
+          this.group.position.x = this.pos.x;
+          this.group.position.z = this.pos.z;
           this.group.rotation.y = this.heading;
-          this.group.rotation.z = Math.sin(this.t * 0.8 + this.phase) * 0.035;
+          this.applyWaterMotion(dt);
           return;
         }
       }
@@ -4283,15 +4337,10 @@
           this.steerToOpenWater(dt);
         }
       }
-      this.group.position.set(
-        this.pos.x,
-        CC.RetroWater
-          ? CC.RetroWater.waterYFor(this.pos.x, this.pos.z, this.t, 0.22)
-          : C.SEA_LEVEL + 0.22 + Math.sin(this.t * 1.5 + this.phase) * (this.kind === 'ship' ? 0.12 : 0.2),
-        this.pos.z
-      );
+      this.group.position.x = this.pos.x;
+      this.group.position.z = this.pos.z;
       this.group.rotation.y = this.heading;
-      this.group.rotation.z = Math.sin(this.t * 0.8 + this.phase) * (this.kind === 'ship' ? 0.035 : 0.07);
+      this.applyWaterMotion(dt);
     }
 
     setStolen(stolen) {
@@ -4961,7 +5010,7 @@
       // Idle is the common case; don't build the four state-machine helpers.
       if (bc.state === 'idle' && bc.timer > 0) return;
       const makeCar = () => {
-        const kind = U.pick(rng, ['car', 'coupe', 'compact', 'pickup']);
+        const kind = U.pick(rng, ['car', 'coupe', 'compact', 'truck']);
         const color = U.pick(rng, [0xb9b6aa, 0x6d889f, 0xb56d5e, 0x8ca178, 0xc7a755, 0x707b84]);
         const visual = CC.VehicleFactory.build(kind, color);
         this.scene.add(visual.group);

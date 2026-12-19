@@ -191,7 +191,7 @@
     });
 
     // 5. World placement at (x: 274, z: -388), parallel to the refinery's
-    // inland perimeter fence with local +Z facing outward toward Editor Road.
+    // inland perimeter fence with local +Z facing outward toward US 158.
     // The refinery frame maps local +x -> (T_X,T_Z) along the fence and
     // local +z -> (N_X,N_Z) = normalEast toward the road, so rotation.y =
     // SITE.theta aligns the sign plane with the fence and faces the road.

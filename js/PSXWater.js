@@ -11,6 +11,9 @@
  *   water.update(deltaTime);                  // advance time + scroll UVs
  *   water.setPreset('CALM_HARBOR');           // or 'OPEN_OCEAN' / 'RIVER_CURRENT'
  *   water.getWaterHeightAt(x, z, time);       // CPU mirror of the vertex shader
+ *   water.getWaveHeightAt(x, z, time, storm); // same, explicit storm intensity
+ *   water.getWaveNormalAt(x, z, time);        // CPU surface normal
+ *   water.applyStorm(0.75, [0.8, 0.6]);       // morph swells + foam, shared by GPU/CPU
  *   water.bakeHeightMap(sampler, opts);       // terrain depth + wave-attenuation map
  *   water.setUniform(name, value);            // uWaveHeight, uFoamThreshold, ...
  *   water.dispose();
@@ -87,6 +90,42 @@ const DEFAULT_WAVES = [
   { dir: [-0.60, 0.80], len: 8.5, amp: 0.055, spd: 2.3, steep: 0.28 },
   { dir: [0.99, 0.10], len: 4.6, amp: 0.03, spd: 1.8, steep: 0.22 }
 ];
+
+/* Storm morphing. Every layer keeps its calm-weather base values; at full
+   storm intensity the long swells stretch and align with the wind while the
+   short chop gets faster and steeper. The same blend is written to the shader
+   uniforms and used by the CPU height queries, so boats float on the exact
+   surface that is drawn. */
+const STORM_WAVE_LEN = [1.30, 1.22, 1.14, 1.02, 0.92, 0.85];
+const STORM_WAVE_AMP = [0.70, 0.80, 1.00, 1.30, 1.60, 1.90];
+const STORM_WAVE_SPD = [0.15, 0.22, 0.32, 0.50, 0.75, 1.00];
+const STORM_WAVE_STEEP = [0.25, 0.32, 0.40, 0.55, 0.70, 0.85];
+const STORM_WAVE_HEIGHT = 2.6;
+
+// Bruised slate-grey / deep-navy storm palette, blended against the preset.
+const STORM_COLORS = {
+  uShallowColor: [0.12, 0.36, 0.40],
+  uDeepColor: [0.02, 0.07, 0.13],
+  uSkyColor: [0.30, 0.36, 0.43],
+  uFoamColor: [0.86, 0.92, 0.96],
+  uSunColor: [0.68, 0.74, 0.80]
+};
+
+function smooth01(x) {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+}
+
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function clamp01(x) {
+  return Math.max(0, Math.min(1, Number(x) || 0));
+}
+
+const WAVE_TMP = { dirX: 1, dirZ: 0, len: 1, amp: 0, spd: 1, steep: 0 };
 
 /* Zone presets — pass a name to setPreset() or spread/override fields. */
 export const WATER_PRESETS = {
@@ -315,16 +354,20 @@ const WAVE_COUNT = 6;
 
 const VERTEX_SHADER = /* glsl */`
   precision highp float;
+  #include <fog_pars_vertex>
 
   uniform float uTime;
   uniform float uWaveHeight;
   uniform float uWaveSpeed;
   uniform float uSeaLevel;
+  uniform float uStorm;
   uniform vec4 uWaves[${WAVE_COUNT}];     // dirX, dirZ, wavelength, amplitude
   uniform vec2 uWaveMisc[${WAVE_COUNT}];  // phase speed (m/s), steepness
   uniform sampler2D uHeightMap;
   uniform vec4 uWorldRect;                // minX, minZ, maxX, maxZ
   uniform float uHasHeightMap;
+  uniform float uHeightMin;
+  uniform float uHeightMax;
   uniform float uPSXSnap;
   uniform vec2 uPSXSnapResolution;
 
@@ -336,12 +379,19 @@ const VERTEX_SHADER = /* glsl */`
     vec4 wp = modelMatrix * vec4(position, 1.0);
     vec2 p = wp.xz;
 
-    // Wave attenuation map (G channel: 0 = glassy river/shore, 1 = open sea).
+    // Wave attenuation map (G channel: 0 = glassy river/shore, 1 = open sea)
+    // plus the static seabed depth used for storm shoaling. As the seabed
+    // rises near a beach the incoming swells steepen and lift, then break into
+    // foam in the fragment shader.
     float att = 1.0;
+    float shoal = 0.0;
     if (uHasHeightMap > 0.5) {
       vec2 huv = (p - uWorldRect.xy) / (uWorldRect.zw - uWorldRect.xy);
       vec4 hm = texture2D(uHeightMap, clamp(huv, 0.0, 1.0));
       att = hm.g;
+      float terrain = mix(uHeightMin, uHeightMax, hm.r);
+      float depth = max(0.0, uSeaLevel - terrain);
+      shoal = (1.0 - smoothstep(0.25, 8.0, depth)) * uStorm;
     }
 
     float t = uTime * uWaveSpeed;
@@ -351,10 +401,10 @@ const VERTEX_SHADER = /* glsl */`
     for (int i = 0; i < ${WAVE_COUNT}; i++) {
       vec2 d = normalize(uWaves[i].xy);
       float len = uWaves[i].z;
-      float amp = uWaves[i].w * uWaveHeight * att;
+      float amp = uWaves[i].w * uWaveHeight * att * (1.0 + shoal * 0.85);
       float k = 6.2831853 / len;
       float spd = uWaveMisc[i].x;
-      float steep = uWaveMisc[i].y;
+      float steep = uWaveMisc[i].y * (1.0 + shoal * 0.80);
       float phase = k * dot(d, p) - k * spd * t + float(i) * 1.7;
       float s = sin(phase);
       float c = cos(phase);
@@ -370,7 +420,9 @@ const VERTEX_SHADER = /* glsl */`
     vWaveHeight = y;
     vNormal = normalize(n);
 
-    gl_Position = projectionMatrix * viewMatrix * world;
+    vec4 mvPosition = viewMatrix * world;
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
     if (uPSXSnap > 0.5) {
       vec2 grid = max(uPSXSnapResolution, vec2(16.0));
       vec2 ndc = gl_Position.xy / gl_Position.w;
@@ -382,9 +434,13 @@ const VERTEX_SHADER = /* glsl */`
 
 const FRAGMENT_SHADER = /* glsl */`
   precision highp float;
+  #include <fog_pars_fragment>
 
   uniform float uTime;
   uniform float uSeaLevel;
+  uniform float uWaveHeight;
+  uniform float uStorm;
+  uniform float uSurf;
   uniform vec2 uFlowDirection;
   uniform float uFlowSpeed;
   uniform vec4 uShallowColor;
@@ -479,8 +535,23 @@ const FRAGMENT_SHADER = /* glsl */`
     float shore = smoothstep(uFoamThreshold * 0.35, 0.92, shoreBand * (0.55 + foamTex * 0.95));
     float crest = smoothstep(uFoamThreshold + 0.12, uFoamThreshold + 0.44,
       vWaveHeight * 0.85 + foamTex * 0.55 - 0.28);
-    float foam = step(0.45, clamp(max(shore, crest * 0.85), 0.0, 1.0));
-    col = mix(col, uFoamColor.rgb, foam);
+
+    // Storm whitecaps: wind-torn streaks over steep crests, plus a broad
+    // breaker band that rolls through the shallow shelf and dies on the sand.
+    float crestN = vWaveHeight / max(0.65, uWaveHeight);
+    float slopeN = 1.0 - clamp(vNormal.y, 0.0, 1.0);
+    float stormCaps = uStorm * smoothstep(0.06, 0.55, crestN + foamTex * 0.22 + slopeN * 0.55 - 0.10);
+    vec2 streakUv = vWorldPos.xz * vec2(0.035, 0.13) + vec2(flow.x, -flow.y) * t * 0.045;
+    float streak = texture2D(uFoamMap, streakUv).r;
+    float stormStreak = uStorm * smoothstep(0.42, 0.86, streak) * smoothstep(0.02, 0.45, crestN);
+    float shallow = 1.0 - smoothstep(0.15, 3.6, depth);
+    float surfPhase = sin(depth * 1.9 + uTime * 1.55 + vWorldPos.x * 0.018 + vWorldPos.z * 0.022);
+    float surfBand = uSurf * smoothstep(0.18, 0.92,
+      shallow * (0.62 + 0.38 * surfPhase) + foamTex * 0.26) * smoothstep(0.08, 0.9, depth);
+    float foam = max(max(shore, crest * 0.85), max(stormCaps * 0.92, stormStreak * 0.72));
+    foam = max(foam, surfBand);
+    foam = floor(clamp(foam, 0.0, 1.0) * 4.0 + 0.5) / 4.0;
+    col = mix(col, uFoamColor.rgb, clamp(foam, 0.0, 1.0));
 
     // Mostly opaque water (still slightly translucent at the shoreline) so
     // the old baked map/seabed never reads through the PSX water texture.
@@ -491,6 +562,7 @@ const FRAGMENT_SHADER = /* glsl */`
     col = floor(clamp(col, 0.0, 1.0) * 31.0 + psxBayer4(gl_FragCoord.xy)) / 31.0;
 
     gl_FragColor = vec4(col, alpha);
+    #include <fog_fragment>
   }
 `;
 
@@ -532,6 +604,8 @@ export class PSXWater {
       uTime: { value: 0 },
       uWaveHeight: { value: 1 },
       uWaveSpeed: { value: 1 },
+      uStorm: { value: 0 },
+      uSurf: { value: 0 },
       uFlowDirection: { value: new THREE.Vector2(0.5, 0.35) },
       uFlowSpeed: { value: 1 },
       uShallowColor: { value: new THREE.Vector4(0.2, 0.68, 0.6, 1) },
@@ -545,6 +619,11 @@ export class PSXWater {
       uSpecular: { value: 1.0 },
       uPSXSnap: { value: 1 },
       uPSXSnapResolution: { value: new THREE.Vector2(320, 240) },
+      // Populated by WebGLRenderer when scene.fog is active.
+      fogColor: { value: new THREE.Color(0xbfd7e6) },
+      fogDensity: { value: 0.00125 },
+      fogNear: { value: 1 },
+      fogFar: { value: 2000 },
       uSeaLevel: { value: this.seaLevel },
       uNormalMap: { value: this.normalTex },
       uFoamMap: { value: this.foamTex },
@@ -560,6 +639,17 @@ export class PSXWater {
     };
     if (options.sunDirection) this.setSunDirection(options.sunDirection);
 
+    // ---- storm state ----
+    this.stormIntensity = 0;
+    this.stormWindX = 0.82;
+    this.stormWindZ = 0.57;
+    this.baseWaves = null;
+    this.baseWaveHeight = 1;
+    this.baseWaveSpeed = 1;
+    this.baseFlowSpeed = 1;
+    this.baseFoamThreshold = 0.55;
+    this.baseColors = null;
+
     // ---- waves / preset ----
     this.waves = DEFAULT_WAVES.map((w) => ({ dir: w.dir.slice(), len: w.len, amp: w.amp, spd: w.spd, steep: w.steep }));
     this._writeWaveUniforms();
@@ -573,7 +663,8 @@ export class PSXWater {
       fragmentShader: FRAGMENT_SHADER,
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide
+      side: THREE.DoubleSide,
+      fog: true
     });
     const geo = new THREE.PlaneGeometry(this.width, this.height, this.segmentsX, this.segmentsZ);
     geo.rotateX(-Math.PI / 2);
@@ -615,6 +706,8 @@ export class PSXWater {
       if (options[k] != null) this._setColor('u' + k[0].toUpperCase() + k.slice(1), options[k]);
     });
     if (options.heightMap) this.bakeHeightMap(options.heightMap.sampler, options.heightMap);
+    // Remember the calm-weather baseline for storm morphing.
+    this._captureBase();
 
     if (this.scene) {
       this.scene.add(this.mesh);
@@ -664,15 +757,122 @@ export class PSXWater {
 
   _writeWaveUniforms() {
     const THREE = this.THREE;
-    const wv = [], misc = [];
+    const U = this.uniforms;
+    let wv = U.uWaves.value, misc = U.uWaveMisc.value;
+    if (!wv || !wv.length) wv = U.uWaves.value = [];
+    if (!misc || !misc.length) misc = U.uWaveMisc.value = [];
     for (let i = 0; i < WAVE_COUNT; i++) {
       const w = this.waves[i] || DEFAULT_WAVES[i];
       const l = Math.hypot(w.dir[0], w.dir[1]) || 1;
-      wv.push(new THREE.Vector4(w.dir[0] / l, w.dir[1] / l, Math.max(0.5, w.len), Math.max(0, w.amp)));
-      misc.push(new THREE.Vector2(Math.max(0, w.spd), Math.max(0, w.steep)));
+      if (!wv[i]) wv[i] = new THREE.Vector4();
+      if (!misc[i]) misc[i] = new THREE.Vector2();
+      wv[i].set(w.dir[0] / l, w.dir[1] / l, Math.max(0.5, w.len), Math.max(0, w.amp));
+      misc[i].set(Math.max(0, w.spd), Math.max(0, w.steep));
     }
-    this.uniforms.uWaves.value = wv;
-    this.uniforms.uWaveMisc.value = misc;
+    wv.length = WAVE_COUNT;
+    misc.length = WAVE_COUNT;
+  }
+
+  /** Snapshot the calm-weather wave/colour baseline used by applyStorm(). */
+  _captureBase() {
+    const U = this.uniforms;
+    this.baseWaves = (this.waves || DEFAULT_WAVES).map((w) => ({
+      dir: w.dir.slice(), len: w.len, amp: w.amp, spd: w.spd, steep: w.steep
+    }));
+    this.baseWaveHeight = U.uWaveHeight.value;
+    this.baseWaveSpeed = U.uWaveSpeed.value;
+    this.baseFlowSpeed = U.uFlowSpeed.value;
+    this.baseFlowX = U.uFlowDirection.value.x;
+    this.baseFlowZ = U.uFlowDirection.value.y;
+    this.baseFoamThreshold = U.uFoamThreshold.value;
+    this.baseColors = {};
+    ['uShallowColor', 'uDeepColor', 'uSkyColor', 'uFoamColor', 'uSunColor'].forEach((name) => {
+      this.baseColors[name] = U[name].value.toArray().slice(0, 3);
+    });
+  }
+
+  /** Blend one calm wave layer toward the storm-wind sea state. */
+  _blendWave(i, s, windX, windZ, out) {
+    const base = (this.baseWaves && this.baseWaves[i]) || this.waves[i] || DEFAULT_WAVES[i];
+    let bx = base.dir[0], bz = base.dir[1];
+    const bl = Math.hypot(bx, bz) || 1;
+    bx /= bl; bz /= bl;
+    const mix = s * (i < 3 ? 0.78 : 0.55);
+    let dx = bx * (1 - mix) + windX * mix;
+    let dz = bz * (1 - mix) + windZ * mix;
+    const dl = Math.hypot(dx, dz) || 1;
+    out.dirX = dx / dl;
+    out.dirZ = dz / dl;
+    out.len = Math.max(1.2, base.len * (1 + s * (STORM_WAVE_LEN[i] - 1)));
+    out.amp = Math.max(0, base.amp * (1 + s * STORM_WAVE_AMP[i]));
+    out.spd = Math.max(0, base.spd * (1 + s * STORM_WAVE_SPD[i]));
+    out.steep = Math.min(0.82, base.steep * (1 + s * STORM_WAVE_STEEP[i]));
+    return out;
+  }
+
+  _waveHeightForStorm(s) {
+    const base = this.baseWaveHeight != null ? this.baseWaveHeight : this.uniforms.uWaveHeight.value;
+    return base + (STORM_WAVE_HEIGHT - base) * smooth01(s);
+  }
+
+  _stormColor(uniform, k) {
+    const base = this.baseColors && this.baseColors[uniform];
+    if (!base) return;
+    const target = STORM_COLORS[uniform];
+    const dst = this.uniforms[uniform].value;
+    dst.set(
+      base[0] + (target[0] - base[0]) * k,
+      base[1] + (target[1] - base[1]) * k,
+      base[2] + (target[2] - base[2]) * k,
+      1
+    );
+  }
+
+  /**
+   * Drive the whole water sheet from a 0..1 storm intensity and a wind
+   * direction. The shader uniforms and the CPU getWave*() queries read the
+   * same wave table, height scale and shoaling profile.
+   */
+  applyStorm(stormIntensity, windDirection, options) {
+    const U = this.uniforms;
+    const s = clamp01(stormIntensity);
+    options = options || {};
+    let wx = windDirection ? Number(windDirection[0]) : this.stormWindX;
+    let wz = windDirection ? Number(windDirection[1]) : this.stormWindZ;
+    if (!isFinite(wx) || !isFinite(wz) || (wx === 0 && wz === 0)) { wx = 0.82; wz = 0.57; }
+    const wl = Math.hypot(wx, wz) || 1;
+    wx /= wl; wz /= wl;
+    this.stormIntensity = s;
+    this.stormWindX = wx;
+    this.stormWindZ = wz;
+    if (!this.baseWaves) this._captureBase();
+    if (!this.waves) this.waves = [];
+    const tmp = { dirX: 0, dirZ: 0, len: 0, amp: 0, spd: 0, steep: 0 };
+    for (let i = 0; i < WAVE_COUNT; i++) {
+      this._blendWave(i, s, wx, wz, tmp);
+      const w = this.waves[i] || (this.waves[i] = { dir: [1, 0], len: 1, amp: 0, spd: 1, steep: 0 });
+      w.dir[0] = tmp.dirX; w.dir[1] = tmp.dirZ;
+      w.len = tmp.len; w.amp = tmp.amp; w.spd = tmp.spd; w.steep = tmp.steep;
+    }
+    this._writeWaveUniforms();
+    const eased = smooth01(s);
+    U.uWaveHeight.value = this._waveHeightForStorm(s);
+    U.uWaveSpeed.value = (this.baseWaveSpeed || 1) * (1 + s * 0.15);
+    U.uFlowSpeed.value = (this.baseFlowSpeed || 1) * (1 + s * 1.2);
+    const bx = this.baseFlowX == null ? wx : this.baseFlowX;
+    const bz = this.baseFlowZ == null ? wz : this.baseFlowZ;
+    const fm = smooth01(s * 1.3);
+    U.uFlowDirection.value.set(bx + (wx - bx) * fm, bz + (wz - bz) * fm);
+    U.uFoamThreshold.value = (this.baseFoamThreshold == null ? 0.55 : this.baseFoamThreshold) * (1 - eased) + 0.18 * eased;
+    U.uStorm.value = s;
+    U.uSurf.value = smooth01((s - 0.18) / 0.82);
+    const colorMix = smooth01((s - 0.08) / 0.92) * 0.88;
+    this._stormColor('uShallowColor', colorMix);
+    this._stormColor('uDeepColor', colorMix);
+    this._stormColor('uSkyColor', colorMix);
+    this._stormColor('uFoamColor', colorMix * 0.75);
+    this._stormColor('uSunColor', colorMix);
+    return this;
   }
 
   /** Switch to a named preset ('OPEN_OCEAN' | 'CALM_HARBOR' | 'RIVER_CURRENT'). */
@@ -698,6 +898,8 @@ export class PSXWater {
     this._setColor('uFoamColor', src.foamColor);
     this._setColor('uSunColor', src.sunColor);
     this.presetName = name;
+    this._captureBase();
+    if (this.stormIntensity > 0.001) this.applyStorm(this.stormIntensity, [this.stormWindX, this.stormWindZ]);
     return this;
   }
 
@@ -867,30 +1069,62 @@ export class PSXWater {
     return { height: h, calm: c };
   }
 
-  /** CPU wave displacement (relative to sea level) at (x, z) and time t. */
-  getWaveOffsetAt(x, z, time) {
-    const t = (time == null ? this.time : Number(time) || 0) * this.uniforms.uWaveSpeed.value;
+  /** CPU wave displacement (relative to sea level) at (x, z) and time t.
+   *  Optionally evaluate an arbitrary storm intensity/wind direction using
+   *  the exact same blend the shader uniforms receive. */
+  getWaveOffsetAt(x, z, time, stormIntensity, windX, windZ) {
+    const s = stormIntensity == null ? this.stormIntensity || 0 : clamp01(stormIntensity);
+    let wx = windX, wz = windZ;
+    if (wx == null || wz == null) { wx = this.stormWindX; wz = this.stormWindZ; }
+    const wl = Math.hypot(wx, wz) || 1;
+    wx /= wl; wz /= wl;
+    const waveSpeed = (this.baseWaveSpeed || this.uniforms.uWaveSpeed.value) * (1 + s * 0.15);
+    const t = (time == null ? this.time : Number(time) || 0) * waveSpeed;
     const f = this._sampleField(x, z);
     const att = f ? f.calm : 1;
-    const heightScale = this.uniforms.uWaveHeight.value * att;
-    const waves = this.uniforms.uWaves.value;
-    const misc = this.uniforms.uWaveMisc.value;
+    let shoal = 0;
+    if (f) {
+      const depth = Math.max(0, this.seaLevel - f.height);
+      shoal = (1 - smoothstep(0.25, 8.0, depth)) * s;
+    }
+    const heightScale = this._waveHeightForStorm(s) * att;
+    const tmp = WAVE_TMP;
     let y = 0;
-    for (let i = 0; i < waves.length; i++) {
-      const w = waves[i], m = misc[i];
-      const k = 6.2831853 / w.z;
-      const phase = k * (w.x * x + w.y * z) - k * m.x * t + i * 1.7;
-      y += w.w * heightScale * Math.sin(phase);
+    for (let i = 0; i < WAVE_COUNT; i++) {
+      this._blendWave(i, s, wx, wz, tmp);
+      const k = 6.2831853 / tmp.len;
+      const phase = k * (tmp.dirX * x + tmp.dirZ * z) - k * tmp.spd * t + i * 1.7;
+      y += tmp.amp * heightScale * (1 + shoal * 0.85) * Math.sin(phase);
     }
     return y;
   }
 
   /**
    * World-space water surface height at (x, z) and time t, matching the
-   * vertex shader (including the baked calm/attenuation map when present).
+   * vertex shader (including the baked calm/attenuation map and storm
+   * shoaling when present).
    */
-  getWaterHeightAt(x, z, time) {
-    return this.seaLevel + this.getWaveOffsetAt(x, z, time);
+  getWaterHeightAt(x, z, time, stormIntensity, windX, windZ) {
+    return this.seaLevel + this.getWaveOffsetAt(x, z, time, stormIntensity, windX, windZ);
+  }
+
+  /** Alias matching the public storm-system vocabulary. */
+  getWaveHeightAt(x, z, time, stormIntensity, windX, windZ) {
+    return this.getWaterHeightAt(x, z, time, stormIntensity, windX, windZ);
+  }
+
+  /** Surface normal from finite differences of the same height function. */
+  getWaveNormalAt(x, z, time, stormIntensity, out) {
+    const e = 0.75;
+    const hL = this.getWaveOffsetAt(x - e, z, time, stormIntensity);
+    const hR = this.getWaveOffsetAt(x + e, z, time, stormIntensity);
+    const hD = this.getWaveOffsetAt(x, z - e, time, stormIntensity);
+    const hU = this.getWaveOffsetAt(x, z + e, time, stormIntensity);
+    const nx = -(hR - hL) / (2 * e);
+    const nz = -(hU - hD) / (2 * e);
+    const len = Math.sqrt(nx * nx + 1 + nz * nz) || 1;
+    if (out && out.set) { out.set(nx / len, 1 / len, nz / len); return out; }
+    return { x: nx / len, y: 1 / len, z: nz / len };
   }
 
   dispose() {

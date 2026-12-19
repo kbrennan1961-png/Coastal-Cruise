@@ -166,6 +166,11 @@
     },
 
     setWeather(name) {
+      if (CC.StormSystem && CC.StormSystem.ready) {
+        CC.StormSystem.setWeatherPreset(name);
+        this.weather = (CC.StormSystem.weatherName) || name;
+        return;
+      }
       if (!['clear', 'cloudy', 'rain'].includes(name)) return;
       this.weather = name;
       this.rainTarget = name === 'rain' ? 0.8 : name === 'cloudy' ? 0.12 : 0;
@@ -214,31 +219,46 @@
       this.timeOfDay = (this.timeOfDay + dt / this.dayLength) % 1;
 
       const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
+      const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
 
-      // Weather changes on its own every minute or so.
-      this.weatherTimer -= dt;
-      if (this.weatherTimer <= 0) {
-        const next = this.weather === 'clear' ? (Math.random() < 0.75 ? 'cloudy' : 'clear') :
-          this.weather === 'cloudy' ? (Math.random() < 0.55 ? 'rain' : 'clear') :
-            (Math.random() < 0.7 ? 'cloudy' : 'clear');
-        this.setWeather(next);
+      // Weather changes on its own every minute or so. When PSXStormSystem is
+      // loaded it owns the intensity clock and this legacy timer stands down.
+      if (!storm) {
+        this.weatherTimer -= dt;
+        if (this.weatherTimer <= 0) {
+          const next = this.weather === 'clear' ? (Math.random() < 0.75 ? 'cloudy' : 'clear') :
+            this.weather === 'cloudy' ? (Math.random() < 0.55 ? 'rain' : 'clear') :
+              (Math.random() < 0.7 ? 'cloudy' : 'clear');
+          this.setWeather(next);
+        }
+        this.rain = U.damp(this.rain, this.rainTarget, 0.5, dt);
+        if (this.rain > 0.25 && Math.random() < dt * 0.11) {
+          this.flash = 1;
+          this.strikeBolt(px, pz);
+          if (CC.Audio && CC.Audio.thunder) CC.Audio.thunder();
+        }
+        this.flash = Math.max(0, this.flash - dt * 2.6);
+      } else {
+        this.rain = storm.rain;
+        this.rainTarget = storm.rain;
+        this.weather = storm.weatherName;
+        this.flash = storm.flash;
       }
-      this.rain = U.damp(this.rain, this.rainTarget, 0.5, dt);
-      if (this.rain > 0.25 && Math.random() < dt * 0.11) {
-        this.flash = 1;
-        this.strikeBolt(px, pz);
-        if (CC.Audio && CC.Audio.thunder) CC.Audio.thunder();
-      }
-      this.flash = Math.max(0, this.flash - dt * 2.6);
 
-      // Wind ramps up with the rain and slowly veers around the compass.
-      const windTarget = this.rain > 0.05
-        ? 0.45 + this.rain * 0.7 + Math.sin(time * 0.63) * 0.16
-        : 0.05;
-      this.wind = U.damp(this.wind, Math.max(0, windTarget), 0.7, dt);
-      const windAngle = Math.sin(time * 0.19) * 0.7 + Math.sin(time * 0.071) * 0.5;
-      this.windX = Math.cos(windAngle) * this.wind;
-      this.windZ = Math.sin(windAngle) * this.wind;
+      // Wind ramps up with the storm and slowly veers around the compass.
+      if (storm) {
+        this.wind = storm.windNorm;
+        this.windX = storm.windDirX;
+        this.windZ = storm.windDirZ;
+      } else {
+        const windTarget = this.rain > 0.05
+          ? 0.45 + this.rain * 0.7 + Math.sin(time * 0.63) * 0.16
+          : 0.05;
+        this.wind = U.damp(this.wind, Math.max(0, windTarget), 0.7, dt);
+        const windAngle = Math.sin(time * 0.19) * 0.7 + Math.sin(time * 0.071) * 0.5;
+        this.windX = Math.cos(windAngle) * this.wind;
+        this.windZ = Math.sin(windAngle) * this.wind;
+      }
       if (CC.Audio && CC.Audio.setWind) CC.Audio.setWind(this.wind);
 
       const tod = this.timeOfDay;
@@ -248,10 +268,18 @@
       const f = U.clamp((tod - a.t) / (b.t - a.t), 0, 1);
       const sky = lerpColor(a.sky, b.sky, f);
       const fogCol = lerpColor(a.fog, b.fog, f);
-      const dim = 1 - this.rain * 0.32 + this.flash * 0.5;
+      const stormAmt = storm ? U.clamp(storm.intensity, 0, 1) : 0;
+      const dim = 1 - this.rain * 0.32 - stormAmt * 0.16 + this.flash * 0.5;
+      // Bruised slate/navy push as the nor'easter builds.
+      const stormSky = [0.055, 0.08, 0.12], stormFog = [0.13, 0.16, 0.20];
+      const stormMix = stormAmt * 0.72;
+      for (let ci = 0; ci < 3; ci++) {
+        sky[ci] = U.lerp(sky[ci], stormSky[ci], stormMix);
+        fogCol[ci] = U.lerp(fogCol[ci], stormFog[ci], stormMix);
+      }
       this.sky.setRGB(sky[0] * dim, sky[1] * dim, sky[2] * dim);
       this.fog.color.setRGB(fogCol[0] * dim, fogCol[1] * dim, fogCol[2] * dim);
-      this.hemi.intensity = U.lerp(a.hemi, b.hemi, f) * (1 - this.rain * 0.25) + this.flash * 0.5;
+      this.hemi.intensity = U.lerp(a.hemi, b.hemi, f) * (1 - this.rain * 0.25 - stormAmt * 0.18) + this.flash * 0.5;
 
       // Sun and moon travel in opposite arcs around the town.
       const angle = (tod - 0.25) * Math.PI * 2;
@@ -260,7 +288,7 @@
       this.sun.position.set(px + sunWx, py + Math.max(20, sunWy), pz + sunWz);
       this.sun.target.position.set(px, py, pz);
       this.sun.target.updateMatrixWorld();
-      this.sun.intensity = U.lerp(a.sun, b.sun, f) * (1 - this.rain * 0.55);
+      this.sun.intensity = U.lerp(a.sun, b.sun, f) * (1 - this.rain * 0.55 - stormAmt * 0.22);
 
       this.night = U.clamp((-sunY - 0.02) / 0.35, 0, 1);
       const mx = px - Math.cos(angle) * 210, my = py - sunY * 210, mz = pz - 50;
@@ -271,12 +299,18 @@
       // Drive the PSX sky dome / cloud system and keep the scene fog locked to
       // the sky's horizon colour so distant clouds blend seamlessly.
       if (this.cloudSystem && this.cloudSystem.ready) {
-        const covTarget = this.weather === 'rain' ? 0.96 : this.weather === 'cloudy' ? 0.72 : 0.46;
-        this.cloudCoverage = U.damp(this.cloudCoverage, covTarget, 0.38, dt);
-        const cloudWind = 3.5 + this.wind * 11 + this.rain * 2.5;
+        const covTarget = storm
+          ? storm.cloudCoverage
+          : this.weather === 'rain' ? 0.96 : this.weather === 'cloudy' ? 0.72 : 0.46;
+        this.cloudCoverage = U.damp(this.cloudCoverage, covTarget, storm ? 0.9 : 0.38, dt);
+        const cloudWind = storm
+          ? 4 + storm.windSpeed * 0.95
+          : 3.5 + this.wind * 11 + this.rain * 2.5;
         const cs = this.cloudSystem;
         cs.setTimeOfDay(tod);
-        cs.setWeather(this.cloudCoverage, cloudWind);
+        cs.setWeather(this.cloudCoverage, cloudWind,
+          storm ? storm.windDirX : undefined,
+          storm ? storm.windDirZ : undefined);
         const cam = (CC.Game && CC.Game.camera) || null;
         cs.update(dt, cam, this._sunDir);
         if (this.fog) this.fog.color.copy(cs.horizonColor);
@@ -289,10 +323,11 @@
         this.boltGlowMat.opacity = U.clamp(this.flash * 0.5, 0, 1);
       }
 
-      this.rainField.position.set(px, py, pz);
-      this.rainField.visible = this.rain > 0.02;
-      this.rainMat.opacity = this.rain * 0.72;
+      // PSXStormSystem draws its own denser, camera-local wind-driven rain.
+      this.rainField.visible = !storm && this.rain > 0.02;
       if (this.rainField.visible) {
+        this.rainField.position.set(px, py, pz);
+        this.rainMat.opacity = this.rain * 0.72;
         const fall = (42 + this.rain * 28) * dt;
         const blow = (15 + this.rain * 18) * dt;
         for (let i = 0; i < this.rainDrops.length; i++) {

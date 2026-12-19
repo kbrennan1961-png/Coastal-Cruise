@@ -1080,7 +1080,7 @@
   //     of sinking with the seabed
   //   - 16 m deck clears commercial marine traffic (container ships are
   //     ~8.8 m air draft, tankers ~5.9 m) with a wide margin
-  //   - width matches the road it joins (Editor Road 2, 12 m)
+  //   - width matches the road it joins (NC 12, 12 m)
   //   - pylons stand at explicit along-fractions that keep the channel clear
   CC.extraBridgeSpans = [{
     roadName: 'HARBOR BRIDGE ROAD',

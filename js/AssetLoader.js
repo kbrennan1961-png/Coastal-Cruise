@@ -407,28 +407,63 @@
 
   /* Tree, bush and flower models are queued during world generation, then
      flushed as one InstancedMesh per model to keep the draw call count low. */
-  // Shared wind clock for instanced vegetation: one uniform, updated once a
-  // frame, sways every grass/tree card in the vertex shader.
+  // Shared wind state for every swaying plant material. One clock, one wind
+  // direction and one storm-driven amplitude: world.js advances the clock,
+  // PSXStormSystem.update() writes the direction/amp every frame, and the
+  // vertex shader bend below reads them so trees, bushes and crowns lean and
+  // race downwind as the nor'easter builds.
   const windTime = { value: 0 };
   CC.WindTime = windTime;
+  const windDirU = { value: new THREE.Vector2(0.82, 0.57) };
+  const windAmpU = { value: 0 };
+  CC.VegetationWind = {
+    dirX: 0.82, dirZ: 0.57,  // unit wind direction (world XZ), kept for debugging
+    amp: 0,                  // 0 = gentle idle sway only, 1 = full gale lean
+    dirUniform: windDirU,
+    ampUniform: windAmpU
+  };
   function windify(material) {
     if (!material || material.userData.wind) return material;
     material.userData.wind = true;
     material.onBeforeCompile = function (shader) {
       shader.uniforms.uWindTime = windTime;
-      shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        ['#include <begin_vertex>',
-          '#ifdef USE_INSTANCING',
-          '  float windH = max(0.0, position.y);',
-          '  float windP = uWindTime * 1.7 + instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17;',
-          '  transformed.x += sin(windP) * 0.05 * windH;',
-          '  transformed.z += cos(windP * 0.8) * 0.035 * windH;',
-          '#endif'].join('\n'));
+      shader.uniforms.uWindDir = windDirU;
+      shader.uniforms.uWindAmp = windAmpU;
+      shader.vertexShader =
+        'uniform float uWindTime;\nuniform vec2 uWindDir;\nuniform float uWindAmp;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          ['#include <begin_vertex>',
+            '#ifdef USE_INSTANCING',
+            '  float windH = max(0.0, position.y);',
+            '  float windP = uWindTime * 1.7 + instanceMatrix[3].x * 0.21 + instanceMatrix[3].z * 0.17;',
+            '#else',
+            // Merged static-batch trees hold world-space vertices with an
+            // identity matrix; smaller groups keep their own placement. Sample
+            // the world position for the height weight and phase, then rotate
+            // the lean back into object space so both cases bend correctly.
+            '  vec4 windWorldPos = modelMatrix * vec4(position, 1.0);',
+            '  float windH = clamp(windWorldPos.y * 0.16, 0.0, 1.35);',
+            '  float windP = uWindTime * 1.7 + windWorldPos.x * 0.21 + windWorldPos.z * 0.17;',
+            '#endif',
+            '  float windFlutter = 0.70 + 0.30 * sin(windP * 2.35 + windH * 1.3);',
+            '  vec2 windLean = uWindDir * (uWindAmp * 0.30 * windFlutter)',
+            '    + vec2(sin(windP) * 0.05, cos(windP * 0.8) * 0.035);',
+            '#ifdef USE_INSTANCING',
+            '  transformed.xz += windLean * windH;',
+            '#else',
+            '  float windCos = modelMatrix[0].x;',
+            '  float windSin = modelMatrix[2].x;',
+            '  float windScale = max(0.0001, length(modelMatrix[0].xyz));',
+            '  transformed.x += (windCos * windLean.x - windSin * windLean.y) / windScale * windH;',
+            '  transformed.z += (windSin * windLean.x + windCos * windLean.y) / windScale * windH;',
+            '#endif'].join('\n'));
     };
     material.customProgramCacheKey = function () { return 'wind'; };
     return material;
   }
+  // Shared by world.js and details.js so procedural trees sway with the storm.
+  CC.windifyMaterial = windify;
 
   const Vegetation = (CC.AssetVegetation = {
     queues: {},

@@ -320,7 +320,7 @@
   const SAMPLES = [0, 1, 2, 3].map(function () {
     return { x: 0, z: 0, waterY: 0, depth: 0 };
   });
-  const BUOY_RESULT = { submersion: 0, averageDepth: 0 };
+  const BUOY_RESULT = { submersion: 0, averageDepth: 0, slam: 0 };
 
   /* ---------- 4-corner pontoon buoyancy ----------
      object3D needs .position and optionally .rotation. physicsState supplies
@@ -340,6 +340,7 @@
     const t = Number(elapsedTime) || 0;
     const vel = s.velocity || (s.velocity = { x: 0, y: 0, z: 0 });
     const ang = s.angularVelocity || (s.angularVelocity = { x: 0, y: 0, z: 0 });
+    const prevVy = vel.y;
     const rot = object3D.rotation || { x: 0, y: 0, z: 0 };
     const yaw = s.yaw != null ? s.yaw : (rot.y || 0);
     const halfL = Math.max(0.2, Number(s.halfLength) || 2);
@@ -368,15 +369,19 @@
     const maxDepth = Math.max(0.2, Number(s.maxDepth) || 2);
     const submerged = Math.max(0, Math.min(1, avgDepth / maxDepth));
 
-    // Upward spring force proportional to depth; gravity only acts while any
-    // part of the body is actually in the water.
+    // Upward spring force proportional to depth; gravity acts whether the
+    // hull is in the water or flying between crests (otherwise a storm launch
+    // would let a boat climb forever).
     const stiffness = Number(s.stiffness) || 16;
     const buoyancyFactor = s.buoyancyFactor == null ? 1.6 : s.buoyancyFactor;
     const gravity = s.gravity == null ? 9.8 : s.gravity;
     if (submerged > 0.01) {
       vel.y += (Math.max(0, avgDepth) * stiffness * buoyancyFactor - gravity) * dt;
       vel.y -= vel.y * (Number(s.verticalDamping) || 4.2) * submerged * dt;
+    } else {
+      vel.y -= gravity * dt;
     }
+    vel.y = Math.max(-14, Math.min(14, vel.y));
 
     // Torque from the height difference across the front/back and left/right
     // pontoons. Sign convention matches Three.js X pitch / Z roll.
@@ -413,6 +418,7 @@
     }
     BUOY_RESULT.submersion = submerged;
     BUOY_RESULT.averageDepth = avgDepth;
+    BUOY_RESULT.slam = (submerged > 0.04 && prevVy < -1.8) ? -prevVy : 0;
     return BUOY_RESULT;
   }
 
