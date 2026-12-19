@@ -2334,6 +2334,12 @@
     add('terrain', function () { buildTerrain(scene); });
     add('roads', function () { buildRoads(scene); });
     add('bridges', function () { buildBridges(scene); });
+    if (CC.prepareLighthouseComplex) {
+      add('lighthousePrepare', function () {
+        try { CC.prepareLighthouseComplex(); }
+        catch (err) { if (window.console) console.warn('[Lighthouse] prepare failed:', err); }
+      });
+    }
     if (World.imageMode) {
       add('landmarks', function () { buildLandmarks(scene); });
       add('buildings', function () { buildImageBuildings(scene); });
@@ -2367,6 +2373,12 @@
       }
     } else if (CC.NortheastExpansion && CC.NortheastExpansion.build) {
       add('northeast', function () { CC.NortheastExpansion.build(scene); });
+    }
+    if (CC.buildLighthouseComplex) {
+      add('lighthouse', function () {
+        try { CC.buildLighthouseComplex(scene); }
+        catch (err) { if (window.console) console.warn('[Lighthouse] build failed:', err); }
+      });
     }
     if (CC.AssetBuildings) add('assetBuildings', function () { CC.AssetBuildings.flush(scene); });
     if (CC.AssetVegetation) add('assetVegetation', function () { CC.AssetVegetation.flush(scene); });

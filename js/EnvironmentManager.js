@@ -174,6 +174,7 @@
     if (inReservedZone(x, z, radius + 1)) return false;
     if (CC.pointInPaved && CC.pointInPaved(x, z, radius + 0.4)) return false;
     if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, radius + 0.4)) return false;
+    if (CC.isLighthouseClearZone && CC.isLighthouseClearZone(x, z, radius + 0.4)) return false;
     if (CC.nearNatureTrail && CC.nearNatureTrail(x, z, radius + 3)) return false;
     if (CC.nearChapelDriveway && CC.nearChapelDriveway(x, z)) return false;
     const gap = CC.roadClearance ? CC.roadClearance(x, z, radius) : 99;
@@ -186,6 +187,7 @@
     // Parking lots and painted aprons are not yards: keep street palms out.
     if (CC.pointInPaved && CC.pointInPaved(x, z, radius + 0.6)) return false;
     if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, radius + 0.6)) return false;
+    if (CC.isLighthouseClearZone && CC.isLighthouseClearZone(x, z, radius + 0.6)) return false;
     if (CC.nearNatureTrail && CC.nearNatureTrail(x, z, radius + 3)) return false;
     if (CC.nearChapelDriveway && CC.nearChapelDriveway(x, z)) return false;
     const gap = CC.roadClearance ? CC.roadClearance(x, z, radius) : 99;

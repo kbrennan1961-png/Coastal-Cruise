@@ -2383,6 +2383,7 @@
     if (CC.createLukoilBillboard) {
       Game.lukoilBillboard = CC.createLukoilBillboard(scene, CC.World.obstacles);
     }
+    Game.lighthouseComplex = CC.LighthouseComplex || null;
 
     // Spawn on the main road (the longest one on a traced picture map).
     // Standalone blank maps have no roads, so fall back to the map centre.
@@ -4517,6 +4518,10 @@
       }
       if (Game.lukoilBillboard && Game.lukoilBillboard.setNightMode) {
         Game.lukoilBillboard.setNightMode(CC.Weather.night > 0.45);
+      }
+      if (CC.LighthouseComplex) {
+        CC.LighthouseComplex.setNightMode(CC.Weather.night > 0.45, true);
+        CC.LighthouseComplex.update(dt);
       }
       const q = Game.detailQuality || 1;
       if (CC.StaticBatcher && CC.StaticBatcher.update) {
