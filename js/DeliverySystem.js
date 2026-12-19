@@ -226,10 +226,13 @@
       this.active = null;
       this.deliveryDwell = 0;
       if (CC.Game && CC.Game.clearWaypoint) CC.Game.clearWaypoint(true);
+      // Classic GTA III "mission passed" banner + chime, payout stacked below.
+      const showBanner = CC.showGTA3Banner || (CC.Game && CC.Game.showGTA3Banner);
+      if (showBanner) showBanner('DELIVERY PASSED!', '+$' + order.payout);
       if (CC.Game && CC.Game.showMessage) {
         const cash = CC.CrimeSystem ? CC.CrimeSystem.money : this.earnings;
         CC.Game.showMessage('Delivered to ' + order.address.label + ' — +$' +
-          order.payout + ' · cash $' + cash, 4);
+          order.payout + ' · cash $' + cash, 3.2);
       }
     },
 

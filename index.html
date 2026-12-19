@@ -5,15 +5,53 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Coastal Cruise — The Harbor</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=6" />
+  <link rel="stylesheet" href="gta3-ui.css?v=2" />
 </head>
 <body>
+  <!-- Shared paint servers for the stacked GTA III-style title emblem (splash + pause menu) -->
+  <svg class="gta3LogoDefs" aria-hidden="true" focusable="false" width="0" height="0">
+    <defs>
+      <linearGradient id="g3Metal" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff" />
+        <stop offset="0.5" stop-color="#eaf6ff" />
+        <stop offset="0.52" stop-color="#9dcbe9" />
+        <stop offset="0.78" stop-color="#cfeafc" />
+        <stop offset="1" stop-color="#ffffff" />
+      </linearGradient>
+      <linearGradient id="g3Badge" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#86ccf4" />
+        <stop offset="0.5" stop-color="#58b4e8" />
+        <stop offset="1" stop-color="#2b73a6" />
+      </linearGradient>
+      <filter id="g3LogoShadow" x="-15%" y="-15%" width="130%" height="150%">
+        <feDropShadow dx="0" dy="9" stdDeviation="0" flood-color="#000000" flood-opacity="0.9" />
+        <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#58b4e8" flood-opacity="0.55" />
+      </filter>
+    </defs>
+  </svg>
   <div id="game"></div>
   <div id="loading" class="loading">Loading map…</div>
   <video id="loadingVideo" class="loadingVideo hidden" playsinline preload="auto" muted autoplay></video>
   <audio id="loadingAudio" preload="auto"></audio>
 
   <div id="splash" class="splash splashLoading" style="background: url('media/beacon.jpg') center/cover no-repeat;">
+    <div class="splashLogo" aria-label="Coastal Cruise III title">
+      <svg viewBox="0 0 640 372" role="img" aria-hidden="true">
+        <g font-family="Anton, Impact, 'Arial Narrow', 'Arial Black', sans-serif" text-anchor="middle" font-weight="400" filter="url(#g3LogoShadow)">
+          <text x="320" y="112" font-size="142" textLength="524" lengthAdjust="spacingAndGlyphs" fill="url(#g3Metal)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">COASTAL</text>
+          <text x="320" y="226" font-size="142" textLength="524" lengthAdjust="spacingAndGlyphs" fill="url(#g3Metal)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">CRUISE</text>
+          <g transform="translate(320 316)">
+            <path d="M-122 -34 H122 L106 38 H-106 Z" fill="url(#g3Badge)" stroke="#000000" stroke-width="9" stroke-linejoin="miter" />
+            <path d="M-106 -22 H106 L94 26 H-94 Z" fill="#06111d" stroke="#a8dcff" stroke-width="3" />
+            <text x="0" y="19" font-size="52" textLength="104" lengthAdjust="spacingAndGlyphs" fill="#ffffff" stroke="#000000" stroke-width="8" stroke-linejoin="round" paint-order="stroke fill">III</text>
+          </g>
+        </g>
+      </svg>
+    </div>
     <span id="splashStatus" class="splashStatus"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">loading</span></span>
     <div id="splashProgress" class="splashProgress" role="progressbar" aria-label="Loading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="splashProgressFill" class="splashProgressFill"></i></div>
     <div id="splashStartArea" class="splashStartArea hidden" style="display: none; position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); align-items: center; gap: 18px;">
@@ -143,13 +181,46 @@
       <canvas id="gauge" width="150" height="150"></canvas>
     </div>
 
-    <div id="playerCoords" class="panel">X 0 · Z 0</div>
-
-    <div id="minimapWrap" class="panel">
-      <div class="panelHead">MAP <span class="dim">M to enlarge</span></div>
-      <canvas id="minimap" width="200" height="200"></canvas>
-      <div id="navInfo" class="navInfo hidden"></div>
+    <!-- GTA III top-right cluster: item box, 24h clock, cash, health/armor, wanted stars -->
+    <div id="gta3Cluster" class="gta3Cluster">
+      <div id="gta3ItemBox" class="gta3ItemBox" aria-label="Current vehicle">
+        <span id="gta3ItemIcon" class="gta3ItemIcon"></span>
+        <span id="gta3ItemLabel" class="gta3ItemLabel">ON FOOT</span>
+      </div>
+      <div id="gameClock" class="gameClock">08:09</div>
+      <div id="moneyHud" class="moneyHud"></div>
+      <div class="gta3Vitals">
+        <span id="gta3Health" class="gta3Health" title="Health"><span class="gta3Heart">♥</span> <span id="gta3HealthVal">100</span></span>
+        <span id="gta3Armor" class="gta3Armor" title="Armor"><svg class="gta3Shield" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L20 5 V11 C20 16.4 16.7 20.3 12 22 C7.3 20.3 4 16.4 4 11 V5 Z" fill="currentColor"/></svg><span id="gta3ArmorVal">100</span></span>
+      </div>
+      <div id="wantedBadge" class="wantedBadge"></div>
     </div>
+
+    <!-- Bottom-left circular radar: cyan ring, rotating N, blips, waypoint + meta -->
+    <div id="minimapWrap" class="panel">
+      <canvas id="minimap" width="200" height="200"></canvas>
+      <div id="gta3Stamina" class="gta3Stamina"><i id="gta3StaminaFill"></i></div>
+      <div id="navInfo" class="navInfo hidden"></div>
+      <div id="gta3Meta" class="gta3Meta">
+        <span id="worldStatus" class="worldStatus">☀ 08:09 • CLEAR</span>
+        <span id="fpsHud" class="fpsHud">— FPS</span>
+        <span id="padStatus" class="padStatus">GAMEPAD: connect a controller</span>
+      </div>
+    </div>
+
+    <!-- Lower-right: live coordinates + mode-aware vehicle telemetry -->
+    <div id="gta3Readout">
+      <div id="gta3Telemetry" class="gta3Telemetry hidden"></div>
+      <div id="playerCoords" class="gta3Coords"><span class="k">X:</span> <span class="n">000.00</span>&nbsp;&nbsp;<span class="k">Y:</span> <span class="n">00.00</span>&nbsp;&nbsp;<span class="k">Z:</span> <span class="n">000.00</span></div>
+    </div>
+    <div id="gta3Popup" class="gta3Popup" aria-live="polite"></div>
+
+    <!-- PULL UP — TERRAIN low-altitude warning -->
+    <div id="gta3PullUp" class="gta3PullUp" role="alert">
+      <div class="gta3PullUpMain">PULL UP <span>—</span> TERRAIN</div>
+      <div class="gta3PullUpSub">ALT <b id="gta3PullUpAlt">0000 FT</b> · LOW ALTITUDE</div>
+    </div>
+    <div id="gta3Vignette" class="gta3Vignette"></div>
 
     <div id="help" class="panel hidden">
       <div class="panelHead">CONTROLS <span class="dim">H to close</span></div>
@@ -246,12 +317,6 @@
       <button id="settingsBtn" class="iconBtn" type="button" data-label="Settings" aria-label="Settings"><img class="iconSprite settingsSprite" src="assets/ui/settings.png" alt="" /></button>
       <button id="vehiclesBtn" class="iconBtn" type="button" data-label="Vehicles" aria-label="Vehicles"><img class="iconSprite" src="assets/ui/car.svg" alt="" /></button>
     </div>
-    <div id="worldStatus" class="worldStatus">☀ 08:09 • CLEAR</div>
-    <div id="padStatus" class="padStatus">GAMEPAD: connect a controller</div>
-    <div id="moneyHud" class="moneyHud"></div>
-    <div id="gameClock" class="gameClock">08:09</div>
-    <div id="fpsHud" class="fpsHud">— FPS</div>
-    <div id="wantedBadge" class="wantedBadge"></div>
     <div id="safeHouseOverlay" class="safeHouseOverlay">
       <div class="safeTitle">SAFE HOUSE</div>
       <div class="safeSub"><b id="safeHouseName">SAFE HOUSE</b> — you're off the street</div>
@@ -269,6 +334,36 @@
     <div id="stationBanner" class="stationBanner" aria-live="polite"></div>
     <div id="toast"></div>
     <div id="hint">Click, press a key or press a gamepad button to enable audio</div>
+  </div>
+
+  <!-- GTA III sharp-cornered pause menu (Esc / P) -->
+  <div id="pauseMenu" class="pauseMenu hidden" role="dialog" aria-modal="true" aria-label="Pause menu">
+    <div class="pauseCard">
+      <div class="pauseTop">
+        <div class="pauseTopTitle">COASTAL CRUISE <span>III</span> — PAUSE MENU</div>
+        <div class="pauseTopSub">ESC / P — RESUME</div>
+      </div>
+      <div class="pauseBody">
+        <div class="pauseLeft">
+          <div class="pauseLogo" aria-hidden="true">
+            <svg viewBox="0 0 640 372">
+              <g font-family="Anton, Impact, 'Arial Narrow', 'Arial Black', sans-serif" text-anchor="middle" font-weight="400" filter="url(#g3LogoShadow)">
+                <text x="320" y="112" font-size="142" textLength="524" lengthAdjust="spacingAndGlyphs" fill="url(#g3Metal)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">COASTAL</text>
+                <text x="320" y="226" font-size="142" textLength="524" lengthAdjust="spacingAndGlyphs" fill="url(#g3Metal)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">CRUISE</text>
+                <g transform="translate(320 316)">
+                  <path d="M-122 -34 H122 L106 38 H-106 Z" fill="url(#g3Badge)" stroke="#000000" stroke-width="9" stroke-linejoin="miter" />
+                  <path d="M-106 -22 H106 L94 26 H-94 Z" fill="#06111d" stroke="#a8dcff" stroke-width="3" />
+                  <text x="0" y="19" font-size="52" textLength="104" lengthAdjust="spacingAndGlyphs" fill="#ffffff" stroke="#000000" stroke-width="8" stroke-linejoin="round" paint-order="stroke fill">III</text>
+                </g>
+              </g>
+            </svg>
+          </div>
+          <nav id="pauseNav" class="pauseNav" aria-label="Pause sections"></nav>
+        </div>
+        <div id="pausePane" class="pausePane"></div>
+      </div>
+      <div class="pauseFoot">↑ ↓ NAVIGATE &nbsp;·&nbsp; ENTER SELECT &nbsp;·&nbsp; ESC RESUME &nbsp;·&nbsp; P PAUSE</div>
+    </div>
   </div>
 
   <div id="mapOverlay" class="mapOverlay hidden">
@@ -333,7 +428,7 @@
   <script src="js/TeenGangSystem.js?v=1"></script>
   <script src="js/InteriorSystem.js"></script>
   <script src="js/CrimeSystem.js?v=6"></script>
-  <script src="js/DeliverySystem.js?v=2"></script>
+  <script src="js/DeliverySystem.js?v=3"></script>
   <script src="js/radiodata.js"></script>
   <script src="js/gamepad.js"></script>
   <script src="js/weather.js?v=7"></script>
@@ -343,7 +438,8 @@
   <script src="js/LukoilBillboardTextures.js?v=1"></script>
   <script src="js/LukoilBillboard.js?v=1"></script>
   <script src="createLighthouseComplex.js?v=2"></script>
-  <script src="js/game.js?v=17"></script>
+  <script src="js/GTA3UI.js?v=2"></script>
+  <script src="js/game.js?v=19"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

@@ -762,6 +762,8 @@
     routeDistance: 0,
     routeTimer: 0,
     pendingFreeRoam: false, // legacy field; game always starts in free roam
+    paused: false,          // GTA III pause menu freezes the simulation
+    outcomeFx: null,        // WASTED slow-motion / camera-tilt state
   };
   CC.Game = Game;
 
@@ -809,7 +811,7 @@
     window.clearTimeout(Game.stationBannerTimer);
     Game.stationBannerTimer = window.setTimeout(function () {
       el.classList.remove('show');
-    }, 2300);
+    }, 2650);
   }
   Game.showStationBanner = showStationBanner;
 
@@ -825,15 +827,12 @@
   function bigMessage(text, kind, duration) {
     const el = $('bigMessage');
     if (!el) return;
-    if (kind === 'wasted' || kind === 'busted') {
-      // Arrest and death outcomes are full graphics, not the usual text card.
-      el.innerHTML = kind === 'busted'
-        ? '<img class="outcomeGraphic" src="assets/ui/arrested-emoji.webp" alt="">'
-        : '<img class="outcomeGraphic" src="assets/ui/skull-crossbones.jpeg" alt="">' +
-          '<span class="deathRip">RIP</span>';
-    } else {
-      el.textContent = text;
-    }
+    const UI = CC.GTA3UI;
+    // WASTED / BUSTED are classic GTA III typography banners, not image cards.
+    if (kind === 'wasted' && UI && UI.showWastedBanner) { UI.showWastedBanner(); return; }
+    if (kind === 'busted' && UI && UI.showBustedBanner) { UI.showBustedBanner(); return; }
+    if (UI && UI.clearVignette) UI.clearVignette();
+    el.textContent = text;
     el.className = 'bigMessage show ' + (kind || '');
     Game.bigMessageTimer = duration || 3.2;
   }
@@ -850,6 +849,13 @@
   }
 
   Game.showMessage = toast;
+  // Hooks shared with GTA3UI (pause menu sub-panes, popups, helpers).
+  Game.cycleWeather = cycleWeather;
+  Game.toggleSettings = toggleSettings;
+  Game.returnToMenu = returnToMenu;
+  Game.refreshWorldUI = updateWorldUI;
+  Game.refreshAudioUI = updateAudioUI;
+  Game.toggleFullMap = toggleFullMap;
 
   Game.resetCameraLook = function () {
     Game.lookYaw = 0;
@@ -1593,17 +1599,18 @@
     const el = $('wantedBadge');
     if (!el) return;
     const N = CC.NPCSystem;
-    const stars = Math.max(0, Math.min(5, N ? N.wantedStars || 0 : 0));
-    el.classList.toggle('show', stars > 0);
-    if (!stars) { if (el.innerHTML) el.textContent = ''; return; }
-    let html = '<span class="wantedStars" aria-label="Wanted level ' + stars + ' of 5">';
-    for (let i = 0; i < 5; i++) {
-      const filled = i < stars;
-      html += '<span class="wantedStar' + (filled ? ' filled' : '') + '">' +
-        (filled ? '★' : '☆') + '</span>';
+    const stars = Math.max(0, Math.min(6, N ? N.wantedStars || 0 : 0));
+    if (updateWantedHud._stars === stars) return;
+    updateWantedHud._stars = stars;
+    // GTA III keeps a 6-star row on screen: active stars glow amber-orange,
+    // inactive ones sit dark and translucent.
+    let html = '<span class="wantedStars" aria-label="Wanted level ' + stars + ' of 6">';
+    for (let i = 0; i < 6; i++) {
+      html += '<span class="wantedStar' + (i < stars ? ' filled' : '') + '">★</span>';
     }
     html += '</span>';
     if (el.innerHTML !== html) el.innerHTML = html;
+    el.classList.add('show');
   }
   Game.updateWantedHud = updateWantedHud;
 
@@ -1650,7 +1657,11 @@
       if (fade) fade.classList.remove('show');
     }
     if (Game.ride) { try { Game.ride.finish(); } catch (e) {} Game.ride = null; }
+    if (Game.outcomeFx) Game.outcomeFx = null;
+    if (CC.GTA3UI && CC.GTA3UI.reset) CC.GTA3UI.reset();
     toggleSettings(false);
+    const helpPanel = $('help');
+    if (helpPanel) helpPanel.classList.add('hidden');
     stopLoadingMedia();
     Game.started = false;
     Game.keys = {};
@@ -1677,7 +1688,19 @@
         if (CC.InteriorSystem && CC.InteriorSystem.current) { CC.InteriorSystem.leave(); return; }
         const settings = $('settings');
         if (settings && !settings.classList.contains('hidden')) { toggleSettings(false); return; }
+        const helpPanel = $('help');
+        if (helpPanel && !helpPanel.classList.contains('hidden')) { helpPanel.classList.add('hidden'); return; }
+        if (CC.GTA3UI && CC.GTA3UI.togglePause) { CC.GTA3UI.togglePause(); return; }
         returnToMenu();
+        return;
+      }
+      // GTA III pause menu: simulation is frozen, keys drive the menu instead.
+      if (Game.paused) {
+        if (k === 'p') { if (CC.GTA3UI) CC.GTA3UI.togglePause(); return; }
+        if (!CC.GTA3UI || !CC.GTA3UI.pauseKey) return;
+        if (k === 'arrowup' || k === 'w') { e.preventDefault(); CC.GTA3UI.pauseKey('up'); }
+        else if (k === 'arrowdown' || k === 's') { e.preventDefault(); CC.GTA3UI.pauseKey('down'); }
+        else if (k === 'enter' || k === ' ') { e.preventDefault(); CC.GTA3UI.pauseKey('enter'); }
         return;
       }
       if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && k !== 'p') return;
@@ -1734,7 +1757,10 @@
       if (k === 'x') Game.horn();
       if (k === 'n') Audio.toggleMusic();
       if (k === 'b') Audio.cycleStation(1);
-      if (k === 'p') toggleSettings();
+      if (k === 'p') {
+        if (CC.GTA3UI && CC.GTA3UI.togglePause) CC.GTA3UI.togglePause();
+        else toggleSettings();
+      }
       if (k === 'q' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); returnToMenu(); }
       if (k === 'v') cycleWeather();
       if (k === 'c') cycleCamera();
@@ -2137,6 +2163,7 @@
     Audio.setVehicle(next.spec);
     toast(cleanVehicleToast(next.spec.label + ' — ' + next.spec.desc), 2.4);
     updateVehicleHud();
+    if (CC.GTA3UI && CC.GTA3UI.notifyVehicle) CC.GTA3UI.notifyVehicle(next);
     return true;
   }
 
@@ -2145,6 +2172,7 @@
     if (Game.ride) finishAmusementRide(Game.vehicles.pedestrian);
     selectVehicle('pedestrian', { x: spawn.x, z: spawn.z, h: spawn.heading, s: 0 });
     if (CC.NPCSystem && CC.NPCSystem.clearWanted) CC.NPCSystem.clearWanted();
+    if (CC.GTA3UI && CC.GTA3UI.refillVitals) CC.GTA3UI.refillVitals();
     // Booking and hospital both cost the player $100 (or whatever cash is
     // on hand when the balance is lower).
     let fineNote = '';
@@ -2225,6 +2253,7 @@
   }
 
   Game.bulletHit = function () {
+    if (CC.GTA3UI && CC.GTA3UI.damage) CC.GTA3UI.damage(4 + Math.random() * 3);
     if (Game.hitMessageCooldown > 0) return;
     Game.hitMessageCooldown = 1.2;
     toast('Police gunfire!', 1.1);
@@ -2666,6 +2695,12 @@
     }
     Game.camTarget.lerp(look, snap ? 1 : 1 - Math.exp(-8 * dt));
     Game.camera.lookAt(Game.camTarget);
+    // WASTED: a brief queasy camera roll while the crimson banner fades in.
+    if (Game.outcomeFx && Game.outcomeFx.kind === 'wasted') {
+      const fx = Game.outcomeFx;
+      const k = U.clamp(fx.time / Math.max(0.001, fx.duration), 0, 1);
+      Game.camera.rotateZ(Math.sin(k * Math.PI) * 0.16);
+    }
     const fov = flying ? U.clamp(66 + speed * 0.16, 66, 82)
       : ped ? U.clamp(62 + speed * 0.6 + (v.sprinting ? 3 : 0), 62, 76)
         : U.clamp(64 + speed * 0.22, 64, 80);
@@ -3692,12 +3727,17 @@
     return prettyMapName(mapLabelAliases[key] || key);
   }
 
-  function drawNorthMarker(g, x, y, theta, radius) {
+  function drawNorthMarker(g, x, y, theta, radius, compact) {
+    // Compact HUD radar gets the GTA III cyan/navy badge; the planner keeps gold.
+    const ringCol = compact ? '#58b4e8' : 'rgba(159,230,255,0.75)';
+    const fillCol = compact ? '#051220' : 'rgba(5,20,27,0.88)';
+    const glyphCol = compact ? '#ffffff' : '#ffd166';
+    const arrowCol = compact ? '#58b4e8' : '#ffd166';
     g.save();
     g.translate(x, y);
     g.beginPath(); g.arc(0, 0, radius, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(5,20,27,0.88)'; g.fill();
-    g.strokeStyle = 'rgba(159,230,255,0.75)'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = fillCol; g.fill();
+    g.strokeStyle = ringCol; g.lineWidth = compact ? 2.4 : 1.5; g.stroke();
     g.rotate(theta);
     g.beginPath();
     g.moveTo(0, -radius * 0.62);
@@ -3705,18 +3745,18 @@
     g.lineTo(0, radius * 0.06);
     g.lineTo(-radius * 0.28, radius * 0.26);
     g.closePath();
-    g.fillStyle = '#ffd166'; g.fill();
+    g.fillStyle = arrowCol; g.fill();
     g.restore();
 
     // Keep the letter upright and put it on the compass circle's north edge.
     const nx = x + Math.sin(theta) * radius * 0.82;
     const ny = y - Math.cos(theta) * radius * 0.82;
     g.save();
-    g.font = 'bold ' + Math.round(radius * 0.78) + 'px Arial';
+    g.font = 'bold ' + Math.round(radius * (compact ? 0.92 : 0.78)) + 'px Arial';
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 2.5; g.strokeStyle = 'rgba(3,12,17,0.9)';
     g.strokeText('N', nx, ny);
-    g.fillStyle = '#ffd166'; g.fillText('N', nx, ny);
+    g.fillStyle = glyphCol; g.fillText('N', nx, ny);
     g.restore();
   }
 
@@ -3804,9 +3844,9 @@
       }
     });
 
-    // Cape Hatteras Lighthouse landmark marker (shown on both the full planner
-    // map and the compact HUD minimap).
-    if (CC.LighthouseComplex && CC.LighthouseComplex.site) {
+    // Cape Hatteras Lighthouse landmark marker. The full planner keeps the
+    // illustrated tower; the compact HUD radar uses a square GTA III blip.
+    if (!compact && CC.LighthouseComplex && CC.LighthouseComplex.site) {
       const lh = CC.LighthouseComplex.site.lighthouse;
       const q = proj.pt(lh.x, lh.z);
       const r = compact ? 5.2 : Math.max(6, 10 * (w / 1200));
@@ -4016,6 +4056,41 @@
       if (compact) addLabel('FPV PILOT', fpvPilot.x, fpvPilot.z, '#ffcf8a', -11);
     }
 
+    if (compact) {
+      // GTA III square radar blips: yellow delivery pickups / destinations,
+      // the Cape Hatteras lighthouse and the Lukoil refinery.
+      const u = w / 200;
+      const squareBlip = function (x, z, size, fill, pulse) {
+        const q = proj.pt(x, z);
+        const s = size * u * (pulse || 1);
+        g.save();
+        g.fillStyle = 'rgba(3, 12, 22, 0.92)';
+        g.fillRect(q.x - s * 0.5 - 2 * u, q.y - s * 0.5 - 2 * u, s + 4 * u, s + 4 * u);
+        g.fillStyle = fill;
+        g.fillRect(q.x - s * 0.5, q.y - s * 0.5, s, s);
+        g.restore();
+      };
+      const D = CC.DeliverySystem;
+      const pulse = 1 + 0.14 * Math.sin(Game.time * 6.5);
+      if (D && D.ready) {
+        if (D.active && D.active.address) {
+          const a = D.active.address;
+          squareBlip(a.x, a.z, 8.5, '#ffd500', pulse);
+        } else if (v && v.pos && D.nearestRestaurant) {
+          const r = D.nearestRestaurant(v.pos, 160, true);
+          if (r) squareBlip(r.x, r.z, 7.5, '#ffd500', pulse);
+        }
+      }
+      if (CC.LighthouseComplex && CC.LighthouseComplex.site && CC.LighthouseComplex.site.lighthouse) {
+        const lh = CC.LighthouseComplex.site.lighthouse;
+        squareBlip(lh.x, lh.z, 6.5, '#ffe9b8');
+      }
+      if (CC.OilRefinerySite) {
+        const o = CC.OilRefinerySite.ORIGIN || CC.OilRefinerySite.midpoint;
+        if (o) squareBlip(o.x, o.z, 6.5, '#ff9a3d');
+      }
+    }
+
     proj.restore(g);
 
     if (!compact) {
@@ -4073,7 +4148,7 @@
       compassX = proj.cx + Math.sin(proj.theta) * offset;
       compassY = proj.cy - Math.cos(proj.theta) * offset;
     }
-    drawNorthMarker(g, compassX, compassY, proj.theta, compassR);
+    drawNorthMarker(g, compassX, compassY, proj.theta, compassR, compact);
     Game.mapDebug.northMarker = {
       x: compassX, y: compassY, radius: compassR, label: 'N', bearing: proj.theta
     };
@@ -4426,6 +4501,20 @@
     let dt = rawDt;
     last = now;
     dt = U.clamp(dt, 0, 0.05);
+    // GTA III pause menu: freeze the simulation, keep the last rendered frame,
+    // and let the UI process gamepad navigation + live pane values.
+    if (Game.paused) {
+      if (CC.GTA3UI && CC.GTA3UI.pauseTick) CC.GTA3UI.pauseTick(dt);
+      return;
+    }
+    // WASTED slow-motion: the world drags for a beat under the banner, then
+    // snaps back once the effect timer runs out.
+    if (Game.outcomeFx) {
+      const fx = Game.outcomeFx;
+      fx.time += dt;
+      if (fx.kind === 'wasted' && fx.time < fx.slowEnd) dt *= 0.35;
+      if (fx.time >= fx.duration) Game.outcomeFx = null;
+    }
     Game.time += dt;
     // The full-screen planner freezes gameplay, so its WebGL background and
     // full-map canvas only need occasional refreshes. Input marks the map
@@ -4630,13 +4719,18 @@
         if (!action && CC.DeliverySystem && CC.DeliverySystem.currentHint) {
           action = CC.DeliverySystem.currentHint(v.pos, v);
         }
+        // The sharp-cornered top-left help box is always populated: contextual
+        // actions first, otherwise a quiet GTA III key reference.
+        const idleHint = !action;
+        if (!action) action = 'ESC &nbsp;•&nbsp; PAUSE MENU &nbsp;·&nbsp; H &nbsp;•&nbsp; CONTROLS';
         if (actionEl.innerHTML !== action) actionEl.innerHTML = action;
-        actionEl.classList.toggle('show', !!action);
+        actionEl.classList.toggle('idle', idleHint);
+        actionEl.classList.add('show');
       }
     } // refreshText
 
     if (refreshCanvas && hudActive) {
-      drawGauge(v);
+      if (!Game.gta3Hud) drawGauge(v);
       drawMinimap(v);
     }
     if (refreshCanvas && v.isFpv && Game.fpvActive && !Game.mapOpen) {
@@ -4648,11 +4742,6 @@
       $('surface').textContent = Game.mapOpen ? 'Paused' :
         surface.charAt(0).toUpperCase() + surface.slice(1);
       $('camMode').textContent = Game.camModes[Game.camMode];
-      const coordEl = $('playerCoords');
-      if (coordEl && v && v.pos) {
-        const ct = 'X ' + Math.round(v.pos.x) + ' · Z ' + Math.round(v.pos.z);
-        if (coordEl.textContent !== ct) coordEl.textContent = ct;
-      }
       const padEl = $('padStatus');
       if (padEl) {
         const on = CC.Gamepad.connected;
@@ -4674,6 +4763,7 @@
       if (Game.bigMessageTimer <= 0) {
         const bigEl = $('bigMessage');
         if (bigEl) bigEl.className = 'bigMessage';
+        if (CC.GTA3UI && CC.GTA3UI.clearVignette) CC.GTA3UI.clearVignette();
       }
     }
     if (Game.fpvMessageTimer > 0) {
@@ -4683,6 +4773,9 @@
         if (fpvMsg) fpvMsg.classList.remove('show');
       }
     }
+    // GTA III HUD runtime: 2-decimal coordinates, mode-aware telemetry,
+    // PULL UP warning, vehicle/zone popups, health & armor. Every frame.
+    if (CC.GTA3UI && CC.GTA3UI.update) CC.GTA3UI.update(dt, Game.time, v, hudActive);
     if (renderWorld) Game.renderer.render(Game.scene, Game.camera);
   }
 
