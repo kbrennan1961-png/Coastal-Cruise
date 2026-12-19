@@ -41,12 +41,15 @@
   // Four-wheel pose: ground height at the average of the wheel patches plus
   // pitch/roll from front-rear / left-right samples, so traffic wheels sit
   // on the road over hill crests instead of the body staying level.
-  function vehicleWheelPose(x, z, heading, spec) {
+  function vehicleWheelPose(x, z, heading, spec, groundOffset) {
     const wb = Math.max(1.6, ((spec && spec.length) || 4.6) * 0.64);
     const track = Math.max(0.9, ((spec && spec.width) || 1.8) * 0.8);
     const fx = Math.sin(heading), fz = Math.cos(heading);
     const rx = Math.cos(heading), rz = -Math.sin(heading);
     const sg = function (px, pz) {
+      if (CC.getSurfaceHeight) {
+        return CC.getSurfaceHeight(px, pz, { heading: heading, surface: 'paved' });
+      }
       const a = CC.underpassVehicleHeightAt
         ? CC.underpassVehicleHeightAt(px, pz, heading, 0)
         : CC.heightAt(px, pz);
@@ -57,7 +60,7 @@
     const hRL = sg(x - fx * wb * 0.5 - rx * track * 0.5, z - fz * wb * 0.5 - rz * track * 0.5);
     const hRR = sg(x - fx * wb * 0.5 + rx * track * 0.5, z - fz * wb * 0.5 + rz * track * 0.5);
     return {
-      groundY: (hFL + hFR + hRL + hRR) * 0.25 + ((spec && spec.wheelRadius) || 0.4),
+      groundY: (hFL + hFR + hRL + hRR) * 0.25 + (groundOffset || 0),
       pitch: U.clamp(-Math.atan2((hFL + hFR) * 0.5 - (hRL + hRR) * 0.5, wb), -0.45, 0.45),
       roll: U.clamp(Math.atan2((hFR + hRR) * 0.5 - (hFL + hRL) * 0.5, track), -0.45, 0.45)
     };
@@ -149,6 +152,7 @@
 
     soldierAssetsCache = {
       template: template,
+      footOffset: template.footOffset || 0,
       mats: { olive: olive, oliveDark: oliveDark, rifleDark: rifleDark, rifleMetal: rifleMetal, skin: skin },
       geo: {
         stock: new THREE.BoxGeometry(0.12, 0.92, 0.12),
@@ -316,6 +320,7 @@
       this.pathPos = startOffset % route.length;
       this.visual = CC.VehicleFactory.build('bus', 0x2f7f7a);
       this.group = this.visual.group;
+      this.groundOffset = this.visual.groundOffset || 0;
       scene.add(this.group);
       this.baseSpeed = U.randRange(rng, 12, 15) * pace('traffic');
       this.speed = this.baseSpeed;
@@ -434,7 +439,10 @@
       // platform cannot board/alight twice while the bus is dwelling there.
 
       const p = this.sampleRoute();
-      this.group.position.set(p.x, CC.heightAt(p.x, p.z) + this.visual.spec.wheelRadius, p.z);
+      const busY = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(p.x, p.z, { surface: 'paved', mode: 'vehicle' })
+        : CC.heightAt(p.x, p.z);
+      this.group.position.set(p.x, busY + this.groundOffset, p.z);
       const desiredHeading = Math.atan2(p.dx, p.dz);
       let headingDelta = ((desiredHeading - this.group.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
       if (headingDelta < -Math.PI) headingDelta += Math.PI * 2;
@@ -509,6 +517,7 @@
       this.kind = kind;
       this.visual = CC.VehicleFactory.build(kind, U.pick(rng, trafficColors));
       this.group = this.visual.group;
+      this.groundOffset = this.visual.groundOffset || 0;
       scene.add(this.group);
       this.baseSpeed = pace('traffic') * (kind === 'cart' ? U.randRange(rng, 8, 11) :
         kind === 'truck' ? U.randRange(rng, 12, 16) : U.randRange(rng, 13, 19));
@@ -759,7 +768,7 @@
       const rx = -tz, rz = tx;
       const x = p.x + rx * this.laneOffset, z = p.z + rz * this.laneOffset;
       const roadHeading = Math.atan2(tx, tz);
-      const pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec);
+      const pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec, this.groundOffset);
       const y = pose.groundY;
       this.group.position.set(x, y, z);
       const latRate = (this.laneOffset - prevLane) / Math.max(dt, 1e-4);
@@ -902,8 +911,24 @@
 
     placeAt(x, z, heading) {
       this.home = { x: x, z: z, h: heading };
-      this.group.position.set(x, CC.heightAt(x, z) + this.visual.spec.wheelRadius, z);
-      this.group.rotation.y = heading;
+      this.group.position.set(x, 0, z);
+      this.group.rotation.y = heading || 0;
+      const surface = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(x, z, {
+          surface: CC.surfaceAt ? CC.surfaceAt(x, z) : undefined,
+          mode: 'parked'
+        })
+        : CC.heightAt(x, z);
+      if (CC.snapObjectBottomToSurface) {
+        CC.snapObjectBottomToSurface(this.group, surface);
+      } else {
+        this.group.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(this.group);
+        if (isFinite(box.min.y)) this.group.position.y += surface - box.min.y;
+        this.group.updateMatrixWorld(true);
+      }
+      this.group.position.x = x;
+      this.group.position.z = z;
     }
 
     setStolen(stolen) {
@@ -923,6 +948,7 @@
       this.lane = 2.7;
       this.visual = CC.VehicleFactory.build('car', 0xf3f4f0, 'police');
       this.group = this.visual.group;
+      this.groundOffset = this.visual.groundOffset || 0;
       scene.add(this.group);
       this.radius = this.visual.spec.radius;
       this.pos = new THREE.Vector3();
@@ -962,7 +988,7 @@
       const rx = -tz, rz = tx;
       const x = p.x + rx * this.lane, z = p.z + rz * this.lane;
       const roadHeading = Math.atan2(tx, tz);
-      const pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec);
+      const pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec, this.groundOffset);
       const y = pose.groundY;
       this.pos.set(x, y, z);
       this.heading = U.angleLerp(this.heading, roadHeading, 1);
@@ -987,7 +1013,7 @@
     }
 
     isSafe(x, z) {
-      const W = C.ASSET_WORLD;
+      const W = C.OUTER_BOUNDS || C.WORLD;
       if (x < W.minX + 6 || x > W.maxX - 6 || z < W.minZ + 6 || z > W.maxZ - 6) return false;
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 3) return false;
       let safe = true;
@@ -1042,7 +1068,7 @@
           else if (this.isSafe(b.x, b.z)) { nx = b.x; nz = b.z; }
           else { nx = this.pos.x; nz = this.pos.z; this.heading += Math.PI * 0.5 * dt * 4; }
         }
-        const pose = vehicleWheelPose(nx, nz, this.heading, this.visual.spec);
+        const pose = vehicleWheelPose(nx, nz, this.heading, this.visual.spec, this.groundOffset);
         const y = pose.groundY;
         this.pos.set(nx, y, nz);
         this.group.position.copy(this.pos);
@@ -1245,8 +1271,11 @@
       this.path = owner && owner.path ? owner.path : null;
       this.deckOffset = owner && typeof owner.deckOffset === 'number' ? owner.deckOffset : 0;
       this.deckY = owner && typeof owner.deckY === 'number' ? owner.deckY : null;
-      const standingY = this.deckY != null ? this.deckY : CC.heightAt(x, z) + this.deckOffset;
-      this.position = new THREE.Vector3(x, standingY, z);
+      const startSurface = (this.deckY != null ? this.deckY :
+        (CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
+          : CC.heightAt(x, z))) + this.deckOffset;
+      this.position = new THREE.Vector3(x, startSurface, z);
       this.gang = owner && owner.gang || null;
       this.inVehicle = false;
       this.pickupCooldown = 0;
@@ -1306,6 +1335,8 @@
         bag: cop ? 0x2b3138 : gang ? 0 : escort ? 0x2b2429 : worker ? 0xf2ead8 : (rng() < 0.2 ? 0x8f5b45 : 0)
       });
       this.group = character.group;
+      this.footOffset = character.footOffset || 0;
+      this.position.y = startSurface + this.footOffset;
       this.head = character.head;
       this.legL = character.legL; this.legR = character.legR;
       this.armL = character.armL; this.armR = character.armR;
@@ -1455,7 +1486,9 @@
         this.homeRadius = U.randRange(rng, 5, 9);
         this.position.x = this.flyTarget.x;
         this.position.z = this.flyTarget.y;
-        this.position.y = CC.heightAt(this.position.x, this.position.z);
+        this.position.y = (CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian' })
+          : CC.heightAt(this.position.x, this.position.z)) + this.footOffset;
         this.target.set(
           this.workHome.x + U.randRange(rng, -this.homeRadius, this.homeRadius),
           this.workHome.y + U.randRange(rng, -this.homeRadius, this.homeRadius)
@@ -1640,7 +1673,9 @@
         if (this.role !== 'dog') {
           this.vy -= C.GRAVITY * dt;
           this.position.y += this.vy * dt;
-          const ground = CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z);
+          const ground = (CC.getSurfaceHeight
+            ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian' })
+            : (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z))) + this.footOffset;
           if (this.position.y <= ground) { this.position.y = ground; this.vy = 0; }
         }
         this.heading = Math.atan2(this.fleeX, this.fleeZ);
@@ -1758,7 +1793,10 @@
             // Climb at takeoff, level out, then settle onto the new ground.
             const climb = U.clamp(progress / 0.25, 0, 1);
             const descent = U.clamp((progress - 0.78) / 0.22, 0, 1);
-            const wantedY = CC.heightAt(this.position.x, this.position.z) +
+            const flightGround = CC.getSurfaceHeight
+              ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian' })
+              : CC.heightAt(this.position.x, this.position.z);
+            const wantedY = flightGround + this.footOffset +
               this.flyAltitude * climb * (1 - descent);
             this.position.y += (wantedY - this.position.y) * (1 - Math.exp(-5 * dt));
             moving = true;
@@ -1937,8 +1975,11 @@
         }
       }
 
-      const groundY = this.deckY != null ? this.deckY :
-        (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z)) + this.deckOffset;
+      const groundY = (this.deckY != null ? this.deckY :
+        (CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian', y: this.position.y })
+          : (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z)))) +
+        this.deckOffset + this.footOffset;
       if (roachFlying) {
         // The flight arc above owns altitude until the roach lands.
       } else if (this.role === 'dog') {
@@ -2148,7 +2189,9 @@
         this.lastSafe.copy(this.position);
       }
       // Dogs stay planted on the ground, including while sprinting away.
-      this.position.y = CC.heightAt(this.position.x, this.position.z);
+      this.position.y = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian' })
+        : CC.heightAt(this.position.x, this.position.z);
       this.group.position.copy(this.position);
       this.group.rotation.y = this.heading;
       for (let i = 0; i < this.legs.length; i++) {
@@ -2289,7 +2332,10 @@
       }
       this.hopPhase += dt * (moving ? 13 : 2);
       const hop = Math.abs(Math.sin(this.hopPhase)) * (moving ? 0.22 : 0.015);
-      this.position.y = CC.heightAt(this.position.x, this.position.z) + hop;
+      const critterGround = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian' })
+        : CC.heightAt(this.position.x, this.position.z);
+      this.position.y = critterGround + hop;
       this.group.position.copy(this.position);
       this.group.rotation.y = this.heading;
       for (let i = 0; i < this.legs.length; i++) {
@@ -2483,6 +2529,7 @@
       const o = opts || {};
       this.slot = slot;
       this.lead = lead;
+      this.footOffset = a.footOffset || 0;
       this.group = a.template.group.clone(true);
       this.legL = this.group.getObjectByName('soldierLegL');
       this.legR = this.group.getObjectByName('soldierLegR');
@@ -2530,7 +2577,10 @@
     update(dt, x, z, yaw, moving, time) {
       this.x = x; this.z = z;
       const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
-      this.group.position.set(x, (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : CC.heightAt(x, z)) + bob, z);
+      const soldierGround = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
+        : (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : CC.heightAt(x, z));
+      this.group.position.set(x, soldierGround + this.footOffset + bob, z);
       this.heading = U.angleLerp(this.heading, yaw, dt > 0 ? 1 - Math.exp(-7 * dt) : 1);
       this.group.rotation.y = this.heading;
       const swing = moving ? Math.sin(this.walkPhase) * 0.44 : 0;
@@ -4191,7 +4241,7 @@
       const f = { x: Math.sin(heading), z: Math.cos(heading) };
       const nx = this.pos.x + f.x * this.speed * dt;
       const nz = this.pos.z + f.z * this.speed * dt;
-      const W = C.WORLD;
+      const W = C.OUTER_BOUNDS || C.WORLD;
       // Far-from-shore rule for free traffic: centre keeps the full
       // clearance, and every hull sample stays in water well off the
       // beach line, so bows can never nose onto sand or land.
@@ -4611,8 +4661,10 @@
         // A hijacked moving vehicle stays as a harmless abandoned wreck where
         // the player left it; its AI road position is no longer meaningful.
         if (pose && car.group) {
-          const y = CC.heightAt(pose.x, pose.z) +
-            ((car.visual && car.visual.spec && car.visual.spec.wheelRadius) || 0);
+          const surface = CC.getSurfaceHeight
+            ? CC.getSurfaceHeight(pose.x, pose.z, { surface: CC.surfaceAt ? CC.surfaceAt(pose.x, pose.z) : undefined })
+            : CC.heightAt(pose.x, pose.z);
+          const y = surface + ((car.visual && car.visual.groundOffset) || 0);
           car.group.position.set(pose.x, y, pose.z);
           car.group.rotation.y = heading;
         }
@@ -4693,7 +4745,7 @@
         spot = { x: x, z: z };
       }
       if (!spot) spot = { x: pos.x + 4, z: pos.z + 4 };
-      p.position.set(spot.x, CC.heightAt(spot.x, spot.z), spot.z);
+      p.position.set(spot.x, (CC.getSurfaceHeight ? CC.getSurfaceHeight(spot.x, spot.z, { mode: 'pedestrian' }) : CC.heightAt(spot.x, spot.z)) + (p.footOffset || 0), spot.z);
       p.group.position.copy(p.position);
       p.group.visible = true;
       p.inVehicle = false;
@@ -4913,10 +4965,14 @@
         const color = U.pick(rng, [0xb9b6aa, 0x6d889f, 0xb56d5e, 0x8ca178, 0xc7a755, 0x707b84]);
         const visual = CC.VehicleFactory.build(kind, color);
         this.scene.add(visual.group);
-        return { kind, color, visual, group: visual.group, spec: visual.spec };
+        return { kind, color, visual, group: visual.group, spec: visual.spec,
+          groundOffset: visual.groundOffset || 0 };
       };
       const setCarPose = (car, x, z, h) => {
-        car.group.position.set(x, CC.heightAt(x, z) + car.spec.wheelRadius, z);
+        const surface = CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(x, z, { surface: CC.surfaceAt ? CC.surfaceAt(x, z) : undefined })
+          : CC.heightAt(x, z);
+        car.group.position.set(x, surface + (car.groundOffset || 0), z);
         car.group.rotation.y = h;
       };
       const removeCar = () => {
@@ -5094,7 +5150,7 @@
       const side = (rider.motelSlot % 3 - 1) * 0.7;
       const x = stop.waitX + Math.cos(stop.yaw) * side;
       const z = stop.waitZ + Math.sin(stop.yaw) * side;
-      rider.position.set(x, CC.heightAt(x, z), z);
+      rider.position.set(x, (CC.getSurfaceHeight ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' }) : CC.heightAt(x, z)) + (rider.footOffset || 0), z);
       rider.group.position.copy(rider.position);
       rider.group.visible = true;
       rider.inVehicle = false;
@@ -5400,7 +5456,8 @@
           const owner = {
             path: { minZ: bwPath.minZ, maxZ: bwPath.maxZ, xAt: bwx,
               offset: U.randRange(rng, -2.4, 2.4) },
-            deckOffset: CC.Details.boardwalkDeckOffset,
+            // Surface resolver returns the boardwalk plank top (+1.07 m).
+            deckOffset: 0,
             yaw: Math.PI * 0.5
           };
           const walker = new Pedestrian(scene, bwx(z, owner.path.offset), z,
@@ -5837,7 +5894,8 @@
           const p = CC.sampleRoad(road, U.randRange(rng, 20, road._length - 20));
           const side = rng() < 0.5 ? 1 : -1;
           const off = road.width * 0.5 + U.randRange(rng, 4, 8);
-          ped.position.set(p.x + p.dz * side * off, CC.heightAt(p.x, p.z), p.z - p.dx * side * off);
+          const px = p.x + p.dz * side * off, pz = p.z - p.dx * side * off;
+          ped.position.set(px, (CC.getSurfaceHeight ? CC.getSurfaceHeight(px, pz, { mode: 'pedestrian' }) : CC.heightAt(px, pz)) + (ped.footOffset || 0), pz);
         }
         ped.inVehicle = false;
         ped.group.visible = true;

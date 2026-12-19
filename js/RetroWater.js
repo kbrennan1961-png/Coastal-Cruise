@@ -26,28 +26,17 @@
 
   function seaLevel() { return Number(C.SEA_LEVEL) || 0; }
 
-  // The river is a calm, flat channel. Fade swells out across the last few
-  // metres of bank/mouth so the transition into open-bay waves is not a seam.
-  // coast.riverDepth() is negative inside the river in both the procedural and
-  // baked maps; custom editor maps with no river report a large positive value.
+  // The river and ocean now share one continuous swell/palette field. Only the
+  // narrow shoreline fade remains (6 m offshore to 4 m inland) so crests
+  // dissipate at the bank instead of washing up the slope and troughs never
+  // expose the terrain grid there. Removing the old river-specific calm fade
+  // makes the river visually seamless with the bay at its mouth.
   function waveFactor(x, z) {
-    if (!CC.coast || typeof CC.coast.riverDepth !== 'function') return 1;
-    const d = CC.coast.riverDepth(x, z);
     let f = 1;
-    if (d <= 0) f = 0;
-    else if (d < 14) {
-      const t = d / 14;
-      f = t * t * (3 - 2 * t);
-    }
-    // Fade the swell out across a narrow shoreline band (6 m offshore to
-    // 4 m inland) so crests dissipate at the beach edge instead of washing
-    // up the slope, and wave troughs never expose the terrain grid there.
-    // Beyond +4 m inland the factor is zero, and the alpha mask + terrain
-    // depth keep the interior dry wherever ground sits above the wash.
-    if (CC.coast.distanceToWater) {
+    if (CC.coast && CC.coast.distanceToWater) {
       const dw = CC.coast.distanceToWater(x, z);
       const t = Math.max(0, Math.min(1, (4 - dw) / 10));
-      f *= t * t * (3 - 2 * t);
+      f = t * t * (3 - 2 * t);
     }
     return f;
   }
@@ -182,8 +171,9 @@
           if (ov === 3 || coarseHeight(x >> 1, y >> 1) <= 1.5) gridSea[i] = 1;
         }
         if (!isSea) continue;
-        if (hasRiver && inCalmRiver(wx, wz)) river[i] = 1;
-        else calm[i] = 1;
+        // Keep the same ocean wave/calm classification in the river channel;
+        // the old separate river mask is retained only for compatibility.
+        calm[i] = 1;
       }
     }
     return {
@@ -214,9 +204,10 @@
       if (CC.coast && CC.coast.isWater && CC.coast.isWater(x, z) && h > sl - 3.1) {
         const dw = CC.coast.distanceToWater ? CC.coast.distanceToWater(x, z) : -10;
         const inside = Math.max(0, -dw);
-        const inRiver = !!(CC.coast.riverDepth && CC.coast.riverDepth(x, z) < 1);
-        if (inRiver) h = sl - Math.min(3.4, 0.35 + inside * 0.32);
-        else h = sl - Math.min(6.0, 0.35 + inside * 0.42);
+        // Same depth absorption profile for the river and the ocean so the
+        // PSX shallow/deep palette, alpha/opacity and foam thresholds match
+        // exactly where the river meets the bay.
+        h = sl - Math.min(6.0, 0.35 + inside * 0.42);
       }
       if (pier && x > pier.endX - 2 && x < pier.startX + 2 && Math.abs(z - pier.z) < pier.halfZ + 2) {
         h = Math.min(h, sl - 0.1);
@@ -268,12 +259,16 @@
         // keep their tuned floating feel while the PSX waves animate.
         waveHeight: 0.62,
         waveSpeed: 1.0,
+        flowSpeed: 1.0,
+        flowDirection: [0.65, 0.35],
         foamThreshold: 0.58,
         reflectivity: 0.5,
         specular: 1.0,
         shallowColor: '#2fae9a',
         deepColor: '#0a2a4e',
-        skyColor: '#9fc9e8'
+        skyColor: '#9fc9e8',
+        foamColor: '#eef7ff',
+        sunColor: '#fff6d8'
       }
     });
     psx.bakeHeightMap(makeHeightSampler(), { res: 288 });

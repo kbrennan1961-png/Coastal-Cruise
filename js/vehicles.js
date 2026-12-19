@@ -24,12 +24,27 @@
   // Ground height on the rendered terrain: road surfaces follow the mesh
   // exactly, off-road surfaces use the mesh when it agrees with analytic.
   function groundedY(x, z, surfaceType) {
+    if (CC.getSurfaceHeight) {
+      return CC.getSurfaceHeight(x, z, { surface: surfaceType, mode: 'pedestrian' });
+    }
     const analytic = CC.heightAt(x, z);
     if (CC.roadMeshGround) {
       const r = CC.roadMeshGround(x, z, analytic, surfaceType);
       if (r !== analytic) return r;
     }
     return CC.meshAwareGround ? CC.meshAwareGround(x, z, analytic) : analytic;
+  }
+
+  // Distance from a freshly built vehicle group origin to the lowest visual
+  // vertex (the tyre polygon bottoms). Group origin must sit at surfaceY minus
+  // this offset so tyres are flush with the ground instead of hovering by a
+  // wheel radius. Also works for low-poly wheel polygons whose lowest vertex
+  // sits slightly above/below the nominal radius.
+  function groundOffsetFor(group) {
+    if (!group) return 0;
+    group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(group);
+    return isFinite(box.min.y) ? -box.min.y : 0;
   }
 
   /**
@@ -359,6 +374,7 @@
    *   armL: THREE.Group, armR: THREE.Group, blob: THREE.Group|null}} Character object with
    *   all parts, including head reference for aiming and limb groups for walking animation.
    */
+  let characterFootOffsetCache = null;
   CC.CharacterFactory = {
     build(opts) {
       const o = opts || {};
@@ -439,12 +455,21 @@
 
       mergeStaticCharacter(staticGroup);
 
+      if (characterFootOffsetCache == null) {
+        group.updateMatrixWorld(true);
+        const footBox = new THREE.Box3().setFromObject(group, true);
+        characterFootOffsetCache = isFinite(footBox.min.y) ? -footBox.min.y : 0;
+      }
+      const footOffset = characterFootOffsetCache;
+      CC.CharacterFactory.footOffset = footOffset;
+
       const blob = CC.EnvironmentManager
         ? CC.EnvironmentManager.attachBlobShadow(group, 1.15, 0.028, 1.05) : null;
       return {
         group: group, head: head, legL: legL, legR: legR, armL: armL, armR: armR, blob: blob,
         legLKnee: legL.userData.knee, legRKnee: legR.userData.knee,
-        armLElbow: armL.userData.elbow, armRElbow: armR.userData.elbow
+        armLElbow: armL.userData.elbow, armRElbow: armR.userData.elbow,
+        footOffset: footOffset
       };
     }
   };
@@ -532,9 +557,11 @@
               beams.push(beam);
             });
           }
+          const groundOffset = groundOffsetFor(group);
+          const blobY = Math.max(0.025, -groundOffset + 0.035);
           const blob = (CC.EnvironmentManager && !spec.flying)
             ? CC.EnvironmentManager.attachBlobShadow(
-              group, spec.radius * 2.35, -spec.wheelRadius + 0.035, spec.radius * 3.1)
+              group, spec.radius * 2.35, blobY, spec.radius * 3.1)
             : null;
           // Ground asset vehicles are fully static apart from their wheels,
           // so bake parts into one mesh per material. Aircraft/boats keep
@@ -549,7 +576,8 @@
           return {
             group: group, tilt: tilt, wheels: wheels, brakeMat: brakeMat,
             headMat: headMat, beams: beams, blob: blob, spec: spec, key: key,
-            spin: spin, assetModel: assetName, sirenMats: av.sirenMats
+            spin: spin, assetModel: assetName, sirenMats: av.sirenMats,
+            groundOffset: groundOffset
           };
         }
       }
@@ -868,9 +896,11 @@
         }
       }
 
+      const groundOffset = groundOffsetFor(group);
+      const blobY = Math.max(0.025, -groundOffset + 0.035);
       const blob = (CC.EnvironmentManager && !spec.flying && key !== 'boat')
         ? CC.EnvironmentManager.attachBlobShadow(
-          group, spec.radius * 2.35, -spec.wheelRadius + 0.035, spec.radius * 3.1)
+          group, spec.radius * 2.35, blobY, spec.radius * 3.1)
         : null;
       // Bake the static bodywork into one mesh per material (like characters):
       // traffic cars drop from ~20 draws to a handful. Wheels and every
@@ -887,7 +917,7 @@
         });
         mergeStaticCharacter(tilt, exclude);
       }
-      return { group, tilt, wheels, brakeMat, headMat, beams, blob, spec, key, spin };
+      return { group, tilt, wheels, brakeMat, headMat, beams, blob, spec, key, spin, groundOffset };
     }
   });
 
@@ -910,6 +940,7 @@
       this.spec = CC.vehicleSpecs[key];
       this.visual = Factory.build(key);
       this.assetModel = this.visual.assetModel || null;
+      this.groundOffset = this.visual.groundOffset || 0;
       this.group = this.visual.group;
       this.tilt = this.visual.tilt;
       this.wheels = this.visual.wheels;
@@ -1088,9 +1119,13 @@
      * @param {number} [speed=0] - Initial speed value.
      */
     setPose(x, z, heading, speed) {
+      const surface = CC.surfaceAt ? CC.surfaceAt(x, z) : 'paved';
+      const surfaceY = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(x, z, { surface: surface, mode: 'vehicle' })
+        : CC.heightAt(x, z);
       const y = this.spec.water
         ? (CC.RetroWater ? CC.RetroWater.waterYFor(x, z, 0, 0.25) : C.SEA_LEVEL + 0.25)
-        : CC.heightAt(x, z) + this.spec.wheelRadius;
+        : surfaceY + this.groundOffset;
       this.pos.set(x, y, z);
       this.heading = heading || 0;
       this.speed = speed || 0;
@@ -1232,8 +1267,7 @@
         // themselves on the sand at the waterline.
         const inWater = CC.coast.isWater(this.pos.x, this.pos.z) &&
           CC.coast.distanceToWater(this.pos.x, this.pos.z) < -8 &&
-          this.pos.x > C.WORLD.minX + 3 && this.pos.x < C.WORLD.maxX - 3 &&
-          this.pos.z > C.WORLD.minZ + 3 && this.pos.z < C.WORLD.maxZ - 3;
+          C.inOuterBounds(this.pos.x, this.pos.z, 3);
         if (!inWater) {
           this.pos.x = prevX; this.pos.z = prevZ;
           this.speed *= -0.25;
@@ -1247,33 +1281,21 @@
         this.applyWaterBuoyancy(dt, time, true);
         this.airborne = false;
       } else {
-        // Ground vehicles stop at the edge of the expanded playable plane.
-        const PW = C.WORLD, edge = 2;
+        // Ground vehicles only stop at the far outer boundary of the expanded
+        // ocean, not at the old pre-expansion mid-map rectangle.
+        const PW = C.OUTER_BOUNDS || C.WORLD, edge = 2;
         this.pos.x = U.clamp(this.pos.x, PW.minX + edge, PW.maxX - edge);
         this.pos.z = U.clamp(this.pos.z, PW.minZ + edge, PW.maxZ - edge);
-        // Ground, suspension and jumps. The analytic surface is refined to
-        // the rendered terrain mesh where they agree (slopes differ by up
-        // to ~0.6 m on coarse hill cells); bridge lift is part of both.
-        let ground = CC.underpassVehicleHeightAt
-          ? CC.underpassVehicleHeightAt(this.pos.x, this.pos.z, this.heading, spec.wheelRadius)
-          : CC.heightAt(this.pos.x, this.pos.z) + spec.wheelRadius;
-        if (CC.roadMeshGround && (surface === 'paved' || surface === 'gravel' || surface === 'dirt')) {
-          ground = CC.roadMeshGround(this.pos.x, this.pos.z, ground - spec.wheelRadius, surface) + spec.wheelRadius;
-        } else if (CC.meshAwareGround && !(CC.inUnderpassZone && CC.inUnderpassZone(this.pos.x, this.pos.z))) {
-          const mg = CC.meshGroundHeightAt ? CC.meshGroundHeightAt(this.pos.x, this.pos.z) : null;
-          if (mg != null) {
-            const cand = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(this.pos.x, this.pos.z, mg) : 0) + spec.wheelRadius;
-            if (Math.abs(cand - ground) <= 2.0) ground = cand;
-          }
-        }
-        // Four-wheel planting: sample the ground under each wheel patch and
-        // ground on their average, so front AND back wheels sit on the road
-        // over crests/slopes instead of the body staying level on a centre
-        // sample (downhill wheels floating, uphill wheels buried).
-        const tunGround = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
+        // Four-wheel planting through the unified surface resolver (terrain,
+        // road ribbons, bridges, underpass/tunnel, docks and paved pads).
         const wb = Math.max(1.6, (spec.length || 4.6) * 0.64);
         const track = Math.max(0.9, (spec.width || 1.8) * 0.8);
         const hAt = (x, z) => {
+          if (CC.getSurfaceHeight) {
+            return CC.getSurfaceHeight(x, z, {
+              y: this.pos.y, heading: this.heading, surface: surface
+            });
+          }
           const t = CC.tunnelGroundAt && CC.tunnelGroundAt(x, z, this.pos.y);
           if (t != null) return t;
           const analytic = CC.underpassVehicleHeightAt
@@ -1293,9 +1315,11 @@
         const hFR = hAt(this.pos.x + fx2 + rx2, this.pos.z + fz2 + rz2);
         const hRL = hAt(this.pos.x - fx2 - rx2, this.pos.z - fz2 - rz2);
         const hRR = hAt(this.pos.x - fx2 + rx2, this.pos.z - fz2 + rz2);
-        let groundY = tunGround != null ? tunGround + spec.wheelRadius : ground;
-        if (surface !== 'water') {
-          groundY = (hFL + hFR + hRL + hRR) * 0.25 + spec.wheelRadius;
+        let groundY;
+        if (surface === 'water') {
+          groundY = hAt(this.pos.x, this.pos.z) + this.groundOffset;
+        } else {
+          groundY = (hFL + hFR + hRL + hRR) * 0.25 + this.groundOffset;
         }
         if (this.pos.y <= groundY + 0.06) {
           if (this.airborne && this.vy < -6 && world && world.particles) {
@@ -1374,7 +1398,7 @@
             back.z = -fwd.z * spec.wheelRadius * 2.2;
             const color = surface === 'gravel' ? 0xb9a98b : C.COLORS.sand;
             world.particles.spawn(
-              this.pos.x + back.x, this.pos.y - spec.wheelRadius * 0.5, this.pos.z + back.z,
+              this.pos.x + back.x, this.pos.y + Math.max(0.12, spec.wheelRadius * 0.45), this.pos.z + back.z,
               sliding ? 4 : 3, color, rough ? 0.8 + speedAbs * 0.018 : 0.7
             );
             this.dustTimer = 0.045;
@@ -1552,7 +1576,7 @@
       const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
       // Tailpipe: rear center-low, slightly offset to avoid spawning inside bumper.
       const bx = this.pos.x - f.x * (this.spec.length * 0.52) + right.x * (this.spec.width * 0.18);
-      const by = this.pos.y + Math.max(0.18, this.spec.wheelRadius * 0.55);
+      const by = this.pos.y + Math.max(0.32, this.spec.wheelRadius * 1.15);
       const bz = this.pos.z - f.z * (this.spec.length * 0.52) + right.z * (this.spec.width * 0.18);
       const backVel = -0.45 - Math.min(1.2, Math.abs(this.speed || 0) * 0.04);
       const opts = this._exhaustOpts || (this._exhaustOpts = {});
@@ -1620,7 +1644,11 @@
      */
     setPose(x, z, heading, speed, altitude) {
       const alt = altitude == null ? (this.spec.defaultAltitude || 3) : altitude;
-      this.pos.set(x, CC.heightAt(x, z) + alt, z);
+      const surface = CC.surfaceAt ? CC.surfaceAt(x, z) : 'grass';
+      const ground = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(x, z, { surface: surface, mode: 'vehicle' })
+        : CC.heightAt(x, z);
+      this.pos.set(x, ground + alt, z);
       this.heading = heading || 0;
       this.speed = speed || 0;
       this.vy = 0;
@@ -1729,7 +1757,10 @@
       }
 
       const tunF = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
-      const floor = (tunF != null ? tunF : CC.heightAt(this.pos.x, this.pos.z)) + spec.minAltitude;
+      const floorSurf = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(this.pos.x, this.pos.z, { y: this.pos.y, mode: 'vehicle' })
+        : (tunF != null ? tunF : CC.heightAt(this.pos.x, this.pos.z));
+      const floor = floorSurf + spec.minAltitude;
       if (this.pos.y < floor) {
         this.pos.y = floor;
         this.vy = Math.max(0, this.vy);
@@ -1747,7 +1778,7 @@
         this.vy = Math.min(0, this.vy);
       }
 
-      const W = C.WORLD, m = 40;
+      const W = C.OUTER_BOUNDS || C.WORLD, m = 40;
       if (this.pos.x > W.maxX + m) this.pos.x = W.minX - m;
       if (this.pos.x < W.minX - m) this.pos.x = W.maxX + m;
       if (this.pos.z > W.maxZ + m) this.pos.z = W.minZ - m;
@@ -1913,7 +1944,11 @@
      */
     setPose(x, z, heading, speed, altitude) {
       const alt = altitude == null ? (this.spec.defaultAltitude || 1.4) : altitude;
-      this.pos.set(x, CC.heightAt(x, z) + alt, z);
+      const surface = CC.surfaceAt ? CC.surfaceAt(x, z) : 'grass';
+      const ground = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(x, z, { surface: surface, mode: 'vehicle' })
+        : CC.heightAt(x, z);
+      this.pos.set(x, ground + alt, z);
       this.prevPos.copy(this.pos);
       this.home.copy(this.pos);
       this.heading = heading || 0;
@@ -1988,7 +2023,10 @@
      */
     reset(world) {
       if (this.pilotLocked) {
-        const alt = this.home.y - CC.heightAt(this.home.x, this.home.z);
+        const hg = CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(this.home.x, this.home.z, { mode: 'vehicle' })
+          : CC.heightAt(this.home.x, this.home.z);
+        const alt = this.home.y - hg;
         this.setPose(this.home.x, this.home.z, this.homeHeading, 0, alt);
       } else {
         const spawn = CC.aircraftSpawn ? CC.aircraftSpawn(this.key, this.spawnIndex || 0) : null;
@@ -2087,7 +2125,10 @@
       this.pos.z += this.velocity.z * dt;
       this.pos.y += this.vy * dt;
       const tunF = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
-      const floor = (tunF != null ? tunF : CC.heightAt(this.pos.x, this.pos.z)) + spec.minAltitude;
+      const floorSurf = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(this.pos.x, this.pos.z, { y: this.pos.y, mode: 'vehicle' })
+        : (tunF != null ? tunF : CC.heightAt(this.pos.x, this.pos.z));
+      const floor = floorSurf + spec.minAltitude;
       if (this.pos.y < floor) {
         // Record the impact before the clamp erases the vertical speed. A
         // hard landing or a fast low pass detonates the explosive payload;
@@ -2101,7 +2142,7 @@
       }
       const ceiling = spec.ceiling || 620;
       if (this.pos.y > ceiling) { this.pos.y = ceiling; this.vy = Math.min(0, this.vy); }
-      const W = C.WORLD, margin = 40;
+      const W = C.OUTER_BOUNDS || C.WORLD, margin = 40;
       if (this.pos.x > W.maxX + margin) this.pos.x = W.minX - margin;
       if (this.pos.x < W.minX - margin) this.pos.x = W.maxX + margin;
       if (this.pos.z > W.maxZ + margin) this.pos.z = W.minZ - margin;
@@ -2151,7 +2192,10 @@
     landAtHome(world) {
       if (this.state !== 'ready' || this.landCooldown > 0) return false;
       const d = U.distance2D(this.pos.x, this.pos.z, this.home.x, this.home.z);
-      const agl = this.pos.y - CC.heightAt(this.pos.x, this.pos.z);
+      const homeGround = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(this.pos.x, this.pos.z, { mode: 'vehicle' })
+        : CC.heightAt(this.pos.x, this.pos.z);
+      const agl = this.pos.y - homeGround;
       if (d > 7 || agl > 1.6 || this.speed > 4) return false;
       this.velocity.set(0, 0, 0);
       this.vy = 0;
@@ -2211,7 +2255,10 @@
      */
     respawn(world) {
       if (this.pilotLocked) {
-        const alt = this.home.y - CC.heightAt(this.home.x, this.home.z);
+        const hg = CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(this.home.x, this.home.z, { mode: 'vehicle' })
+          : CC.heightAt(this.home.x, this.home.z);
+        const alt = this.home.y - hg;
         this.setPose(this.home.x, this.home.z, this.homeHeading, 0, alt);
       } else {
         const spawn = CC.aircraftSpawn ? CC.aircraftSpawn(this.key, this.spawnIndex || 0) : null;
@@ -2261,6 +2308,7 @@
         hair: 0x35291f, hat: 0x2f7d88, bag: 0x8f5b45
       });
       this.group = character.group;
+      this.footOffset = character.footOffset || 0;
       this.proceduralChildren = this.group.children.slice();
       this.downloaded = null;
       this.downloadedKey = 'default';
@@ -2335,7 +2383,8 @@
      * @param {number} speed - Initial speed.
      */
     setPose(x, z, heading, speed) {
-      this.pos.set(x, CC.heightAt(x, z), z);
+      const surface = CC.surfaceAt ? CC.surfaceAt(x, z) : 'grass';
+      this.pos.set(x, groundedY(x, z, surface) + this.footOffset, z);
       this.heading = heading || 0;
       this.speed = speed || 0;
       this.lastSafe.copy(this.pos);
@@ -2415,7 +2464,7 @@
       const oldX = this.pos.x, oldZ = this.pos.z;
       this.pos.x += fwd.x * this.speed * dt;
       this.pos.z += fwd.z * this.speed * dt;
-      const PW = C.WORLD, edge = 2;
+      const PW = C.OUTER_BOUNDS || C.WORLD, edge = 2;
       this.pos.x = U.clamp(this.pos.x, PW.minX + edge, PW.maxX - edge);
       this.pos.z = U.clamp(this.pos.z, PW.minZ + edge, PW.maxZ - edge);
 
@@ -2451,13 +2500,13 @@
           this.swimDepth = 0;
           const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
           const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
-          this.pos.y = lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower;
+          this.pos.y = (lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower) + this.footOffset;
         }
       } else {
         this.swimDepth = U.damp(this.swimDepth, 0, 6, dt);
         const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
         const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
-        this.pos.y = lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower;
+        this.pos.y = (lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower) + this.footOffset;
         if (waterDistNow > 1.5) this.lastSafe.copy(this.pos);
       }
 

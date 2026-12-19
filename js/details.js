@@ -114,6 +114,7 @@
     homeBoatTrailers: 0,
     homeCampers: 0,
     safeHouses: [],
+    surfacePatches: [],
     dunes: 0,
     seaGrass: 0,
     weeds: 0,
@@ -176,6 +177,19 @@
   });
   const rng = CC.rng(20261120);
   const tmpMat = {};
+
+  // World-space walkable/drivable surfaces registered during Details build
+  // (piers, boardwalk, docks, etc.). World.rebuildSurfacePatches consumes these
+  // together with every userData.paved pad mesh.
+  function addSurfacePatchRect(cx, cz, hw, hd, topY, yaw) {
+    Details.surfacePatches.push({ cx: cx, cz: cz, hw: hw, hd: hd, topY: topY, yaw: yaw || 0 });
+  }
+  // Collect static scenery cars for the final Box3 flush-grounding pass.
+  function registerStaticCar(group) {
+    if (!group) return group;
+    (CC.staticParkedCars = CC.staticParkedCars || []).push(group);
+    return group;
+  }
 
   /* Shared pixel textures for the approved Beacon harbor look. They are drawn
      once from the same recipes as intro-cutscene.html, so the fish house, every
@@ -2813,6 +2827,7 @@
     Details.foodPickupSites.length = 0;
     const g = new THREE.Group();
     const z0 = q.z - q.h * 0.5 + 8, z1 = q.z + q.h * 0.5 - 8;
+    Details.boardwalkZone = { z0: z0, z1: z1, halfWidth: 4.8, offset: Details.boardwalkDeckOffset };
     const pts = [];
     for (let z = z0; z < z1; z += 6) pts.push({ x: boardwalkX(z), z: z });
     pts.push({ x: boardwalkX(z1), z: z1 });
@@ -3270,8 +3285,11 @@
     // spur instead of sailing through the pilings.
     Details.pierRect = { startX: x0, endX: x1 - 4, z: PIER_Z, halfZ: 9 };
     Details.pierLength = x0 - Details.pierRect.endX;
-    Details.pierDeckY = deckY + 0.3;
+    Details.pierDeckY = deckY + 0.32;
     Details.pierPath = { minX: x1 + 5, maxX: x0 - 2, z: PIER_Z, halfZ: 3.2 };
+    // Walkable pier planks (top = deckY + 0.27 + 0.05) plus the end platform.
+    addSurfacePatchRect((x0 + x1) * 0.5, PIER_Z, (x0 - x1) * 0.5 + 0.2, 5.0, deckY + 0.32, 0);
+    addSurfacePatchRect(x1 + 3, PIER_Z, 6.0, 8.0, deckY + 0.225, 0);
   }
 
   function makeDolphin() {
@@ -3708,7 +3726,7 @@
           carColors[Math.floor(rng() * carColors.length)]);
         car.group.position.set(cx, 0.08, lotZ + (rng() < 0.5 ? 3.5 : -3.5));
         car.group.rotation.y = (rng() < 0.5 ? 0 : Math.PI) + (rng() - 0.5) * 0.05;
-        g.add(car.group);
+        g.add(registerStaticCar(car.group));
         Details.parkedVehicles++;
       }
 
@@ -3778,6 +3796,262 @@
     g.add(m);
     return m;
   }
+  /* ---------- airport perimeter: PSX chain-link + razor wire ---------- */
+  let airportLinkTex = null, airportSteelTex = null;
+  function airportChainLinkTexture() {
+    if (airportLinkTex) return airportLinkTex;
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 64, 64);
+    for (let k = -64; k < 128; k += 16) {
+      // Two diagonals make a crisp diamond weave; the pattern tiles at 64px.
+      g.strokeStyle = 'rgba(184,194,195,0.98)';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(k + 0.5, -0.5); g.lineTo(k + 64.5, 63.5); g.stroke();
+      g.beginPath(); g.moveTo(k + 0.5, 63.5); g.lineTo(k + 64.5, -0.5); g.stroke();
+      g.strokeStyle = 'rgba(232,238,238,0.82)';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(k + 1.5, -0.5); g.lineTo(k + 65.5, 63.5); g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    airportLinkTex = tex;
+    return tex;
+  }
+  function airportWeatheredSteelTexture() {
+    if (airportSteelTex) return airportSteelTex;
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 32;
+    const g = c.getContext('2d');
+    g.fillStyle = '#8f9999'; g.fillRect(0, 0, 32, 32);
+    const r = pixelRand(7183);
+    for (let i = 0; i < 190; i++) {
+      const v = 108 + Math.floor(r() * 68);
+      g.fillStyle = r() < 0.16
+        ? 'rgb(' + (v + 20) + ',' + (v - 4) + ',' + (v - 22) + ')'
+        : 'rgb(' + v + ',' + (v + 5) + ',' + (v + 7) + ')';
+      g.fillRect(Math.floor(r() * 32), Math.floor(r() * 32), 1 + Math.floor(r() * 2), 1);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.generateMipmaps = false;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    airportSteelTex = tex;
+    return tex;
+  }
+  function buildAirportChainLinkFence(g, site) {
+    const q = site.q, baseY = site.g.position.y;
+    const hw = q.w * 0.5 - 2, hd = q.h * 0.5 - 2;
+    // Drop any legacy airport perimeter-fence circle colliders first.
+    if (CC.World && CC.World.obstacles) {
+      CC.World.obstacles = CC.World.obstacles.filter(function (o) {
+        if (!o || !/fence/i.test(o.type || '')) return true;
+        return !(Math.abs(o.x - q.x) <= q.w * 0.5 + 2 && Math.abs(o.z - q.z) <= q.h * 0.5 + 2);
+      });
+    }
+    const colliders = (CC.World.airportFenceColliders = []);
+    const linkMat = new THREE.MeshLambertMaterial({
+      map: airportChainLinkTexture(), transparent: true, alphaTest: 0.45,
+      side: THREE.DoubleSide, depthWrite: false, color: 0xffffff
+    });
+    linkMat.name = 'airportChainLink';
+    const steelMat = new THREE.MeshLambertMaterial({
+      color: 0x9aa3a4, map: airportWeatheredSteelTexture(), flatShading: true
+    });
+    steelMat.name = 'airportGalvanizedSteel';
+    const coilMat = new THREE.MeshLambertMaterial({ color: 0xb8c2c4, flatShading: true });
+    coilMat.name = 'airportRazorWire';
+
+    function groundLocal(lx, lz) {
+      const wx = q.x + lx, wz = q.z + lz;
+      const y = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(wx, wz, { surface: 'paved' })
+        : CC.heightAt(wx, wz);
+      return (isFinite(y) ? y : baseY) - baseY;
+    }
+    function roadBlocked(lx, lz) {
+      if (!CC.roadClearance) return false;
+      return CC.roadClearance(q.x + lx, q.z + lz, 0.5) < 0.5;
+    }
+    const runs = [];
+    function addRun(ax, az, bx, bz) {
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 0.5) return;
+      runs.push({ ax: ax, az: az, bx: bx, bz: bz, len: len });
+    }
+    function splitSide(ax, az, bx, bz, gateT, gateHalf) {
+      const len = Math.hypot(bx - ax, bz - az) || 1;
+      const ux = (bx - ax) / len, uz = (bz - az) / len;
+      const cuts = [];
+      if (gateHalf > 0 && gateT != null) cuts.push([gateT * len - gateHalf, gateT * len + gateHalf]);
+      let roadStart = -1;
+      const n = Math.max(1, Math.ceil(len / 1.0));
+      for (let i = 0; i <= n; i++) {
+        const s = len * i / n;
+        const blocked = roadBlocked(ax + ux * s, az + uz * s);
+        if (blocked && roadStart < 0) roadStart = s;
+        else if (!blocked && roadStart >= 0) {
+          cuts.push([Math.max(0, roadStart - 0.5), Math.min(len, s - 0.5)]);
+          roadStart = -1;
+        }
+      }
+      if (roadStart >= 0) cuts.push([Math.max(0, roadStart - 0.5), len]);
+      cuts.sort(function (a, b) { return a[0] - b[0]; });
+      const merged = [];
+      for (let i = 0; i < cuts.length; i++) {
+        const c = cuts[i];
+        if (c[1] - c[0] < 0.5) continue;
+        if (merged.length && c[0] <= merged[merged.length - 1][1] + 0.2) {
+          merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], c[1]);
+        } else merged.push(c);
+      }
+      let cursor = 0;
+      for (let i = 0; i < merged.length; i++) {
+        const m = merged[i];
+        if (m[0] > cursor + 0.5) addRun(ax + ux * cursor, az + uz * cursor, ax + ux * m[0], az + uz * m[0]);
+        cursor = Math.max(cursor, m[1]);
+      }
+      if (len > cursor + 0.5) addRun(ax + ux * cursor, az + uz * cursor, bx, bz);
+    }
+    // Main south gate (local +Z, world z = q.z + hd) keeps the existing 14 m
+    // opening; any road crossing found on another side also gets a clean gap.
+    splitSide(-hw, hd, hw, hd, 0.5, 7);
+    splitSide(hw, hd, hw, -hd, null, 0);
+    splitSide(hw, -hd, -hw, -hd, null, 0);
+    splitSide(-hw, -hd, -hw, hd, null, 0);
+
+    const panelPos = [], panelUv = [], panelIdx = [];
+    const postMatrices = [], railMatrices = [], armMatrices = [], coilMatrices = [];
+    const postGeo = new THREE.CylinderGeometry(0.075, 0.095, 2.75, 5);
+    postGeo.translate(0, 1.375, 0);
+    const railGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 5);
+    const armGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 4);
+    const coilGeo = new THREE.TorusGeometry(0.34, 0.045, 4, 8);
+    const dummy = new THREE.Object3D();
+    const _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _dir = new THREE.Vector3();
+    const _mid = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0), zAxis = new THREE.Vector3(0, 0, 1);
+    function addBeamMatrix(list, ax, ay, az, bx, by, bz) {
+      _vA.set(ax, ay, az); _vB.set(bx, by, bz); _dir.copy(_vB).sub(_vA);
+      const l = _dir.length();
+      if (l < 1e-4) return;
+      _mid.copy(_vA).addScaledVector(_dir, 0.5);
+      _q.setFromUnitVectors(up, _dir.normalize());
+      dummy.position.copy(_mid); dummy.quaternion.copy(_q); dummy.scale.set(1, l, 1);
+      dummy.updateMatrix();
+      list.push(dummy.matrix.clone());
+    }
+
+    runs.forEach(function (run) {
+      const ax = run.ax, az = run.az, bx = run.bx, bz = run.bz, len = run.len;
+      const ux = (bx - ax) / len, uz = (bz - az) / len;
+      const nx = -uz, nz = ux;
+      // Alpha-cutout diamond chain-link panels (single merged mesh).
+      const segCount = Math.max(1, Math.ceil(len / 2.4));
+      for (let si = 0; si < segCount; si++) {
+        const t0 = si / segCount, t1 = (si + 1) / segCount;
+        const p0x = ax + ux * len * t0, p0z = az + uz * len * t0;
+        const p1x = ax + ux * len * t1, p1z = az + uz * len * t1;
+        const g0 = groundLocal(p0x, p0z), g1 = groundLocal(p1x, p1z);
+        const h = 2.45, bottom = 0.04;
+        const base = panelPos.length / 3;
+        panelPos.push(p0x, g0 + bottom, p0z, p1x, g1 + bottom, p1z,
+          p1x, g1 + bottom + h, p1z, p0x, g0 + bottom + h, p0z);
+        const segLen = len / segCount;
+        const u1 = segLen / 1.15, v1 = h / 1.15;
+        panelUv.push(0, 0, u1, 0, u1, v1, 0, v1);
+        panelIdx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      // Galvanized posts with angled Y-arms for the razor coil.
+      const postN = Math.max(1, Math.round(len / 3.8));
+      for (let pi = 0; pi <= postN; pi++) {
+        const t = pi / postN;
+        const px = ax + ux * len * t, pz = az + uz * len * t;
+        const gy = groundLocal(px, pz);
+        dummy.position.set(px, gy, pz);
+        dummy.quaternion.identity(); dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        postMatrices.push(dummy.matrix.clone());
+        const topY = gy + 2.42;
+        addBeamMatrix(armMatrices, px, topY, pz, px + nx * 0.55, topY + 0.62, pz + nz * 0.55);
+        addBeamMatrix(armMatrices, px, topY, pz, px - nx * 0.55, topY + 0.62, pz - nz * 0.55);
+      }
+      // Top rail.
+      const gA = groundLocal(ax, az), gB = groundLocal(bx, bz);
+      addBeamMatrix(railMatrices, ax, gA + 2.42, az, bx, gB + 2.42, bz);
+      // Low-poly coiled razor-wire rings along the top of the fence.
+      const ringN = Math.max(1, Math.round(len / 0.8));
+      for (let ri = 0; ri <= ringN; ri++) {
+        const t = ri / ringN;
+        const px = ax + ux * len * t, pz = az + uz * len * t;
+        const gy = groundLocal(px, pz);
+        const tilt = (ri % 2 ? 1 : -1) * 0.42;
+        _q.setFromUnitVectors(zAxis, _dir.set(ux, 0, uz));
+        _q2.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
+        dummy.position.set(px, gy + 2.95, pz);
+        dummy.quaternion.copy(_q).multiply(_q2);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        coilMatrices.push(dummy.matrix.clone());
+      }
+      // World-space Box3 collider for this run + gameplay circle obstacles.
+      const wxA = q.x + ax, wzA = q.z + az, wxB = q.x + bx, wzB = q.z + bz;
+      const gyA = baseY + gA, gyB = baseY + gB;
+      colliders.push(new THREE.Box3(
+        new THREE.Vector3(Math.min(wxA, wxB) - 0.32, Math.min(gyA, gyB) - 0.25, Math.min(wzA, wzB) - 0.32),
+        new THREE.Vector3(Math.max(wxA, wxB) + 0.32, Math.max(gyA, gyB) + 3.45, Math.max(wzA, wzB) + 0.32)
+      ));
+      const steps = Math.max(1, Math.round(len / 2.2));
+      for (let oi = 0; oi <= steps; oi++) {
+        const t = oi / steps;
+        const lx = ax + (bx - ax) * t, lz = az + (bz - az) * t;
+        const gy = baseY + groundLocal(lx, lz);
+        CC.World.obstacles.push({
+          x: q.x + lx, z: q.z + lz, r: 0.55, type: 'airport_fence', y: gy
+        });
+      }
+    });
+
+    const panelGeo = new THREE.BufferGeometry();
+    panelGeo.setAttribute('position', new THREE.Float32BufferAttribute(panelPos, 3));
+    panelGeo.setAttribute('uv', new THREE.Float32BufferAttribute(panelUv, 2));
+    panelGeo.setIndex(panelIdx);
+    panelGeo.computeVertexNormals();
+    const panels = new THREE.Mesh(panelGeo, linkMat);
+    panels.name = 'AirportChainLinkPanels';
+    panels.renderOrder = 2;
+    g.add(panels);
+
+    function addInstanced(geo, mat, matrices, name) {
+      if (!matrices.length) return null;
+      const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
+      for (let i = 0; i < matrices.length; i++) mesh.setMatrixAt(i, matrices[i]);
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.name = name;
+      g.add(mesh);
+      return mesh;
+    }
+    addInstanced(postGeo, steelMat, postMatrices, 'AirportFencePosts');
+    addInstanced(railGeo, steelMat, railMatrices, 'AirportFenceTopRails');
+    addInstanced(armGeo, steelMat, armMatrices, 'AirportFenceYArms');
+    addInstanced(coilGeo, coilMat, coilMatrices, 'AirportFenceRazorCoils');
+
+    Details.airportFenceRuns = runs.length;
+    Details.airportFencePosts = postMatrices.length;
+    Details.airportFenceCoils = coilMatrices.length;
+    Details.airportFenceColliders = colliders.length;
+    Details.airportFenceMaterial = linkMat;
+    Details.airportFenceGate = { x: q.x, z: q.z + hd, halfWidth: 7 };
+    return colliders;
+  }
+
   function serviceFence(g, w, d, gateHalf) {
     const fence = getMat('serviceFence', 0xc8ccc3);
     const hw = w * 0.5, hd = d * 0.5, gate = gateHalf || 4;
@@ -3976,7 +4250,7 @@
             const car = CC.VehicleFactory.build(kinds[i % kinds.length], carColors[i % carColors.length]);
             car.group.position.set(cx, 0.1, cz);
             car.group.rotation.y = row > 0 ? Math.PI : 0;
-            site.g.add(car.group);
+            site.g.add(registerStaticCar(car.group));
             Details.parkedVehicles++;
           }
         }
@@ -4112,11 +4386,11 @@
     suv.group.scale.setScalar(1.08);
     suv.group.position.set(-3.6, 0.1, q.h * 0.5 - 6.4);
     suv.group.rotation.y = 0.04;
-    g.add(suv.group);
+    g.add(registerStaticCar(suv.group));
     const cart = CC.VehicleFactory.build('cart', 0xe8e2cf);
     cart.group.position.set(4.1, 0.1, q.h * 0.5 - 8.1);
     cart.group.rotation.y = -0.12;
-    g.add(cart.group);
+    g.add(registerStaticCar(cart.group));
     Details.realtyVehicles = 2;
     Details.realtyVehicleKinds = ['truck', 'cart'];
 
@@ -4211,7 +4485,7 @@
       const car = CC.VehicleFactory.build(i ? 'coupe' : 'compact', carColors[i]);
       car.group.position.set(x, 0.1, 7 + i * 2);
       car.group.rotation.y = Math.PI * (i ? 0.08 : 1.08);
-      g.add(car.group);
+      g.add(registerStaticCar(car.group));
     });
 
     // Road-facing pylon: both lines are large, bright and readable at night.
@@ -4649,7 +4923,7 @@
     CC.aircraftSpawns = [];
     const g = site.g, q = site.q;
     servicePad(g, q.w - 4, q.h - 4, 0x9b9f9a, 0.06);
-    serviceFence(g, q.w - 4, q.h - 4, 7);
+    buildAirportChainLinkFence(g, site);
     const runway = getMat('runway', 0x3b3d40);
     const paintWhite = getMat('runwayPaint', 0xf0f0e8);
     g.add(box(170, 0.2, 16, runway, 0, 0.18, -8));
@@ -4936,7 +5210,7 @@
         [0xd9d6c9, 0x7d9ab5, 0xc67d6a][i]);
       car.group.position.set(x, 0.13, 13 + (i % 2 ? 2.6 : -2.6));
       car.group.rotation.y = Math.PI + (rng() - 0.5) * 0.06;
-      g.add(car.group);
+      g.add(registerStaticCar(car.group));
       Details.parkedVehicles++;
     });
     // Ambulance by the emergency door.
@@ -4976,7 +5250,7 @@
     car.group.add(box(0.82, 0.24, 0.5, lightBlue, 0.48, 2.22, -0.2));
     car.group.position.set(x, 0.13, z);
     car.group.rotation.y = yaw;
-    return car.group;
+    return registerStaticCar(car.group);
   }
 
   function buildPoliceStation() {
@@ -5587,7 +5861,7 @@
         carColors[i % carColors.length]);
       car.group.position.set(p[0], 0.1, p[1]);
       car.group.rotation.y = i % 2 ? Math.PI : 0;
-      g.add(car.group);
+      g.add(registerStaticCar(car.group));
       Details.parkedVehicles++;
     });
 
@@ -5709,7 +5983,7 @@
           carColors[Math.floor(rng() * carColors.length)]);
         car.group.position.set(x, 0.08, z);
         car.group.rotation.y = (faceSouth ? Math.PI : 0) + (rng() - 0.5) * 0.06;
-        g.add(car.group);
+        g.add(registerStaticCar(car.group));
         parked++;
       }
     }
@@ -6079,6 +6353,17 @@
     part(dock, 33, 0.4, 4, plankMat, 0, deckY, 28);       // outer cross dock
     part(dock, 3, 0.4, 18, plankMat, -7, deckY, 38);      // port finger
     part(dock, 3, 0.4, 18, plankMat, 7, deckY, 38);       // starboard finger
+    // Register the U-shaped dock decks as walkable surfaces (top face).
+    {
+      const dockTopWorld = groundY + deckY + 0.2;
+      addSurfacePatchRect(bx, bz - 8.25, 19, 8.75, dockTopWorld, 0);
+      addSurfacePatchRect(bx, bz + 3.5, 19, 3.0, dockTopWorld, 0);
+      addSurfacePatchRect(bx - 14, bz + 16, 2.5, 14, dockTopWorld, 0);
+      addSurfacePatchRect(bx + 14, bz + 16, 2.5, 14, dockTopWorld, 0);
+      addSurfacePatchRect(bx, bz + 28, 16.5, 2.0, dockTopWorld, 0);
+      addSurfacePatchRect(bx - 7, bz + 38, 1.5, 9, dockTopWorld, 0);
+      addSurfacePatchRect(bx + 7, bz + 38, 1.5, 9, dockTopWorld, 0);
+    }
 
     function dockPile(x, z) {
       const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 2.2, 6), darkWood);
@@ -6227,7 +6512,7 @@
       car.group.name = 'Beacon parked car ' + (parkedCars + 1);
       car.group.position.set(spot.x, lotRel + 0.12 + car.spec.wheelRadius, spot.z);
       car.group.rotation.y = spot.h;
-      lot.add(car.group);
+      lot.add(registerStaticCar(car.group));
       parkedCars++;
     });
     Details.beaconStaticCars = parkedCars;
@@ -6638,6 +6923,7 @@
     const pierStart = shoreX + 4, pierEnd = shoreX - 40;
     scene.add(box(pierStart - pierEnd, 0.32, 5.0, woodMat,
       (pierStart + pierEnd) * 0.5, 1.05, z0));
+    addSurfacePatchRect((pierStart + pierEnd) * 0.5, z0, (pierStart - pierEnd) * 0.5, 2.5, 1.05 + 0.16, 0);
     for (let x = pierEnd + 2; x <= pierStart; x += 6) {
       [-2.3, 2.3].forEach(function (dz) {
         scene.add(cylinder(0.22, 0.26, 2.5, 6, postMat, x, 0.05, z0 + dz));
@@ -6648,6 +6934,7 @@
       [-1, 1].forEach(function (side) {
         const zc = z0 + side * 8.5;
         scene.add(box(1.6, 0.28, 11, darkWood, x, 1.05, zc));
+        addSurfacePatchRect(x, zc, 0.8, 5.5, 1.05 + 0.14, 0);
         [-5, 5].forEach(function (dz) {
           scene.add(cylinder(0.18, 0.22, 2.4, 6, postMat, x, 0.05, zc + dz));
         });
@@ -8152,6 +8439,7 @@
       const drive = box(3.6, 0.07, len, gravel, cx, CC.heightAt(cx, cz) + 0.05, cz);
       drive.rotation.y = Math.atan2(ux, uz);
       drive.castShadow = false;
+      drive.userData.paved = true;
       scene.add(drive);
       Details.driveways++;
 
@@ -8473,6 +8761,8 @@
     const stage = function (name, fn) { return { name: 'details:' + name, run: fn }; };
     return [
       stage('junctions', function () {
+        Details.surfacePatches.length = 0;
+        CC.staticParkedCars = [];
         junctions = findJunctions();
         Details.junctions = junctions;
       }),

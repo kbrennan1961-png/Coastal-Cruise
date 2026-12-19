@@ -343,6 +343,260 @@
     return mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
   };
 
+  /* ---------- continuous walkable/drivable surface resolution ----------
+     Terrain + road ribbons + bridges cover the natural ground; this registry
+     adds the raised man-made surfaces (paved pads/lots/driveways, boardwalk,
+     fishing pier, marina pier, Beacon dock, refinery dock decks). Every query
+     is spatially indexed so pedestrians and vehicles can call it every frame. */
+  CC._surfacePatches = [];
+  CC._surfaceProviders = [];
+  CC._staticSurfacePatches = [];
+  let surfacePatchGrid = null;
+  const SURFACE_CELL = 24;
+  const _surfaceKey = function (cx, cz) { return cx + ',' + cz; };
+  const _surfaceV = new THREE.Vector3();
+
+  CC.registerSurfacePatchOriented = function (cx, cz, ux, uz, vx, vz, hw, hd, topY) {
+    if (!isFinite(cx) || !isFinite(cz) || !isFinite(topY) || !(hw > 0.005) || !(hd > 0.005)) return null;
+    const patch = { cx: cx, cz: cz, ux: ux, uz: uz, vx: vx, vz: vz, hw: hw, hd: hd, topY: topY };
+    CC._surfacePatches.push(patch);
+    if (surfacePatchGrid) {
+      const cell = surfacePatchGrid.cell;
+      const ex = Math.abs(ux) * hw + Math.abs(vx) * hd;
+      const ez = Math.abs(uz) * hw + Math.abs(vz) * hd;
+      const x0 = Math.floor((cx - ex) / cell), x1 = Math.floor((cx + ex) / cell);
+      const z0 = Math.floor((cz - ez) / cell), z1 = Math.floor((cz + ez) / cell);
+      for (let ix = x0; ix <= x1; ix++) {
+        for (let iz = z0; iz <= z1; iz++) {
+          const key = _surfaceKey(ix, iz);
+          (surfacePatchGrid.buckets[key] || (surfacePatchGrid.buckets[key] = [])).push(patch);
+        }
+      }
+    }
+    return patch;
+  };
+
+  CC.registerSurfacePatchRect = function (cx, cz, hw, hd, topY, yaw) {
+    const a = yaw || 0, c = Math.cos(a), s = Math.sin(a);
+    // Three.js Y rotation: local +X -> (c, -s), local +Z -> (s, c).
+    return CC.registerSurfacePatchOriented(cx, cz, c, -s, s, c, hw, hd, topY);
+  };
+
+  CC.registerSurfaceProvider = function (fn) {
+    if (typeof fn === 'function') CC._surfaceProviders.push(fn);
+    return fn;
+  };
+
+  // Persistent explicit patch descriptor (survives rebuildSurfacePatches).
+  CC.addStaticSurfacePatchRect = function (cx, cz, hw, hd, topY, yaw) {
+    const p = { cx: cx, cz: cz, hw: hw, hd: hd, topY: topY, yaw: yaw || 0 };
+    CC._staticSurfacePatches.push(p);
+    if (surfacePatchGrid) CC.registerSurfacePatchRect(cx, cz, hw, hd, topY, yaw || 0);
+    return p;
+  };
+
+  function addMeshSurfacePatch(mesh) {
+    if (!mesh || !mesh.isMesh || mesh.isInstancedMesh || !mesh.geometry) return;
+    if (!(mesh.userData && mesh.userData.paved)) return;
+    const g = mesh.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const lb = g.boundingBox;
+    if (!lb) return;
+    const m = mesh.matrixWorld;
+    if (!m) return;
+    const ex = _surfaceV.setFromMatrixColumn(m, 0).clone();
+    const ey = _surfaceV.setFromMatrixColumn(m, 1).clone();
+    const ez = _surfaceV.setFromMatrixColumn(m, 2).clone();
+    const hx = Math.hypot(ex.x, ex.z), hy = Math.hypot(ey.x, ey.z), hz = Math.hypot(ez.x, ez.z);
+    const axes = [
+      { len: hx, half: Math.abs(lb.max.x - lb.min.x) * 0.5, ux: hx > 1e-6 ? ex.x / hx : 1, uz: hx > 1e-6 ? ex.z / hx : 0 },
+      { len: hy, half: Math.abs(lb.max.y - lb.min.y) * 0.5, ux: hy > 1e-6 ? ey.x / hy : 0, uz: hy > 1e-6 ? ey.z / hy : 1 },
+      { len: hz, half: Math.abs(lb.max.z - lb.min.z) * 0.5, ux: hz > 1e-6 ? ez.x / hz : 1, uz: hz > 1e-6 ? ez.z / hz : 0 }
+    ].filter(function (a) { return a.len > 1e-6; }).sort(function (a, b) { return b.len - a.len; });
+    if (axes.length < 2) return;
+    const a0 = axes[0], a1 = axes[1];
+    const hw = a0.half * a0.len, hd = a1.half * a1.len;
+    if (!(hw > 0.01) || !(hd > 0.01)) return;
+    const center = new THREE.Vector3(
+      (lb.min.x + lb.max.x) * 0.5,
+      (lb.min.y + lb.max.y) * 0.5,
+      (lb.min.z + lb.max.z) * 0.5).applyMatrix4(m);
+    let topY = -Infinity;
+    for (let ix = 0; ix < 2; ix++) {
+      for (let iy = 0; iy < 2; iy++) {
+        for (let iz = 0; iz < 2; iz++) {
+          _surfaceV.set(ix ? lb.max.x : lb.min.x, iy ? lb.max.y : lb.min.y, iz ? lb.max.z : lb.min.z).applyMatrix4(m);
+          if (_surfaceV.y > topY) topY = _surfaceV.y;
+        }
+      }
+    }
+    if (!isFinite(topY)) return;
+    CC.registerSurfacePatchOriented(center.x, center.z, a0.ux, a0.uz, a1.ux, a1.uz, hw, hd, topY);
+  }
+
+  CC.rebuildSurfacePatches = function (scene) {
+    CC._surfacePatches.length = 0;
+    CC._surfaceProviders.length = 0;
+    surfacePatchGrid = { cell: SURFACE_CELL, buckets: Object.create(null) };
+
+    // Persistent landmark slabs (restaurant/store floors) first.
+    if (CC._staticSurfacePatches) {
+      for (let i = 0; i < CC._staticSurfacePatches.length; i++) {
+        const sp = CC._staticSurfacePatches[i];
+        if (sp) CC.registerSurfacePatchRect(sp.cx, sp.cz, sp.hw, sp.hd, sp.topY, sp.yaw || 0);
+      }
+    }
+    // Explicit dock/pier descriptors recorded by the world builders.
+    const D = CC.Details;
+    if (D && D.surfacePatches) {
+      for (let i = 0; i < D.surfacePatches.length; i++) {
+        const p = D.surfacePatches[i];
+        if (p) CC.registerSurfacePatchRect(p.cx, p.cz, p.hw, p.hd, p.topY, p.yaw || 0);
+      }
+    }
+    // Boardwalk follows the shoreline and the terrain height along its path.
+    if (D && D.boardwalkZone && D.boardwalkPath) {
+      const bz = D.boardwalkZone, path = D.boardwalkPath;
+      CC.registerSurfaceProvider(function (x, z) {
+        if (z < bz.z0 || z > bz.z1) return null;
+        if (Math.abs(x - path(z)) > bz.halfWidth) return null;
+        return (CC.heightAt ? CC.heightAt(x, z) : 0) + bz.offset;
+      });
+    }
+    // Flat pads / parking lots / driveways marked userData.paved.
+    if (scene && scene.traverse) {
+      if (scene.updateMatrixWorld) scene.updateMatrixWorld(true);
+      scene.traverse(function (o) { addMeshSurfacePatch(o); });
+    }
+    // Refinery fuel-dock deck colliders are already world-space oriented boxes.
+    if (CC.OilRefinery && CC.OilRefinery.colliders) {
+      const cols = CC.OilRefinery.colliders;
+      for (let i = 0; i < cols.length; i++) {
+        const c = cols[i];
+        if (!c || c.type !== 'dock_deck' || !c.center || !c.box3) continue;
+        const ax = c.axes && c.axes.x ? c.axes.x : { x: 1, z: 0 };
+        const az = c.axes && c.axes.z ? c.axes.z : { x: 0, z: 1 };
+        const hx = c.size ? c.size.x * 0.5 : (c.box3.max.x - c.box3.min.x) * 0.5;
+        const hz = c.size ? c.size.z * 0.5 : (c.box3.max.z - c.box3.min.z) * 0.5;
+        CC.registerSurfacePatchOriented(c.center.x, c.center.z, ax.x, ax.z, az.x, az.z, hx, hz, c.box3.max.y);
+      }
+    }
+    return CC._surfacePatches.length;
+  };
+
+  // Highest registered man-made walkable/drivable surface at (x,z), or null.
+  CC.surfacePatchHeightAt = function (x, z) {
+    let best = null;
+    if (surfacePatchGrid) {
+      const cell = surfacePatchGrid.cell;
+      const bucket = surfacePatchGrid.buckets[_surfaceKey(Math.floor(x / cell), Math.floor(z / cell))];
+      if (bucket) {
+        for (let i = 0; i < bucket.length; i++) {
+          const p = bucket[i];
+          const dx = x - p.cx, dz = z - p.cz;
+          const u = dx * p.ux + dz * p.uz;
+          const v = dx * p.vx + dz * p.vz;
+          if (Math.abs(u) <= p.hw + 0.001 && Math.abs(v) <= p.hd + 0.001) {
+            if (best == null || p.topY > best) best = p.topY;
+          }
+        }
+      }
+    }
+    const providers = CC._surfaceProviders;
+    for (let i = 0; i < providers.length; i++) {
+      const y = providers[i](x, z);
+      if (y != null && isFinite(y) && (best == null || y > best)) best = y;
+    }
+    return best;
+  };
+
+  // Unified continuous surface height: terrain mesh / analytic height, road
+  // surfaces, bridges, underpass/tunnel rules, docks and paved pads. Callers
+  // pass opts.heading for vehicles, or opts.mode === 'pedestrian' for walkers.
+  CC.getSurfaceHeight = function (x, z, opts) {
+    opts = opts || {};
+    if (opts.y != null && CC.tunnelGroundAt) {
+      const tg = CC.tunnelGroundAt(x, z, opts.y);
+      if (tg != null) return tg;
+    }
+    const inUnder = !!(CC.inUnderpassZone && CC.inUnderpassZone(x, z));
+    const heading = opts.heading;
+    const lowerUnder = inUnder &&
+      (heading == null ? true : Math.abs(Math.sin(heading)) < 0.45);
+    let analytic;
+    if (heading != null && CC.underpassVehicleHeightAt) {
+      analytic = CC.underpassVehicleHeightAt(x, z, heading, 0);
+    } else if (lowerUnder && CC.underpassGroundAt) {
+      analytic = CC.underpassGroundAt(x, z);
+    } else {
+      analytic = CC.heightAt ? CC.heightAt(x, z) : (CC.groundHeightAt ? CC.groundHeightAt(x, z) : 0);
+    }
+    let surface = opts.surface;
+    if (surface == null && CC.surfaceAt) surface = CC.surfaceAt(x, z);
+    let base;
+    if (lowerUnder) {
+      const mg = CC.meshGroundHeightAt ? CC.meshGroundHeightAt(x, z) : null;
+      base = (mg != null && Math.abs(mg - analytic) <= 2.0) ? mg : analytic;
+    } else if (surface && CC.roadMeshGround && (surface === 'paved' || surface === 'gravel' || surface === 'dirt')) {
+      base = CC.roadMeshGround(x, z, analytic, surface);
+    } else if (CC.meshAwareGround) {
+      base = CC.meshAwareGround(x, z, analytic);
+    } else {
+      base = analytic;
+    }
+    const patch = CC.surfacePatchHeightAt ? CC.surfacePatchHeightAt(x, z) : null;
+    if (patch != null && patch > base) base = patch;
+    return base;
+  };
+
+  // Drop an Object3D so its world-space Box3 bottom rests exactly on surfaceY.
+  // Returns the world-space adjustment applied (positive = raised).
+  CC.snapObjectBottomToSurface = function (group, surfaceY) {
+    if (!group || !isFinite(surfaceY)) return 0;
+    group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(group);
+    if (!isFinite(box.min.y)) return 0;
+    let parentScaleY = 1;
+    if (group.parent) {
+      const ws = group.parent.getWorldScale(_surfaceV);
+      parentScaleY = ws.y || 1;
+    }
+    const delta = surfaceY - box.min.y;
+    group.position.y += delta / parentScaleY;
+    group.updateMatrixWorld(true);
+    return delta;
+  };
+
+  // Final grounding pass for static scenery cars created during Details build.
+  // Runs after paved pads/docks are registered and before StaticBatcher bakes
+  // their world matrices into merged static meshes.
+  CC.groundStaticParkedCars = function (scene) {
+    const list = CC.staticParkedCars || [];
+    const report = { count: 0, maxAdjustment: 0, worstGap: 0 };
+    if (!list.length) return report;
+    if (scene && scene.updateMatrixWorld) scene.updateMatrixWorld(true);
+    const wp = new THREE.Vector3();
+    for (let i = 0; i < list.length; i++) {
+      const group = list[i];
+      if (!group || !group.parent) continue;
+      group.getWorldPosition(wp);
+      const surface = CC.getSurfaceHeight(wp.x, wp.z, {
+        surface: CC.surfaceAt ? CC.surfaceAt(wp.x, wp.z) : undefined
+      });
+      const delta = CC.snapObjectBottomToSurface(group, surface);
+      if (Math.abs(delta) > report.maxAdjustment) report.maxAdjustment = Math.abs(delta);
+      const box = new THREE.Box3().setFromObject(group);
+      if (isFinite(box.min.y)) {
+        const residual = Math.abs(box.min.y - surface);
+        if (residual > report.worstGap) report.worstGap = residual;
+      }
+      report.count++;
+    }
+    if (scene && scene.updateMatrixWorld) scene.updateMatrixWorld(true);
+    CC.staticParkedGrounding = report;
+    return report;
+  };
+
   /* ---------- roads ---------- */
   let asphaltMat = null;
   function asphaltMaterial() {
@@ -1342,8 +1596,11 @@
   }
 
   /* ---------- waterfront and town landmarks ---------- */
-  function addLandmarkObstacle(x, z, r) {
-    World.obstacles.push({ x: x, z: z, r: r, type: 'landmark' });
+  function addLandmarkObstacle(x, z, r, y) {
+    const o = { x: x, z: z, r: r, type: 'landmark' };
+    if (y != null) o.y = y;
+    World.obstacles.push(o);
+    return o;
   }
 
   function makePicnicTable(x, z, angle) {
@@ -1362,6 +1619,7 @@
   }
 
   function buildLandmarks(scene) {
+    World.harborGrillColliders = [];
     (CC.World.imageLandmarks || []).forEach(function (l, i) {
       const group = new THREE.Group();
       group.position.set(l.x, 0, l.z);
@@ -1369,42 +1627,93 @@
       const front = l.l * 0.5;
 
       if (l.type === 'store' || l.type === 'restaurant') {
+        // Seat the floor slab on the rendered terrain + 0.15 m pad offset.
+        // Previously the group sat at y=0, burying restaurants (Harbor Grill
+        // at (-118,-292) has 1.2 m terrain) by over a metre.
+        const groundY = CC.meshAwareGround
+          ? CC.meshAwareGround(l.x, l.z, CC.heightAt(l.x, l.z))
+          : CC.heightAt(l.x, l.z);
+        const floorY = groundY + 0.15;
+        group.position.set(l.x, floorY, l.z);
+        const body = new THREE.Group();
+        group.add(body);
+        const slabMat = getMat('landmarkFloorSlab', 0x8f8d84);
+        // Concrete foundation slab: top flush with floorY, extending below grade.
+        body.add(box(l.w + 1.4, 0.4, l.l + 1.4, slabMat, 0, -0.2, 0));
+        // Shallow front step down to grade (half-riser from pad, half from ground).
+        body.add(box(4.6, 0.075, 0.9, slabMat, 0, -0.1125, front + 1.15));
+        // Register the raised slab/step in the shared surface resolver.
+        const lr = l.rot || 0, lcs = Math.cos(lr), lsn = Math.sin(lr);
+        CC.addStaticSurfacePatchRect(l.x, l.z, l.w * 0.5 + 0.7, l.l * 0.5 + 0.7, floorY, lr);
+        const stepZ = front + 1.15;
+        CC.addStaticSurfacePatchRect(
+          l.x + stepZ * lsn, l.z + stepZ * lcs, 2.3, 0.45, groundY + 0.075, lr);
+
         const bodyColor = l.type === 'store' ? 0xe6d6ad : 0xd9c7a8;
         if (CC.PSXBuildings) {
           const edge = l.type === 'store' ? 0x9b5c46 : 0x7a4f45;
           const wall = CC.PSXBuildings.wallMaterial(l.type === 'store' ? 'clapboard' : 'stucco', bodyColor);
           const roof = CC.PSXBuildings.roofMaterial('shingle', edge);
-          group.add(box(l.w, 4.6, l.l, wall, 0, 2.45, 0));
-          group.add(box(l.w + 1.2, 0.55, l.l + 1.4, roof, 0, 4.95, 0));
-          CC.PSXBuildings.decorateStorefront(group, {
+          body.add(box(l.w, 4.6, l.l, wall, 0, 2.3, 0));
+          body.add(box(l.w + 1.2, 0.55, l.l + 1.4, roof, 0, 4.8, 0));
+          CC.PSXBuildings.decorateStorefront(body, {
             name: l.name,
             sub: l.type === 'restaurant' ? 'SEAFOOD & GRILL' : 'GROCERY & PROVISIONS',
             w: l.w, l: l.l, h: 4.6, bz: 0, front: front,
             kind: l.type === 'restaurant' ? 'restaurant' : 'market',
-            trim: 0xece2cc, roofY: 5.225,
+            trim: 0xece2cc, roofY: 5.075,
             awning1: l.type === 'restaurant' ? '#9b3b30' : '#2f7d88',
             awning2: '#efe4c9',
             signBg: l.type === 'restaurant' ? '#6e2a26' : '#1f5663',
             signFg: '#fff2d0',
             doorColor: l.type === 'restaurant' ? 0x6b3f34 : 0x3f6360,
-            signW: Math.min(l.w - 2.2, 16), signY: 6.05
+            signW: Math.min(l.w - 2.2, 16), signY: 5.90
           });
         } else {
-          group.add(box(l.w, 4.6, l.l, sidingMaterial(bodyColor), 0, 2.45, 0));
-          group.add(box(l.w + 1.2, 0.55, l.l + 1.4,
-            getMat(l.type + 'Roof', l.type === 'store' ? 0x9b5c46 : 0x7a4f45), 0, 4.95, 0));
+          body.add(box(l.w, 4.6, l.l, sidingMaterial(bodyColor), 0, 2.3, 0));
+          body.add(box(l.w + 1.2, 0.55, l.l + 1.4,
+            getMat(l.type + 'Roof', l.type === 'store' ? 0x9b5c46 : 0x7a4f45), 0, 4.8, 0));
           const awning = box(l.w + 1.4, 0.22, 3.2,
-            getMat('awn' + i, l.type === 'restaurant' ? 0xc8503f : 0x2f7d88), 0, 3.35, front + 1.4);
+            getMat('awn' + i, l.type === 'restaurant' ? 0xc8503f : 0x2f7d88), 0, 3.2, front + 1.4);
           awning.rotation.x = -0.13;
-          group.add(awning);
+          body.add(awning);
           const dark = getMat('shopWindow', 0x2b4f5e, { emissive: 0x0d1d26 });
           for (const side of [-1, 1]) {
-            group.add(box(l.w * 0.26, 1.7, 0.14, dark, side * l.w * 0.3, 2.15, front + 0.08));
-            group.add(box(l.w * 0.28, 0.16, 0.2, getMat('shopTrim', 0xf3ead6), side * l.w * 0.3, 3.06, front + 0.2));
+            body.add(box(l.w * 0.26, 1.7, 0.14, dark, side * l.w * 0.3, 2.0, front + 0.08));
+            body.add(box(l.w * 0.28, 0.16, 0.2, getMat('shopTrim', 0xf3ead6), side * l.w * 0.3, 2.91, front + 0.2));
           }
-          group.add(box(1.8, 2.6, 0.16, getMat('shopDoor', 0x5c7d78), 0, 1.55, front + 0.1));
+          body.add(box(1.8, 2.6, 0.16, getMat('shopDoor', 0x5c7d78), 0, 1.4, front + 0.1));
         }
-        addLandmarkObstacle(l.x, l.z, Math.max(l.w, l.l) * 0.52);
+        addLandmarkObstacle(l.x, l.z, Math.max(l.w, l.l) * 0.52, floorY);
+
+        if (/HARBOR\s*GRILL/i.test(l.name || '')) {
+          // Matching world-space Box3 colliders for the raised building and
+          // front step. Keep the circle obstacle too for gameplay sliding.
+          const rot = l.rot || 0, c = Math.cos(rot), s = Math.sin(rot);
+          function rotatedBox(cxLocal, czLocal, hw, hd, minY, maxY) {
+            let mnx = Infinity, mxx = -Infinity, mnz = Infinity, mxz = -Infinity;
+            for (let ix = -1; ix <= 1; ix += 2) {
+              for (let iz = -1; iz <= 1; iz += 2) {
+                const lx = cxLocal + ix * hw, lz = czLocal + iz * hd;
+                const wx = l.x + lx * c + lz * s;
+                const wz = l.z - lx * s + lz * c;
+                if (wx < mnx) mnx = wx; if (wx > mxx) mxx = wx;
+                if (wz < mnz) mnz = wz; if (wz > mxz) mxz = wz;
+              }
+            }
+            return new THREE.Box3(
+              new THREE.Vector3(mnx, minY, mnz),
+              new THREE.Vector3(mxx, maxY, mxz));
+          }
+          const mainBox = rotatedBox(0, 0, l.w * 0.5 + 0.7, l.l * 0.5 + 0.7, groundY - 0.3, floorY + 5.15);
+          const stepBox = rotatedBox(0, front + 1.15, 2.3, 0.45, groundY, floorY - 0.075);
+          World.harborGrillColliders.push(mainBox, stepBox);
+          World.harborGrill = {
+            name: l.name, x: l.x, z: l.z, w: l.w, l: l.l, rot: rot,
+            groundY: groundY, floorY: floorY, slabTopY: floorY,
+            colliders: World.harborGrillColliders
+          };
+        }
 
       } else if (l.type === 'launch') {
         // Local +Z points out into the bay. The ramp is painted as drivable
@@ -2401,6 +2710,12 @@
     // Built last so its blocked mask / biome queries see every road, trail,
     // building, prop and beach dune in the final scene.
     if (CC.buildPSXGrass) add('grass', function () { CC.buildPSXGrass(scene); });
+    // Register pads/docks/boardwalk/pier surfaces, then snap every static
+    // scenery car flush to its exact surface before StaticBatcher bakes it.
+    add('surfacePatches', function () {
+      if (CC.rebuildSurfacePatches) CC.rebuildSurfacePatches(scene);
+      if (CC.groundStaticParkedCars) CC.groundStaticParkedCars(scene);
+    });
     add('cleanupSummary', function () {
       const report = (CC.worldCleanupReport = CC.worldCleanupReport || {});
       const markers = CC.channelMarkers || [];

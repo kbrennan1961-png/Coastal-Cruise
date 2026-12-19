@@ -35,6 +35,23 @@
     }
   });
 
+  // Far outer play boundary for planes and boats. The old playable-world clamp
+  // sat at the pre-expansion ASSET_WORLD rectangle (-430..430, -360..380), which
+  // cuts straight through the expanded north/east land, the ocean channel and
+  // the portal island. Keep only a distant outer boundary well beyond every
+  // coastline and island; map textures/masks keep using C.WORLD below.
+  C.OUTER_BOUNDS = {
+    minX: -1630, maxX: 2630,
+    minZ: -3560, maxZ: 1580
+  };
+  CC.outerBounds = C.OUTER_BOUNDS;
+  C.inOuterBounds = function (x, z, margin) {
+    const m = margin || 0, B = C.OUTER_BOUNDS;
+    return x >= B.minX + m && x <= B.maxX - m &&
+      z >= B.minZ + m && z <= B.maxZ - m;
+  };
+  CC.inOuterBounds = C.inOuterBounds;
+
   C.inAssetWorld = function (x, z) {
     const A = C.ASSET_WORLD;
     return x >= A.minX && x <= A.maxX && z >= A.minZ && z <= A.maxZ;

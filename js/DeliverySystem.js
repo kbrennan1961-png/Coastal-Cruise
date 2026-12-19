@@ -89,13 +89,7 @@
     buildMarker: function () {
       if (!this.scene || this.marker) return;
       const group = new THREE.Group();
-      const pickupMap = markerTexture('PICKUP', '#7cf0c6');
       const deliveryMap = markerTexture('DELIVER', '#ffd166');
-      const pickup = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: pickupMap, transparent: true, depthTest: false, depthWrite: false
-      }));
-      pickup.scale.set(10, 5, 1);
-      pickup.position.y = 6.2;
       const delivery = new THREE.Sprite(new THREE.SpriteMaterial({
         map: deliveryMap, transparent: true, depthTest: false, depthWrite: false
       }));
@@ -104,26 +98,45 @@
       delivery.visible = false;
       const beam = new THREE.Mesh(
         new THREE.CylinderGeometry(0.1, 0.1, 5.4, 6),
-        new THREE.MeshBasicMaterial({ color: 0x8ff5ce, transparent: true, opacity: 0.5, depthWrite: false })
+        new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.5, depthWrite: false })
       );
       beam.position.y = 2.7;
+      beam.visible = false;
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(1.5, 2.1, 24),
         new THREE.MeshBasicMaterial({
-          color: 0x8ff5ce, transparent: true, opacity: 0.55,
+          color: 0xffd166, transparent: true, opacity: 0.55,
           side: THREE.DoubleSide, depthWrite: false
         })
       );
       ring.rotation.x = -Math.PI / 2;
       ring.position.y = 0.12;
-      group.add(pickup, delivery, beam, ring);
+      ring.visible = false;
+      // GTA-style inverted translucent yellow pickup cone. Rotate the geometry
+      // so the apex points straight down; the mesh local origin is centered on
+      // the cone's height, so baseY puts the tip 1.0 m above the ground.
+      const coneHeight = 3.2, coneRadius = 1.15;
+      const coneGeo = new THREE.ConeGeometry(coneRadius, coneHeight, 10, 1, false);
+      coneGeo.rotateX(Math.PI);
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: 0xffd500, transparent: true, opacity: 0.55,
+        depthWrite: false, side: THREE.DoubleSide
+      });
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.name = 'DeliveryPickupCone';
+      cone.position.y = coneHeight * 0.5 + 1.0;
+      cone.renderOrder = 4;
+      cone.visible = false;
+      group.add(delivery, beam, ring, cone);
       group.visible = false;
       this.scene.add(group);
       this.marker = group;
-      this.pickupSprite = pickup;
+      this.pickupSprite = null;
       this.deliverySprite = delivery;
       this.markerBeam = beam;
       this.markerRing = ring;
+      this.pickupCone = cone;
+      this.pickupConeBaseY = cone.position.y;
     },
 
     canUse: function (v) {
@@ -223,26 +236,38 @@
     updateMarker: function (x, z, kind, time) {
       if (!this.marker) return;
       this.marker.visible = true;
-      this.marker.position.set(x, CC.heightAt ? CC.heightAt(x, z) : 0, z);
+      const ground = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
+        : (CC.heightAt ? CC.heightAt(x, z) : 0);
+      this.marker.position.set(x, ground, z);
       const pickup = kind === 'pickup';
-      if (this.pickupSprite.visible !== pickup) {
-        this.pickupSprite.visible = pickup;
-        this.deliverySprite.visible = !pickup;
-        const color = pickup ? 0x8ff5ce : 0xffd166;
-        this.markerBeam.material.color.setHex(color);
-        this.markerRing.material.color.setHex(color);
+      if (this.pickupCone) this.pickupCone.visible = pickup;
+      if (this.deliverySprite) this.deliverySprite.visible = !pickup;
+      if (this.markerBeam) this.markerBeam.visible = !pickup;
+      if (this.markerRing) this.markerRing.visible = !pickup;
+      if (this.pickupCone) {
+        this.pickupCone.position.y = this.pickupConeBaseY + Math.sin(time * 3) * 0.25;
+      }
+      if (!pickup) {
+        if (this.markerBeam) this.markerBeam.material.color.setHex(0xffd166);
+        if (this.markerRing) this.markerRing.material.color.setHex(0xffd166);
       }
       const bob = Math.sin(time * 3.2) * 0.28;
-      this.pickupSprite.position.y = 6.2 + bob;
-      this.deliverySprite.position.y = 6.2 + bob;
+      if (this.deliverySprite) this.deliverySprite.position.y = 6.2 + bob;
       const pulse = 1 + Math.sin(time * 4.4) * 0.12;
-      this.markerRing.scale.set(pulse, pulse, 1);
+      if (this.markerRing) this.markerRing.scale.set(pulse, pulse, 1);
     },
 
     update: function (dt, v) {
       if (!this.ready || !v || !v.pos) return;
       const Game = CC.Game;
       const time = (Game && Game.time) || 0;
+      const delta = Number(dt) || 0;
+      // GTA-style pickup cone animation runs every frame in the main loop.
+      if (this.pickupCone) {
+        this.pickupCone.position.y = this.pickupConeBaseY + Math.sin(time * 3) * 0.25;
+        this.pickupCone.rotation.y += delta * 1.5;
+      }
       const pos = v.pos;
       const speed = Math.abs(v.speed || 0);
       const paused = !!(Game && (Game.mapOpen || Game.safeHouse ||
