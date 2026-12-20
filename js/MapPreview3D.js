@@ -7,7 +7,7 @@
   'use strict';
 
   const CC = (window.CC = window.CC || {});
-  const BASE_HINT = '3D preview: click to select; use move/rotate/scale modes to drag gizmo handles; left-drag to orbit in view mode; right/middle/Shift+drag to pan; wheel to zoom; double-click to fit. Press P to return to 2D.';
+  const BASE_HINT = '3D preview: click to select (Shift+click multi-select); Ctrl+drag marquee box-select; use move/rotate/scale modes to drag gizmo handles; left-drag to orbit in view mode; right/middle/Shift+drag to pan; wheel to zoom; double-click to fit. Press P to return to 2D.';
   const STYLE_HINTS = {
     game: BASE_HINT,
     realistic: BASE_HINT + ' Realistic mode uses softer PBR lighting, shadows and detailed facades; the game itself keeps its PS2 style.'
@@ -37,6 +37,9 @@
 
   let selectHandler = null;
   let transformHandler = null;
+  let playtestHandler = null;
+  let marqueeHandler = null;
+  let marqueeEl = null;
   let editMode = 'view';
   let raycaster = null;
   let gizmo = null;
@@ -47,6 +50,15 @@
   let localPick = null;
   let lastHostSelection = null;
   let hostSelectionSeen = false;
+  let propEntries = [];
+  let playtest = {
+    active: false, x: 0, z: 0, yaw: 0, pitch: -0.05, mode: 'walk',
+    keys: {}, last: 0, raf: 0, savedOrbit: null, walking: false
+  };
+  Preview.performance = {
+    frustumCulling: true, distanceCulling: false, distance: 650,
+    lodProxies: false, lodDistance: 220
+  };
 
   const orbit = {
     target: new THREE.Vector3(0, 0, 0),
@@ -106,12 +118,62 @@
   }
 
   function heightAt(state, x, z) {
+    if (CC.EditorTerrain && CC.EditorTerrain.terrainHeightAt) {
+      const h = CC.EditorTerrain.terrainHeightAt(state, x, z);
+      if (Number.isFinite(h)) return h;
+    }
     let base = 0;
     if (!state.newMap && typeof CC.heightAt === 'function') {
       const h = CC.heightAt(x, z);
       if (Number.isFinite(h)) base = h;
     }
     return base + elevationExtra(state, x, z);
+  }
+
+  function layerInfo(state, id) {
+    if (!id || !state.editorLayers || !state.editorLayers[id]) {
+      return { visible: true, opacity: 1 };
+    }
+    const l = state.editorLayers[id];
+    // Respect legacy landmark toggle for 3D too.
+    let visible = l.visible !== false;
+    if (id === 'buildings') {
+      if (state.legacyShowBuildings === false && state.legacyShowLandmarks === false) visible = false;
+    }
+    return { visible: visible, opacity: Math.max(0, Math.min(1, Number(l.opacity) || 1)) };
+  }
+
+  function layerVisible(state, id) {
+    return layerInfo(state, id).visible;
+  }
+
+  function keyHiddenByState(state, key) {
+    if (!state) return false;
+    const iso = Array.isArray(state.isolatedKeys) ? state.isolatedKeys : [];
+    if (iso.length) return iso.indexOf(key) < 0;
+    const hidden = Array.isArray(state.outlinerHidden) ? state.outlinerHidden : [];
+    return hidden.indexOf(key) >= 0;
+  }
+
+  function applyLayerAlpha(state, obj, layerId) {
+    const info = layerInfo(state, layerId);
+    if (!obj) return;
+    if (info.opacity >= 0.999) return;
+    obj.traverse(function (o) {
+      if (!o.material) return;
+      function convert(m) {
+        if (!m) return m;
+        if (m.userData && m.userData.previewOwned && m.userData._layerOpacity === info.opacity) return m;
+        const c = m.clone();
+        c.userData = Object.assign({}, c.userData || {}, { previewOwned: true, _layerOpacity: info.opacity });
+        c.transparent = true;
+        c.opacity = (Number.isFinite(m.opacity) ? m.opacity : 1) * info.opacity;
+        c.depthWrite = c.opacity >= 0.99 ? m.depthWrite : false;
+        return c;
+      }
+      o.material = Array.isArray(o.material) ? o.material.map(convert) : convert(o.material);
+      o.userData.previewMaterial = o.material;
+    });
   }
 
   function own(mesh) {
@@ -148,9 +210,14 @@
 
   function signatureOf(state) {
     return JSON.stringify([
-      worldOf(state), state.newMap, state.layers, state.selection,
+      worldOf(state), state.newMap, state.layers, state.editorLayers, state.selection,
+      state.selectionSet || null,
       state.roads, state.buildings, state.landmarks, state.assets,
-      state.elevation, Preview.styleMode,
+      state.elevation, Preview.styleMode, Preview.performance,
+      state.outlinerHidden || null, state.isolatedKeys || null,
+      state.validationIssues ? state.validationIssues.map(function (i) { return i.id; }) : null,
+      state.showValidationOverlay, state.selectedValidationIssueId || null,
+      state.biomeMask ? state.biomeMask.revision : 0,
       state.terrainCanvas ? state.terrainCanvas.width : 0,
       state.terrainCanvas ? state.terrainCanvas.height : 0
     ]);
@@ -303,35 +370,76 @@
     return mesh;
   }
 
-  function addRoad(parent, state, road, index) {
-    const pts = road.points || [];
-    if (pts.length < 2) return;
-    const width = Math.max(2, Number(road.width) || 12);
-    const colors = {
-      paved: 0x25292e, gravel: 0x9b8d70, dirt: 0x8b6b4b, boardwalk: 0x705139
-    };
+  function roadSamples(road) {
+    if (CC.EditorRoads && CC.EditorRoads.sampleRoad) {
+      const s = CC.EditorRoads.sampleRoad(road, { step: 5 });
+      if (s.length >= 2) return s;
+    }
+    return (road.points || []).map(function (p) {
+      return { x: Number(p[0]) || 0, z: Number(p[1]) || 0, w: Math.max(2, Number(road.width) || 12) };
+    });
+  }
+
+  function addRoadRibbon(parent, state, samples, offsetPerSide, yLift, color, pick, layerId) {
+    if (!samples || samples.length < 2) return null;
     const positions = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const ax = Number(pts[i][0]) || 0, az = Number(pts[i][1]) || 0;
-      const bx = Number(pts[i + 1][0]) || 0, bz = Number(pts[i + 1][1]) || 0;
-      const dx = bx - ax, dz = bz - az;
-      const len = Math.hypot(dx, dz) || 1;
-      const nx = -dz / len * width * 0.5;
-      const nz = dx / len * width * 0.5;
-      const a1 = [ax + nx, heightAt(state, ax + nx, az + nz) + 0.18, az + nz];
-      const a2 = [ax - nx, heightAt(state, ax - nx, az - nz) + 0.18, az - nz];
-      const b1 = [bx + nx, heightAt(state, bx + nx, bz + nz) + 0.18, bz + nz];
-      const b2 = [bx - nx, heightAt(state, bx - nx, bz - nz) + 0.18, bz - nz];
+    for (let i = 0; i < samples.length - 1; i++) {
+      const a = samples[i], b = samples[i + 1];
+      const prev = samples[Math.max(0, i - 1)];
+      const next = samples[Math.min(samples.length - 1, i + 2)];
+      const da = Math.hypot(b.x - prev.x, b.z - prev.z) || 1;
+      const db = Math.hypot(next.x - a.x, next.z - a.z) || 1;
+      const nax = -(b.z - prev.z) / da, naz = (b.x - prev.x) / da;
+      const nbx = -(next.z - a.z) / db, nbz = (next.x - a.x) / db;
+      const ha = Math.max(0.5, (a.w || 10) * 0.5 + (offsetPerSide || 0));
+      const hb = Math.max(0.5, (b.w || 10) * 0.5 + (offsetPerSide || 0));
+      const aLx = a.x + nax * ha, aLz = a.z + naz * ha;
+      const aRx = a.x - nax * ha, aRz = a.z - naz * ha;
+      const bLx = b.x + nbx * hb, bLz = b.z + nbz * hb;
+      const bRx = b.x - nbx * hb, bRz = b.z - nbz * hb;
+      const y = yLift || 0.18;
+      const a1 = [aLx, heightAt(state, aLx, aLz) + y, aLz];
+      const a2 = [aRx, heightAt(state, aRx, aRz) + y, aRz];
+      const b1 = [bLx, heightAt(state, bLx, bLz) + y, bLz];
+      const b2 = [bRx, heightAt(state, bRx, bRz) + y, bRz];
       positions.push.apply(positions, a1.concat(a2, b1, b1, a2, b2));
     }
+    if (!positions.length) return null;
     const geo = own(new THREE.BufferGeometry());
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geo.computeVertexNormals();
-    const mesh = own(new THREE.Mesh(geo,
-      makeMaterial(colors[road.type] || colors.paved)));
-    mesh.userData.pick = { kind: 'road', index: index };
+    const mesh = own(new THREE.Mesh(geo, makeMaterial(color)));
+    if (pick) mesh.userData.pick = pick;
     mesh.receiveShadow = true;
+    mesh.userData.layer = layerId || 'roads';
     parent.add(mesh);
+    return mesh;
+  }
+
+  function addRoad(parent, state, road, index) {
+    const layerId = road && road.prefabInstanceId ? 'prefabs' : 'roads';
+    if (!layerVisible(state, layerId)) return;
+    if (keyHiddenByState(state, 'road:' + index)) return;
+    const samples = roadSamples(road);
+    if (samples.length < 2) return;
+    const colors = {
+      paved: 0x25292e, gravel: 0x9b8d70, dirt: 0x8b6b4b, boardwalk: 0x705139
+    };
+    const pick = { kind: 'road', index: index };
+    const sidewalk = road.sidewalk ? Math.max(0.2, Number(road.sidewalkWidth) || 2.2) : 0;
+    const shoulder = road.shoulder ? Math.max(0.2, Number(road.shoulderWidth) || 1.4) : 0;
+    const meshes = [];
+    if (shoulder > 0) {
+      const m = addRoadRibbon(parent, state, samples, sidewalk + shoulder, 0.10, 0x9a8a6e, pick, layerId);
+      if (m) meshes.push(m);
+    }
+    if (sidewalk > 0) {
+      const m = addRoadRibbon(parent, state, samples, sidewalk, 0.14, 0xb8b6aa, pick, layerId);
+      if (m) meshes.push(m);
+    }
+    const main = addRoadRibbon(parent, state, samples, 0, 0.18, colors[road.type] || colors.paved, pick, layerId);
+    if (main) meshes.push(main);
+    meshes.forEach(function (m) { applyLayerAlpha(state, m, layerId); });
   }
 
   function addTree(parent, state, a, pick) {
@@ -395,8 +503,12 @@
     geo.computeVertexNormals();
 
     let material;
-    if (state.terrainCanvas) {
-      texture = new THREE.CanvasTexture(state.terrainCanvas);
+    let terrainCanvas = state.terrainCanvas;
+    if (CC.EditorTerrain && CC.EditorTerrain.compositeTerrainCanvas) {
+      terrainCanvas = CC.EditorTerrain.compositeTerrainCanvas(state) || terrainCanvas;
+    }
+    if (terrainCanvas) {
+      texture = new THREE.CanvasTexture(terrainCanvas);
       if (THREE.SRGBColorSpace) texture.colorSpace = THREE.SRGBColorSpace;
       texture.magFilter = THREE.LinearFilter;
       texture.minFilter = THREE.LinearMipmapLinearFilter;
@@ -411,7 +523,9 @@
     ground.position.set(c.x, 0, c.z);
     ground.receiveShadow = true;
     ground.name = 'Preview ground';
+    ground.userData.layer = 'terrain';
     parent.add(ground);
+    applyLayerAlpha(state, ground, 'terrain');
 
     const gridSize = Math.max(c.w, c.h);
     const grid = new THREE.GridHelper(gridSize, Math.max(20, Math.round(gridSize / 40)),
@@ -425,32 +539,77 @@
   }
 
   function addHighlight(parent, state) {
-    const sel = state.selection;
-    if (!sel) return;
-    let found = null;
-    parent.traverse(function (obj) {
-      if (found || !obj.userData || !obj.userData.pick) return;
-      const p = obj.userData.pick;
-      if (p.kind === sel.kind && p.index === sel.index) found = obj;
-    });
-    if (found) {
-      const helper = new THREE.BoxHelper(found, 0xf2b35c);
-      helper.material.depthTest = false;
-      helper.material.transparent = true;
-      ownMaterial(helper.material);
-      helper.userData.previewOwned = true;
-      parent.add(helper);
-    }
-    if (sel.kind === 'road' && sel.vertex != null) {
-      const road = state.roads[sel.index];
-      const p = road && road.points && road.points[sel.vertex];
-      if (p) {
-        const dot = own(new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6),
-          makeMaterial(0xf2b35c)));
-        dot.position.set(Number(p[0]) || 0, heightAt(state, p[0], p[1]) + 2.2, Number(p[1]) || 0);
-        parent.add(dot);
+    const refs = (state.selectionSet && state.selectionSet.length)
+      ? state.selectionSet.slice() : (state.selection ? [state.selection] : []);
+    if (!refs.length) return;
+    const seen = {};
+    refs.forEach(function (sel) {
+      if (!sel) return;
+      const key = sel.kind + ':' + sel.index + (sel.kind === 'mission' ? ':' + sel.mission : '');
+      if (key.indexOf('mission:') === 0) return;
+      if (seen[key]) return;
+      seen[key] = true;
+      let found = null;
+      parent.traverse(function (obj) {
+        if (found || !obj.userData || !obj.userData.pick) return;
+        const p = obj.userData.pick;
+        if (p.kind === sel.kind && p.index === sel.index) {
+          if (!obj.visible) return;
+          found = obj;
+        }
+      });
+      if (found) {
+        const helper = new THREE.BoxHelper(found, 0xf2b35c);
+        helper.material.depthTest = false;
+        helper.material.transparent = true;
+        ownMaterial(helper.material);
+        helper.userData.previewOwned = true;
+        parent.add(helper);
       }
+      if (sel.kind === 'road' && sel.vertex != null) {
+        const road = state.roads[sel.index];
+        const p = road && road.points && road.points[sel.vertex];
+        if (p) {
+          const dot = own(new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6),
+            makeMaterial(0xf2b35c)));
+          dot.position.set(Number(p[0]) || 0, heightAt(state, p[0], p[1]) + 2.2, Number(p[1]) || 0);
+          parent.add(dot);
+        }
+      }
+    });
+  }
+
+  function objectLayerId(state, pick) {
+    if (!pick) return null;
+    if (pick.kind === 'road') return 'roads';
+    if (pick.kind === 'building') return 'buildings';
+    if (pick.kind === 'landmark') return 'buildings';
+    if (pick.kind === 'asset') {
+      const a = (state.assets || [])[pick.index];
+      return a && a.prefabInstanceId ? 'prefabs' : 'props';
     }
+    return null;
+  }
+
+  function isPickAllowed(state, pick) {
+    if (!state || !pick) return false;
+    if (state.isolatedKeys && state.isolatedKeys.length) {
+      const key = pick.kind + ':' + pick.index;
+      if (state.isolatedKeys.indexOf(key) < 0) return false;
+    }
+    if (state.outlinerHidden && state.outlinerHidden.indexOf(pick.kind + ':' + pick.index) >= 0) return false;
+    const layerId = objectLayerId(state, pick);
+    if (!layerId) return true;
+    const info = layerInfo(state, layerId);
+    if (!info.visible) return false;
+    if (CC.EditorLayers) {
+      const obj = pick.kind === 'asset' ? (state.assets || [])[pick.index]
+        : pick.kind === 'building' ? (state.buildings || [])[pick.index]
+          : pick.kind === 'landmark' ? (state.landmarks || [])[pick.index]
+            : (state.roads || [])[pick.index];
+      if (CC.EditorLayers.isLocked(state, pick.kind, obj)) return false;
+    }
+    return true;
   }
 
   // ----- selection / transform helpers ------------------------------------
@@ -652,14 +811,18 @@
     setRay(e);
     const targets = [];
     root.traverse(function (o) {
-      if (o.userData && o.userData.pick) targets.push(o);
+      if (o.userData && o.userData.pick && isVisibleChain(o)) targets.push(o);
     });
     if (!targets.length) return null;
     const hits = raycaster.intersectObjects(targets, true);
+    const state = getState && getState();
     for (let i = 0; i < hits.length; i++) {
       let o = hits[i].object;
       while (o) {
-        if (o.userData && o.userData.pick) return o.userData.pick;
+        if (o.userData && o.userData.pick) {
+          if (isPickAllowed(state, o.userData.pick)) return o.userData.pick;
+          break;
+        }
         o = o.parent;
       }
     }
@@ -770,6 +933,68 @@
     renderNow();
   }
 
+  function registerProp(state, obj, layerId, approx, allowProxy) {
+    if (!obj) return;
+    let center = null, radius = 6;
+    if (approx) {
+      center = new THREE.Vector3(Number(approx.x) || 0, heightAt(state, approx.x || 0, approx.z || 0) + (approx.h || 6) * 0.5, Number(approx.z) || 0);
+      radius = Math.max(4, Math.hypot((approx.w || 6) * 0.5, (approx.h || 6) * 0.5, (approx.l || 6) * 0.5));
+    } else {
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.isEmpty()) return;
+      center = box.getCenter(new THREE.Vector3());
+      radius = box.getSize(new THREE.Vector3()).length() * 0.5;
+    }
+    const sphere = new THREE.Sphere(center.clone(), radius);
+    const entry = { obj: obj, center: center, radius: radius, sphere: sphere, proxy: null, layer: layerId, pick: obj.userData && obj.userData.pick };
+    if (allowProxy && Preview.performance.lodProxies && approx) {
+      const pick = entry.pick;
+      const proxy = own(new THREE.Mesh(
+        new THREE.BoxGeometry(Math.max(1, approx.w || 4), Math.max(1, approx.h || 4), Math.max(1, approx.l || 4)),
+        makeMaterial(approx.color == null ? 0x6e9fb0 : approx.color, { flatShading: true })));
+      proxy.position.copy(center);
+      proxy.rotation.y = Number(approx.rot) || 0;
+      proxy.userData.pick = pick;
+      proxy.userData.layer = layerId;
+      proxy.visible = false;
+      proxy.userData.previewOwned = true;
+      root.add(proxy);
+      entry.proxy = proxy;
+      applyLayerAlpha(state, proxy, layerId);
+    }
+    propEntries.push(entry);
+  }
+
+  function addValidationMarkers(parent, state) {
+    if (!state.showValidationOverlay || !Array.isArray(state.validationIssues) ||
+        !state.validationIssues.length || !layerVisible(state, 'labels')) return;
+    const info = layerInfo(state, 'labels');
+    const group = new THREE.Group();
+    group.name = 'Validation markers';
+    group.userData.layer = 'labels';
+    state.validationIssues.forEach(function (issue) {
+      if (!Number.isFinite(issue.x) || !Number.isFinite(issue.z)) return;
+      const color = issue.type === 'overlap' ? 0xff8c42
+        : issue.type === 'road-gap' ? 0x35c6d8
+          : issue.type === 'submerged' ? 0xe060e0 : 0xff5050;
+      const selected = state.selectedValidationIssueId === issue.id;
+      const r = Math.max(3, Math.min(30, issue.radius || 10));
+      const ring = own(new THREE.Mesh(
+        new THREE.RingGeometry(r, r + (selected ? 1.4 : 0.8), 28),
+        new THREE.MeshBasicMaterial({ color: selected ? 0xffffff : color, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(issue.x, heightAt(state, issue.x, issue.z) + 1.4, issue.z);
+      group.add(ring);
+      const beam = own(new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.25, 10, 5),
+        new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.75 })));
+      beam.position.set(issue.x, heightAt(state, issue.x, issue.z) + 6, issue.z);
+      group.add(beam);
+    });
+    if (info.opacity < 0.999) applyLayerAlpha(state, group, 'labels');
+    parent.add(group);
+  }
+
   function rebuild(state, force) {
     if (!renderer || !scene || !state) return;
     const sig = signatureOf(state);
@@ -778,6 +1003,7 @@
     syncPickFromState(state);
     if (drag) endTransform();
     disposeRoot();
+    propEntries = [];
 
     const group = new THREE.Group();
     group.name = '3D map preview';
@@ -786,52 +1012,125 @@
 
     addGround(group, state);
 
-    if (state.layers.roads) {
-      state.roads.forEach(function (road, i) { addRoad(group, state, road, i); });
-    }
-    if (state.layers.buildings) {
-      state.buildings.forEach(function (a, i) {
+    state.roads.forEach(function (road, i) { addRoad(group, state, road, i); });
+    state.buildings.forEach(function (a, i) {
+      if (!a) return;
+      const layerId = a.prefabInstanceId ? 'prefabs' : 'buildings';
+      if (!layerVisible(state, layerId)) return;
+      if (layerId === 'buildings' && state.legacyShowBuildings === false) return;
+      if (keyHiddenByState(state, 'building:' + i)) return;
+      const pick = { kind: 'building', index: i };
+      const mesh = addBox(group, state, Object.assign({}, a, {
+        yOffset: Number(a.y) || 0,
+        detailedBuilding: true,
+        pick: pick
+      }));
+      mesh.userData.layer = layerId;
+      applyLayerAlpha(state, mesh, layerId);
+      registerProp(state, mesh, layerId, {
+        x: a.x, z: a.z, w: a.w || 10, l: a.l || 8, h: a.h || 4,
+        rot: a.rot || 0, color: a.color == null ? 0xd9c7a8 : a.color
+      }, true);
+    });
+    state.landmarks.forEach(function (a, i) {
+      if (!a) return;
+      const layerId = a.prefabInstanceId ? 'prefabs' : 'buildings';
+      if (!layerVisible(state, layerId)) return;
+      if (layerId === 'buildings' && state.legacyShowLandmarks === false) return;
+      if (keyHiddenByState(state, 'landmark:' + i)) return;
+      const pick = { kind: 'landmark', index: i };
+      const mesh = addBox(group, state, Object.assign({}, a, {
+        color: a.color == null ? 0x8fb4c7 : a.color,
+        yOffset: Number(a.y) || 0,
+        pick: pick
+      }));
+      mesh.userData.layer = layerId;
+      applyLayerAlpha(state, mesh, layerId);
+      registerProp(state, mesh, layerId, {
+        x: a.x, z: a.z, w: a.w || 8, l: a.l || 8, h: a.h || 4,
+        rot: a.rot || 0, color: a.color == null ? 0x8fb4c7 : a.color
+      }, true);
+    });
+    state.assets.forEach(function (a, i) {
+      if (!a || a.hidden) return;
+      const layerId = a.prefabInstanceId ? 'prefabs' : 'props';
+      if (!layerVisible(state, layerId)) return;
+      if (keyHiddenByState(state, 'asset:' + i)) return;
+      const pick = { kind: 'asset', index: i };
+      const before = group.children.length;
+      if (a.type === 'tree') addTree(group, state, a, pick);
+      else if (a.type === 'model' || a.type === 'glb' || a.type === 'gltf') addModel(group, state, a, pick);
+      else if (a.type === 'bridge') {
         addBox(group, state, Object.assign({}, a, {
-          yOffset: Number(a.y) || 0,
-          detailedBuilding: true,
-          pick: { kind: 'building', index: i }
+          h: 0.75, yOffset: Number(a.y) || 7,
+          color: a.color == null ? 0x5b5f66 : a.color, pick: pick
         }));
-      });
-    }
-    if (state.layers.landmarks) {
-      state.landmarks.forEach(function (a, i) {
+      } else if (a.type === 'building') {
         addBox(group, state, Object.assign({}, a, {
-          color: a.color == null ? 0x8fb4c7 : a.color,
-          yOffset: Number(a.y) || 0,
-          pick: { kind: 'landmark', index: i }
+          yOffset: Number(a.y) || 0, detailedBuilding: true, pick: pick
         }));
-      });
-    }
-    if (state.layers.custom) {
-      state.assets.forEach(function (a, i) {
-        if (!a || a.hidden) return;
-        const pick = { kind: 'asset', index: i };
-        if (a.type === 'tree') addTree(group, state, a, pick);
-        else if (a.type === 'model' || a.type === 'glb' || a.type === 'gltf') addModel(group, state, a, pick);
-        else if (a.type === 'bridge') {
-          addBox(group, state, Object.assign({}, a, {
-            h: 0.75, yOffset: Number(a.y) || 7,
-            color: a.color == null ? 0x5b5f66 : a.color, pick: pick
-          }));
-        } else if (a.type === 'building') {
-          addBox(group, state, Object.assign({}, a, {
-            yOffset: Number(a.y) || 0, detailedBuilding: true, pick: pick
-          }));
-        } else {
-          addBox(group, state, Object.assign({}, a, {
-            h: Math.max(0.5, Number(a.h) || 3), yOffset: Number(a.y) || 0, pick: pick
-          }));
-        }
-      });
-    }
+      } else {
+        addBox(group, state, Object.assign({}, a, {
+          h: Math.max(0.5, Number(a.h) || 3), yOffset: Number(a.y) || 0, pick: pick
+        }));
+      }
+      const obj = group.children.length > before ? group.children[group.children.length - 1] : null;
+      if (obj) {
+        obj.userData.layer = layerId;
+        applyLayerAlpha(state, obj, layerId);
+        const fp = (a.type === 'model' || a.type === 'glb' || a.type === 'gltf') && CC.AssetLoader && CC.AssetLoader.footprint
+          ? CC.AssetLoader.footprint(a.model || a.modelKey || a.key) : null;
+        const sc = Number(a.scale) || 1;
+        const approx = a.type === 'tree'
+          ? { x: a.x, z: a.z, w: 5 * sc, l: 5 * sc, h: 7 * sc, rot: 0, color: a.color == null ? 0x4d8a4a : a.color }
+          : {
+            x: a.x, z: a.z,
+            w: fp ? fp.w * sc : (a.w || 4), l: fp ? fp.l * sc : (a.l || 4),
+            h: a.type === 'bridge' ? 1 : (fp ? fp.h * sc : (a.h || 4)),
+            rot: a.rot || 0, color: a.color == null ? 0x57b7c8 : a.color
+          };
+        registerProp(state, obj, layerId, approx, a.type === 'tree' || a.type === 'model' || a.type === 'glb' || a.type === 'gltf');
+      }
+    });
 
+    addValidationMarkers(group, state);
     addHighlight(group, state);
     renderNow();
+  }
+
+  function updatePerformance(cam) {
+    if (!propEntries.length) return;
+    const perf = Preview.performance || {};
+    const frustum = new THREE.Frustum();
+    let hasFrustum = false;
+    if (perf.frustumCulling) {
+      cam.updateMatrixWorld();
+      const mat = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(mat);
+      hasFrustum = true;
+    }
+    const cp = cam.position;
+    const maxDist = Number(perf.distance) || 650;
+    const lodDist = Number(perf.lodDistance) || 220;
+    for (let i = 0; i < propEntries.length; i++) {
+      const e = propEntries[i];
+      const dist = cp.distanceTo(e.center);
+      let show = true;
+      if (perf.distanceCulling && dist > maxDist) show = false;
+      if (show && hasFrustum && !frustum.intersectsSphere(e.sphere)) show = false;
+      if (!show) {
+        e.obj.visible = false;
+        if (e.proxy) e.proxy.visible = false;
+        continue;
+      }
+      if (e.proxy && perf.lodProxies && dist > lodDist) {
+        e.obj.visible = false;
+        e.proxy.visible = true;
+      } else {
+        e.obj.visible = true;
+        if (e.proxy) e.proxy.visible = false;
+      }
+    }
   }
 
   function updateCamera() {
@@ -844,14 +1143,23 @@
       orbit.target.y + Math.cos(orbit.pitch) * orbit.distance,
       orbit.target.z + Math.cos(orbit.yaw) * flat
     );
+    camera.rotation.order = 'XYZ';
     camera.lookAt(orbit.target);
     if (gizmo) gizmo.scale.setScalar(Math.max(0.35, orbit.distance * 0.004));
   }
 
   function renderNow() {
     if (!renderer || !scene || !camera || !Preview.active) return;
+    if (playtest.active) {
+      applyPlaytestCamera();
+      if (gizmo) gizmo.visible = false;
+      updatePerformance(camera);
+      renderer.render(scene, camera);
+      return;
+    }
     updateCamera();
     updateGizmo();
+    updatePerformance(camera);
     renderer.render(scene, camera);
   }
 
@@ -869,9 +1177,136 @@
     const pick = raycastPick(e);
     if (!pick) return;
     localPick = pick;
-    if (selectHandler) selectHandler(pick);
+    if (selectHandler) selectHandler(pick, e);
     updateGizmo();
     renderNow();
+  }
+
+  function updateMarqueeEl(x0, y0, x1, y1) {
+    if (!marqueeEl) {
+      marqueeEl = document.createElement('div');
+      marqueeEl.style.position = 'fixed';
+      marqueeEl.style.zIndex = '40';
+      marqueeEl.style.border = '1.5px dashed #35c6d8';
+      marqueeEl.style.background = 'rgba(53,198,216,0.14)';
+      marqueeEl.style.pointerEvents = 'none';
+      document.body.appendChild(marqueeEl);
+    }
+    const x = Math.min(x0, x1), y = Math.min(y0, y1);
+    marqueeEl.style.left = x + 'px';
+    marqueeEl.style.top = y + 'px';
+    marqueeEl.style.width = Math.abs(x1 - x0) + 'px';
+    marqueeEl.style.height = Math.abs(y1 - y0) + 'px';
+    marqueeEl.style.display = 'block';
+  }
+
+  function hideMarqueeEl() {
+    if (marqueeEl) marqueeEl.style.display = 'none';
+  }
+
+  function picksInScreenRect(rect, additive) {
+    if (!root || !camera) return [];
+    const state = getState && getState();
+    const found = [];
+    const seen = {};
+    root.traverse(function (obj) {
+      if (!obj.userData || !obj.userData.pick) return;
+      if (!isVisibleChain(obj)) return;
+      const pick = obj.userData.pick;
+      const key = pick.kind + ':' + pick.index;
+      if (seen[key]) return;
+      if (state && !isPickAllowed(state, pick)) return;
+      const box = new THREE.Box3().setFromObject(obj);
+      if (box.isEmpty()) return;
+      const sp = projectToScreen(box.getCenter(new THREE.Vector3()));
+      if (sp.x >= rect.x0 && sp.x <= rect.x1 && sp.y >= rect.y0 && sp.y <= rect.y1) {
+        seen[key] = true;
+        found.push(pick);
+      }
+    });
+    void additive;
+    return found;
+  }
+
+  // ---------- playtest first-person / drive camera ----------
+  function getPlaytestState() {
+    return getState && getState();
+  }
+
+  function applyPlaytestCamera() {
+    if (!camera) return;
+    const state = getPlaytestState();
+    const ground = state ? heightAt(state, playtest.x, playtest.z) : 0;
+    const eye = playtest.mode === 'drive' ? 1.45 : 1.7;
+    camera.position.set(playtest.x, ground + eye, playtest.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(playtest.pitch, playtest.yaw, 0);
+  }
+
+  function updatePlaytestHud(text) {
+    const hud = document.getElementById('playtestHud');
+    if (!hud) return;
+    if (!playtest.active) { hud.hidden = true; return; }
+    hud.hidden = false;
+    hud.innerHTML = text || ('<b>Test From Here</b> · ' + (playtest.mode === 'drive' ? 'Drive' : 'Walk') +
+      ' · WASD / Arrows move · Drag to look · Shift sprint · F toggle Walk/Drive · Esc exit');
+  }
+
+  function playtestLoop(now) {
+    if (!playtest.active) return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - playtest.last) / 1000));
+    playtest.last = now;
+    const k = playtest.keys || {};
+    const fwd = ((k.KeyW || k.ArrowUp) ? 1 : 0) - ((k.KeyS || k.ArrowDown) ? 1 : 0);
+    const strafe = ((k.KeyD || k.ArrowRight) ? 1 : 0) - ((k.KeyA || k.ArrowLeft) ? 1 : 0);
+    let speed = playtest.mode === 'drive' ? 17 : 4.4;
+    if (k.ShiftLeft || k.ShiftRight) speed *= 2.0;
+    if (fwd || strafe) {
+      const fx = -Math.sin(playtest.yaw), fz = -Math.cos(playtest.yaw);
+      const rx = Math.cos(playtest.yaw), rz = -Math.sin(playtest.yaw);
+      let mx = fx * fwd + rx * strafe;
+      let mz = fz * fwd + rz * strafe;
+      const ml = Math.hypot(mx, mz) || 1;
+      mx /= ml; mz /= ml;
+      playtest.x += mx * speed * dt;
+      playtest.z += mz * speed * dt;
+      const state = getPlaytestState();
+      if (state && state.world) {
+        playtest.x = Math.max(state.world.minX, Math.min(state.world.maxX, playtest.x));
+        playtest.z = Math.max(state.world.minZ, Math.min(state.world.maxZ, playtest.z));
+      }
+    }
+    renderNow();
+    if (playtest.active) playtest.raf = requestAnimationFrame(playtestLoop);
+  }
+
+  function bindPlaytestKeys() {
+    window.addEventListener('keydown', function (e) {
+      if (!playtest.active) return;
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopImmediatePropagation();
+        Preview.stopPlaytest();
+        return;
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault(); e.stopImmediatePropagation();
+        playtest.mode = playtest.mode === 'walk' ? 'drive' : 'walk';
+        updatePlaytestHud();
+        return;
+      }
+      if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+        'ShiftLeft', 'ShiftRight', 'Space'].indexOf(e.code) >= 0) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        playtest.keys[e.code] = true;
+      }
+    }, true);
+    window.addEventListener('keyup', function (e) {
+      if (!playtest.active) return;
+      if (playtest.keys[e.code]) {
+        playtest.keys[e.code] = false;
+        e.stopImmediatePropagation();
+      }
+    }, true);
   }
 
   function bindControls() {
@@ -883,10 +1318,22 @@
       if (!Preview.active) return;
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
+      if (playtest.active) {
+        pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, mode: 'look' };
+        return;
+      }
 
       if (e.button !== 0 || e.shiftKey) {
         pointer = { id: e.pointerId, x: e.clientX, y: e.clientY,
           startX: e.clientX, startY: e.clientY, mode: 'pan' };
+        return;
+      }
+      const stateNow = getState && getState();
+      if (editMode === 'view' && e.button === 0 && (e.ctrlKey || e.metaKey) &&
+          (!stateNow || stateNow.tool === 'select')) {
+        pointer = { id: e.pointerId, x: e.clientX, y: e.clientY,
+          startX: e.clientX, startY: e.clientY, mode: 'marquee' };
+        updateMarqueeEl(e.clientX, e.clientY, e.clientX, e.clientY);
         return;
       }
       if (editMode === 'view') {
@@ -913,7 +1360,13 @@
       }
       const dx = e.clientX - pointer.x, dy = e.clientY - pointer.y;
       pointer.x = e.clientX; pointer.y = e.clientY;
-      if (pointer.mode === 'orbit') {
+      if (pointer.mode === 'look') {
+        playtest.yaw -= dx * 0.0045;
+        playtest.pitch = Math.max(-1.35, Math.min(1.35, playtest.pitch - dy * 0.0035));
+      } else if (pointer.mode === 'marquee') {
+        updateMarqueeEl(pointer.startX, pointer.startY, e.clientX, e.clientY);
+        return;
+      } else if (pointer.mode === 'orbit') {
         orbit.yaw -= dx * 0.006;
         orbit.pitch += dy * 0.005;
       } else if (pointer.mode === 'pan') {
@@ -935,6 +1388,18 @@
           Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) < 4) {
         selectAt(e);
       }
+      if (pointer.mode === 'marquee' && e.type === 'pointerup') {
+        const dist = Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY);
+        hideMarqueeEl();
+        if (dist >= 4) {
+          const rect = {
+            x0: Math.min(pointer.startX, e.clientX), x1: Math.max(pointer.startX, e.clientX),
+            y0: Math.min(pointer.startY, e.clientY), y1: Math.max(pointer.startY, e.clientY)
+          };
+          const picks = picksInScreenRect(rect, e.shiftKey);
+          if (marqueeHandler) marqueeHandler(picks, e.shiftKey);
+        }
+      }
       if (pointer.mode === 'transform') endTransform();
       pointer = null;
     }
@@ -943,10 +1408,14 @@
     el.addEventListener('wheel', function (e) {
       if (!Preview.active) return;
       e.preventDefault();
+      if (playtest.active) return;
       orbit.distance *= Math.exp(e.deltaY * 0.0012);
       renderNow();
     }, { passive: false });
-    el.addEventListener('dblclick', function () { resetView(); });
+    el.addEventListener('dblclick', function () {
+      if (playtest.active) return;
+      resetView();
+    });
   }
 
   function buildEnvironment() {
@@ -1072,6 +1541,7 @@
     gizmo.visible = false;
     scene.add(gizmo);
     bindControls();
+    bindPlaytestKeys();
     Preview.available = true;
     if (hint) hint.textContent = Preview.hintText;
     return true;
@@ -1085,6 +1555,7 @@
       rebuild(getState && getState(), true);
       resetView();
     } else {
+      if (playtest.active) Preview.stopPlaytest();
       endTransform();
     }
     return Preview.active;
@@ -1106,6 +1577,85 @@
 
   Preview.focus = function () { resetView(); };
 
+  Preview.focusOn = function (x, z, radius) {
+    const state = getState && getState();
+    orbit.target.set(Number(x) || 0, state ? heightAt(state, Number(x) || 0, Number(z) || 0) : 0, Number(z) || 0);
+    orbit.distance = Math.max(45, (Number(radius) || 25) * 3.2);
+    orbit.pitch = Math.max(0.35, Math.min(1.15, orbit.pitch));
+    renderNow();
+  };
+
+  Preview.isPlaytesting = function () { return !!playtest.active; };
+
+  Preview.setPlaytestHandler = function (fn) {
+    playtestHandler = typeof fn === 'function' ? fn : null;
+  };
+
+  Preview.startPlaytest = function (x, z, opts) {
+    if (!renderer || !scene || !camera) return false;
+    if (playtest.active) Preview.stopPlaytest();
+    const state = getState && getState();
+    const options = opts || {};
+    playtest.savedOrbit = {
+      target: orbit.target.clone(), distance: orbit.distance,
+      yaw: orbit.yaw, pitch: orbit.pitch
+    };
+    playtest.active = true;
+    playtest.x = Number.isFinite(Number(x)) ? Number(x) : 0;
+    playtest.z = Number.isFinite(Number(z)) ? Number(z) : 0;
+    playtest.mode = options.mode === 'drive' ? 'drive' : 'walk';
+    playtest.yaw = Number.isFinite(Number(options.yaw)) ? Number(options.yaw) : orbit.yaw;
+    playtest.pitch = -0.04;
+    playtest.keys = {};
+    playtest.last = performance.now();
+    if (!state) { /* still allows camera movement */ }
+    if (drag) endTransform();
+    if (gizmo) gizmo.visible = false;
+    applyPlaytestCamera();
+    updatePlaytestHud();
+    if (hint) {
+      hint.textContent = 'Playtest: WASD/Arrows move · Drag to look · Shift sprint · F toggle Walk/Drive · Esc exits.';
+    }
+    if (playtestHandler) playtestHandler(true, { x: playtest.x, z: playtest.z, mode: playtest.mode });
+    playtest.raf = requestAnimationFrame(playtestLoop);
+    renderNow();
+    return true;
+  };
+
+  Preview.stopPlaytest = function () {
+    if (!playtest.active) return false;
+    playtest.active = false;
+    if (playtest.raf) { cancelAnimationFrame(playtest.raf); playtest.raf = 0; }
+    playtest.keys = {};
+    if (playtest.savedOrbit) {
+      orbit.target.copy(playtest.savedOrbit.target);
+      orbit.distance = playtest.savedOrbit.distance;
+      orbit.yaw = playtest.savedOrbit.yaw;
+      orbit.pitch = playtest.savedOrbit.pitch;
+    }
+    updatePlaytestHud();
+    if (hint) hint.textContent = Preview.hintText;
+    if (playtestHandler) playtestHandler(false, null);
+    renderNow();
+    return true;
+  };
+
+  Preview.setPerformance = function (opts) {
+    if (!opts) return Preview.performance;
+    Object.assign(Preview.performance, opts);
+    Preview.performance.frustumCulling = !!Preview.performance.frustumCulling;
+    Preview.performance.distanceCulling = !!Preview.performance.distanceCulling;
+    Preview.performance.lodProxies = !!Preview.performance.lodProxies;
+    Preview.performance.distance = Math.max(30, Number(Preview.performance.distance) || 650);
+    Preview.performance.lodDistance = Math.max(30, Number(Preview.performance.lodDistance) || 220);
+    lastSignature = '';
+    if (Preview.active) {
+      rebuild(getState && getState(), true);
+      if (playtest.active) renderNow();
+    }
+    return Preview.performance;
+  };
+
   // ----- data-driven editing API ------------------------------------------
 
   Preview.setSelectHandler = function (fn) {
@@ -1114,6 +1664,10 @@
 
   Preview.setTransformHandler = function (fn) {
     transformHandler = typeof fn === 'function' ? fn : null;
+  };
+
+  Preview.setMarqueeHandler = function (fn) {
+    marqueeHandler = typeof fn === 'function' ? fn : null;
   };
 
   Preview.setEditMode = function (mode) {
@@ -1136,6 +1690,9 @@
       if (Preview.active) rebuild(getState && getState(), true);
     } else {
       applyStyle();
+    }
+    if (playtest.active && hint) {
+      hint.textContent = 'Playtest: WASD/Arrows move · Drag to look · Shift sprint · F toggle Walk/Drive · Esc exits.';
     }
     renderNow();
     return Preview.styleMode;
