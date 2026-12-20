@@ -1,0 +1,331 @@
+{
+  "version": 2,
+  "notes": "Low-poly PSX/PS2 Sketchfab replacements. target dimensions match the existing procedural car/truck/pedestrian/street-prop visual footprints and collider radii; vehicle physics, pathfinding, hitboxes, colliders and spawn coordinates are untouched. Prop models are visual-only swaps on existing standalone prop groups; yRotationOffset is in radians around Y.",
+  "models": [
+    {
+      "id": "psx_sedan",
+      "path": "assets/models/cars/psx_sedan.glb",
+      "type": "car",
+      "name": "PSX Sedan Car - @jonniemadeit",
+      "author": "jonniemadeit",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/90bbcad62e0d480581bf0a191b2f6bd2",
+      "triangles": 170,
+      "vehicleKinds": [
+        "car"
+      ],
+      "target": {
+        "width": 2.05,
+        "height": 1.78,
+        "length": 4.7
+      },
+      "fit": "stretch",
+      "yRotationOffset": -1.5707963267948966,
+      "wheelNodes": [
+        "Wheel1",
+        "Wheel2",
+        "Wheel3",
+        "Wheel4"
+      ]
+    },
+    {
+      "id": "psx_lowpoly_car",
+      "path": "assets/models/cars/psx_lowpoly_car.glb",
+      "type": "car",
+      "name": "Low poly Car (PS1 style)",
+      "author": "BlenderFace",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/2677ffd57f9d4139996f5f79e7a91dac",
+      "triangles": 3266,
+      "vehicleKinds": [
+        "car"
+      ],
+      "target": {
+        "width": 2.05,
+        "height": 1.78,
+        "length": 4.7
+      },
+      "fit": "stretch",
+      "yRotationOffset": -1.5707963267948966
+    },
+    {
+      "id": "psx_van",
+      "path": "assets/models/cars/psx_van.glb",
+      "type": "car",
+      "name": "White Van - PS1 Low Poly",
+      "author": "Wersaus33",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/1cac40905d494bae8108a556d870e23e",
+      "triangles": 140,
+      "vehicleKinds": [
+        "truck"
+      ],
+      "target": {
+        "width": 2.3,
+        "height": 2.45,
+        "length": 5.6
+      },
+      "fit": "stretch",
+      "yRotationOffset": -1.5707963267948966
+    },
+    {
+      "id": "psx_pickup",
+      "path": "assets/models/cars/psx_pickup.glb",
+      "type": "car",
+      "name": "PSX/Low Poly Pickup",
+      "author": "domi",
+      "license": "Free Standard",
+      "source": "https://sketchfab.com/models/31b9d6538c4d4c6c8355052ca20e351a",
+      "triangles": 2423,
+      "vehicleKinds": [
+        "truck"
+      ],
+      "target": {
+        "width": 2.3,
+        "height": 2.45,
+        "length": 5.6
+      },
+      "fit": "stretch",
+      "yRotationOffset": 1.5707963267948966,
+      "wheelNodes": [
+        "Cylinder001",
+        "Cylinder002",
+        "Cylinder003",
+        "Cylinder004"
+      ]
+    },
+    {
+      "id": "psx_soviet_car",
+      "path": "assets/models/cars/psx_soviet_car.glb",
+      "type": "car",
+      "name": "Old Soviet Car \u2014 PSX Style / Low Poly",
+      "author": "My Name Is This",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/e83d3048ebf34739a6c2a7163329360e",
+      "triangles": 3855,
+      "vehicleKinds": [
+        "car"
+      ],
+      "target": {
+        "width": 2.05,
+        "height": 1.78,
+        "length": 4.7
+      },
+      "fit": "stretch",
+      "yRotationOffset": 0,
+      "wheelNodes": [
+        "Wheel1",
+        "Wheel2",
+        "Wheel3",
+        "Wheel4"
+      ]
+    },
+    {
+      "id": "psx_character_animtest",
+      "path": "assets/models/npcs/psx_character_animtest.glb",
+      "type": "npc",
+      "name": "Low-Poly Character - Animation Test",
+      "author": "Jim Wing",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/b3efe19d84d24ab0be38a04440de2fb8",
+      "triangles": 424,
+      "target": {
+        "width": 0.88,
+        "height": 2.1,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "IDLE_",
+        "Walk": "WALK_",
+        "Run": "RUN_"
+      },
+      "roles": [
+        "player"
+      ]
+    },
+    {
+      "id": "psx_character_walkcycle",
+      "path": "assets/models/npcs/psx_character_walkcycle.glb",
+      "type": "npc",
+      "name": "PS1 Character (Walk cycle)",
+      "author": "Suffercord",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/b7276f4de72544bda07c711b77de0e2e",
+      "triangles": 1060,
+      "target": {
+        "width": 0.88,
+        "height": 2.1,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Armature|ArmatureAction.002",
+        "Walk": "Armature|ArmatureAction.001",
+        "Run": "Armature|ArmatureAction.001"
+      },
+      "runTimeScale": 1.45
+    },
+    {
+      "id": "psx_character_idle",
+      "path": "assets/models/npcs/psx_character_idle.glb",
+      "type": "npc",
+      "name": "PS1 Character (Idle animation)",
+      "author": "Suffercord",
+      "license": "Free Standard",
+      "source": "https://sketchfab.com/models/85e747d6e89f416f819a19a73cca0e12",
+      "triangles": 1060,
+      "target": {
+        "width": 0.88,
+        "height": 2.1,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "animationSource": "psx_character_walkcycle",
+      "idleFromSelf": true,
+      "clips": {
+        "Idle": "Armature|ArmatureAction.001",
+        "Walk": "Armature|ArmatureAction.001",
+        "Run": "Armature|ArmatureAction.001"
+      },
+      "runTimeScale": 1.45
+    },
+    {
+      "id": "psx_street_lamp",
+      "path": "assets/models/props/psx_street_lamp.glb",
+      "type": "prop",
+      "name": "Low Poly Psx Street lamp",
+      "author": "SaukrDev",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/81a8d1861bbd4cef8ab1aed2986bf873",
+      "triangles": 172,
+      "propKinds": [
+        "streetlamp"
+      ],
+      "target": {
+        "height": 6.4
+      },
+      "fit": "height",
+      "yRotationOffset": -1.5707963267948966,
+      "centerXZ": false
+    },
+    {
+      "id": "psx_boat",
+      "path": "assets/models/props/psx_boat.glb",
+      "type": "prop",
+      "name": "Retro Low Poly Boat",
+      "author": "LL (borymaster3)",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de",
+      "triangles": 196,
+      "propKinds": [
+        "boat"
+      ],
+      "target": {
+        "length": 5.6
+      },
+      "fit": "length",
+      "yRotationOffset": -1.5707963267948966
+    },
+    {
+      "id": "psx_fishing_boat",
+      "path": "assets/models/props/psx_fishing_boat.glb",
+      "type": "prop",
+      "name": "Low Poly Fishing Boat",
+      "author": "wasabicats",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/3e929d6f6ee6452fa2a05a8e8faae7ab",
+      "triangles": 615,
+      "propKinds": [
+        "fishingboat"
+      ],
+      "target": {
+        "width": 4.8,
+        "height": 6.4,
+        "length": 11.5
+      },
+      "fit": "stretch",
+      "yRotationOffset": 0
+    },
+    {
+      "id": "psx_crates_barrels",
+      "path": "assets/models/props/psx_crates_barrels.glb",
+      "type": "prop",
+      "name": "Lowpoly Boxes and Barrels Pack (Free)",
+      "author": "mcsteegs",
+      "license": "Free Standard",
+      "source": "https://sketchfab.com/models/d3b3880d5cc74d26b7ddb059c4b83fba",
+      "triangles": 578,
+      "propKinds": [
+        "pier_clutter",
+        "dock_clutter"
+      ],
+      "target": {
+        "height": 1.38
+      },
+      "fit": "height",
+      "yRotationOffset": 0
+    },
+    {
+      "id": "psx_bench",
+      "path": "assets/models/props/psx_bench.glb",
+      "type": "prop",
+      "name": "PSX Low Poly Old Wooden Village Bench",
+      "author": "Rakalyse",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/162b888103154d5ebbba57797f29aa19",
+      "triangles": 132,
+      "propKinds": [
+        "bench"
+      ],
+      "target": {
+        "width": 2.6,
+        "height": 1.3,
+        "length": 0.85
+      },
+      "fit": "stretch",
+      "yRotationOffset": 1.5707963267948966
+    },
+    {
+      "id": "psx_trash_can",
+      "path": "assets/models/props/psx_trash_can.glb",
+      "type": "prop",
+      "name": "PSX Trash Can",
+      "author": "ziro",
+      "license": "Free Standard",
+      "source": "https://sketchfab.com/models/94ddb44b235c460694613c31938bfd0a",
+      "triangles": 260,
+      "propKinds": [
+        "trashcan"
+      ],
+      "target": {
+        "height": 1.0
+      },
+      "fit": "height",
+      "yRotationOffset": 0
+    },
+    {
+      "id": "psx_dock_platform",
+      "path": "assets/models/props/psx_dock_platform.glb",
+      "type": "prop",
+      "name": "Platform Pt1",
+      "author": "Artbake Graphics",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/models/5b9450c95c474246b1610a79de427a69",
+      "triangles": 164,
+      "propKinds": [
+        "dock"
+      ],
+      "target": {
+        "width": 4.4,
+        "height": 1.33,
+        "length": 5.0
+      },
+      "fit": "stretch",
+      "yRotationOffset": 1.5707963267948966
+    }
+  ]
+}

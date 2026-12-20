@@ -972,7 +972,48 @@
     g.position.set(x, CC.heightAt(x, z), z);
     g.rotation.y = yaw;
     scene.add(g);
+    attachSketchfabProp(g, 'streetlamp', { seed: x.toFixed(1) + '|' + z.toFixed(1) });
     Details.streetLamps++;
+  }
+
+  // Optional Sketchfab prop swap for standalone visual prop groups. Physics,
+  // colliders and spawn positions stay untouched; on any failure the
+  // procedural children remain visible.
+  function attachSketchfabProp(group, kind, options) {
+    if (!group || !CC.ModelAdapter || typeof CC.ModelAdapter.attachNormalizedModel !== 'function') return null;
+    try {
+      const opts = Object.assign({ kind: kind }, options || {});
+      return CC.ModelAdapter.attachNormalizedModel(group, 'prop', opts);
+    } catch (err) {
+      if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+      return null;
+    }
+  }
+
+  // Visual-only crate/barrel clutter cluster. Adds no colliders or gameplay
+  // geometry; returns null when the optional model is unavailable.
+  function addPropClutter(parent, x, y, z, yaw, options) {
+    const g = new THREE.Group();
+    g.name = 'PierClutter';
+    g.position.set(x, y, z);
+    g.rotation.y = yaw || 0;
+    const handle = attachSketchfabProp(g, 'pier_clutter', options);
+    if (!handle) return null;
+    parent.add(g);
+    return g;
+  }
+
+  // Standalone visual-only Sketchfab prop (trash cans, etc.). No colliders,
+  // no gameplay geometry; returns null when the model is unavailable.
+  function addSketchfabPropGroup(parent, kind, x, y, z, yaw, options) {
+    const g = new THREE.Group();
+    g.name = 'Prop_' + kind;
+    g.position.set(x, y, z);
+    g.rotation.y = yaw || 0;
+    const handle = attachSketchfabProp(g, kind, options);
+    if (!handle) return null;
+    parent.add(g);
+    return g;
   }
 
   // Returns the approach just outside a junction, plus its direction toward it.
@@ -2203,9 +2244,18 @@
     g.add(sign);
     for (let i = 0; i < 6; i++) {
       const p = P(U.randRange(rng, -46, 46), U.randRange(rng, -40, 24));
-      g.add(box(2.2, 0.16, 0.6, wood, p[0] - q.x, 0.55, p[1] - q.z));
-      g.add(box(2.2, 0.7, 0.14, wood, p[0] - q.x, 0.95, p[1] - q.z - 0.25));
+      const b = new THREE.Group();
+      b.position.set(p[0] - q.x, 0, p[1] - q.z);
+      b.add(box(2.2, 0.16, 0.6, wood, 0, 0.55, 0));
+      b.add(box(2.2, 0.7, 0.14, wood, 0, 0.95, -0.25));
+      attachSketchfabProp(b, 'bench', {
+        seed: 'parkbench|' + i,
+        target: { width: 2.2, height: 1.25, length: 0.8 }
+      });
+      g.add(b);
     }
+    addSketchfabPropGroup(g, 'trashcan', -49, 0, 6.2, 0, { seed: 'parkbin-a' });
+    addSketchfabPropGroup(g, 'trashcan', 49, 0, 6.2, 0, { seed: 'parkbin-b' });
     [[-48, -40], [46, -38], [-46, 36], [44, 38]].forEach(function (p) {
       g.add(cylinder(0.12, 0.16, 5, 6, metal, p[0], 2.5, p[1]));
       g.add(box(0.9, 0.22, 0.5, getMat('parkLamp', 0xfff0c0), p[0], 5.05, p[1]));
@@ -2561,7 +2611,11 @@
     });
     b.position.set(x, y, z);
     b.rotation.y = yaw || 0;
+    attachSketchfabProp(b, 'bench', {
+      seed: 'bench|' + x.toFixed(1) + '|' + y.toFixed(2) + '|' + z.toFixed(1)
+    });
     group.add(b);
+    return b;
   }
   function addArcadeCabinet(group, x, y, z, yaw, color) {
     const cab = new THREE.Group();
@@ -2949,7 +3003,11 @@
       }
     });
     [-325, -290, -212].forEach(function (z) {
-      addBench(g, boardwalkX(z, 25.5), CC.heightAt(boardwalkX(z, 25.5), z) + 0.9, z, -Math.PI / 2);
+      const bx = boardwalkX(z, 25.5);
+      const by = CC.heightAt(bx, z) + 0.9;
+      addBench(g, bx, by, z, -Math.PI / 2);
+      addSketchfabPropGroup(g, 'trashcan', bx + 0.5, by, z + 2.5, 0,
+        { seed: 'boardwalkbin|' + z });
     });
     // Entrance arches at both ends of the wooden walkway.
     [z0 + 2, z1 - 2].forEach(function (z) {
@@ -3268,6 +3326,10 @@
     // Wide fishing platform at the end, with a cleaning table and bench.
     g.add(box(12, 0.45, 16, deckMat, x1 + 3, deckY, PIER_Z));
     addBench(g, x1 + 3, deckY + 0.3, PIER_Z, Math.PI / 2);
+    addSketchfabPropGroup(g, 'trashcan', x1 + 6.4, deckY + 0.225, PIER_Z + 5.8, -0.4,
+      { seed: 'pier-bin-a' });
+    addSketchfabPropGroup(g, 'trashcan', x0 - 16.5, deckY + 0.225, PIER_Z + 4.1, 0.7,
+      { seed: 'pier-bin-b' });
     g.add(box(3.8, 0.18, 1.8, getMat('fishTable', 0xa9adb0), x1 + 3, deckY + 1.2, PIER_Z - 6));
     addShopSign(g, 'PIER END', 5.5, 1.3, 0x1f6b8c, 0xfff4d5, x1 + 8, deckY + 3.6, PIER_Z, -Math.PI / 2);
     // Bait shack at the shore end.
@@ -3277,6 +3339,14 @@
     shack.add(box(6.8, 0.3, 5.8, getMat('baitRoof', 0x6b5b4b), 0, 3.75, 0));
     addShopSign(shack, 'BAIT & TACKLE', 5.5, 1.2, 0xe2b14c, 0x3d2c18, 0, 2.9, 2.6, 0);
     g.add(shack);
+
+    // Visual-only dock/pier clutter: Sketchfab crate & barrel clusters tucked
+    // against the rails and end platform, away from the walking lane. These
+    // add no colliders and leave the pier collision/surface rects untouched.
+    addPropClutter(g, x0 - 9, deckY + 0.32, PIER_Z - 3.7, 0.35, { seed: 'pier-a', scale: 0.82 });
+    addPropClutter(g, x0 - 28, deckY + 0.32, PIER_Z + 3.7, -0.5, { seed: 'pier-b', scale: 0.74 });
+    addPropClutter(g, x0 - 46, deckY + 0.32, PIER_Z - 3.7, 0.8, { seed: 'pier-c', scale: 0.78 });
+    addPropClutter(g, x1 - 1.4, deckY + 0.225, PIER_Z - 6.1, 1.1, { seed: 'pier-d', scale: 0.78 });
 
     [
       [x0 - 10, -254, 0xc7524c], [x0 - 22, -246, 0x4f8fc0],
@@ -3503,7 +3573,7 @@
     const wood = getMat('jettyWood', 0xa07d54, { map: woodTex });
     const post = getMat('jettyPost', 0x6d5138, { map: woodTex });
     const capMat = getMat('jettyCap', 0xe6d9a8);
-    const lampMat = beaconBasic('jettyLamp', 0xffd98a);
+    const deckTop = 1.33;
     [-180, -125, 250, 310].forEach(function (z, i) {
       const shore = shoreAt(z);
       const length = i % 2 ? 22 : 28;
@@ -3511,20 +3581,57 @@
       const x0 = shore + 2, x1 = shore - length;
       const mx = CC.ImageMap && CC.ImageMap.inZone && CC.ImageMap.inZone((x0 + x1) * 0.5, z, 'pier');
       if (mx) return;
-      scene.add(box(x0 - x1, 0.35, width, wood, (x0 + x1) * 0.5, 1.15, z));
+      const jg = new THREE.Group();
+      jg.name = 'Jetty';
+      const span = x0 - x1;
+      const moduleCount = Math.max(1, Math.ceil(span / 4.4));
+      const slotLen = span / moduleCount;
+      const firstX = x0 - slotLen * 0.5;
+      // The fallback deck + pilings stay inside deckGroup. The first Sketchfab
+      // dock module is attached to it (hiding the fallback only on success);
+      // the remaining modules tile along the jetty as static visual siblings.
+      const deckGroup = new THREE.Group();
+      deckGroup.name = 'JettyDeck';
+      deckGroup.position.set(firstX, 0, z);
+      deckGroup.add(box(span, 0.35, width, wood, (x0 + x1) * 0.5 - firstX, 1.15, 0));
       for (let x = x1 + 2; x <= x0; x += 5) {
         [-width * 0.5 + 0.4, width * 0.5 - 0.4].forEach(function (dz) {
-          beamBetween(scene, x, 0.05, z + dz, x, 1.45, z + dz, 0.16, post);
+          beamBetween(deckGroup, x - firstX, 0.05, dz, x - firstX, 1.45, dz, 0.16, post);
           const cap = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 5), capMat);
-          cap.position.set(x, 1.5, z + dz);
-          scene.add(cap);
+          cap.position.set(x - firstX, 1.5, dz);
+          deckGroup.add(cap);
         });
       }
-      // A bench and a small lamp make each jetty read as a fishing spot.
-      scene.add(box(2.6, 0.12, 1.4, post, x1 + 5, 1.5, z));
+      const dockTarget = { width: slotLen + 0.08, height: deckTop, length: width };
+      const firstDock = attachSketchfabProp(deckGroup, 'dock', {
+        seed: 'jetty|' + i + '|0', target: dockTarget
+      });
+      jg.add(deckGroup);
+      if (firstDock) {
+        for (let k = 1; k < moduleCount; k++) {
+          const mg = new THREE.Group();
+          mg.name = 'JettyDeckModule';
+          mg.position.set(firstX - k * slotLen, 0, z);
+          if (attachSketchfabProp(mg, 'dock', {
+            seed: 'jetty|' + i + '|' + k, target: dockTarget
+          })) jg.add(mg);
+        }
+      }
+      // A bench, bin and small lamp make each jetty read as a fishing spot.
+      const bench = new THREE.Group();
+      bench.position.set(x1 + 5, deckTop, z);
+      bench.add(box(2.6, 0.16, 0.8, post, 0, 0.08, 0));
+      attachSketchfabProp(bench, 'bench', { seed: 'jettybench|' + i });
+      jg.add(bench);
+      addSketchfabPropGroup(jg, 'trashcan', x1 + 7.5, deckTop, z + 1.2, 0,
+        { seed: 'jettybin|' + i });
       const lampZ = z + width * 0.5 - 0.5;
-      scene.add(cylinder(0.08, 0.1, 3.2, 6, post, x1 + 3, 2.8, lampZ));
-      scene.add(box(0.85, 0.18, 0.5, lampMat, x1 + 3, 4.5, lampZ));
+      jg.add(cylinder(0.08, 0.1, 3.2, 6, post, x1 + 3, 2.8, lampZ));
+      jg.add(box(0.85, 0.18, 0.5, lampMat, x1 + 3, 4.5, lampZ));
+      const glow = new THREE.Mesh(new THREE.SphereGeometry(0.5, 7, 5), lampGlowMat);
+      glow.position.set(x1 + 3, 4.4, lampZ);
+      jg.add(glow);
+      scene.add(jg);
       Details.jetties++;
     });
   }
@@ -5415,6 +5522,7 @@
     bow.position.set(0, 0.4, 2.9); b.add(bow);
     b.add(box(1.5, 0.45, 1.5, getMat('rackCabin', 0xf1ede0), 0, 0.9, -0.7));
     b.add(box(1.7, 0.12, 4.4, getMat('rackDeck', 0xd7c59e), 0, 0.72, 0));
+    attachSketchfabProp(b, 'boat', { seed: 'rackBoat' });
     return b;
   }
 
@@ -6437,6 +6545,9 @@
       reel.rotation.z = Math.PI / 2;
       reel.position.set(0, 2.5, -4.4);
       boat.add(reel);
+      // Visual-only Sketchfab trawler; the floating-body registration below
+      // still uses the original explicit halfLength/halfWidth parameters.
+      attachSketchfabProp(boat, 'fishingboat', { seed: 'beaconTrawler', dynamic: true });
       return boat;
     }
 
@@ -6900,6 +7011,7 @@
     g.add(bow);
     g.add(box(1.7, 0.7, 1.6, getMat('marinaCabin', 0xf1ede0), 0, 1.0, -0.4));
     g.add(box(1.8, 0.12, 4.6, getMat('marinaDeck', 0xd7c59e), 0, 0.72, 0.2));
+    attachSketchfabProp(g, 'boat', { seed: 'mooredBoat' });
     return g;
   }
 
@@ -8873,6 +8985,7 @@
     if (Math.abs((Details._lastNight || -1) - night) > 0.01) {
       lampMat.emissiveIntensity = 0.08 + night * 2.1;
       lampGlowMat.opacity = 0.03 + night * 0.4;
+      if (CC.ModelAdapter && CC.ModelAdapter.setNight) CC.ModelAdapter.setNight(night);
       for (let i = 0; i < Details.walmartLights.length; i++) {
         Details.walmartLights[i].intensity = 0.05 + night * 1.35;
       }

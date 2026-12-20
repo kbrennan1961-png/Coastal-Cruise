@@ -2380,6 +2380,14 @@
     // Crisp PS2 pipeline: 480p internal buffer, nearest textures, sunset haze.
     if (CC.PS2Pipeline) CC.PS2Pipeline.init(renderer, scene, camera, Game);
 
+    setLoadingProgress(13, 'loading models 13%');
+    if (CC.ModelAdapter && CC.ModelAdapter.preload) {
+      try {
+        await CC.ModelAdapter.preload();
+      } catch (err) {
+        if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+      }
+    }
     mark('scene/world');
     if (CC.Drawbridges) CC.Drawbridges.init();
     if (CC.World.initAsync) {
@@ -4651,6 +4659,7 @@
       CC.World.update(dt, Game.time);
       if (CC.updateMapEditAnimations) CC.updateMapEditAnimations(dt);
       CC.NPCSystem.update(dt, v, CC.World, Audio);
+      if (CC.ModelAdapter && CC.ModelAdapter.update) CC.ModelAdapter.update(dt);
       if (CC.AnimalSystem) CC.AnimalSystem.update(dt, v.pos);
       if (CC.FishSystem) CC.FishSystem.update(dt, v.pos, CC.NPCSystem);
       if (CC.UFOSystem) CC.UFOSystem.update(dt, Game.time);

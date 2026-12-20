@@ -500,6 +500,38 @@
     return list[hash % list.length];
   }
 
+  /**
+   * Optional Sketchfab low-poly visual swap for generic cars/trucks only.
+   * Physics, wheelbase, collision radius, spawning and wheel spin loops stay
+   * untouched; on any load/build failure the original visual remains visible.
+   */
+  function applySketchfabVehicleVisual(visual, key, color, variant) {
+    if (!CC.ModelAdapter || typeof CC.ModelAdapter.attachNormalizedModel !== 'function') return false;
+    if (variant === 'police') return false; // no suitable Sketchfab police-livery replacement
+    if (key !== 'car' && key !== 'truck') return false;
+    try {
+      const handle = CC.ModelAdapter.attachNormalizedModel(visual.tilt, 'car', {
+        key: key,
+        kind: key,
+        color: color,
+        variant: variant || null,
+        spec: visual.spec,
+        bottomY: -(visual.groundOffset || 0)
+      });
+      if (!handle || !handle.attached) return false;
+      if (Array.isArray(handle.wheels)) {
+        visual.wheels.length = 0;
+        for (let i = 0; i < handle.wheels.length; i++) visual.wheels.push(handle.wheels[i]);
+      }
+      visual.modelAdapter = handle;
+      visual.sketchfabModel = handle.id;
+      return true;
+    } catch (err) {
+      if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+      return false;
+    }
+  }
+
   const Factory = (CC.VehicleFactory = {
     /** @type {number} Count of built vehicle assets. */
     builtAssets: 0,
@@ -576,12 +608,14 @@
           }
           Factory.builtAssets++;
           Factory.assetNames[assetName] = (Factory.assetNames[assetName] || 0) + 1;
-          return {
+          const visual = {
             group: group, tilt: tilt, wheels: wheels, brakeMat: brakeMat,
             headMat: headMat, beams: beams, blob: blob, spec: spec, key: key,
             spin: spin, assetModel: assetName, sirenMats: av.sirenMats,
             groundOffset: groundOffset
           };
+          applySketchfabVehicleVisual(visual, key, color, variant);
+          return visual;
         }
       }
 
@@ -920,7 +954,9 @@
         });
         mergeStaticCharacter(tilt, exclude);
       }
-      return { group, tilt, wheels, brakeMat, headMat, beams, blob, spec, key, spin, groundOffset };
+      const visual = { group, tilt, wheels, brakeMat, headMat, beams, blob, spec, key, spin, groundOffset };
+      applySketchfabVehicleVisual(visual, key, color, variant);
+      return visual;
     }
   });
 
@@ -2380,6 +2416,22 @@
       this.armL = character.armL; this.armR = character.armR;
       this.legLKnee = character.legLKnee; this.legRKnee = character.legRKnee;
       this.armLElbow = character.armLElbow; this.armRElbow = character.armRElbow;
+      // Optional Sketchfab PSX pedestrian model; procedural rig stays cached
+      // for setSkin('default') fallback and all movement physics is untouched.
+      this.modelAdapter = null;
+      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+        try {
+          const modelHandle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
+            role: 'player',
+            entity: this,
+            modelId: 'psx_character_animtest',
+            bottomY: -this.footOffset
+          });
+          if (modelHandle && modelHandle.attached) this.modelAdapter = modelHandle;
+        } catch (err) {
+          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
       scene.add(this.group);
 
       this.pos = new THREE.Vector3();
@@ -2416,14 +2468,34 @@
         this.downloaded = null;
       }
       this.downloadedKey = 'default';
-      this.proceduralChildren.forEach(function (child) { child.visible = true; });
       this._skinRequest = wanted;
-      if (wanted === 'default') return Promise.resolve(null);
+      function showAdapterModel(ped) {
+        if (ped.modelAdapter) {
+          ped.modelAdapter.setEnabled(true);
+          ped.proceduralChildren.forEach(function (child) { child.visible = false; });
+          return true;
+        }
+        return false;
+      }
+      if (wanted === 'default') {
+        if (!showAdapterModel(this)) {
+          this.proceduralChildren.forEach(function (child) { child.visible = true; });
+        }
+        return Promise.resolve(null);
+      }
+      if (this.modelAdapter) this.modelAdapter.setEnabled(false);
+      this.proceduralChildren.forEach(function (child) { child.visible = true; });
       const DL = CC.DownloadedCharacterLoader;
-      if (!DL || !DL.build) return Promise.resolve(null);
+      if (!DL || !DL.build) {
+        if (showAdapterModel(this)) return Promise.resolve(null);
+        return Promise.resolve(null);
+      }
       const ped = this;
       return DL.build(wanted, { clip: 'Idle' }).then(function (rig) {
-        if (!rig || ped._skinRequest !== wanted) return null;
+        if (!rig || ped._skinRequest !== wanted) {
+          if (ped._skinRequest === wanted) showAdapterModel(ped);
+          return null;
+        }
         ped.proceduralChildren.forEach(function (child) { child.visible = false; });
         ped.group.add(rig.group);
         ped.downloaded = rig;
@@ -2431,6 +2503,7 @@
         return rig;
       }).catch(function (e) {
         if (DL) DL.lastError = String((e && (e.stack || e)) || e);
+        if (ped._skinRequest === wanted) showAdapterModel(ped);
         return null;
       });
     }
@@ -2637,6 +2710,9 @@
       if (this.downloaded) {
         this.downloaded.setMoving(!this.isSwimming && (moving > 0.05 || running));
         this.downloaded.update(dt);
+      }
+      if (this.modelAdapter) {
+        this.modelAdapter.setSpeed(this.isSwimming ? 0 : (moving > 0.05 ? Math.abs(this.speed) : 0));
       }
       if (this.visual && this.visual.blob) {
         this.visual.blob.userData.forceHidden = this.isSwimming;

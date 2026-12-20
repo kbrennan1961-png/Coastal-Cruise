@@ -1343,6 +1343,23 @@
       this.legLKnee = character.legLKnee; this.legRKnee = character.legRKnee;
       this.armLElbow = character.armLElbow; this.armRElbow = character.armRElbow;
 
+      // Optional Sketchfab PSX character swap (procedural rig is only hidden,
+      // never removed, and all movement/collision code below is unchanged).
+      this.modelAdapter = null;
+      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function' &&
+          this.role !== 'dog' && !this.isRoach) {
+        try {
+          const modelHandle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
+            role: this.role,
+            entity: this,
+            bottomY: -this.footOffset
+          });
+          if (modelHandle && modelHandle.attached) this.modelAdapter = modelHandle;
+        } catch (err) {
+          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
+
       if (cop) {
         const badge = new THREE.Mesh(new THREE.CircleGeometry(0.11, 6), mat(0xe7c76a));
         badge.position.set(-0.22, 1.42, 0.28);
@@ -1404,6 +1421,10 @@
       if (!CC.DownloadedCharacterLoader || !CC.DownloadedCharacterLoader.build) return;
       CC.DownloadedCharacterLoader.build(key, opts || {}).then(function (rig) {
         if (!rig || ped.downloaded) return;
+        if (ped.modelAdapter) {
+          ped.modelAdapter.detach(false);
+          ped.modelAdapter = null;
+        }
         ped.group.children.forEach(function (child) { child.visible = false; });
         ped.group.add(rig.group);
         ped.downloaded = rig;
@@ -2006,6 +2027,12 @@
       if (this.downloaded) {
         this.downloaded.setMoving(moving);
         this.downloaded.update(dt);
+      }
+      if (this.modelAdapter) {
+        const moveSpeed = moving
+          ? (this.fleeTimer > 0 ? Math.hypot(this.fleeX, this.fleeZ) : this.speed)
+          : 0;
+        this.modelAdapter.setSpeed(moveSpeed);
       }
     }
   }
