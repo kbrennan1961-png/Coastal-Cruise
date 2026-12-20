@@ -636,6 +636,7 @@
           '<span>C / R</span><span>Camera / reset vehicle</span>' +
           '<span>H / M</span><span>Full controls / town map</span>' +
           '<span>V / K</span><span>Cycle weather / storm cycle</span>' +
+          '<span>Shift+F2 / F3 / F4</span><span>PS2 / PS1 / HD mode · RGB565 dither · sunset / day / original lighting</span>' +
           '<span>B / N</span><span>Next station / radio on-off</span>' +
           '<span>ESC / P</span><span>Pause menu</span>' +
           '<span>Q</span><span>Return to title</span>' +

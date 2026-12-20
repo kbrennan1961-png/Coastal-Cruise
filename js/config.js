@@ -1050,7 +1050,7 @@
   // work when index.html is double-clicked from file://. Missing files simply
   // leave the original splash/card flow in place.
   CC.mediaDef = {
-    splashImage: 'media/beacon.jpg',
+    splashImage: 'media/splash.png',
     introVideos: ['media/intro.webm', 'media/intro.mp4']
   };
 

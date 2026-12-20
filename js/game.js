@@ -1080,7 +1080,9 @@
   function applySplashMedia() {
     const splash = $('splash');
     const splashImg = CC.mediaDef && CC.mediaDef.splashImage;
-    if (splash && splashImg) {
+    const bgImg = $('splashBg');
+    if (bgImg && splashImg) bgImg.src = splashImg;
+    if (splash && splashImg && !bgImg) {
       splash.style.background = "url('" + splashImg + "') center/cover no-repeat";
     }
     splashVideoEnded = false;
@@ -1716,6 +1718,23 @@
       }
       Audio.init();
       Game.keys[k] = true;
+      // PS2 pipeline hotkeys: Shift+F2 render mode, Shift+F3 dither pass,
+      // Shift+F4 atmosphere. macOS maps bare F2/F3/F4 to Mission Control /
+      // media keys, so the working binding adds Shift; bare F-keys still work
+      // wherever the OS passes them through (PC, Fn-lock, standard function keys).
+      if (k === 'f2' || k === 'f3' || k === 'f4') {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (CC.PS2Pipeline && CC.PS2Pipeline.ready) {
+          let label = '';
+          if (k === 'f2') label = CC.PS2Pipeline.cycleMode();
+          else if (k === 'f3') label = CC.PS2Pipeline.toggleDither();
+          else label = CC.PS2Pipeline.cycleAtmosphere();
+          if (label) toast(label, 1.8);
+          if (CC.GTA3UI && CC.GTA3UI.refreshPauseLive) CC.GTA3UI.refreshPauseLive();
+        }
+        return;
+      }
       if (Game.mapOpen) {
         const step = e.shiftKey ? 30 : 10;
         if (k === 'arrowleft' || k === 'a') { moveMapCursor(-step, 0); return; }
@@ -2316,11 +2335,10 @@
       Game.detailQuality = 0.5;
       CC.perfQuality = 0.5;
     }
-    // Cap at 1x (instead of Retina 1.25x+) to cut fill cost by ~36% on HIDPI.
-    // Software renderers start lower; adaptive resolution can lower it further.
-    const basePixelRatio = Math.min(window.devicePixelRatio || 1, softwareRenderer ? 0.75 : 1);
-    Game.basePixelRatio = basePixelRatio;
-    renderer.setPixelRatio(basePixelRatio);
+    // Crisp PS2 pipeline: pixel ratio is locked to 1. The internal buffer size
+    // (PS2 480p / PS1 240p / Native HD, F2) is owned by CC.PS2Pipeline.
+    Game.basePixelRatio = 1;
+    renderer.setPixelRatio(1);
     renderer.setSize(window.innerWidth, window.innerHeight);
     // Real shadow maps are intentionally off: the world uses cheap baked blob
     // shadows. Keeping this explicit avoids a 2048² shadow pass over 16k casters.
@@ -2359,6 +2377,8 @@
 
     const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.1, 950);
     Game.camera = camera;
+    // Crisp PS2 pipeline: 480p internal buffer, nearest textures, sunset haze.
+    if (CC.PS2Pipeline) CC.PS2Pipeline.init(renderer, scene, camera, Game);
 
     mark('scene/world');
     if (CC.Drawbridges) CC.Drawbridges.init();
@@ -2498,6 +2518,10 @@
     if (CC.DeliverySystem) CC.DeliverySystem.init(scene);
     mark('scene/done');
 
+    // PS2 pipeline: nearest textures + chained PS1 jitter hooks before warm-up
+    // compiles, so the warmed programs already include the jitter branch.
+    if (CC.PS2Pipeline && CC.PS2Pipeline.ready) CC.PS2Pipeline.finalize();
+
     // Pre-compile shader programs while the splash screen covers the cost.
     // Without this, first-time material variants (damage fire/smoke when a
     // car first burns, explosion cones, tracers, scenes lit by one extra
@@ -2576,12 +2600,15 @@
         cleanupWarm();
       }
     } catch (e) { /* warm-up is best-effort; gameplay must not depend on it */ }
+    // Final texture sweep + PS1 jitter state once every system has built.
+    if (CC.PS2Pipeline && CC.PS2Pipeline.ready) CC.PS2Pipeline.finalize();
     mark('scene/compiled');
 
     window.addEventListener('resize', function () {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (CC.PS2Pipeline && CC.PS2Pipeline.ready) CC.PS2Pipeline.resize();
+      else renderer.setSize(window.innerWidth, window.innerHeight);
       if (Game.invalidateSplashFrame) Game.invalidateSplashFrame();
     });
   }
@@ -4458,13 +4485,24 @@
   // simulation and WebGL render loop behind it makes slow/software GL machines
   // look hung before START is even clickable, so draw one static follow-camera
   // frame and leave the splash responsive until the player begins.
+  // All main-view rendering routes through here so the PS2 pipeline can drive
+  // the 480p/240p/native buffer, the atmosphere update and the dither pass.
+  function renderGameFrame(dt) {
+    if (CC.PS2Pipeline && CC.PS2Pipeline.ready) {
+      CC.PS2Pipeline.update(dt || 0, Game);
+      CC.PS2Pipeline.render();
+    } else {
+      Game.renderer.render(Game.scene, Game.camera);
+    }
+  }
+
   let _firstRenderTimed = false;
   function renderSplashFrame() {
     if (!Game.renderer || !Game.vehicles[Game.activeKey]) return;
     const first = !_firstRenderTimed;
     if (first && CC.bootMark) CC.bootMark('first-frame:start');
     Game.updateCamera(0, Game.vehicles[Game.activeKey], {}, true);
-    Game.renderer.render(Game.scene, Game.camera);
+    renderGameFrame(0.016);
     splashFramePending = false;
     if (first) {
       _firstRenderTimed = true;
@@ -4536,7 +4574,9 @@
       Game.qualityTimer = (Game.qualityTimer || 0) - stepDt;
       if (Game.resCooldown <= 0) {
         Game.resCooldown = 1.5;
-        if (Game.renderer) {
+        // The PS2 pipeline locks pixelRatio at 1 and owns the internal buffer
+        // size (F2: 480p / 240p / native), so adaptive ratio scaling stands down.
+        if (Game.renderer && !(CC.PS2Pipeline && CC.PS2Pipeline.ready)) {
           const ratio = Game.renderer.getPixelRatio();
           let next = ratio;
           if (Game.frameAvg > 0.024 && ratio > 0.6) next = Math.max(0.6, ratio - 0.15);
@@ -4776,7 +4816,7 @@
     // GTA III HUD runtime: 2-decimal coordinates, mode-aware telemetry,
     // PULL UP warning, vehicle/zone popups, health & armor. Every frame.
     if (CC.GTA3UI && CC.GTA3UI.update) CC.GTA3UI.update(dt, Game.time, v, hudActive);
-    if (renderWorld) Game.renderer.render(Game.scene, Game.camera);
+    if (renderWorld) renderGameFrame(dt);
   }
 
   // Deterministic stepping hook used by the trailer harness. While manualFrame

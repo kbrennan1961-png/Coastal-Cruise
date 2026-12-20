@@ -12,7 +12,7 @@
  * Public surface
  *   CC.StormSystem.init(scene, { sun, hemi, weather })
  *   CC.StormSystem.update(dt, time, player, camera)
- *   CC.StormSystem.cycle()                     // debug hotkey K / F8
+ *   CC.StormSystem.cycle()                     // debug hotkey K / Shift+F8 (F8 also fires bare when the OS passes it)
  *   CC.StormSystem.setState('noreaster')       // clear|breezy|squall|noreaster|hurricane
  *   CC.StormSystem.triggerStorm(0.9)
  *   CC.StormSystem.getWaveHeightAt(x, z, time, stormIntensity)

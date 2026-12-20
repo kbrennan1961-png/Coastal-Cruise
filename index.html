@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=6" />
-  <link rel="stylesheet" href="gta3-ui.css?v=2" />
+  <link rel="stylesheet" href="gta3-ui.css?v=4" />
 </head>
 <body>
   <!-- Shared paint servers for the stacked GTA III-style title emblem (splash + pause menu) -->
@@ -31,6 +31,27 @@
         <feDropShadow dx="0" dy="9" stdDeviation="0" flood-color="#000000" flood-opacity="0.9" />
         <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#58b4e8" flood-opacity="0.55" />
       </filter>
+      <!-- Splash title palettes: complementary to the media/splash.png sunset —
+           icy sky-cyan against the peach horizon + lit-sign gold against the
+           violet upper sky, with GTA III metallic banding. -->
+      <linearGradient id="g3TitleCool" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff" />
+        <stop offset="0.42" stop-color="#e9f9ff" />
+        <stop offset="0.5" stop-color="#9fd9f8" />
+        <stop offset="0.76" stop-color="#cdeeff" />
+        <stop offset="1" stop-color="#5fb2e8" />
+      </linearGradient>
+      <linearGradient id="g3TitleWarm" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#fffcee" />
+        <stop offset="0.42" stop-color="#ffe6ae" />
+        <stop offset="0.5" stop-color="#f4b458" />
+        <stop offset="0.76" stop-color="#ffd68e" />
+        <stop offset="1" stop-color="#e5943a" />
+      </linearGradient>
+      <filter id="g3TitleShadow" x="-8%" y="-30%" width="116%" height="175%">
+        <feDropShadow dx="0" dy="8" stdDeviation="0" flood-color="#000000" flood-opacity="0.94" />
+        <feDropShadow dx="0" dy="0" stdDeviation="9" flood-color="#58b4e8" flood-opacity="0.6" />
+      </filter>
     </defs>
   </svg>
   <div id="game"></div>
@@ -38,19 +59,19 @@
   <video id="loadingVideo" class="loadingVideo hidden" playsinline preload="auto" muted autoplay></video>
   <audio id="loadingAudio" preload="auto"></audio>
 
-  <div id="splash" class="splash splashLoading" style="background: url('media/beacon.jpg') center/cover no-repeat;">
-    <div class="splashLogo" aria-label="Coastal Cruise III title">
-      <svg viewBox="0 0 640 372" role="img" aria-hidden="true">
-        <g font-family="Anton, Impact, 'Arial Narrow', 'Arial Black', sans-serif" text-anchor="middle" font-weight="400" filter="url(#g3LogoShadow)">
-          <text x="320" y="112" font-size="142" textLength="524" lengthAdjust="spacingAndGlyphs" fill="url(#g3Metal)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">COASTAL</text>
-          <text x="320" y="226" font-size="142" textLength="524" lengthAdjust="spacingAndGlyphs" fill="url(#g3Metal)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">CRUISE</text>
-          <g transform="translate(320 316)">
-            <path d="M-122 -34 H122 L106 38 H-106 Z" fill="url(#g3Badge)" stroke="#000000" stroke-width="9" stroke-linejoin="miter" />
-            <path d="M-106 -22 H106 L94 26 H-94 Z" fill="#06111d" stroke="#a8dcff" stroke-width="3" />
-            <text x="0" y="19" font-size="52" textLength="104" lengthAdjust="spacingAndGlyphs" fill="#ffffff" stroke="#000000" stroke-width="8" stroke-linejoin="round" paint-order="stroke fill">III</text>
+  <div id="splash" class="splash splashLoading">
+    <!-- Photo stage: media/splash.png (16:10) cover-fitted to the viewport so the
+         one-line title stays pinned above the lit THE HARBOR hillside sign. -->
+    <div class="splashStage" aria-hidden="true">
+      <img id="splashBg" class="splashBg" src="media/splash.png" alt="" decoding="async" />
+      <div class="splashTitleWrap">
+        <svg viewBox="0 0 1000 168" role="img" aria-label="Coastal Cruise">
+          <g font-family="Anton, Impact, 'Arial Narrow', 'Arial Black', sans-serif" font-weight="400" filter="url(#g3TitleShadow)">
+            <text x="4" y="128" font-size="140" textLength="498" lengthAdjust="spacingAndGlyphs" fill="url(#g3TitleCool)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">COASTAL</text>
+            <text x="996" y="128" font-size="140" textLength="446" lengthAdjust="spacingAndGlyphs" text-anchor="end" fill="url(#g3TitleWarm)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">CRUISE</text>
           </g>
-        </g>
-      </svg>
+        </svg>
+      </div>
     </div>
     <span id="splashStatus" class="splashStatus"><span class="splashSpinner" aria-hidden="true"></span><span id="splashStatusText">loading</span></span>
     <div id="splashProgress" class="splashProgress" role="progressbar" aria-label="Loading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="splashProgressFill" class="splashProgressFill"></i></div>
@@ -248,7 +269,8 @@
         <span>P</span><span>Settings: sound levels, full screen &amp; keyboard/gamepad map</span>
         <span>Q / Esc</span><span>Return to main menu</span>
         <span>V</span><span>Change weather</span>
-        <span>K / F8</span><span>Debug storm cycle — clear → breezy → squall → nor'easter → severe</span>
+        <span>K / Shift+F8</span><span>Debug storm cycle — clear → breezy → squall → nor'easter → severe</span>
+        <span>Shift+F2 / Shift+F3 / Shift+F4</span><span>PS2 480p / PS1 240p / Native HD · RGB565 dither pass · sunset haze / clear day / original lighting (Shift avoids macOS media keys)</span>
         <span>M / G</span><span>Travel-up round minimap / full map; G spawns you on foot at the chosen waypoint</span>
         <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
         <span>Left stick</span><span>Steer / walk; aircraft yaw + lift or plane throttle</span>
@@ -388,7 +410,7 @@
 
   <script src="js/vendor/three.min.js"></script>
   <script src="js/vendor/GLTFLoader.js"></script>
-  <script src="js/config.js?v=10"></script>
+  <script src="js/config.js?v=11"></script>
   <script src="js/DrawbridgeSystem.js"></script>
   <script src="js/mapdata.js"></script>
   <script src="js/MapEdits.js?v=4"></script>
@@ -397,7 +419,7 @@
   <script src="js/TextureGenerator.js?v=2"></script>
   <script src="js/PSXWater.global.js?v=4"></script>
   <script src="js/PSXGrass.global.js?v=2"></script>
-  <script src="js/PSXClouds.global.js?v=3"></script>
+  <script src="js/PSXClouds.global.js?v=4"></script>
   <script src="js/PSXStormSystem.js?v=4"></script>
   <script src="js/RetroWater.js?v=9"></script>
   <script src="js/LightingSystem.js?v=3"></script>
@@ -438,8 +460,9 @@
   <script src="js/LukoilBillboardTextures.js?v=1"></script>
   <script src="js/LukoilBillboard.js?v=1"></script>
   <script src="createLighthouseComplex.js?v=2"></script>
-  <script src="js/GTA3UI.js?v=2"></script>
-  <script src="js/game.js?v=19"></script>
+  <script src="js/PS2Pipeline.js?v=1"></script>
+  <script src="js/GTA3UI.js?v=4"></script>
+  <script src="js/game.js?v=21"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

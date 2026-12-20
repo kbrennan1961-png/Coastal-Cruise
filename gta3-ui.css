@@ -19,6 +19,17 @@
 }
 
 /* ------------------------------------------------------------------ */
+/* PS2 pixel pipeline: low-res WebGL buffer upscaled crisply.          */
+/* Only the 3D canvas is pixelated; the DOM/SVG HUD stays sharp.       */
+/* ------------------------------------------------------------------ */
+#game canvas {
+  width: 100vw !important;
+  height: 100vh !important;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* ------------------------------------------------------------------ */
 /* Top-right GTA III cluster: item box, clock, cash, health/armor,     */
 /* wanted stars. Sits inside #hud (pointer-events: none).              */
 /* ------------------------------------------------------------------ */
@@ -998,43 +1009,59 @@
 .privateFade::after { font-family: var(--g3-display); }
 
 /* ------------------------------------------------------------------ */
-/* Title / splash stacked SVG logo                                     */
+/* Title / splash: media/splash.png stage + one-line GTA III title     */
+/* pinned above the lit THE HARBOR hillside sign.                      */
 /* ------------------------------------------------------------------ */
 .gta3LogoDefs { position: absolute; width: 0; height: 0; overflow: hidden; }
-/* Title scrim: dims the baked "Welcome to the Harbor" banner behind the logo. */
-.splash::after {
-  content: '';
+/* 16:10 photo stage, cover-fitted to any viewport so the title sits at
+   fixed percentages of the picture itself. */
+.splashStage {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 44vh;
-  z-index: 0;
+  left: 50%;
+  top: 50%;
+  width: max(100vw, 160vh);
+  height: max(100vh, 62.5vw);
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  z-index: 1;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(4, 10, 18, 0.97) 0%, rgba(4, 10, 18, 0.93) 46%, rgba(4, 10, 18, 0) 100%);
 }
-.splash > .splashLogo,
+.splashBg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: opacity 0.45s ease;
+}
+/* Measured from media/splash.png (2560x1600): the tallest letters of THE
+   HARBOR start at ~42.5% height; the title occupies ~20.5%-39.5% and is
+   centred over the sign (52.7% across). */
+.splashTitleWrap {
+  position: absolute;
+  left: 52.7%;
+  top: 30%;
+  width: 70%;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.5));
+  animation: gta3TitleIn 0.7s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+.splashTitleWrap svg { display: block; width: 100%; height: auto; }
+@keyframes gta3TitleIn {
+  from { opacity: 0; transform: translate(-50%, -50%) translateY(-14px) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, -50%) translateY(0) scale(1); }
+}
 .splash > .splashStatus,
 .splash > .splashProgress,
 .splash > .splashStartArea { z-index: 3; }
-.splashLogo {
-  position: absolute;
-  top: 4.5vh;
-  left: 50%;
-  z-index: 3;
-  width: min(560px, 72vw);
-  transform: translateX(-50%);
-  pointer-events: none;
-  filter: drop-shadow(0 12px 34px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 26px rgba(88, 180, 232, 0.35));
-  animation: gta3LogoIn 0.7s cubic-bezier(0.2, 0.9, 0.25, 1) both;
-}
-.splashLogo svg { display: block; width: 100%; height: auto; }
-.splash.splashGone .splashLogo { display: none; }
-.splashLoading .splashLogo { opacity: 0.94; }
-@keyframes gta3LogoIn {
-  from { opacity: 0; transform: translateX(-50%) translateY(-14px) scale(0.96); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-}
+/* Ready state: the live town frame shows through the translucent splash, so
+   the photo fades out while the title remains as the title emblem. */
+.splash.splashReady .splashBg { opacity: 0; }
+.splash.splashVideoOn .splashStage { opacity: 0; }
+.splash.splashGone .splashStage { display: none; }
 
 /* ------------------------------------------------------------------ */
 /* Responsive                                                          */

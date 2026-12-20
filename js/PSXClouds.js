@@ -435,6 +435,8 @@ const SKY_VERT = /* glsl */`
 const SKY_FRAG = /* glsl */`
   precision highp float;
   uniform vec3 uZenithColor;
+  uniform vec3 uMidSkyColor;
+  uniform float uMidSkyMix;
   uniform vec3 uHorizonColor;
   uniform vec3 uGroundColor;
   uniform vec3 uSunColor;
@@ -465,6 +467,9 @@ const SKY_FRAG = /* glsl */`
     // Wide two-stage horizon -> zenith gradient for coastal haze depth.
     float grad = pow(1.0 - up, 2.3);
     vec3 col = mix(uZenithColor, uHorizonColor, grad);
+    // Optional mid-sky band (PS2 sunset haze): deep zenith -> mauve mid -> warm horizon.
+    float midBand = clamp(4.0 * grad * (1.0 - grad) * 1.15, 0.0, 1.0);
+    col = mix(col, uMidSkyColor, midBand * uMidSkyMix);
     float horizonBand = exp(-max(h, 0.0) * 12.0);
     col = mix(col, uHorizonColor, horizonBand * 0.32);
 
@@ -758,6 +763,8 @@ export class PSXCloudSystem {
     this._defaultSunDirection();
 
     this.zenithColor = new THREE.Color();
+    this.midSkyColor = new THREE.Color(0, 0, 0);
+    this.midSkyMix = 0;
     this.horizonColor = new THREE.Color();
     this.fogColor = this.horizonColor;
     this.groundColor = new THREE.Color();
@@ -767,6 +774,10 @@ export class PSXCloudSystem {
     this.cloudBottomColor = new THREE.Color();
     this.cloudRimColor = new THREE.Color();
     this.cirrusColor = new THREE.Color();
+    // Optional externally driven palette (PS2Pipeline sunset / storm presets).
+    // When set, _computeAtmosphereColors() applies it on top of the stock
+    // time-of-day + coverage blend; null restores the original look.
+    this.paletteOverride = null;
 
     this.golden = 0;
     this.night = 0;
@@ -830,6 +841,8 @@ export class PSXCloudSystem {
       uSunDirection: { value: new THREE.Vector3().copy(this.sunDirection) },
       uMoonDirection: { value: new THREE.Vector3().copy(this.moonDirection) },
       uZenithColor: { value: new THREE.Color() },
+      uMidSkyColor: { value: new THREE.Color(0, 0, 0) },
+      uMidSkyMix: { value: 0 },
       uHorizonColor: { value: new THREE.Color() },
       uGroundColor: { value: new THREE.Color() },
       uSunColor: { value: new THREE.Color() },
@@ -873,6 +886,8 @@ export class PSXCloudSystem {
     const skyMat = new THREE.ShaderMaterial({
       uniforms: {
         uZenithColor: U.uZenithColor,
+        uMidSkyColor: U.uMidSkyColor,
+        uMidSkyMix: U.uMidSkyMix,
         uHorizonColor: U.uHorizonColor,
         uGroundColor: U.uGroundColor,
         uSunColor: U.uSunColor,
@@ -1123,6 +1138,19 @@ export class PSXCloudSystem {
     return this;
   }
 
+  /**
+   * Install (or clear with null) an externally driven atmosphere palette.
+   * Expected fields (any subset): zenith, horizon, skyMid, skyMidMix, ground,
+   * sun, sunDisc, cloudTop, cloudBottom, cloudRim, cirrus (THREE.Color),
+   * golden, night, star, sunPower (numbers). Recomputed + uploaded at once.
+   */
+  setPaletteOverride(palette) {
+    this.paletteOverride = palette || null;
+    this._computeAtmosphereColors();
+    if (this.ready) this._syncUniforms();
+    return this;
+  }
+
   setDithering(enabled) {
     this.psxDither = enabled !== false;
     if (this.ready) this._syncUniforms();
@@ -1209,12 +1237,38 @@ export class PSXCloudSystem {
     this.night = base.scalars.night;
     this.starAmount = base.scalars.star * (1 - s * 0.85);
     this.sunPower = base.scalars.sunPower * (1 - s * 0.35);
+
+    // Externally driven palette (PS2 sunset haze + storm blend): when present
+    // it replaces the whole atmosphere result above. skyMidMix stays 0 for the
+    // stock look so the shader's mid-sky band is a no-op unless requested.
+    let midMix = 0;
+    const o = this.paletteOverride;
+    if (o) {
+      if (o.zenith) this.zenithColor.copy(o.zenith);
+      if (o.horizon) this.horizonColor.copy(o.horizon);
+      if (o.skyMid) this.midSkyColor.copy(o.skyMid);
+      if (o.ground) this.groundColor.copy(o.ground);
+      if (o.sun) this.sunColor.copy(o.sun);
+      if (o.sunDisc) this.sunDiscColor.copy(o.sunDisc);
+      if (o.cloudTop) this.cloudTopColor.copy(o.cloudTop);
+      if (o.cloudBottom) this.cloudBottomColor.copy(o.cloudBottom);
+      if (o.cloudRim) this.cloudRimColor.copy(o.cloudRim);
+      if (o.cirrus) this.cirrusColor.copy(o.cirrus);
+      if (o.golden != null) this.golden = o.golden;
+      if (o.night != null) this.night = o.night;
+      if (o.star != null) this.starAmount = o.star;
+      if (o.sunPower != null) this.sunPower = o.sunPower;
+      if (o.skyMidMix != null) midMix = o.skyMidMix;
+    }
+    this.midSkyMix = midMix;
   }
 
   _syncUniforms() {
     const U = this.uniforms;
     if (!U) return;
     U.uZenithColor.value.copy(this.zenithColor);
+    U.uMidSkyColor.value.copy(this.midSkyColor);
+    U.uMidSkyMix.value = this.midSkyMix || 0;
     U.uHorizonColor.value.copy(this.horizonColor);
     U.uGroundColor.value.copy(this.groundColor);
     U.uSunColor.value.copy(this.sunColor);
