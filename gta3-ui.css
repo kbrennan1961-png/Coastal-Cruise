@@ -966,17 +966,23 @@
 .volumePopup input[type="range"] { accent-color: var(--g3-cyan); }
 
 /* Full-screen planner: same sharp cyan frame */
-.mapOverlay { background: rgba(2, 7, 12, 0.86); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.mapOverlay { background: #02070c; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .mapDialog {
-  border: 2px solid var(--g3-cyan);
+  border: 0;
   border-radius: 0;
-  background: var(--g3-navy-strong);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.9), 0 24px 80px rgba(0, 0, 0, 0.7);
+  background: #06121e;
+  box-shadow: none;
   font-family: var(--g3-tech);
+}
+.mapHead {
+  background: linear-gradient(180deg, rgba(2, 7, 12, 0.94), rgba(2, 7, 12, 0.58) 72%, rgba(2, 7, 12, 0));
+}
+.mapFoot {
+  background: linear-gradient(0deg, rgba(2, 7, 12, 0.95), rgba(2, 7, 12, 0.64) 72%, rgba(2, 7, 12, 0));
 }
 .mapHead b { font-family: var(--g3-tech); color: var(--g3-cyan); letter-spacing: 0.18em; }
 .mapHead span, .mapFoot span { color: var(--g3-ice); text-transform: uppercase; letter-spacing: 0.06em; }
-#fullMap { border-radius: 0; border: 1px solid rgba(88, 180, 232, 0.6); }
+#fullMap { border-radius: 0; border: 0; }
 .mapBtn {
   border: 1px solid var(--g3-cyan);
   border-radius: 0;

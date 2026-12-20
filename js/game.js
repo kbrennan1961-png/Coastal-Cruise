@@ -3583,9 +3583,9 @@
       };
     const flying = !!(v && (v.isAircraft || v.isFpv));
     const span = compact ? (flying ? 540 : 250) : fullSpanX;
-    // The full map is square. Fit the whole world with the map editor's exact
-    // uniform formula instead of stretching X and Y independently.
-    const fit = Math.min(w / fullSpanX, h / fullSpanZ) * 0.94;
+    // Fill the viewport uniformly with the whole world (no distortion, no
+    // decorative letterbox margin) from the map editor's exact formula.
+    const fit = Math.min(w / fullSpanX, h / fullSpanZ);
     const scaleX = compact ? w / span : fit;
     const scaleY = scaleX;
     const scale = scaleX;
@@ -4235,12 +4235,13 @@
     const rect = c.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    // Keep the backing store square so the 1:1 CSS map is not resampled with
-    // a different X and Y scale before it reaches the screen.
-    const size = Math.max(640, Math.round(Math.max(rect.width, rect.height) * dpr));
-    if (c.width !== size || c.height !== size) {
-      c.width = size;
-      c.height = size;
+    // The planner canvas fills the whole viewport, so its backing store
+    // follows the viewport's actual width/height (no square letterboxing).
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
     }
   }
 

@@ -386,7 +386,7 @@
         if (slot === 'uHeightMap') heightMap = true;
       }
       if (waterMip) return true;         // PSXWater surface maps (normal/foam/caustic)
-      if (heightMap) return false;       // attenuation data stays unfiltered nearest
+      if (heightMap) return false;       // height field keeps bilinear filtering (handled in _nearestifyTexture)
       if (max < 256) return false;
       if (max / Math.max(1, min) > 2.5) return false;   // signs / strips / atlases
       let tag = String(tex.name || '');
@@ -421,6 +421,23 @@
         const w = data.width || data.videoWidth || 0;
         const h = data.height || data.videoHeight || 0;
         if (!w || !h) return;
+        // PSXWater's uHeightMap is a continuous depth/calm data field, not a
+        // painted color texture. Nearest sampling it turns smooth river banks
+        // and depth shading into huge hard-edged square blocks, so keep it
+        // bilinear (no mipmaps, no pixel-art quantization).
+        let heightField = false;
+        for (let i = 0; i < hosts.length; i++) {
+          if (hosts[i] && hosts[i].slot === 'uHeightMap') { heightField = true; break; }
+        }
+        if (heightField) {
+          let changed = false;
+          if (tex.magFilter !== THREE.LinearFilter) { tex.magFilter = THREE.LinearFilter; changed = true; }
+          if (tex.minFilter !== THREE.LinearFilter) { tex.minFilter = THREE.LinearFilter; changed = true; }
+          if (tex.anisotropy !== 1) { tex.anisotropy = 1; changed = true; }
+          if (tex.generateMipmaps !== false) { tex.generateMipmaps = false; changed = true; }
+          if (changed) tex.needsUpdate = true;
+          return;
+        }
         const mip = this._wantsMipmaps(tex, hosts, w, h);
         const minF = mip ? THREE.NearestMipmapLinearFilter : THREE.NearestFilter;
         let changed = false;

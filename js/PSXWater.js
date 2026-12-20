@@ -483,11 +483,16 @@ const FRAGMENT_SHADER = /* glsl */`
     // shoreline pixels as a dark navy strip).
     if (uSkirt > 0.5 && huv.x >= 0.0 && huv.y >= 0.0 && huv.x <= 1.0 && huv.y <= 1.0) discard;
     float depth = 999.0;
-    if (uHasHeightMap > 0.5 && huv.x >= 0.0 && huv.y >= 0.0 && huv.x <= 1.0 && huv.y <= 1.0) {
+    float att = 1.0;
+    if (uHasHeightMap > 0.5) {
+      // The detailed sheet only covers the mapped world; outside its baked
+      // rect there is dry gridded land, never water.
+      if (huv.x < 0.0 || huv.y < 0.0 || huv.x > 1.0 || huv.y > 1.0) discard;
       vec4 hm = texture2D(uHeightMap, huv);
       float terrain = mix(uHeightMin, uHeightMax, hm.r);
       if (terrain > uSeaLevel + 0.35) discard;   // dry land: no water sheet
       depth = max(0.0, uSeaLevel + vWaveHeight - terrain);
+      att = hm.g;                               // 0 = glassy river, 1 = open sea
     }
 
     float t = uTime;
@@ -538,15 +543,17 @@ const FRAGMENT_SHADER = /* glsl */`
 
     // Storm whitecaps: wind-torn streaks over steep crests, plus a broad
     // breaker band that rolls through the shallow shelf and dies on the sand.
+    // The calm channel mask keeps the river glassy while the ocean breaks.
+    float calmMask = smoothstep(0.02, 0.35, att);
     float crestN = vWaveHeight / max(0.65, uWaveHeight);
     float slopeN = 1.0 - clamp(vNormal.y, 0.0, 1.0);
-    float stormCaps = uStorm * smoothstep(0.06, 0.55, crestN + foamTex * 0.22 + slopeN * 0.55 - 0.10);
+    float stormCaps = uStorm * calmMask * smoothstep(0.06, 0.55, crestN + foamTex * 0.22 + slopeN * 0.55 - 0.10);
     vec2 streakUv = vWorldPos.xz * vec2(0.035, 0.13) + vec2(flow.x, -flow.y) * t * 0.045;
     float streak = texture2D(uFoamMap, streakUv).r;
-    float stormStreak = uStorm * smoothstep(0.42, 0.86, streak) * smoothstep(0.02, 0.45, crestN);
+    float stormStreak = uStorm * calmMask * smoothstep(0.42, 0.86, streak) * smoothstep(0.02, 0.45, crestN);
     float shallow = 1.0 - smoothstep(0.15, 3.6, depth);
     float surfPhase = sin(depth * 1.9 + uTime * 1.55 + vWorldPos.x * 0.018 + vWorldPos.z * 0.022);
-    float surfBand = uSurf * smoothstep(0.18, 0.92,
+    float surfBand = uSurf * calmMask * smoothstep(0.18, 0.92,
       shallow * (0.62 + 0.38 * surfPhase) + foamTex * 0.26) * smoothstep(0.08, 0.9, depth);
     float foam = max(max(shore, crest * 0.85), max(stormCaps * 0.92, stormStreak * 0.72));
     foam = max(foam, surfBand);

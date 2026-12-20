@@ -716,6 +716,8 @@
           const x = focus.x + Math.cos(a) * r;
           const z = focus.z + Math.sin(a) * r;
           if (!CC.coast.isWater(x, z)) continue;
+          // The river stays glassy in storms: no rolling ocean surf bands there.
+          if (CC.coast.riverDepth && CC.coast.riverDepth(x, z) < 14) continue;
           const dw = CC.coast.distanceToWater(x, z);
           if (dw > -0.4 || dw < -42) continue;
           const terrain = surfaceAt(x, z);

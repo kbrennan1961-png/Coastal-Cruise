@@ -26,17 +26,29 @@
 
   function seaLevel() { return Number(C.SEA_LEVEL) || 0; }
 
-  // The river and ocean now share one continuous swell/palette field. Only the
-  // narrow shoreline fade remains (6 m offshore to 4 m inland) so crests
-  // dissipate at the bank instead of washing up the slope and troughs never
-  // expose the terrain grid there. Removing the old river-specific calm fade
-  // makes the river visually seamless with the bay at its mouth.
+  // The river is a calm, flat channel: waves fade out across the last 14 m of
+  // bank/mouth so crests never turn the river into ocean surf during a storm.
+  // The water sheet uses the exact same PSX shader, depth palette and scrolling
+  // texture everywhere; only this swell/storm-attenuation factor differs.
+  // coast.riverDepth() is negative inside the river in both the procedural and
+  // baked maps; custom editor maps with no river report a large positive value.
   function waveFactor(x, z) {
     let f = 1;
+    if (CC.coast && typeof CC.coast.riverDepth === 'function') {
+      const d = CC.coast.riverDepth(x, z);
+      if (d <= 0) f = 0;
+      else if (d < 14) {
+        const t = d / 14;
+        f = t * t * (3 - 2 * t);
+      }
+    }
+    // Fade the swell out across a narrow shoreline band (6 m offshore to
+    // 4 m inland) so crests dissipate at the beach edge instead of washing
+    // up the slope, and wave troughs never expose the terrain grid there.
     if (CC.coast && CC.coast.distanceToWater) {
       const dw = CC.coast.distanceToWater(x, z);
       const t = Math.max(0, Math.min(1, (4 - dw) / 10));
-      f = t * t * (3 - 2 * t);
+      f *= t * t * (3 - 2 * t);
     }
     return f;
   }
@@ -186,36 +198,36 @@
   /* ---------- PSXWater integration ---------- */
   let state = null;
 
-  // Terrain depth / wave-attenuation sampler for the PSX water height map:
-  // live ground height (carved by the northeast expansion / deep-water pass),
-  // the analytic river + shoreline calm factor, and shallow stamps for piers
-  // and no-boat zones so shoreline foam rings form around solid structures.
+  // Terrain depth / wave-attenuation sampler for the PSX water height map.
+  // Water cells (river, bay and editor-painted water) get the shared depth
+  // profile and the analytic calm factor; dry cells only need a value above
+  // the shader's sea-level discard threshold. Skipping the full terrain height
+  // query for dry cells keeps the much finer 1024px height map cheap to bake.
   function makeHeightSampler() {
     const pier = CC.Details && CC.Details.pierRect;
     const zones = (CC.World && CC.World.noBoatZones) || [];
+    const coast = CC.coast;
     return function (x, z) {
-      let h = CC.groundHeightAt ? CC.groundHeightAt(x, z) : (CC.heightAt ? CC.heightAt(x, z) : 0);
+      if (!(coast && coast.isWater && coast.isWater(x, z))) {
+        return { height: 2, calm: 0 };
+      }
       const sl = seaLevel();
       // Town/river water sits on the baked map (terrain clamped to -2.5 m):
       // synthesise a depth profile from the shoreline so PSX depth
       // absorption/foam read correctly: shallow shelves near land, deeper
-      // river channel and bay offshore. Expansion water is already carved
-      // to seabed depth (~-4.6 m) and keeps its real height.
-      if (CC.coast && CC.coast.isWater && CC.coast.isWater(x, z) && h > sl - 3.1) {
-        const dw = CC.coast.distanceToWater ? CC.coast.distanceToWater(x, z) : -10;
-        const inside = Math.max(0, -dw);
-        // Same depth absorption profile for the river and the ocean so the
-        // PSX shallow/deep palette, alpha/opacity and foam thresholds match
-        // exactly where the river meets the bay.
-        h = sl - Math.min(6.0, 0.35 + inside * 0.42);
-      }
+      // river channel and bay offshore. The same depth profile is used for
+      // the river and the ocean so the PSX water texture and palette match
+      // exactly where the river meets the bay.
+      const dw = coast.distanceToWater ? coast.distanceToWater(x, z) : -10;
+      const inside = Math.max(0, -dw);
+      let h = sl - Math.min(6.0, 0.35 + inside * 0.42);
       if (pier && x > pier.endX - 2 && x < pier.startX + 2 && Math.abs(z - pier.z) < pier.halfZ + 2) {
         h = Math.min(h, sl - 0.1);
       }
       for (let i = 0; i < zones.length; i++) {
         const q = zones[i];
         if (Math.abs(x - q.x) < (q.hw || 20) && Math.abs(z - q.z) < (q.hz || 20)) {
-          h = Math.min(h, seaLevel() - 0.1);
+          h = Math.min(h, sl - 0.1);
           break;
         }
       }
@@ -271,7 +283,7 @@
         sunColor: '#fff6d8'
       }
     });
-    psx.bakeHeightMap(makeHeightSampler(), { res: 288 });
+    psx.bakeHeightMap(makeHeightSampler(), { res: 1024, minHeight: -6, maxHeight: 2 });
     psx.setTime(CC.Game ? CC.Game.time || 0 : 0);
     state = {
       scene: scene, psx: psx, masks: masks,

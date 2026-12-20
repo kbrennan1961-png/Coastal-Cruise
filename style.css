@@ -225,49 +225,70 @@ html, body {
   inset: 0;
   z-index: 60;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  background: rgba(3, 9, 14, 0.82);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: #03090e;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   pointer-events: auto;
 }
 .mapDialog {
-  /* Fixed-height flex column so the square map can shrink to fit the viewport. */
-  width: min(97vw, 1000px);
-  height: 94vh;
+  /* The enlarged planner fills the whole viewport; the map canvas is the
+     screen-sized rectangle and the header/footer float over its edges. */
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
   max-height: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  border: 1px solid rgba(159, 230, 255, 0.28);
-  border-radius: 12px;
-  background: rgba(8, 18, 24, 0.96);
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65);
+  display: block;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: #081218;
+  box-shadow: none;
 }
 .mapHead {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 10px 14px;
   font-size: 12px;
   flex-wrap: wrap;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(3, 12, 18, 0.92), rgba(3, 12, 18, 0.55) 70%, rgba(3, 12, 18, 0));
 }
+.mapHead .mapBtn { pointer-events: auto; }
 .mapFoot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 980px);
   align-items: center;
   gap: 10px 12px;
+  padding: 14px 14px 10px;
   font-size: 12px;
+  pointer-events: none;
+  background: linear-gradient(0deg, rgba(3, 12, 18, 0.94), rgba(3, 12, 18, 0.62) 70%, rgba(3, 12, 18, 0));
 }
 .mapFootBtns {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  width: min(100%, 980px);
+  width: 100%;
+  pointer-events: none;
 }
-.mapFootBtns .mapBtn { width: 100%; min-height: 38px; }
+.mapFootBtns .mapBtn { width: 100%; min-height: 38px; pointer-events: auto; }
 .mapBtn.focused, .mapBtn:focus-visible { outline: 2px solid #62e0ff; outline-offset: 2px; background: rgba(98, 224, 255, 0.22); }
 .mapHead b {
   display: block;
@@ -277,18 +298,20 @@ html, body {
 }
 .mapHead span, .mapFoot span { display: block; margin-top: 2px; }
 #fullMap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   display: block;
-  flex: 1 1 auto;
-  align-self: center;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 100%;
-  aspect-ratio: 1 / 1;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  min-width: 0;
   min-height: 0;
-  object-fit: contain;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  object-fit: fill;
+  border-radius: 0;
+  border: 0;
   cursor: crosshair;
   background: #101a20;
 }
