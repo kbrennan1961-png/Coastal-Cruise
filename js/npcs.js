@@ -2385,6 +2385,20 @@
         this.group.add(leg);
         this.legs.push(leg);
       }
+      // Optional Sketchfab PSX critter models (rabbit + fox). Squirrels keep
+      // the procedural mesh; movement/grounding/collision logic is unchanged.
+      this.modelAdapter = null;
+      if ((kind === 'rabbit' || kind === 'fox') && CC.ModelAdapter &&
+          typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+        try {
+          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
+            modelRole: kind, role: kind, entity: this, bottomY: 0
+          });
+          if (handle && handle.attached) this.modelAdapter = handle;
+        } catch (err) {
+          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
       this.group.position.copy(this.position);
       scene.add(this.group);
       this.chooseTarget();
@@ -2457,6 +2471,9 @@
       this.group.rotation.y = this.heading;
       for (let i = 0; i < this.legs.length; i++) {
         this.legs[i].rotation.x = moving ? Math.sin(this.hopPhase + i) * 0.5 : 0;
+      }
+      if (this.modelAdapter) {
+        this.modelAdapter.setSpeed(moving ? (this.fleeTimer > 0 ? 5.2 : 1.8) : 0);
       }
     }
   }

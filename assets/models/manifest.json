@@ -521,6 +521,48 @@
       },
       "fit": "stretch",
       "yRotationOffset": 1.5707963267948966
+    },
+    {
+      "id": "psx_rabbit",
+      "path": "assets/models/npcs/psx_rabbit.glb",
+      "type": "npc",
+      "name": "Low poly rabbit",
+      "author": "Tin3D",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/low-poly-rabbit-284412021a4c42879b894271c0bcc634",
+      "triangles": 502,
+      "target": {
+        "height": 0.7
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "roles": [
+        "rabbit"
+      ],
+      "clips": {
+        "Idle": "Armature.001|Idle",
+        "Walk": "Armature.001|Run",
+        "Run": "Armature.001|Run"
+      },
+      "runTimeScale": 1.05
+    },
+    {
+      "id": "psx_fox",
+      "path": "assets/models/npcs/psx_fox.glb",
+      "type": "npc",
+      "name": "Low Poly Fox",
+      "author": "JangoFettX183",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/low-poly-fox-4a1f06634d6b467483bd1640275b5f69",
+      "triangles": 410,
+      "target": {
+        "length": 1.35
+      },
+      "fit": "length",
+      "yRotationOffset": 0,
+      "roles": [
+        "fox"
+      ]
     }
   ]
 }

@@ -21,6 +21,8 @@ These optional runtime replacements are loaded by `js/ModelAdapter.js` from
 | `npcs/psx_gull.glb` | Low-Poly Seagull (with Animation & Rigged) | simonaskLDE | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-seagull-with-animation-rigged-985024328902444c8270c0f09acc897e |
 | `npcs/psx_duck.glb` | FREE Low Poly Duck - Rigged | andrewid | CC BY 4.0 | https://sketchfab.com/3d-models/free-low-poly-duck-rigged-dec7a249f4974e21b430b67f271c6728 |
 | `npcs/psx_alligator.glb` | Low Poly Gator | armasyll | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-gator-63746b213fc641af965ec9969c012c84 |
+| `npcs/psx_rabbit.glb` | Low poly rabbit | Tin3D | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-rabbit-284412021a4c42879b894271c0bcc634 |
+| `npcs/psx_fox.glb` | Low Poly Fox | JangoFettX183 | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-fox-4a1f06634d6b467483bd1640275b5f69 |
 | `props/psx_street_lamp.glb` | Low Poly Psx Street lamp | SaukrDev | CC Attribution | https://sketchfab.com/models/81a8d1861bbd4cef8ab1aed2986bf873 |
 | `props/psx_boat.glb` | Retro Low Poly Boat | LL (borymaster3) | CC Attribution | https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de |
 | `props/psx_fishing_boat.glb` | Low Poly Fishing Boat | wasabicats | CC Attribution | https://sketchfab.com/models/3e929d6f6ee6452fa2a05a8e8faae7ab |
