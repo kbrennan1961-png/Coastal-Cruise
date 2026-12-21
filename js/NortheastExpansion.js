@@ -1098,21 +1098,22 @@
     pylonTs: [0.17, 0.3, 0.41, 0.65, 0.8, 0.91]
   }, {
     // High fixed bridge carrying Main Street across the river between
-    // (99.81,-40.14) and (169.64,-37.88). 13 m deck width matches the road;
-    // the 13 m deck clears commercial marine traffic (container ships are
-    // ~8.8 m air draft, tankers ~5.9 m). Linear ramps keep the short 70 m
-    // crossing drivable at a constant grade on both banks.
+    // (99.81,-40.14) and (169.64,-37.88), with long approach ramps running
+    // back along Main Street to x=50 and along the extension to x=200 for a
+    // gentle 9-12 degree grade. 13 m deck width matches the road; the 13 m
+    // deck clears commercial marine traffic (container ships are ~8.8 m air
+    // draft, tankers ~5.9 m).
     roadName: 'MAIN STREET BRIDGE',
     arch: true,
     linearRamp: true,
     deckY: 13,
     bankY: 1.2,
-    approachReach: 60,
-    waterStart: 28.5,
-    waterEnd: 45.8,
+    approachReach: 200,
+    waterStart: 78.336,
+    waterEnd: 95.636,
     fixed: true,
     pylons: true,
-    pylonTs: [0.15, 0.29, 0.70, 0.84]
+    pylonTs: [0.12, 0.26, 0.40, 0.74, 0.86]
   }];
 
   // Smooth level paved road over the graded profile samples ({x,z,y}):

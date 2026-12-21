@@ -2548,7 +2548,11 @@
       }
       // Bank abutments reach from the approach deck down to dry land, but stay
       // outside the navigable channel so boats pass beneath the high span.
+      const abutRoad = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || {};
       [-1, 1].forEach(function (end) {
+        // The Main Street bridge ramps end flush with the road on both banks;
+        // no full-width concrete cross-slab should sit on the carriageway.
+        if (abutRoad.name === 'MAIN STREET BRIDGE') return;
         if (layout.gaps.some(function (gap) {
           return end < 0 ? gap.lo <= 1 : gap.hi >= len - 1;
         })) return;

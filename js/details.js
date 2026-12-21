@@ -611,12 +611,24 @@
     const segs = CC.roadSegments.filter(function (s) {
       return s.type === 'paved' && s.len > 0.5;
     });
+    // Two aligned road pieces that simply continue into one another (e.g.
+    // Main Street -> bridge ramp -> extension) are not crossroads: they must
+    // not get zebra crossings, stop signs or signals laid across the ramp.
+    function isRoadContinuation(a, ta, b, tb) {
+      const aEnd = Math.abs(ta) < 0.02 || Math.abs(ta - 1) < 0.02;
+      const bEnd = Math.abs(tb) < 0.02 || Math.abs(tb - 1) < 0.02;
+      if (!aEnd || !bEnd) return false;
+      if (Math.abs((a.width || 0) - (b.width || 0)) > 1.5) return false;
+      const dot = a.dx * b.dx + a.dz * b.dz;
+      return Math.abs(dot) > 0.97;
+    }
     const raw = [];
     for (let i = 0; i < segs.length; i++) {
       for (let j = i + 1; j < segs.length; j++) {
         if (segs[i].roadIndex === segs[j].roadIndex) continue;
         const hit = segmentCross(segs[i], segs[j]);
         if (!hit) continue;
+        if (isRoadContinuation(segs[i], hit.t, segs[j], hit.u)) continue;
         raw.push({
           x: hit.x, z: hit.z,
           arms: [armFor(segs[i], hit.t), armFor(segs[j], hit.u)]
@@ -5312,13 +5324,16 @@
       getMat('hospitalBeacon', 0xff6b5b, { emissive: 0xd92f22 }));
     beacon.position.set(0, 10.4, -13); g.add(beacon);
 
-    // Parking apron, marked bays and a few waiting cars.
+    // Parking apron, marked bays and a few waiting cars. Keep the central
+    // 10 m entrance corridor from HOSPITAL ACCESS ROAD (local x -5..5) clear:
+    // omit the stall lines crossing it and park the cars in side stalls.
     servicePad(g, q.w - 9, 13, 0x4b4f4f, 0.08).position.z = 14;
     for (let x = -21; x <= 21; x += 4.2) {
+      if (Math.abs(x) < 6) continue;
       const line = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 10), getMat('hospitalLine', 0xf0eee2));
       line.rotation.x = -Math.PI / 2; line.position.set(x, 0.11, 14); g.add(line);
     }
-    [-14, -5, 7].forEach(function (x, i) {
+    [-14.7, -10.5, 10.5].forEach(function (x, i) {
       const car = CC.VehicleFactory.build(rng() < 0.25 ? 'truck' : 'car',
         [0xd9d6c9, 0x7d9ab5, 0xc67d6a][i]);
       car.group.position.set(x, 0.13, 13 + (i % 2 ? 2.6 : -2.6));
