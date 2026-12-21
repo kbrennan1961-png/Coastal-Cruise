@@ -1405,18 +1405,10 @@
         this.group.add(rod);
       }
       if (this.isPatron) {
-        // Park guests carry balloons or little cameras so the midway reads as
-        // a crowd rather than generic sidewalk traffic.
-        if (rng() < 0.55) {
-          const color = U.pick(rng, [0xe45745, 0x4e9bd0, 0xf2c94c, 0x62a878]);
-          this.group.add(box(0.035, 1.9, 0.035, mat(0xd8d2c4), 0.42, 1.65, 0));
-          const balloon = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 6), mat(color));
-          balloon.position.set(0.42, 2.75, 0);
-          balloon.scale.y = 1.2;
-          this.group.add(balloon);
-        } else {
-          this.group.add(box(0.28, 0.2, 0.16, mat(0x30353a), 0.36, 1.28, 0.3));
-        }
+        // Park guests carry a little camera. Keep the rng call order stable so
+        // existing spawn patterns don't shift now that balloons are gone.
+        if (rng() < 0.55) U.pick(rng, [0xe45745, 0x4e9bd0, 0xf2c94c, 0x62a878]);
+        this.group.add(box(0.28, 0.2, 0.16, mat(0x30353a), 0.36, 1.28, 0.3));
       }
       if (this.role === 'dog') {
         this.dog = new THREE.Group();
