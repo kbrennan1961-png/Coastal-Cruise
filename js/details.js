@@ -7327,6 +7327,7 @@
   function buildBeachPlants(scene) {
     const IM = CC.ImageMap, W = C.ASSET_WORLD;
     const dunes = [];
+    const ponds = (IM && IM.zones && IM.zones.ponds) || [];
     let attempts = 0;
     while (dunes.length < 340 && attempts < 40000) {
       attempts++;
@@ -7343,6 +7344,14 @@
       // waterfront between the boatyard and Beacon Seafood plus the beach
       // north of the boatyard.
       if (x < -225 && z < 248) continue;
+      // No sand dunes on inland pond rims (e.g. the Heron Pond field near
+      // x191,z61): their painted sand rings are not coastal beach.
+      let onPondRim = false;
+      for (let pi = 0; pi < ponds.length; pi++) {
+        const pd = ponds[pi];
+        if (Math.hypot(x - pd.x, z - pd.z) < pd.r + 45) { onPondRim = true; break; }
+      }
+      if (onPondRim) continue;
       // River port cleanup: no sand dunes, dune props or terrain stamps inside
       // the port footprint; its ground stays flat industrial pavement.
       if (CC.inRiverPortZone && CC.inRiverPortZone(x, z, 5)) continue;
