@@ -638,8 +638,10 @@
       const fog = this._fog;
       if (s <= 0.5) fog.color.copy(P.fog).lerp(FOG_MID, s * 2);
       else fog.color.copy(FOG_MID).lerp(STORM.fog, (s - 0.5) * 2);
-      fog.near = lerp(P.fogNear, STORM.fogNear, s);
-      fog.far = lerp(P.fogFar, STORM.fogFar, s);
+      const airV = Game && Game.vehicles ? Game.vehicles[Game.activeKey] : null;
+      const airK = CC.airViewFactor ? CC.airViewFactor(airV) : 0;
+      fog.near = lerp(P.fogNear, STORM.fogNear, s) + airK * 80;
+      fog.far = lerp(P.fogFar, STORM.fogFar, s) + airK * 1750 * (1 - 0.35 * s);
       if (flash > 0) {
         // Storm lightning: additive #9ab4d6 fog spike, intentionally unclamped.
         fog.color.r += FLASH_R * flash;

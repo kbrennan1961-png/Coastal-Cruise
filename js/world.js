@@ -2264,7 +2264,8 @@
     if (spanRoad.width && spanRoad.width > span.width) {
       return { gaps: [[0, len]], intervals: [] };
     }
-    if (spanRoad.name === 'South Cross' || spanRoad.name === 'Main Street' || spanRoad.name === 'North Cross') {
+    if (spanRoad.name === 'South Cross' || spanRoad.name === 'Main Street' ||
+        spanRoad.name === 'North Cross' || spanRoad.name === 'MAIN STREET BRIDGE') {
       return { gaps: [], intervals: [[0, len]] };
     }
     const centers = [];

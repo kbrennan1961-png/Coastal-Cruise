@@ -577,28 +577,27 @@
     /* ----- riprap boulders at pylon bases, curve, and ramp-down ----- */
     var rockMat = psxify(new THREE.MeshLambertMaterial({ map: rockTexture(), flatShading: true }));
     var rockMats = [];
-    for (let i = 0; i < spaced.length; i += 2) {
+    // Sparse riprap: a single boulder roughly every 55 m, alternating sides.
+    // The old loop dropped ~760 boulders (a rock every 2-4 m) along the whole
+    // causeway; keep only a scattered few for the coastal look.
+    var rockStep = Math.max(12, Math.round(55 / 1.8));
+    for (let i = rockStep; i < spaced.length - rockStep; i += rockStep) {
       var rp = spaced[i];
       var tg4 = tangentAt(i);
       var px4 = -tg4.z, pz4 = tg4.x;
-      var nR = (i % 8 === 0) ? 3 : 1;
-      for (let k = 0; k < nR; k++) {
-        var side4 = k % 2 === 0 ? 1 : -1;
-        var rOff = rand(), rAlong = rand();
-        rand(); // preserve previous random sequence
-        var bs = 0.9 + rand() * 2.4;
-        // Keep the whole boulder (not just its centre) off the deck and
-        // shoulder: place it at least radius + 1.2 m outside the road edge.
-        var off4 = hw + bs + 1.2 + rOff * 3.0;
-        var along4 = (rAlong - 0.5) * 4.0;
-        var bxp = rp.x + px4 * side4 * off4 + tg4.x * along4;
-        var bzp = rp.z + pz4 * side4 * off4 + tg4.z * along4;
-        dummy.position.set(bxp, getTerrainHeight(bxp, bzp) + bs * 0.25, bzp);
-        dummy.rotation.set(rand() * 0.7, rand() * Math.PI * 2, rand() * 0.7);
-        dummy.scale.set(bs, bs * 0.72, bs);
-        dummy.updateMatrix();
-        rockMats.push(dummy.matrix.clone());
-      }
+      var side4 = ((i / rockStep) % 2 === 0) ? 1 : -1;
+      var bs = 0.9 + rand() * 1.8;
+      // Keep the whole boulder (not just its centre) off the deck and
+      // shoulder: place it at least radius + 1.2 m outside the road edge.
+      var off4 = hw + bs + 1.2 + rand() * 2.8;
+      var along4 = (rand() - 0.5) * 3.0;
+      var bxp = rp.x + px4 * side4 * off4 + tg4.x * along4;
+      var bzp = rp.z + pz4 * side4 * off4 + tg4.z * along4;
+      dummy.position.set(bxp, getTerrainHeight(bxp, bzp) + bs * 0.25, bzp);
+      dummy.rotation.set(rand() * 0.7, rand() * Math.PI * 2, rand() * 0.7);
+      dummy.scale.set(bs, bs * 0.72, bs);
+      dummy.updateMatrix();
+      rockMats.push(dummy.matrix.clone());
     }
     var rockMesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), rockMat, rockMats.length);
     var rockCol = new THREE.Color();

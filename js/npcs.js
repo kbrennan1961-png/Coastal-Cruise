@@ -1291,10 +1291,22 @@
       this.path = owner && owner.path ? owner.path : null;
       this.deckOffset = owner && typeof owner.deckOffset === 'number' ? owner.deckOffset : 0;
       this.deckY = owner && typeof owner.deckY === 'number' ? owner.deckY : null;
-      const startSurface = (this.deckY != null ? this.deckY :
-        (CC.getSurfaceHeight
+      this.beachShelf = !!(owner && owner.beachShelf);
+      let startBase;
+      if (this.beachShelf && CC.beachSurfaceAt) {
+        const base = CC.getSurfaceHeight
           ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
-          : CC.heightAt(x, z))) + this.deckOffset;
+          : CC.heightAt(x, z);
+        const shelf = CC.beachSurfaceAt(x, z, base);
+        if (isFinite(shelf) && shelf > -1e6) startBase = Math.max(base, shelf);
+        else startBase = this.deckY != null ? this.deckY : base;
+      } else {
+        startBase = this.deckY != null ? this.deckY :
+          (CC.getSurfaceHeight
+            ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
+            : CC.heightAt(x, z));
+      }
+      const startSurface = startBase + this.deckOffset;
       this.position = new THREE.Vector3(x, startSurface, z);
       this.gang = owner && owner.gang || null;
       this.inVehicle = false;
@@ -2020,11 +2032,23 @@
         }
       }
 
-      const groundY = (this.deckY != null ? this.deckY :
-        (CC.getSurfaceHeight
+      let groundBase;
+      if (this.beachShelf && CC.beachSurfaceAt) {
+        // NE causeway beach walkers follow the local sand-shelf profile
+        // instead of a pinned spawn height, so wandering over the uneven
+        // beach never leaves them floating.
+        const base = CC.getSurfaceHeight
           ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian', y: this.position.y })
-          : (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z)))) +
-        this.deckOffset + this.footOffset;
+          : (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z));
+        groundBase = Math.max(base, CC.beachSurfaceAt(this.position.x, this.position.z, base));
+      } else if (this.deckY != null) {
+        groundBase = this.deckY;
+      } else {
+        groundBase = CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian', y: this.position.y })
+          : (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z));
+      }
+      const groundY = groundBase + this.deckOffset + this.footOffset;
       if (roachFlying) {
         // The flight arc above owns altitude until the roach lands.
       } else if (this.role === 'dog') {
@@ -4599,8 +4623,10 @@
     spawnBeachPedestrian(scene, x, z, deckY, spread, role, ownerPed) {
       const sc = scene || this.scene || (CC.Game && CC.Game.scene);
       if (!sc || !isFinite(x) || !isFinite(z)) return null;
-      const owner = ownerPed || { x: x, z: z, spread: spread || 16, deckY: deckY };
+      const owner = ownerPed || { x: x, z: z, spread: spread || 16, deckY: deckY, beachShelf: true };
+      if (!owner.beachShelf) owner.beachShelf = true;
       const ped = new Pedestrian(sc, x, z, role || 'patron', owner);
+      ped.beachShelf = true;
       this.pedestrians.push(ped);
       return ped;
     },

@@ -2633,6 +2633,14 @@
     const speed = Math.abs(v.speed);
     const ped = !!v.isPedestrian;
     const flying = !!v.isAircraft;
+    // Extend the far plane in flight so distant terrain/roads fade into haze
+    // instead of getting clipped behind the ground camera's 950 m range.
+    const airK = CC.airViewFactor ? CC.airViewFactor(v) : 0;
+    const wantFar = 950 + airK * 1650;
+    if (Math.abs(Game.camera.far - wantFar) > 1.5) {
+      Game.camera.far = wantFar;
+      Game.camera.updateProjectionMatrix();
+    }
     // Defensive: an old Hood or FPV setting must never hide the on-foot
     // character. This also covers gamepad state or a direct camMode/fpvActive
     // change after switching skins.
@@ -4703,12 +4711,15 @@
         CC.LighthouseComplex.update(dt);
       }
       const q = Game.detailQuality || 1;
+      // Aircraft see further: widen the ground-scenery culling ring with
+      // altitude so the mainland and town resolve from the air.
+      const airK = CC.airViewFactor ? CC.airViewFactor(v) : 0;
       if (CC.StaticBatcher && CC.StaticBatcher.update) {
-        const staticRadius = q >= 1 ? 560 : q >= 0.75 ? 400 : 280;
+        const staticRadius = (q >= 1 ? 560 : q >= 0.75 ? 400 : 280) + Math.round(airK * 520);
         CC.StaticBatcher.update(v.pos, dt, staticRadius);
       }
       if (CC.AssetLoader && CC.AssetLoader.updateBatches) {
-        const assetRadius = q >= 1 ? 520 : q >= 0.75 ? 380 : 260;
+        const assetRadius = (q >= 1 ? 520 : q >= 0.75 ? 380 : 260) + Math.round(airK * 480);
         CC.AssetLoader.updateBatches(v.pos, dt, assetRadius);
       }
     }

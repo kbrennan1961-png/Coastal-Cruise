@@ -948,7 +948,10 @@
       if (typeof CC.coast.distanceToWater === 'function') {
         const baseDist = CC.coast.distanceToWater.bind(CC.coast);
         CC.coast.distanceToWater = function (x, z) {
-          if (carveWaterAt(x, z) != null) return -6;
+          // Report deep open water for the carved northern/eastern harbour.
+          // -6 was shallower than the player boat's -8 m hull threshold, which
+          // produced an invisible barrier at the old asset-world boundary.
+          if (carveWaterAt(x, z) != null) return -14;
           return baseDist(x, z);
         };
       }
@@ -1093,6 +1096,23 @@
     fixed: true,
     pylons: true,
     pylonTs: [0.17, 0.3, 0.41, 0.65, 0.8, 0.91]
+  }, {
+    // High fixed bridge carrying Main Street across the river between
+    // (99.81,-40.14) and (169.64,-37.88). 13 m deck width matches the road;
+    // the 13 m deck clears commercial marine traffic (container ships are
+    // ~8.8 m air draft, tankers ~5.9 m). Linear ramps keep the short 70 m
+    // crossing drivable at a constant grade on both banks.
+    roadName: 'MAIN STREET BRIDGE',
+    arch: true,
+    linearRamp: true,
+    deckY: 13,
+    bankY: 1.2,
+    approachReach: 60,
+    waterStart: 28.5,
+    waterEnd: 45.8,
+    fixed: true,
+    pylons: true,
+    pylonTs: [0.15, 0.29, 0.70, 0.84]
   }];
 
   // Smooth level paved road over the graded profile samples ({x,z,y}):
@@ -1767,8 +1787,9 @@
               _length: rLen2, _cum: rCum
             });
           }
-          // Spur from the main road north into the garage south face.
-          var spurPts = [{ x: 105, z: -592 }, { x: 105, z: -613 }];
+          // Spur from the main road north into the garage south face; start
+          // snapped onto the Playback FM Garage Road centerline.
+          var spurPts = [{ x: 104.8605, z: -589.7469 }, { x: 105, z: -613 }];
           buildTrailRibbon(g, spurPts, 6.5, asphaltMat);
           CC.roadDefs.push({
             name: 'GARAGE SPUR', type: 'paved', width: 6.5,
@@ -3167,6 +3188,24 @@
         return Math.max(base, shelf) + 0.03;
       };
       NE._beachStations = beachStations.length;
+      // Beach pedestrians were constructed before CC.beachSurfaceAt was
+      // populated; snap their initial height onto the finished sand shelf so
+      // distant walkers aren't left sunk until their first AI update.
+      if (CC.NPCSystem && CC.NPCSystem.pedestrians) {
+        const peds = CC.NPCSystem.pedestrians;
+        for (let pi = 0; pi < peds.length; pi++) {
+          const p = peds[pi];
+          if (!p || !p.beachShelf || !p.position) continue;
+          const bx = p.position.x, bz = p.position.z;
+          const base = CC.getSurfaceHeight
+            ? CC.getSurfaceHeight(bx, bz, { mode: 'pedestrian' })
+            : CC.heightAt(bx, bz);
+          const shelf = CC.beachSurfaceAt(bx, bz, base);
+          p.position.y = (isFinite(shelf) && shelf > -1e6 ? Math.max(base, shelf) : base) +
+            (p.deckOffset || 0) + (p.footOffset || 0);
+          if (p.group) p.group.position.copy(p.position);
+        }
+      }
     }
 
     // --- seagulls over the beach ---

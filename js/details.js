@@ -4164,9 +4164,10 @@
     return colliders;
   }
 
-  function serviceFence(g, w, d, gateHalf) {
+  function serviceFence(g, w, d, gateHalf, gateCenter) {
     const fence = getMat('serviceFence', 0xc8ccc3);
     const hw = w * 0.5, hd = d * 0.5, gate = gateHalf || 4;
+    const gc = gateCenter == null ? 0 : gateCenter;
     function run(ax, az, bx, bz) {
       const len = Math.hypot(bx - ax, bz - az) || 1;
       const yaw = Math.atan2(-(bz - az), bx - ax);
@@ -4184,8 +4185,8 @@
     run(-hw, -hd, hw, -hd);
     run(-hw, -hd, -hw, hd);
     run(hw, -hd, hw, hd);
-    run(-hw, hd, -gate, hd);
-    run(gate, hd, hw, hd);
+    run(-hw, hd, gc - gate, hd);
+    run(gc + gate, hd, hw, hd);
   }
   function servicePylon(g, text, x, z, bg, fg, height) {
     const post = getMat('servicePylonPost', 0x5b6064);
@@ -5373,7 +5374,9 @@
     // south of the zone, while the shared fence still gates the +z side.
     g.rotation.y = Math.PI;
     servicePad(g, q.w - 4, q.h - 4, 0xb7bbb6, 0.06);
-    serviceFence(g, q.w - 4, q.h - 4, 5);
+    // The north-side gate gap sits at world x=213.73 (the new entrance road);
+    // local x is mirrored by the 180-degree site rotation.
+    serviceFence(g, q.w - 4, q.h - 4, 5, q.x - 213.73);
 
     const wall = facadeMat(0xdfe4e1, 'brick');
     const roof = getMat('policeRoof', 0x355a7d);
@@ -5424,86 +5427,36 @@
     g.add(entryLight);
 
     // Parking apron and two marked patrol cars facing out toward the gate.
-    servicePad(g, q.w - 9, 13, 0x4c5254, 0.08).position.z = 13;
+    // Extend the apron slightly to the fence line so the new north entrance
+    // road meets it without a gap.
+    servicePad(g, q.w - 9, 13.7, 0x4c5254, 0.08).position.z = 13.35;
     for (let x = -18; x <= 18; x += 4.5) {
+      const worldLineX = q.x - x;
+      // Clear the parking bay lines where the entrance road crosses the lot.
+      if (Math.abs(worldLineX - 213.73) < 5.6) continue;
       const line = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 10),
         getMat('policeLotLine', 0xf0eee2));
       line.rotation.x = -Math.PI / 2;
       line.position.set(x, 0.11, 13);
       g.add(line);
     }
-    g.add(policePatrolCar(-8, 14, 0));
+    g.add(policePatrolCar(-2.25, 14, 0));
     g.add(policePatrolCar(8, 14, Math.PI));
     Details.parkedVehicles += 2;
     servicePylon(g, 'COASTAL POLICE', -20, 18, 0x1d3f68, 0xffffff, 9);
 
-    // The fence gate opens at local +z, which the flipped group maps to the
-    // north side of the zone. Run a asphalt spur from the parking apron through
-    // that gate to the nearest paved road so cruisers can actually leave.
-
-    // Connect the cruiser gate to the parallel river road on the west side,
-    // keeping patrol cars away from the bridge approach.
+    // The north fence gate now opens onto the dedicated POLICE STATION ROAD
+    // (a real paved road def perpendicular to Main Street Extension). The old
+    // long painted asphalt driveway that ran south across town to South Cross
+    // was a stray black-pavement artifact, so it is no longer built here.
     const gateZ = q.z - (q.h - 4) * 0.5;
-    const lotZ = q.z - 12;
-    const drivewayWidth = 9.4;
-    // Connect to the road parallel to the river (Harbor Avenue) on the west side.
-    const paved = (CC.roadDefs || []).filter(function (r) { return r.type === 'paved'; });
-    let road = paved.filter(function (r) { return r.name === 'Harbor Avenue'; })[0] || null;
-    if (!road) {
-      let roadDist = Infinity;
-      paved.forEach(function (r) {
-        const p = CC.sampleRoad(r, U.clamp(r._length * 0.5, 0, r._length));
-        const dist = Math.abs(p.x - q.x) + Math.abs(p.z - (gateZ - 18)) * 0.35;
-        if (p.x < q.x - 6 && dist < roadDist) { road = r; roadDist = dist; }
-      });
-    }
-    if (!road && CC.nearestRoad) road = CC.nearestRoad(q.x - 24, gateZ - 18, 'paved');
-    let endX = q.x - 40, endZ = gateZ - 22;
-    let path = [[q.x, lotZ], [q.x, gateZ], [endX, endZ]];
-    if (road) {
-      let best = null;
-      for (let s = 10; s < road._length - 10; s += 6) {
-        const p = CC.sampleRoad(road, s);
-        if (p.x > q.x - 8) continue;
-        const d = Math.hypot(p.x - q.x, p.z - gateZ);
-        if (!best || d < best.d) best = { sample: p, d: d };
-      }
-      if (best) {
-        const p = best.sample;
-        const off = road.width * 0.5 + drivewayWidth * 0.5 + 0.8;
-        endX = p.x + p.dz * off;
-        endZ = p.z - p.dx * off;
-        if (endX > q.x - 8) {
-          endX = p.x - p.dz * off;
-          endZ = p.z + p.dx * off;
-        }
-        path = [[q.x, lotZ], [q.x, gateZ], [endX, gateZ], [endX, endZ]];
-      }
-    }
-    const driveMat = getMat('policeDrivewayAsphalt', 0x4c5254);
-    const lineMat = getMat('policeDrivewayLine', 0xf0eee2);
-    for (let i = 0; i < path.length - 1; i++) {
-      const a = path[i], b = path[i + 1];
-      const dx = b[0] - a[0], dz = b[1] - a[1];
-      const len = Math.hypot(dx, dz) || 1;
-      const yaw = Math.atan2(dx, dz);
-      const midX = (a[0] + b[0]) * 0.5, midZ = (a[1] + b[1]) * 0.5;
-      const seg = new THREE.Mesh(new THREE.BoxGeometry(drivewayWidth, 0.16, len + 2.2), driveMat);
-      seg.position.set(midX, CC.heightAt(midX, midZ) + 0.08, midZ);
-      seg.rotation.y = yaw;
-      if (serviceScene) serviceScene.add(seg);
-      for (let t = 0.18; t < 0.92; t += 0.22) {
-        const lx = a[0] + dx * t, lz = a[1] + dz * t;
-        const dash = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.03, len * 0.12), lineMat);
-        dash.position.set(lx, CC.heightAt(lx, lz) + 0.18, lz);
-        dash.rotation.y = yaw;
-        if (serviceScene) serviceScene.add(dash);
-      }
-    }
+    const entranceX = 213.73;
     Details.policeDriveway = {
-      from: { x: q.x, z: lotZ }, to: { x: endX, z: endZ },
-      gateZ: gateZ, width: drivewayWidth, roadWidth: road ? road.width : 0,
-      roadName: road ? road.name : ''
+      from: { x: entranceX, z: -0.14 },
+      to: { x: entranceX, z: gateZ },
+      gateZ: gateZ, width: 9,
+      roadWidth: 13,
+      roadName: 'POLICE STATION ROAD'
     };
 
     // Group is flipped, so local z = -7 maps to world z = q.z + 7.
@@ -7386,9 +7339,10 @@
       if (dw < 2 || dw > 34) continue;
       if (isRoad(x, z)) continue;
       if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 1.5)) continue;
-      // Keep the working waterfront between the boatyard and Beacon Seafood
-      // free of sand dunes (dock approach, parking and shoreline).
-      if (x < -225 && z > -15 && z < 248) continue;
+      // Keep the whole west-side beach free of sand dunes: the working
+      // waterfront between the boatyard and Beacon Seafood plus the beach
+      // north of the boatyard.
+      if (x < -225 && z < 248) continue;
       // River port cleanup: no sand dunes, dune props or terrain stamps inside
       // the port footprint; its ground stays flat industrial pavement.
       if (CC.inRiverPortZone && CC.inRiverPortZone(x, z, 5)) continue;

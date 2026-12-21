@@ -95,6 +95,16 @@
     walker: 1.35
   };
 
+  // 0..1 factor for how high/far an aircraft is above the ground. Used to
+  // widen fog, camera far-plane and scenery culling in flight so the mainland
+  // reads as terrain instead of a flat fog-coloured silhouette.
+  CC.airViewFactor = function (v) {
+    if (!v || !v.isAircraft || !v.pos) return 0;
+    const ground = CC.heightAt ? CC.heightAt(v.pos.x, v.pos.z) : 0;
+    const agl = Math.max(0, (v.pos.y || 0) - ground);
+    return Math.max(0, Math.min(1, (agl - 6) / 60));
+  };
+
   /* ---------- small utilities ---------- */
   const util = (CC.util = {
     clamp(v, a, b) { return v < a ? a : v > b ? b : v; },
@@ -1343,12 +1353,20 @@
         const ws = s.waterStart == null ? 0 : s.waterStart;
         const we = s.waterEnd == null ? len : s.waterEnd;
         let influence = 1;
+        const reachL = Math.min(reach, ws);
+        const reachR = Math.min(reach, Math.max(0, len - we));
         if (along < ws) {
-          influence = ws > 0.5
-            ? util.smoothstep(ws - Math.min(reach, ws), ws, along) : 1;
+          if (ws > 0.5) {
+            influence = s.linearRamp
+              ? util.clamp((along - (ws - reachL)) / Math.max(0.001, reachL), 0, 1)
+              : util.smoothstep(ws - reachL, ws, along);
+          }
         } else if (along > we) {
-          influence = len - we > 0.5
-            ? util.smoothstep(we + Math.min(reach, len - we), we, along) : 1;
+          if (len - we > 0.5) {
+            influence = s.linearRamp
+              ? util.clamp((we + reachR - along) / Math.max(0.001, reachR), 0, 1)
+              : util.smoothstep(we + reachR, we, along);
+          }
         }
         weight = influence * lateral;
         if (weight <= 0) continue;
@@ -1395,16 +1413,15 @@
     return ground + CC.bridgeLiftAt(x, z, ground);
   };
 
-  /* ---------- Burger Bay grade-separated crossing ----------
-     The north-south road east of the river passes beneath the Main Street
-     bridge. Bridge traffic and scenery still use heightAt(), but vehicles on
-     the underpass road use these helpers so they stay at ground level while
-     the deck remains overhead. */
+  /* ---------- legacy underpass helper ----------
+     Disabled: the map patch no longer has a north-south underpass road in
+     this area (the new Main Street bridge crosses only the river here).
+     Keeping a stale zone caused surface-height mismatches near x175,z-37. */
   CC.UNDERPASS = {
-    roadIndex: 6,
-    x: 175, z: -37,
-    halfWidth: 8,
-    halfLength: 34
+    roadIndex: -1,
+    x: 0, z: 0,
+    halfWidth: -1,
+    halfLength: -1
   };
   CC.inUnderpassZone = function (x, z) {
     const u = CC.UNDERPASS;

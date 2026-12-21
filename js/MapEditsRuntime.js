@@ -219,8 +219,10 @@
     const rgba = IM.ground;
     const classes = IM.classes;
     const editorType = IM.editorTerrainType;
-    // CLS values mirror imagemap.js
-    const CLS = { NONE:0, ROAD:1, WATER:2, SAND:3, GRASS:4, BUILDING:5, FOREST:6, MARSH:7 };
+    // CLS values mirror imagemap.js exactly (WATER=1, GRASS=2, ROAD=3,
+    // BUILDING=4, SAND=5, FOREST=6, MARSH=7). A mismatched table here stamped
+    // beach areas as ROAD and broke water/sand classification.
+    const CLS = { NONE:0, WATER:1, GRASS:2, ROAD:3, BUILDING:4, SAND:5, FOREST:6, MARSH:7 };
 
     // Precompute bboxes for speed.
     const boxed = areas.map(function (a) {

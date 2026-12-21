@@ -73,11 +73,11 @@
     { x: GATE_WORLD.x, z: GATE_WORLD.z }
   ];
   const GAP_ROUTE = [
-    { x: 283.95, z: -342.0 },
+    { x: 283.4000, z: -341.9262 },
     { x: 284.15, z: -337.0 },
     { x: 284.45, z: -333.0 },
     { x: 284.80, z: -329.4 },
-    { x: 285.30, z: -324.0 }
+    { x: 285.9316, z: -324.0997 }
   ];
 
   function distToPolyline(x, z, pts) {
