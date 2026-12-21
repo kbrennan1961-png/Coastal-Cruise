@@ -194,6 +194,201 @@
       "runTimeScale": 1.45
     },
     {
+      "id": "psx_woman_secretary",
+      "path": "assets/models/npcs/psx_woman_secretary.glb",
+      "type": "npc",
+      "name": "Female Secretary Character PSX",
+      "author": "vinrax",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/female-secretary-character-psx-8898a87225604a1fb335b47efff9c088",
+      "triangles": 932,
+      "target": {
+        "width": 0.88,
+        "height": 1.68,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "roles": [
+        "woman"
+      ],
+      "rig": {
+        "type": "friendly"
+      },
+      "clips": {
+        "Idle": "SyntheticIdle",
+        "Walk": "SyntheticWalk",
+        "Run": "SyntheticRun"
+      }
+    },
+    {
+      "id": "psx_woman_scoutgirl",
+      "path": "assets/models/npcs/psx_woman_scoutgirl.glb",
+      "type": "npc",
+      "name": "Low Poly Scout Girl (Apocalypse | Rigged)",
+      "author": "micaelsampaio",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/low-poly-scout-girl-apocalypse-rigged-e388c7898cb7465ab43d0cd2a53cd91a",
+      "triangles": 1867,
+      "target": {
+        "width": 0.88,
+        "height": 1.64,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "roles": [
+        "woman"
+      ],
+      "rig": {
+        "type": "mixamo"
+      },
+      "clips": {
+        "Idle": "SyntheticIdle",
+        "Walk": "SyntheticWalk",
+        "Run": "SyntheticRun"
+      }
+    },
+    {
+      "id": "psx_child_schoolboy",
+      "path": "assets/models/npcs/psx_child_schoolboy.glb",
+      "type": "npc",
+      "name": "Low Poly School Boy [Zombie Apocalypse, Rigged]",
+      "author": "micaelsampaio",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/low-poly-school-boy-zombie-apocalypse-rigged-6afb32851a044c5da1109b42d55f2b4c",
+      "triangles": 2240,
+      "target": {
+        "width": 0.88,
+        "height": 1.38,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "roles": [
+        "child"
+      ],
+      "rig": {
+        "type": "mixamo"
+      },
+      "clips": {
+        "Idle": "SyntheticIdle",
+        "Walk": "SyntheticWalk",
+        "Run": "SyntheticRun"
+      }
+    },
+    {
+      "id": "psx_dog_shepherd",
+      "path": "assets/models/npcs/psx_dog_shepherd.glb",
+      "type": "npc",
+      "name": "Stylized Low Poly German Shepherd",
+      "author": "DreamNoms",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/stylized-low-poly-german-shepherd-18d8fbe184c5448283762893b6ea9752",
+      "triangles": 852,
+      "target": {
+        "length": 1.5
+      },
+      "fit": "length",
+      "yRotationOffset": 0,
+      "roles": [
+        "dog"
+      ],
+      "clips": {
+        "Idle": "Idle1",
+        "Walk": "WalkCycle",
+        "Run": "RunCycle"
+      }
+    },
+    {
+      "id": "psx_dog_black",
+      "path": "assets/models/npcs/psx_dog_black.glb",
+      "type": "npc",
+      "name": "Low poly Black dog",
+      "author": "Prism0",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/low-poly-black-dog-ccb46d74399f442aad3f70341fd823ac",
+      "triangles": 876,
+      "target": {
+        "height": 0.85
+      },
+      "fit": "height",
+      "yRotationOffset": -1.5707963267948966,
+      "roles": [
+        "dog"
+      ],
+      "clips": {
+        "Idle": "Idle Small dog Anim",
+        "Walk": "Walk Animation-Animation|continous walk",
+        "Run": "Walk Animation-Animation|continous walk"
+      },
+      "runTimeScale": 1.6
+    },
+    {
+      "id": "psx_gull",
+      "path": "assets/models/npcs/psx_gull.glb",
+      "type": "npc",
+      "name": "Low-Poly Seagull (with Animation & Rigged)",
+      "author": "simonaskLDE",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/low-poly-seagull-with-animation-rigged-985024328902444c8270c0f09acc897e",
+      "triangles": 580,
+      "target": {
+        "height": 1.0
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "roles": [
+        "gull"
+      ],
+      "clips": {
+        "Idle": "ArmatureAction",
+        "Walk": "ArmatureAction",
+        "Run": "ArmatureAction"
+      }
+    },
+    {
+      "id": "psx_duck",
+      "path": "assets/models/npcs/psx_duck.glb",
+      "type": "npc",
+      "name": "FREE Low Poly Duck - Rigged",
+      "author": "andrewid",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/free-low-poly-duck-rigged-dec7a249f4974e21b430b67f271c6728",
+      "triangles": 824,
+      "target": {
+        "height": 0.82
+      },
+      "fit": "height",
+      "yRotationOffset": 3.141592653589793,
+      "roles": [
+        "duck"
+      ],
+      "clips": {
+        "Idle": "Armature|Walking",
+        "Walk": "Armature|Walking",
+        "Run": "Armature|Walking"
+      }
+    },
+    {
+      "id": "psx_alligator",
+      "path": "assets/models/npcs/psx_alligator.glb",
+      "type": "npc",
+      "name": "Low Poly Gator",
+      "author": "armasyll",
+      "license": "CC Attribution",
+      "source": "https://sketchfab.com/3d-models/low-poly-gator-63746b213fc641af965ec9969c012c84",
+      "triangles": 380,
+      "target": {
+        "length": 5.8
+      },
+      "fit": "length",
+      "yRotationOffset": 0,
+      "roles": [
+        "alligator"
+      ]
+    },
+    {
       "id": "psx_street_lamp",
       "path": "assets/models/props/psx_street_lamp.glb",
       "type": "prop",

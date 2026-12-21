@@ -308,10 +308,10 @@
     return { points: points, length: length, turnarounds: turnarounds };
   }
   function forwardDistance(from, to, length) {
-    let d = to - from;
-    while (d < 0) d += length;
-    while (d >= length) d -= length;
-    return d;
+    if (!(length > 0) || !isFinite(length)) return 0;
+    let d = (to - from) % length;
+    if (d < 0) d += length;
+    return isFinite(d) ? d : 0;
   }
 
   class TransitBus {
@@ -1253,10 +1253,30 @@
   /* ---------- pedestrians ---------- */
   const shirtColors = [0xe4796a, 0x6fa7c4, 0xe3c165, 0x8fb782, 0xc48fb5, 0xe4e0d2, 0x5b7890];
   const skinColors = [0xe8bd96, 0xc98d63, 0x8d5c3f, 0xf0c9a8, 0x6f4a33];
+  const CIVILIAN_MODEL_ROLES = {
+    walk: true, idle: true, patron: true, fish: true,
+    boardwalk: true, pierwalk: true, pierfish: true
+  };
+
+  // Stable per-spawn hash (does not consume the shared world rng, so existing
+  // spawn coordinates and traffic patterns stay identical).
+  function variantHash(x, z, salt) {
+    const v = Math.sin((Number(x) || 0) * 12.9898 + (Number(z) || 0) * 78.233 + (salt || 0) * 37.719) * 43758.5453;
+    return v - Math.floor(v);
+  }
+
+  function pickHumanModelRole(role, x, z) {
+    if (!CIVILIAN_MODEL_ROLES[role]) return null;
+    const r = variantHash(x, z, 17);
+    if (r < 0.10) return 'child';
+    if (r < 0.42) return 'woman';
+    return null;
+  }
 
   class Pedestrian {
     constructor(scene, x, z, role, owner) {
       this.role = role || 'walk';
+      this.modelRole = pickHumanModelRole(this.role, x, z);
       this.owner = owner || null;
       this.group = new THREE.Group();
       this.isWorker = this.role === 'worker' || this.role === 'vendor';
@@ -1346,11 +1366,13 @@
       // Optional Sketchfab PSX character swap (procedural rig is only hidden,
       // never removed, and all movement/collision code below is unchanged).
       this.modelAdapter = null;
+      this.disposed = false;
       if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function' &&
           this.role !== 'dog' && !this.isRoach) {
         try {
           const modelHandle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
-            role: this.role,
+            role: this.modelRole || this.role,
+            modelRole: this.modelRole || undefined,
             entity: this,
             bottomY: -this.footOffset
           });
@@ -1420,7 +1442,17 @@
       const ped = this;
       if (!CC.DownloadedCharacterLoader || !CC.DownloadedCharacterLoader.build) return;
       CC.DownloadedCharacterLoader.build(key, opts || {}).then(function (rig) {
-        if (!rig || ped.downloaded) return;
+        if (!rig || ped.downloaded || ped.disposed) {
+          if (rig && ped.disposed) {
+            try {
+              if (rig.mixer) {
+                rig.mixer.stopAllAction();
+                rig.mixer.uncacheRoot(rig.group);
+              }
+            } catch (e) {}
+          }
+          return;
+        }
         if (ped.modelAdapter) {
           ped.modelAdapter.detach(false);
           ped.modelAdapter = null;
@@ -2035,10 +2067,54 @@
         this.modelAdapter.setSpeed(moveSpeed);
       }
     }
+
+    // Release a dynamically removed pedestrian: detach any Sketchfab adapter
+    // (mixer + cloned skeleton), stop the downloaded-character rig and drop the
+    // group from the scene. Used by the beacon customer and delivery residents.
+    dispose() {
+      if (this.disposed) return;
+      this.disposed = true;
+      if (this.modelAdapter) {
+        try { this.modelAdapter.detach(false); } catch (e) {}
+        this.modelAdapter = null;
+      }
+      if (this.downloaded) {
+        try {
+          if (this.downloaded.mixer) {
+            this.downloaded.mixer.stopAllAction();
+            this.downloaded.mixer.uncacheRoot(this.downloaded.group);
+          }
+        } catch (e) {}
+        this.downloaded = null;
+      }
+      if (this.group && this.group.parent) this.group.parent.remove(this.group);
+    }
   }
 
   // Exposed so gig systems can place a short-lived resident at an address.
   CC.Pedestrian = Pedestrian;
+
+  // Tear down a temporary vehicle visual (beacon customer car, etc.) without
+  // touching any shared template assets.
+  function disposeVehicleVisual(visual) {
+    if (!visual) return;
+    if (visual.modelAdapter) {
+      try { visual.modelAdapter.detach(false); } catch (e) {}
+      visual.modelAdapter = null;
+    }
+    if (visual.group && visual.group.parent) visual.group.parent.remove(visual.group);
+  }
+
+  function disposePedestrian(ped) {
+    if (!ped) return;
+    const list = (CC.NPCSystem && CC.NPCSystem.pedestrians) || null;
+    if (list) {
+      const idx = list.indexOf(ped);
+      if (idx >= 0) list.splice(idx, 1);
+    }
+    if (typeof ped.dispose === 'function') ped.dispose();
+    else if (ped.group && ped.group.parent) ped.group.parent.remove(ped.group);
+  }
 
   /* ---------- wildlife ---------- */
   const dogFurs = [0x9a744d, 0x5d5147, 0xd2c0a0, 0x8b6a52, 0x3b3733, 0xc99b63];
@@ -2148,6 +2224,17 @@
         this.group.add(leg);
         this.legs.push(leg);
       }
+      this.modelAdapter = null;
+      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+        try {
+          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
+            modelRole: 'dog', role: 'dog', entity: this, bottomY: 0
+          });
+          if (handle && handle.attached) this.modelAdapter = handle;
+        } catch (err) {
+          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
       this.group.position.copy(this.position);
       scene.add(this.group);
       this.chooseTarget();
@@ -2225,6 +2312,9 @@
         this.legs[i].rotation.x = Math.sin(this.phase + (i % 2 ? Math.PI : 0)) * (sprint ? 0.9 : 0.42) * (moving ? 1 : 0.1);
       }
       this.tail.rotation.y = Math.sin(this.phase * 1.7) * 0.55;
+      if (this.modelAdapter) {
+        this.modelAdapter.setSpeed(moving ? (sprint ? 5.6 : 2.1) : 0);
+      }
     }
   }
 
@@ -2405,6 +2495,21 @@
         this.wings.push(wing);
         this.group.add(wing);
       }
+      this.modelAdapter = null;
+      if (kind === 'gull' && CC.ModelAdapter &&
+          typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+        try {
+          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
+            modelRole: 'gull', role: 'gull', entity: this, bottomY: 0
+          });
+          if (handle && handle.attached) {
+            this.modelAdapter = handle;
+            handle.setSpeed(1.5);
+          }
+        } catch (err) {
+          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
       scene.add(this.group);
       this.update(0);
     }
@@ -2461,6 +2566,20 @@
         const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 5, 4), pondAnimalMats.eye);
         eye.position.set(s * 0.16, 0.39, 0.66);
         this.group.add(eye);
+      }
+      this.modelAdapter = null;
+      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+        try {
+          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
+            modelRole: 'duck', role: 'duck', entity: this, bottomY: -0.24
+          });
+          if (handle && handle.attached) {
+            this.modelAdapter = handle;
+            handle.setSpeed(0.9);
+          }
+        } catch (err) {
+          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
       }
       scene.add(this.group);
       this.update(0);
@@ -2530,6 +2649,17 @@
         this.tail.add(seg);
       }
       this.group.add(this.tail);
+      this.modelAdapter = null;
+      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+        try {
+          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
+            modelRole: 'alligator', role: 'alligator', entity: this, bottomY: 0
+          });
+          if (handle && handle.attached) this.modelAdapter = handle;
+        } catch (err) {
+          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
       this.group.rotation.y = this.angle + Math.PI;
       scene.add(this.group);
       this.update(0);
@@ -5052,7 +5182,7 @@
         car.group.rotation.y = h;
       };
       const removeCar = () => {
-        if (bc.car && bc.car.group) { this.scene.remove(bc.car.group); }
+        if (bc.car) disposeVehicleVisual(bc.car.visual || bc.car);
         bc.car = null;
       };
       const spawnPed = (x, z) => {
@@ -5120,9 +5250,7 @@
         if (bc.ped) {
           const d = U.distance2D(bc.ped.position.x, bc.ped.position.z, bc.park.x + 1.2, bc.park.z + 2.5);
           if (d < 1.8 || bc.timer <= 0) {
-            if (bc.ped.group) this.scene.remove(bc.ped.group);
-            const idx = this.pedestrians.indexOf(bc.ped);
-            if (idx >= 0) this.pedestrians.splice(idx, 1);
+            disposePedestrian(bc.ped);
             bc.ped = null;
             bc.state = 'leaving';
             bc.t = 0;
@@ -5272,13 +5400,11 @@
       this.escortPickups = 0;
       this.privateMoments = 0;
       this.companion = null;
-      if (this.beaconCustomer && this.beaconCustomer.car && this.beaconCustomer.car.group && this.scene) {
-      this.scene.remove(this.beaconCustomer.car.group);
-    }
-    if (this.beaconCustomer && this.beaconCustomer.ped && this.beaconCustomer.ped.group && this.scene) {
-      this.scene.remove(this.beaconCustomer.ped.group);
-    }
-    this.beaconCustomer = null;
+      if (this.beaconCustomer) {
+        if (this.beaconCustomer.car) disposeVehicleVisual(this.beaconCustomer.car.visual || this.beaconCustomer.car);
+        if (this.beaconCustomer.ped) disposePedestrian(this.beaconCustomer.ped);
+      }
+      this.beaconCustomer = null;
       this.effects = new THREE.Group();
       scene.add(this.effects);
       // Keep traffic on the paved streets; gravel launch/parking roads stay quiet.

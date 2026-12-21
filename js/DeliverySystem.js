@@ -213,7 +213,15 @@
       const list = (CC.NPCSystem && CC.NPCSystem.pedestrians) || [];
       const i = list.indexOf(p);
       if (i >= 0) list.splice(i, 1);
-      if (p.group && p.group.parent) p.group.parent.remove(p.group);
+      if (typeof p.dispose === 'function') {
+        p.dispose();
+      } else {
+        if (p.modelAdapter) {
+          try { p.modelAdapter.detach(false); } catch (e) {}
+          p.modelAdapter = null;
+        }
+        if (p.group && p.group.parent) p.group.parent.remove(p.group);
+      }
     },
 
     completeOrder: function () {

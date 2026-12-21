@@ -13,6 +13,14 @@ These optional runtime replacements are loaded by `js/ModelAdapter.js` from
 | `npcs/psx_character_animtest.glb` | Low-Poly Character - Animation Test | Jim Wing | CC Attribution | https://sketchfab.com/models/b3efe19d84d24ab0be38a04440de2fb8 |
 | `npcs/psx_character_walkcycle.glb` | PS1 Character (Walk cycle) | Suffercord | CC Attribution | https://sketchfab.com/models/b7276f4de72544bda07c711b77de0e2e |
 | `npcs/psx_character_idle.glb` | PS1 Character (Idle animation) | Suffercord | Free Standard | https://sketchfab.com/models/85e747d6e89f416f819a19a73cca0e12 |
+| `npcs/psx_woman_secretary.glb` | Female Secretary Character PSX | vinrax | CC BY 4.0 | https://sketchfab.com/3d-models/female-secretary-character-psx-8898a87225604a1fb335b47efff9c088 |
+| `npcs/psx_woman_scoutgirl.glb` | Low Poly Scout Girl (Apocalypse \| Rigged) | micaelsampaio | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-scout-girl-apocalypse-rigged-e388c7898cb7465ab43d0cd2a53cd91a |
+| `npcs/psx_child_schoolboy.glb` | Low Poly School Boy [Zombie Apocalypse, Rigged] | micaelsampaio | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-school-boy-zombie-apocalypse-rigged-6afb32851a044c5da1109b42d55f2b4c |
+| `npcs/psx_dog_shepherd.glb` | Stylized Low Poly German Shepherd | DreamNoms | CC BY 4.0 | https://sketchfab.com/3d-models/stylized-low-poly-german-shepherd-18d8fbe184c5448283762893b6ea9752 |
+| `npcs/psx_dog_black.glb` | Low poly Black dog | Prism0 | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-black-dog-ccb46d74399f442aad3f70341fd823ac |
+| `npcs/psx_gull.glb` | Low-Poly Seagull (with Animation & Rigged) | simonaskLDE | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-seagull-with-animation-rigged-985024328902444c8270c0f09acc897e |
+| `npcs/psx_duck.glb` | FREE Low Poly Duck - Rigged | andrewid | CC BY 4.0 | https://sketchfab.com/3d-models/free-low-poly-duck-rigged-dec7a249f4974e21b430b67f271c6728 |
+| `npcs/psx_alligator.glb` | Low Poly Gator | armasyll | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-gator-63746b213fc641af965ec9969c012c84 |
 | `props/psx_street_lamp.glb` | Low Poly Psx Street lamp | SaukrDev | CC Attribution | https://sketchfab.com/models/81a8d1861bbd4cef8ab1aed2986bf873 |
 | `props/psx_boat.glb` | Retro Low Poly Boat | LL (borymaster3) | CC Attribution | https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de |
 | `props/psx_fishing_boat.glb` | Low Poly Fishing Boat | wasabicats | CC Attribution | https://sketchfab.com/models/3e929d6f6ee6452fa2a05a8e8faae7ab |

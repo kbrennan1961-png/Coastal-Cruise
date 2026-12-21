@@ -206,19 +206,168 @@
     return n;
   }
 
+  // Some downloaded rigs only ship a T/A-pose (or a zero-length Mixamo clip).
+  // Build lightweight looping Idle/Walk/Run quaternion clips from the rig's
+  // rest pose so the same mixer/state logic drives them. Only limbs present on
+  // the skeleton get tracks; unknown rigs simply fall back to authored clips.
+  function buildSyntheticClips(scene, entry) {
+    const rigCfg = entry && entry.rig;
+    if (!rigCfg || !THREE.AnimationClip || !THREE.QuaternionKeyframeTrack) return [];
+    const rig = String(rigCfg.type || '').toLowerCase();
+    if (rig !== 'mixamo' && rig !== 'friendly') return [];
+    const bones = [];
+    scene.traverse(function (o) { if (o && o.isBone) bones.push(o); });
+    if (!bones.length) return [];
+    function findBone(rx) {
+      for (let i = 0; i < bones.length; i++) if (rx.test(bones[i].name || '')) return bones[i];
+      return null;
+    }
+    const AXIS_X = new THREE.Vector3(1, 0, 0);
+    const AXIS_Z = new THREE.Vector3(0, 0, 1);
+    function qX(a) { return new THREE.Quaternion().setFromAxisAngle(AXIS_X, a); }
+    function qZ(a) { return new THREE.Quaternion().setFromAxisAngle(AXIS_Z, a); }
+    function qXZ(x, z) { return qX(x).multiply(qZ(z)); }
+    let trackPlan = [];
+    if (rig === 'mixamo') {
+      const matches = {
+        leftArm: /mixamorigLeftArm/i,
+        rightArm: /mixamorigRightArm/i,
+        leftForeArm: /mixamorigLeftForeArm/i,
+        rightForeArm: /mixamorigRightForeArm/i,
+        leftUpLeg: /mixamorigLeftUpLeg/i,
+        rightUpLeg: /mixamorigRightUpLeg/i,
+        leftLeg: /mixamorigLeftLeg/i,
+        rightLeg: /mixamorigRightLeg/i
+      };
+      const keys = Object.keys(matches);
+      const found = {};
+      for (let i = 0; i < keys.length; i++) {
+        const b = findBone(matches[keys[i]]);
+        if (b) found[keys[i]] = b;
+      }
+      if (!found.leftArm || !found.rightArm || !found.leftUpLeg || !found.rightUpLeg) return [];
+      trackPlan = [];
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (found[k]) trackPlan.push({ key: k, bone: found[k], rest: found[k].quaternion.clone() });
+      }
+      const MODES = {
+        Idle: { dur: 2.4, frames: 8, armDown: 1.42, armSwing: 0.03, armLift: 0.02, elbow: 0.28, stride: 0.02, knee: 0.0 },
+        Walk: { dur: 1.05, frames: 12, armDown: 1.42, armSwing: 0.44, armLift: 0.0, elbow: 0.3, stride: 0.44, knee: 0.62 },
+        Run: { dur: 0.64, frames: 10, armDown: 1.42, armSwing: 0.72, armLift: 0.04, elbow: 0.62, stride: 0.76, knee: 1.0 }
+      };
+      function makePose(m) {
+        return function (phase) {
+          const s = Math.sin(phase);
+          const breath = Math.sin(phase * 2);
+          const idle = m.stride < 0.1;
+          const out = {};
+          const armBase = idle ? m.armLift * breath : 0;
+          out.leftArm = qXZ(m.armDown, -m.armSwing * s + armBase);
+          out.rightArm = qXZ(m.armDown, m.armSwing * s - armBase);
+          out.leftForeArm = qZ(m.elbow + (idle ? 0.03 * breath : 0.16 * Math.max(0, -s)));
+          out.rightForeArm = qZ(m.elbow + (idle ? 0.03 * breath : 0.16 * Math.max(0, s)));
+          out.leftUpLeg = qX(m.stride * s);
+          out.rightUpLeg = qX(-m.stride * s);
+          out.leftLeg = qX(-m.knee * Math.max(0, -s));
+          out.rightLeg = qX(-m.knee * Math.max(0, s));
+          return out;
+        };
+      }
+      const clips = [];
+      for (const stateName in MODES) {
+        const m = MODES[stateName];
+        const poseFn = makePose(m);
+        clips.push(sampleSyntheticClip('Synthetic' + stateName, m.dur, m.frames, trackPlan, poseFn));
+      }
+      return clips;
+    }
+    // 'friendly' (secretary): authored A-pose; upper arms/thighs swing around
+    // local X, shins bend backward with +X and forearms forward with +X.
+    const found = {
+      leftArm: findBone(/upper_armL/i),
+      rightArm: findBone(/upper_armR/i),
+      leftForeArm: findBone(/forearmL/i),
+      rightForeArm: findBone(/forearmR/i),
+      leftUpLeg: findBone(/thighL/i),
+      rightUpLeg: findBone(/thighR/i),
+      leftLeg: findBone(/shinL/i),
+      rightLeg: findBone(/shinR/i)
+    };
+    if (!found.leftArm || !found.rightArm || !found.leftUpLeg || !found.rightUpLeg) return [];
+    trackPlan = [];
+    for (const k in found) {
+      if (found[k]) trackPlan.push({ key: k, bone: found[k], rest: found[k].quaternion.clone() });
+    }
+    const MODES = {
+      Idle: { dur: 2.6, frames: 8, armSwing: 0.02, stride: 0.015, knee: 0.0, elbow: 0.05 },
+      Walk: { dur: 1.08, frames: 12, armSwing: 0.32, stride: 0.46, knee: 0.56, elbow: 0.16 },
+      Run: { dur: 0.68, frames: 10, armSwing: 0.55, stride: 0.7, knee: 0.86, elbow: 0.48 }
+    };
+    function makeFriendlyPose(m) {
+      return function (phase) {
+        const s = Math.sin(phase);
+        const breath = Math.sin(phase * 2);
+        const idle = m.stride < 0.1;
+        const out = {};
+        const arm = idle ? m.armSwing * breath : m.armSwing * s;
+        out.leftArm = qX(arm);
+        out.rightArm = qX(-arm);
+        out.leftForeArm = qX(m.elbow + (idle ? 0.02 * breath : 0.12 * Math.max(0, s)));
+        out.rightForeArm = qX(m.elbow + (idle ? 0.02 * breath : 0.12 * Math.max(0, -s)));
+        out.leftUpLeg = qX(-m.stride * s);
+        out.rightUpLeg = qX(m.stride * s);
+        out.leftLeg = qX(m.knee * Math.max(0, -s));
+        out.rightLeg = qX(m.knee * Math.max(0, s));
+        return out;
+      };
+    }
+    const clips = [];
+    for (const stateName in MODES) {
+      const m = MODES[stateName];
+      clips.push(sampleSyntheticClip('Synthetic' + stateName, m.dur, m.frames, trackPlan, makeFriendlyPose(m)));
+    }
+    return clips;
+
+    function sampleSyntheticClip(name, duration, frames, plan, poseFn) {
+      const times = [];
+      for (let i = 0; i <= frames; i++) times.push((duration * i) / frames);
+      const samples = [];
+      for (let i = 0; i < frames; i++) samples.push(poseFn((i / frames) * Math.PI * 2));
+      samples.push(samples[0]);
+      const tracks = [];
+      for (let p = 0; p < plan.length; p++) {
+        const part = plan[p];
+        const values = [];
+        for (let i = 0; i < samples.length; i++) {
+          const off = samples[i] && samples[i][part.key];
+          const q = off ? part.rest.clone().multiply(off) : part.rest;
+          values.push(q.x, q.y, q.z, q.w);
+        }
+        tracks.push(new THREE.QuaternionKeyframeTrack(part.bone.name + '.quaternion', times, values));
+      }
+      return new THREE.AnimationClip(name, duration, tracks);
+    }
+  }
+
   function prepareTemplate(entry, gltf) {
     const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
     if (!scene) throw new Error('ModelAdapter: glTF has no scene (' + entry.path + ')');
     scene.updateMatrixWorld(true);
     patchTemplateMaterials(scene);
     if (entry.type === 'prop') simplifyPropMaterials(scene);
+    let animations = gltf.animations || [];
+    if (entry.rig) {
+      const synthetic = buildSyntheticClips(scene, entry);
+      if (synthetic.length) animations = animations.concat(synthetic);
+    }
     const template = {
       entry: entry,
       scene: scene,
-      animations: gltf.animations || [],
+      animations: animations,
       clipsByName: (function () {
         const map = Object.create(null);
-        (gltf.animations || []).forEach(function (clip) { map[clip.name] = clip; });
+        animations.forEach(function (clip) { map[clip.name] = clip; });
         return map;
       })()
     };
@@ -320,12 +469,23 @@
       if (!matching.length) return [];
       list = matching;
     } else if (type === 'npc') {
-      const role = options.role;
-      if (role) {
+      const modelRole = options.modelRole;
+      if (modelRole) {
+        // Explicit visual variant/animal pools (woman, child, dog, gull, ...):
+        // only entries tagged for that exact model role are eligible.
+        list = list.filter(function (entry) {
+          return Array.isArray(entry.roles) && entry.roles.indexOf(modelRole) >= 0;
+        });
+      } else if (options.role) {
+        const role = options.role;
         const matching = list.filter(function (entry) {
           return !Array.isArray(entry.roles) || entry.roles.indexOf(role) >= 0;
         });
         if (matching.length) list = matching;
+      } else {
+        // Default humanoid pool: entries without roles (tagged variants and
+        // animals must be requested explicitly via modelRole/modelId).
+        list = list.filter(function (entry) { return !Array.isArray(entry.roles); });
       }
     } else if (type === 'prop') {
       const kind = options.kind || options.propKind;
@@ -347,7 +507,7 @@
     if (options.seed != null) seed = options.seed;
     else if (type === 'car') seed = (options.color != null ? options.color : '') + '|' + (options.key || options.kind || 'car');
     else if (type === 'prop') seed = (options.kind || 'prop') + '|' + (state.propCursor++);
-    else seed = (options.role || 'walk') + '|' + (state.npcCursor++);
+    else seed = (options.modelRole || options.role || 'walk') + '|' + (state.npcCursor++);
     const idx = hashString(seed) % list.length;
     return list[idx];
   }
@@ -532,7 +692,7 @@
       orient.updateMatrixWorld(true);
 
       // 2) Measure and auto-scale the Box3 to the manifest target / collider.
-      const rawBox = new THREE.Box3().setFromObject(orient);
+      const rawBox = new THREE.Box3().setFromObject(orient, type === 'npc');
       if (rawBox.isEmpty() || !isFinite(rawBox.min.x) || !isFinite(rawBox.min.y)) {
         throw new Error('ModelAdapter: invalid bounding box for ' + entry.id);
       }
@@ -564,8 +724,12 @@
       fitGroup.add(orient);
       fitGroup.scale.set(sx, sy, sz);
       fitGroup.updateMatrixWorld(true);
-      const scaledBox = new THREE.Box3().setFromObject(fitGroup);
-      const center = scaledBox.getCenter(new THREE.Vector3());
+      // fitGroup only scales rawBox uniformly per axis about the origin, so the
+      // scaled bounds can be derived directly without a second full-mesh pass.
+      const scaleVec = new THREE.Vector3(sx, sy, sz);
+      const scaledMin = rawBox.min.clone().multiply(scaleVec);
+      const scaledMax = rawBox.max.clone().multiply(scaleVec);
+      const center = scaledMin.clone().add(scaledMax).multiplyScalar(0.5);
       const bottomY = (options.bottomY != null && isFinite(options.bottomY))
         ? Number(options.bottomY) : 0;
       // 3) Align the Box3 bottom to bottomY (0 by default; callers preserving an
@@ -576,7 +740,7 @@
         : entry.centerXZ !== false;
       fitGroup.position.set(
         centerXZ ? -center.x : 0,
-        bottomY - scaledBox.min.y,
+        bottomY - scaledMin.y,
         centerXZ ? -center.z : 0
       );
 
@@ -609,9 +773,16 @@
       let currentState = null;
       let current = null;
       if (isNpc) {
-        if (!THREE.AnimationMixer) throw new Error('ModelAdapter: AnimationMixer unavailable');
-        mixer = new THREE.AnimationMixer(clone);
-        actions = resolveNpcActions(entry, template, mixer);
+        const sourceTemplate = (entry.animationSource && state.templates[entry.animationSource]) || null;
+        const clipSource = sourceTemplate || template;
+        const hasClips = !!(clipSource.animations && clipSource.animations.length);
+        if (hasClips) {
+          if (!THREE.AnimationMixer) throw new Error('ModelAdapter: AnimationMixer unavailable');
+          mixer = new THREE.AnimationMixer(clone);
+          actions = resolveNpcActions(entry, template, mixer);
+          const hasActions = actions && (actions.Idle || actions.Walk || actions.Run);
+          if (!hasActions) { mixer = null; actions = null; }
+        }
       }
 
       handle = {
@@ -697,9 +868,42 @@
       };
 
       handle.detach = function (restoreProcedural) {
+        if (!handle.attached) return;
         const idx = state.instances.indexOf(handle);
         if (idx >= 0) state.instances.splice(idx, 1);
-        if (mixer) mixer.stopAllAction();
+        if (mixer) {
+          try {
+            mixer.stopAllAction();
+            if (handle.actions) {
+              for (const key in handle.actions) {
+                const entry = handle.actions[key];
+                if (entry && entry.action) entry.action.stop();
+              }
+            }
+            mixer.uncacheRoot(handle.model || rootGroup);
+          } catch (err) {
+            recordError(err);
+          }
+        }
+        // Each SkeletonUtils clone owns its own Skeleton + bone texture. Release
+        // those GPU resources when a dynamically spawned NPC/vehicle is removed;
+        // shared geometries, materials and clips stay cached on the template.
+        if (handle.model) {
+          handle.model.traverse(function (o) {
+            if (o.isSkinnedMesh && o.skeleton) {
+              try {
+                if (typeof o.skeleton.dispose === 'function') o.skeleton.dispose();
+              } catch (err) {}
+              o.skeleton = null;
+            }
+          });
+        }
+        mixer = null;
+        actions = null;
+        handle.mixer = null;
+        handle.actions = null;
+        handle.current = null;
+        handle._stateName = null;
         if (container && container.parent) container.parent.remove(container);
         if (restoreProcedural !== false) {
           for (let i = 0; i < handle._hidden.length; i++) {
