@@ -32,7 +32,10 @@
     npcCursor: 0,
     propCursor: 0,
     lampMaterials: [],
-    night: 0
+    night: 0,
+    instanceQueues: Object.create(null),
+    instanceStats: Object.create(null),
+    instanceTotal: 0
   };
 
   function recordError(err) {
@@ -663,6 +666,203 @@
     return actions;
   }
 
+
+  /* ---------- static GLB instancing --------------------------------------
+     Foliage, street furniture and building details can number in the
+     thousands. Instead of cloning a whole Object3D per placement (and
+     leaning on StaticBatcher to merge them later), queue placements here and
+     flush them into spatial InstancedMesh tiles once world generation ends.
+     The same manifest fit/center/yRotationOffset math as
+     attachNormalizedModel is used, so every asset obeys its target size. */
+  const _instYAxis = new THREE.Vector3(0, 1, 0);
+  const _instPos = new THREE.Vector3();
+  const _instQuat = new THREE.Quaternion();
+  const _instScale = new THREE.Vector3();
+  const _instPlace = new THREE.Matrix4();
+  const _instFinal = new THREE.Matrix4();
+
+  function canInstance(modelId) {
+    const template = state.templates[modelId];
+    return !!(template && template.entry && template.entry.type === 'prop');
+  }
+
+  function normalizeScaleArg(scale) {
+    if (typeof scale === 'number') {
+      const s = isFinite(scale) && scale > 0 ? scale : 1;
+      return _instScale.set(s, s, s);
+    }
+    if (Array.isArray(scale)) {
+      return _instScale.set(
+        isFinite(scale[0]) ? Number(scale[0]) : 1,
+        isFinite(scale[1]) ? Number(scale[1]) : 1,
+        isFinite(scale[2]) ? Number(scale[2]) : 1);
+    }
+    if (scale && typeof scale === 'object') {
+      return _instScale.set(
+        isFinite(scale.x) ? Number(scale.x) : 1,
+        isFinite(scale.y) ? Number(scale.y) : 1,
+        isFinite(scale.z) ? Number(scale.z) : 1);
+    }
+    return _instScale.set(1, 1, 1);
+  }
+
+  function queueInstance(modelId, x, y, z, rotation, scale) {
+    if (!canInstance(modelId)) return false;
+    let item;
+    if (x && typeof x === 'object') {
+      const t = x;
+      if (t.matrix && t.matrix.isMatrix4) {
+        item = { matrix: t.matrix.clone() };
+      } else if (t.matrix && t.matrix.length === 16) {
+        item = { matrix: new THREE.Matrix4().fromArray(t.matrix) };
+      } else {
+        item = {
+          x: Number(t.x) || 0,
+          y: Number(t.y) || 0,
+          z: Number(t.z) || 0,
+          rotation: Number(t.rotation != null ? t.rotation : t.rotationY) || 0,
+          scale: t.scale == null ? 1 : t.scale
+        };
+      }
+    } else {
+      item = {
+        x: Number(x) || 0,
+        y: Number(y) || 0,
+        z: Number(z) || 0,
+        rotation: Number(rotation) || 0,
+        scale: scale == null ? 1 : scale
+      };
+    }
+    let q = state.instanceQueues[modelId];
+    if (!q) q = state.instanceQueues[modelId] = [];
+    q.push(item);
+    return true;
+  }
+
+  function queueInstanceMatrix(modelId, matrix) {
+    if (!canInstance(modelId) || !matrix) return false;
+    return queueInstance(modelId, { matrix: matrix.isMatrix4 ? matrix : new THREE.Matrix4().fromArray(matrix) });
+  }
+
+  function prepareInstanceTemplate(entry, template) {
+    const scene = template.scene;
+    scene.updateMatrixWorld(true);
+    const rawBox = new THREE.Box3().setFromObject(scene);
+    if (rawBox.isEmpty() || !isFinite(rawBox.min.x) || !isFinite(rawBox.min.y)) return null;
+    const rawSize = rawBox.getSize(new THREE.Vector3());
+    const target = entry.target || {};
+    const fit = entry.fit || 'height';
+    let sx = 1, sy = 1, sz = 1;
+    if (fit === 'height' && target.height) {
+      sy = Number(target.height) / Math.max(1e-6, rawSize.y);
+      sx = sy; sz = sy;
+    } else if (fit === 'length' && target.length) {
+      sz = Number(target.length) / Math.max(1e-6, rawSize.z);
+      sx = sz; sy = sz;
+    } else if (fit === 'width' && target.width) {
+      sx = Number(target.width) / Math.max(1e-6, rawSize.x);
+      sy = sx; sz = sx;
+    } else {
+      if (target.width) sx = Number(target.width) / Math.max(1e-6, rawSize.x);
+      if (target.height) sy = Number(target.height) / Math.max(1e-6, rawSize.y);
+      if (target.length) sz = Number(target.length) / Math.max(1e-6, rawSize.z);
+    }
+    const scaleMul = Number(entry.scale);
+    if (isFinite(scaleMul) && scaleMul > 0 && scaleMul !== 1) {
+      sx *= scaleMul; sy *= scaleMul; sz *= scaleMul;
+    }
+    if (!isFinite(sx) || !isFinite(sy) || !isFinite(sz) || sx <= 0 || sy <= 0 || sz <= 0) return null;
+    const scaledMin = rawBox.min.clone().multiply(new THREE.Vector3(sx, sy, sz));
+    const scaledMax = rawBox.max.clone().multiply(new THREE.Vector3(sx, sy, sz));
+    const center = scaledMin.clone().add(scaledMax).multiplyScalar(0.5);
+    const centerXZ = entry.centerXZ !== false;
+    const base = new THREE.Matrix4().makeTranslation(
+      centerXZ ? -center.x : 0,
+      -scaledMin.y,
+      centerXZ ? -center.z : 0);
+    base.multiply(new THREE.Matrix4().makeScale(sx, sy, sz));
+    base.multiply(new THREE.Matrix4().makeRotationY(Number(entry.yRotationOffset) || 0));
+
+    const parts = [];
+    scene.traverse(function (node) {
+      if (!node.isMesh || node.isSkinnedMesh || !node.geometry || !node.material) return;
+      if (Array.isArray(node.material)) return;
+      const mat = base.clone().multiply(node.matrixWorld);
+      parts.push({
+        name: node.name || 'mesh',
+        geometry: node.geometry,
+        material: node.material,
+        matrix: mat
+      });
+    });
+    return { parts: parts };
+  }
+
+  function flushInstances(scene) {
+    scene = scene || (CC.Game && CC.Game.scene);
+    const queues = state.instanceQueues;
+    const ids = Object.keys(queues);
+    if (!ids.length) return 0;
+    if (!scene) return 0;
+    let total = 0;
+    const TILE = 160;
+    for (let qi = 0; qi < ids.length; qi++) {
+      const modelId = ids[qi];
+      const items = queues[modelId] || [];
+      const template = state.templates[modelId];
+      if (!items.length || !template || !template.entry || template.entry.type !== 'prop') continue;
+      const prepared = prepareInstanceTemplate(template.entry, template);
+      if (!prepared || !prepared.parts.length) continue;
+      const tiles = new Map();
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.matrix) {
+          _instPlace.copy(item.matrix);
+        } else {
+          _instPos.set(item.x, item.y, item.z);
+          _instQuat.setFromAxisAngle(_instYAxis, item.rotation || 0);
+          normalizeScaleArg(item.scale);
+          _instPlace.compose(_instPos, _instQuat, _instScale);
+        }
+        const px = _instPlace.elements[12];
+        const pz = _instPlace.elements[14];
+        const key = Math.floor(px / TILE) + '|' + Math.floor(pz / TILE);
+        let bucket = tiles.get(key);
+        if (!bucket) { bucket = []; tiles.set(key, bucket); }
+        bucket.push(_instPlace.clone());
+      }
+      tiles.forEach(function (placements, tileKey) {
+        for (let pi = 0; pi < prepared.parts.length; pi++) {
+          const part = prepared.parts[pi];
+          const mesh = new THREE.InstancedMesh(part.geometry, part.material, placements.length);
+          for (let i = 0; i < placements.length; i++) {
+            _instFinal.multiplyMatrices(placements[i], part.matrix);
+            mesh.setMatrixAt(i, _instFinal);
+          }
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.castShadow = false;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = true;
+          if (typeof mesh.computeBoundingSphere === 'function') mesh.computeBoundingSphere();
+          mesh.name = 'SketchfabInstances:' + modelId + ':' + part.name + ':' + tileKey;
+          mesh.userData.assetTag = 'sketchfab:' + modelId;
+          mesh.userData.modelAdapterId = modelId;
+          scene.add(mesh);
+        }
+      });
+      total += items.length;
+      state.instanceStats[modelId] = (state.instanceStats[modelId] || 0) + items.length;
+    }
+    state.instanceQueues = Object.create(null);
+    state.instanceTotal += total;
+    const Adapter = CC.ModelAdapter;
+    if (Adapter) {
+      Adapter.instanceStats = state.instanceStats;
+      Adapter.instanceTotal = state.instanceTotal;
+    }
+    return total;
+  }
+
   function attachNormalizedModel(rootGroup, type, options) {
     options = options || {};
     if (!rootGroup || (type !== 'car' && type !== 'npc' && type !== 'prop')) return null;
@@ -706,6 +906,9 @@
       } else if (fit === 'length' && target.length) {
         sz = Number(target.length) / Math.max(1e-6, rawSize.z);
         sx = sz; sy = sz;
+      } else if (fit === 'width' && target.width) {
+        sx = Number(target.width) / Math.max(1e-6, rawSize.x);
+        sy = sx; sz = sx;
       } else {
         if (target.width) sx = Number(target.width) / Math.max(1e-6, rawSize.x);
         if (target.height) sy = Number(target.height) / Math.max(1e-6, rawSize.y);
@@ -1007,6 +1210,12 @@
     preload: preload,
     attachNormalizedModel: attachNormalizedModel,
     attachNormalizedProp: attachNormalizedModel,
+    canInstance: canInstance,
+    queueInstance: queueInstance,
+    queueInstanceMatrix: queueInstanceMatrix,
+    flushInstances: flushInstances,
+    instanceStats: state.instanceStats,
+    instanceTotal: 0,
     setNight: setNight,
     update: update,
     recordError: recordError,

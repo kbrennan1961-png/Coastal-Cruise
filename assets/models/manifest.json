@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notes": "Low-poly PSX/PS2 Sketchfab replacements. target dimensions match the existing procedural car/truck/pedestrian/street-prop visual footprints and collider radii; vehicle physics, pathfinding, hitboxes, colliders and spawn coordinates are untouched. Prop models are visual-only swaps on existing standalone prop groups; yRotationOffset is in radians around Y.",
+  "notes": "Low-poly PSX/PS2 Sketchfab replacements. target dimensions match the existing procedural car/truck/pedestrian/street-prop visual footprints and collider radii; vehicle physics, pathfinding, hitboxes, colliders and spawn coordinates are untouched. Prop models are visual-only swaps on existing standalone prop groups; yRotationOffset is in radians around Y. New category records also carry publicUrl, uid, category, license object, sketchfabUrl, faceCount, centerXZ, runTimeScale, clips, armDown and importedAt for provenance.",
   "models": [
     {
       "id": "psx_sedan",
@@ -562,6 +562,491 @@
       "yRotationOffset": 0,
       "roles": [
         "fox"
+      ]
+    },
+    {
+      "id": "sk_pine_tree",
+      "path": "assets/models/foliage/sk_pine_tree.glb",
+      "type": "prop",
+      "category": "foliage",
+      "publicUrl": "assets/models/foliage/sk_pine_tree.glb",
+      "uid": "d71ceeb303644e649d09fe8038aa5e47",
+      "name": "Pine Tree - PS1 Low Poly",
+      "author": "Wersaus33",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/pine-tree-ps1-low-poly-d71ceeb303644e649d09fe8038aa5e47",
+      "source": "https://sketchfab.com/3d-models/pine-tree-ps1-low-poly-d71ceeb303644e649d09fe8038aa5e47",
+      "faceCount": 1180,
+      "triangles": 1180,
+      "target": {
+        "height": 7.5
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "tree_pine",
+        "foliage_pine"
+      ]
+    },
+    {
+      "id": "sk_oak_tree",
+      "path": "assets/models/foliage/sk_oak_tree.glb",
+      "type": "prop",
+      "category": "foliage",
+      "publicUrl": "assets/models/foliage/sk_oak_tree.glb",
+      "uid": "d799c08100974e1ba352fcd646cb0694",
+      "name": "Leaf Tree - PS1 Low Poly",
+      "author": "Wersaus33",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/leaf-tree-ps1-low-poly-d799c08100974e1ba352fcd646cb0694",
+      "source": "https://sketchfab.com/3d-models/leaf-tree-ps1-low-poly-d799c08100974e1ba352fcd646cb0694",
+      "faceCount": 1695,
+      "triangles": 1695,
+      "target": {
+        "height": 8.0
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "tree_oak",
+        "foliage_oak"
+      ]
+    },
+    {
+      "id": "sk_palm_tree",
+      "path": "assets/models/foliage/sk_palm_tree.glb",
+      "type": "prop",
+      "category": "foliage",
+      "publicUrl": "assets/models/foliage/sk_palm_tree.glb",
+      "uid": "d141941578044b0f861ca83b36d4c411",
+      "name": "Coconut Tree",
+      "author": "sujirour",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/coconut-tree-d141941578044b0f861ca83b36d4c411",
+      "source": "https://sketchfab.com/3d-models/coconut-tree-d141941578044b0f861ca83b36d4c411",
+      "faceCount": 678,
+      "triangles": 678,
+      "target": {
+        "height": 8.5
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "tree_palm",
+        "foliage_palm"
+      ]
+    },
+    {
+      "id": "sk_bush",
+      "path": "assets/models/foliage/sk_bush.glb",
+      "type": "prop",
+      "category": "foliage",
+      "publicUrl": "assets/models/foliage/sk_bush.glb",
+      "uid": "6e16ec47d7c246a69efffb9e857165ed",
+      "name": "Low Poly Shrub - Small Texture",
+      "author": "Natural_Disbuster",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/low-poly-shrub-small-texture-6e16ec47d7c246a69efffb9e857165ed",
+      "source": "https://sketchfab.com/3d-models/low-poly-shrub-small-texture-6e16ec47d7c246a69efffb9e857165ed",
+      "faceCount": 334,
+      "triangles": 334,
+      "target": {
+        "height": 1.5
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "bush",
+        "foliage_bush"
+      ]
+    },
+    {
+      "id": "sk_rock",
+      "path": "assets/models/foliage/sk_rock.glb",
+      "type": "prop",
+      "category": "foliage",
+      "publicUrl": "assets/models/foliage/sk_rock.glb",
+      "uid": "54cef4772d2a442680d5f18dcb2f93e7",
+      "name": "Medium sized Rock for Game Engines",
+      "author": "ChrisRE",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/medium-sized-rock-for-game-engines-54cef4772d2a442680d5f18dcb2f93e7",
+      "source": "https://sketchfab.com/3d-models/medium-sized-rock-for-game-engines-54cef4772d2a442680d5f18dcb2f93e7",
+      "faceCount": 1976,
+      "triangles": 1976,
+      "target": {
+        "height": 1.7
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "rock",
+        "foliage_rock"
+      ]
+    },
+    {
+      "id": "sk_hydrant",
+      "path": "assets/models/street/sk_hydrant.glb",
+      "type": "prop",
+      "category": "street_furniture",
+      "publicUrl": "assets/models/street/sk_hydrant.glb",
+      "uid": "f78ea86c0ecc46dbb8177bbefce03650",
+      "name": "Fire Hydrant [Low Poly]",
+      "author": "Islide",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/fire-hydrant-low-poly-f78ea86c0ecc46dbb8177bbefce03650",
+      "source": "https://sketchfab.com/3d-models/fire-hydrant-low-poly-f78ea86c0ecc46dbb8177bbefce03650",
+      "faceCount": 438,
+      "triangles": 438,
+      "target": {
+        "height": 0.9
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "hydrant"
+      ]
+    },
+    {
+      "id": "sk_traffic_cone",
+      "path": "assets/models/street/sk_traffic_cone.glb",
+      "type": "prop",
+      "category": "street_furniture",
+      "publicUrl": "assets/models/street/sk_traffic_cone.glb",
+      "uid": "3d1845c62a6e415498e8097520d8b3c3",
+      "name": "Traffic Cone",
+      "author": "joe_carrot",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/traffic-cone-3d1845c62a6e415498e8097520d8b3c3",
+      "source": "https://sketchfab.com/3d-models/traffic-cone-3d1845c62a6e415498e8097520d8b3c3",
+      "faceCount": 376,
+      "triangles": 376,
+      "target": {
+        "height": 0.75
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "traffic_cone",
+        "cone"
+      ]
+    },
+    {
+      "id": "sk_road_barrier",
+      "path": "assets/models/street/sk_road_barrier.glb",
+      "type": "prop",
+      "category": "street_furniture",
+      "publicUrl": "assets/models/street/sk_road_barrier.glb",
+      "uid": "af50e8d36c7e481c8ddc375ce751c1d6",
+      "name": "Low Poly Road Closed Barrier - Game Ready",
+      "author": "Rashad Ibrahimli",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/low-poly-road-closed-barrier-game-ready-af50e8d36c7e481c8ddc375ce751c1d6",
+      "source": "https://sketchfab.com/3d-models/low-poly-road-closed-barrier-game-ready-af50e8d36c7e481c8ddc375ce751c1d6",
+      "faceCount": 656,
+      "triangles": 656,
+      "target": {
+        "height": 1.65
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "road_barrier",
+        "barrier",
+        "jersey_barrier"
+      ]
+    },
+    {
+      "id": "sk_dead_end_sign",
+      "path": "assets/models/street/sk_dead_end_sign.glb",
+      "type": "prop",
+      "category": "street_furniture",
+      "publicUrl": "assets/models/street/sk_dead_end_sign.glb",
+      "uid": "f618504d5716401694d97f64a35b72bf",
+      "name": "Dead End Street Sign",
+      "author": "Scigh-on",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/dead-end-street-sign-f618504d5716401694d97f64a35b72bf",
+      "source": "https://sketchfab.com/3d-models/dead-end-street-sign-f618504d5716401694d97f64a35b72bf",
+      "faceCount": 168,
+      "triangles": 168,
+      "target": {
+        "height": 2.5
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "dead_end_sign",
+        "sign"
+      ]
+    },
+    {
+      "id": "sk_fence",
+      "path": "assets/models/street/sk_fence.glb",
+      "type": "prop",
+      "category": "street_furniture",
+      "publicUrl": "assets/models/street/sk_fence.glb",
+      "uid": "9d8ce953d9414a07b974af8629dda93a",
+      "name": "Stylized Fence",
+      "author": "Mr. Compotchino",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/stylized-fence-9d8ce953d9414a07b974af8629dda93a",
+      "source": "https://sketchfab.com/3d-models/stylized-fence-9d8ce953d9414a07b974af8629dda93a",
+      "faceCount": 376,
+      "triangles": 376,
+      "target": {
+        "height": 1.35
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "fence"
+      ]
+    },
+    {
+      "id": "sk_ac_unit",
+      "path": "assets/models/details/sk_ac_unit.glb",
+      "type": "prop",
+      "category": "building_detail",
+      "publicUrl": "assets/models/details/sk_ac_unit.glb",
+      "uid": "95609e6abf5248b88e6b8566e48bdaf0",
+      "name": "Grungy Low Poly Air-conditioning Unit",
+      "author": "Evie Kirkland",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/grungy-low-poly-air-conditioning-unit-95609e6abf5248b88e6b8566e48bdaf0",
+      "source": "https://sketchfab.com/3d-models/grungy-low-poly-air-conditioning-unit-95609e6abf5248b88e6b8566e48bdaf0",
+      "faceCount": 1212,
+      "triangles": 1212,
+      "target": {
+        "height": 0.64
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "ac_unit",
+        "hvac"
+      ]
+    },
+    {
+      "id": "sk_fire_escape",
+      "path": "assets/models/details/sk_fire_escape.glb",
+      "type": "prop",
+      "category": "building_detail",
+      "publicUrl": "assets/models/details/sk_fire_escape.glb",
+      "uid": "8cef2b9dcef84803ac3aa7dde55883f7",
+      "name": "Fire Escape Module",
+      "author": "cruftcam",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/fire-escape-module-8cef2b9dcef84803ac3aa7dde55883f7",
+      "source": "https://sketchfab.com/3d-models/fire-escape-module-8cef2b9dcef84803ac3aa7dde55883f7",
+      "faceCount": 4856,
+      "triangles": 4856,
+      "target": {
+        "height": 7.2
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "fire_escape"
+      ]
+    },
+    {
+      "id": "sk_satellite_dish",
+      "path": "assets/models/details/sk_satellite_dish.glb",
+      "type": "prop",
+      "category": "building_detail",
+      "publicUrl": "assets/models/details/sk_satellite_dish.glb",
+      "uid": "efb1e337031e467d8caf4fb3e577c4db",
+      "name": "Satellite Dish / Antenna - Low Poly",
+      "author": "wallstreetgoat",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/satellite-dish-antenna-low-poly-efb1e337031e467d8caf4fb3e577c4db",
+      "source": "https://sketchfab.com/3d-models/satellite-dish-antenna-low-poly-efb1e337031e467d8caf4fb3e577c4db",
+      "faceCount": 3928,
+      "triangles": 3928,
+      "target": {
+        "height": 1.8
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": 0.0,
+      "propKinds": [
+        "satellite_dish"
+      ]
+    },
+    {
+      "id": "sk_golf_cart",
+      "path": "assets/models/vehicles/sk_golf_cart.glb",
+      "type": "car",
+      "category": "vehicle",
+      "publicUrl": "assets/models/vehicles/sk_golf_cart.glb",
+      "uid": "a3adc3d127b04fc58a45ba5e5135cd17",
+      "name": "Golf Cart",
+      "author": "gonrath",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/golf-cart-a3adc3d127b04fc58a45ba5e5135cd17",
+      "source": "https://sketchfab.com/3d-models/golf-cart-a3adc3d127b04fc58a45ba5e5135cd17",
+      "faceCount": 2361,
+      "triangles": 2361,
+      "target": {
+        "width": 1.45,
+        "height": 1.9,
+        "length": 2.55
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": -1.5707963267948966,
+      "vehicleKinds": [
+        "cart"
+      ],
+      "wheelNodes": [
+        "FLTire",
+        "RLTIRE",
+        "FRTire",
+        "RRTire"
+      ]
+    },
+    {
+      "id": "sk_motorcycle",
+      "path": "assets/models/vehicles/sk_motorcycle.glb",
+      "type": "car",
+      "category": "vehicle",
+      "publicUrl": "assets/models/vehicles/sk_motorcycle.glb",
+      "uid": "38a3b1f8cdb24a049d2430520eb9882a",
+      "name": "Low Poly Motorcycle 001",
+      "author": "ROH3D",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/low-poly-motorcycle-001-38a3b1f8cdb24a049d2430520eb9882a",
+      "source": "https://sketchfab.com/3d-models/low-poly-motorcycle-001-38a3b1f8cdb24a049d2430520eb9882a",
+      "faceCount": 5560,
+      "triangles": 5560,
+      "target": {
+        "width": 0.85,
+        "height": 1.7,
+        "length": 2.5
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-21T23:45:00Z",
+      "yRotationOffset": -1.5707963267948966,
+      "vehicleKinds": [
+        "motorcycle"
       ]
     }
   ]

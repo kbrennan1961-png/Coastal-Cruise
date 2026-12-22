@@ -426,16 +426,24 @@
       streetBeamMaterial.uniforms.uOpacity.value = 0.025 + Math.max(0, nightAmount) * 0.2;
     }
 
-    const hydrantGeo = new THREE.CylinderGeometry(0.19, 0.24, 0.78, 8);
-    hydrantGeo.translate(0, 0.39, 0);
-    instanced(hydrantGeo, new THREE.MeshStandardMaterial({
-      color: 0xb33126, roughness: 0.65, metalness: 0.15, flatShading: true
-    }), hydrants, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
-    const capGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.12, 8);
-    capGeo.translate(0, 0.82, 0);
-    instanced(capGeo, new THREE.MeshStandardMaterial({
-      color: 0xd5a23c, roughness: 0.58, metalness: 0.3, flatShading: true
-    }), hydrants, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
+    const MA = CC.ModelAdapter;
+    const skReady = MA && typeof MA.canInstance === 'function' ? MA : null;
+    if (skReady && skReady.canInstance('sk_hydrant')) {
+      hydrants.forEach(function (s) {
+        skReady.queueInstance('sk_hydrant', { x: s.x, y: s.y, z: s.z, rotation: s.r });
+      });
+    } else {
+      const hydrantGeo = new THREE.CylinderGeometry(0.19, 0.24, 0.78, 8);
+      hydrantGeo.translate(0, 0.39, 0);
+      instanced(hydrantGeo, new THREE.MeshStandardMaterial({
+        color: 0xb33126, roughness: 0.65, metalness: 0.15, flatShading: true
+      }), hydrants, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
+      const capGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.12, 8);
+      capGeo.translate(0, 0.82, 0);
+      instanced(capGeo, new THREE.MeshStandardMaterial({
+        color: 0xd5a23c, roughness: 0.58, metalness: 0.3, flatShading: true
+      }), hydrants, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
+    }
 
     const canGeo = new THREE.CylinderGeometry(0.34, 0.3, 1.0, 9);
     canGeo.translate(0, 0.5, 0);
@@ -448,36 +456,45 @@
       color: 0x2a4145, roughness: 0.8, metalness: 0.12, flatShading: true
     }), trash, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
 
-    const trunkGeo = new THREE.CylinderGeometry(0.14, 0.26, 7.2, 6);
-    trunkGeo.translate(0, 3.6, 0);
-    instanced(trunkGeo, new THREE.MeshStandardMaterial({
-      color: 0x7b603f, roughness: 0.94, flatShading: true
-    }), palms, function (d, s) {
-      d.position.set(s.x, s.y, s.z); d.rotation.y = s.r;
-    });
+    if (skReady && skReady.canInstance('sk_palm_tree')) {
+      palms.forEach(function (s, i) {
+        const sc = 0.86 + Math.abs(Math.sin((i + 1) * 12.9898)) * 0.26;
+        skReady.queueInstance('sk_palm_tree', {
+          x: s.x, y: s.y, z: s.z, rotation: s.r, scale: sc
+        });
+      });
+    } else {
+      const trunkGeo = new THREE.CylinderGeometry(0.14, 0.26, 7.2, 6);
+      trunkGeo.translate(0, 3.6, 0);
+      instanced(trunkGeo, new THREE.MeshStandardMaterial({
+        color: 0x7b603f, roughness: 0.94, flatShading: true
+      }), palms, function (d, s) {
+        d.position.set(s.x, s.y, s.z); d.rotation.y = s.r;
+      });
 
-    const leafGeo = new THREE.PlaneGeometry(5.2, 2.6);
-    const leafMat = new THREE.MeshLambertMaterial({
-      map: TG.leafCard(), transparent: true, alphaTest: 0.4,
-      side: THREE.DoubleSide, color: 0xffffff, flatShading: true
-    });
-    const leafSpots = [];
-    palms.forEach(function (p) {
-      for (let k = 0; k < 3; k++) {
-        leafSpots.push({ x: p.x, y: p.y + 7.0 + k * 0.08, z: p.z,
-          r: p.r + k * Math.PI / 3, tint: 0.82 + (k % 3) * 0.09 });
+      const leafGeo = new THREE.PlaneGeometry(5.2, 2.6);
+      const leafMat = new THREE.MeshLambertMaterial({
+        map: TG.leafCard(), transparent: true, alphaTest: 0.4,
+        side: THREE.DoubleSide, color: 0xffffff, flatShading: true
+      });
+      const leafSpots = [];
+      palms.forEach(function (p) {
+        for (let k = 0; k < 3; k++) {
+          leafSpots.push({ x: p.x, y: p.y + 7.0 + k * 0.08, z: p.z,
+            r: p.r + k * Math.PI / 3, tint: 0.82 + (k % 3) * 0.09 });
+        }
+      });
+      const leaves = instanced(leafGeo, leafMat, leafSpots, function (d, s) {
+        d.position.set(s.x, s.y, s.z);
+        d.rotation.set(-0.34, s.r, 0);
+      });
+      if (leaves) {
+        for (let i = 0; i < leafSpots.length; i++) {
+          tmpColor.setScalar(leafSpots[i].tint);
+          leaves.setColorAt(i, tmpColor);
+        }
+        if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
       }
-    });
-    const leaves = instanced(leafGeo, leafMat, leafSpots, function (d, s) {
-      d.position.set(s.x, s.y, s.z);
-      d.rotation.set(-0.34, s.r, 0);
-    });
-    if (leaves) {
-      for (let i = 0; i < leafSpots.length; i++) {
-        tmpColor.setScalar(leafSpots[i].tint);
-        leaves.setColorAt(i, tmpColor);
-      }
-      if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
     }
 
     counts.lamps = lamps.length;

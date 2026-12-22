@@ -69,6 +69,17 @@ runtime with Three.js `GLTFLoader` and keep their original animations.
 The `PSX Style Cars by GGBot` archive was **not** used: it contains no license
 file or redistribution terms, so it was not embedded here.
 
+## Runtime Sketchfab low-poly assets
+
+The optional GLB pack in `assets/models/` (cars, NPCs, props, foliage, street
+furniture, building details, golf cart and motorcycle) is downloaded from
+Sketchfab and credited per asset in `assets/models/ATTRIBUTION.md`. The newly
+imported foliage/street-furniture/building-detail/vehicle assets are CC BY 4.0
+(CC Attribution); their author, source URL, UID and license are recorded in
+`assets/models/manifest.json`. Their base-colour textures were downscaled and
+unused PBR maps removed when repacking to GLB; no original model is offered as
+a standalone download from this repo.
+
 ## Locally imported GTA-era / community assets
 
 `js/CommunityAssets.js` is shipped as an empty placeholder registry. Running

@@ -995,11 +995,32 @@
     if (!group || !CC.ModelAdapter || typeof CC.ModelAdapter.attachNormalizedModel !== 'function') return null;
     try {
       const opts = Object.assign({ kind: kind }, options || {});
-      return CC.ModelAdapter.attachNormalizedModel(group, 'prop', opts);
+      const handle = CC.ModelAdapter.attachNormalizedModel(group, 'prop', opts);
+      if (handle && handle.attached) {
+        Details.sketchfabProps = Details.sketchfabProps || {};
+        Details.sketchfabProps[kind] = (Details.sketchfabProps[kind] || 0) + 1;
+      }
+      return handle;
     } catch (err) {
       if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
       return null;
     }
+  }
+
+  // Standalone attached building-detail prop (AC units, fire escapes, dishes).
+  function addSketchfabDetail(parent, modelId, kind, x, y, z, rotation, scale) {
+    if (!parent || !CC.ModelAdapter || typeof CC.ModelAdapter.canInstance !== 'function' ||
+        !CC.ModelAdapter.canInstance(modelId)) return null;
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotation || 0;
+    const handle = attachSketchfabProp(g, kind, {
+      modelId: modelId,
+      scale: scale == null ? 1 : scale
+    });
+    if (!handle || !handle.attached) return null;
+    parent.add(g);
+    return g;
   }
 
   // Visual-only crate/barrel clutter cluster. Adds no colliders or gameplay
@@ -1702,17 +1723,22 @@
         const yaw = Math.atan2(-p.dx, -p.dz);
         const roll = (ri * 7 + Math.floor(s / 52)) % 5;
         if (roll === 0 || roll === 1) {
-          // Fire hydrant.
-          const g = new THREE.Group();
-          g.add(cylinder(0.17, 0.22, 0.85, 8, hydrantMat, 0, 0.42, 0));
-          g.add(box(0.52, 0.15, 0.15, hydrantMat, 0, 0.58, 0));
-          g.add(box(0.15, 0.15, 0.52, hydrantMat, 0, 0.58, 0));
-          const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 5), hydrantCap);
-          cap.position.y = 0.88;
-          g.add(cap);
-          g.position.set(x, y, z);
-          g.rotation.y = yaw;
-          scene.add(g);
+          // Fire hydrant: prefer the instanced Sketchfab hydrant model.
+          const queued = CC.ModelAdapter && typeof CC.ModelAdapter.canInstance === 'function' &&
+            CC.ModelAdapter.canInstance('sk_hydrant') &&
+            CC.ModelAdapter.queueInstance('sk_hydrant', { x: x, y: y, z: z, rotation: yaw });
+          if (!queued) {
+            const g = new THREE.Group();
+            g.add(cylinder(0.17, 0.22, 0.85, 8, hydrantMat, 0, 0.42, 0));
+            g.add(box(0.52, 0.15, 0.15, hydrantMat, 0, 0.58, 0));
+            g.add(box(0.15, 0.15, 0.52, hydrantMat, 0, 0.58, 0));
+            const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 5), hydrantCap);
+            cap.position.y = 0.88;
+            g.add(cap);
+            g.position.set(x, y, z);
+            g.rotation.y = yaw;
+            scene.add(g);
+          }
           Details.hydrants = (Details.hydrants || 0) + 1;
         } else if (roll === 2 || roll === 3) {
           // Jersey barrier, offset a bit further out.
@@ -4631,6 +4657,13 @@
       g.add(cylinder(0.16, 0.2, 5.5, 6, post, x, 2.75, 18.5));
       g.add(box(1.3, 0.5, 0.5, bulbMat, x, 5.6, 18.5));
     });
+
+    // Sketchfab building details: fire escapes on both side walls of the
+    // two-storey room block and small satellite dishes on the roof slabs.
+    addSketchfabDetail(g, 'sk_fire_escape', 'fire_escape', 22.94, 0.14, bz, Math.PI / 2, 1.0);
+    addSketchfabDetail(g, 'sk_fire_escape', 'fire_escape', -22.94, 0.14, bz, -Math.PI / 2, 1.0);
+    addSketchfabDetail(g, 'sk_satellite_dish', 'satellite_dish', 12.5, 7.42, bz, -0.55, 1.15);
+    addSketchfabDetail(g, 'sk_satellite_dish', 'satellite_dish', officeX, 4.82, 5, 2.35, 0.9);
 
     serviceObstacle(site, 0, bz, 21);
     Details.motel = true;
@@ -8382,6 +8415,10 @@
     [-1.4, 0, 1.4].forEach(function (oz) {
       g.add(box(0.16, 1.5, 0.55, getMat('satVent', 0x60686b), 8.48, 1.8, oz));
     });
+    // Sketchfab satellite dishes: one on the equipment cabinet roof and one on
+    // a ground mount beside the pad.
+    addSketchfabDetail(g, 'sk_satellite_dish', 'satellite_dish', 6, 3.54, 0, 0.45, 1.0);
+    addSketchfabDetail(g, 'sk_satellite_dish', 'satellite_dish', 11.2, 0.12, 5.7, -0.9, 1.25);
     servicePylon(g, 'SATELLITE LINK', 0, 17.5, 0x3b5668, 0xffe08a, 8);
     serviceObstacle(site, 0, -10, 5.4);
     serviceObstacle(site, 0, 10, 4.6);

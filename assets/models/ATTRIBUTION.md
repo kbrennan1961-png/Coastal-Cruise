@@ -1,7 +1,12 @@
 # Sketchfab low-poly model credits
 
 These optional runtime replacements are loaded by `js/ModelAdapter.js` from
-`assets/models/manifest.json`.
+`assets/models/manifest.json`. The foliage, street-furniture and building-detail
+models are queued into instanced batches; the golf cart and motorcycle are
+vehicle visual swaps. Downloaded Sketchfab glTF packages were repacked as GLB
+with base-colour textures downscaled (256–512 px) and unused normal/metal
+maps removed for the PSX/PS2 renderer; geometry, author credit and source links
+are preserved.
 
 | File | Model | Author | License | Source |
 | --- | --- | --- | --- | --- |
@@ -30,3 +35,18 @@ These optional runtime replacements are loaded by `js/ModelAdapter.js` from
 | `props/psx_bench.glb` | PSX Low Poly Old Wooden Village Bench | Rakalyse | CC Attribution | https://sketchfab.com/models/162b888103154d5ebbba57797f29aa19 |
 | `props/psx_trash_can.glb` | PSX Trash Can | ziro | Free Standard | https://sketchfab.com/models/94ddb44b235c460694613c31938bfd0a |
 | `props/psx_dock_platform.glb` | Platform Pt1 | Artbake Graphics | CC Attribution | https://sketchfab.com/models/5b9450c95c474246b1610a79de427a69 |
+| `foliage/sk_pine_tree.glb` | Pine Tree - PS1 Low Poly | Wersaus33 | CC BY 4.0 | https://sketchfab.com/3d-models/pine-tree-ps1-low-poly-d71ceeb303644e649d09fe8038aa5e47 |
+| `foliage/sk_oak_tree.glb` | Leaf Tree - PS1 Low Poly | Wersaus33 | CC BY 4.0 | https://sketchfab.com/3d-models/leaf-tree-ps1-low-poly-d799c08100974e1ba352fcd646cb0694 |
+| `foliage/sk_palm_tree.glb` | Coconut Tree | sujirour | CC BY 4.0 | https://sketchfab.com/3d-models/coconut-tree-d141941578044b0f861ca83b36d4c411 |
+| `foliage/sk_bush.glb` | Low Poly Shrub - Small Texture | Natural_Disbuster | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-shrub-small-texture-6e16ec47d7c246a69efffb9e857165ed |
+| `foliage/sk_rock.glb` | Medium sized Rock for Game Engines | ChrisRE | CC BY 4.0 | https://sketchfab.com/3d-models/medium-sized-rock-for-game-engines-54cef4772d2a442680d5f18dcb2f93e7 |
+| `street/sk_hydrant.glb` | Fire Hydrant [Low Poly] | Islide | CC BY 4.0 | https://sketchfab.com/3d-models/fire-hydrant-low-poly-f78ea86c0ecc46dbb8177bbefce03650 |
+| `street/sk_traffic_cone.glb` | Traffic Cone | joe_carrot | CC BY 4.0 | https://sketchfab.com/3d-models/traffic-cone-3d1845c62a6e415498e8097520d8b3c3 |
+| `street/sk_road_barrier.glb` | Low Poly Road Closed Barrier - Game Ready | Rashad Ibrahimli | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-road-closed-barrier-game-ready-af50e8d36c7e481c8ddc375ce751c1d6 |
+| `street/sk_dead_end_sign.glb` | Dead End Street Sign | Scigh-on | CC BY 4.0 | https://sketchfab.com/3d-models/dead-end-street-sign-f618504d5716401694d97f64a35b72bf |
+| `street/sk_fence.glb` | Stylized Fence | Mr. Compotchino | CC BY 4.0 | https://sketchfab.com/3d-models/stylized-fence-9d8ce953d9414a07b974af8629dda93a |
+| `details/sk_ac_unit.glb` | Grungy Low Poly Air-conditioning Unit | Evie Kirkland | CC BY 4.0 | https://sketchfab.com/3d-models/grungy-low-poly-air-conditioning-unit-95609e6abf5248b88e6b8566e48bdaf0 |
+| `details/sk_fire_escape.glb` | Fire Escape Module | cruftcam | CC BY 4.0 | https://sketchfab.com/3d-models/fire-escape-module-8cef2b9dcef84803ac3aa7dde55883f7 |
+| `details/sk_satellite_dish.glb` | Satellite Dish / Antenna - Low Poly | wallstreetgoat | CC BY 4.0 | https://sketchfab.com/3d-models/satellite-dish-antenna-low-poly-efb1e337031e467d8caf4fb3e577c4db |
+| `vehicles/sk_golf_cart.glb` | Golf Cart | gonrath | CC BY 4.0 | https://sketchfab.com/3d-models/golf-cart-a3adc3d127b04fc58a45ba5e5135cd17 |
+| `vehicles/sk_motorcycle.glb` | Low Poly Motorcycle 001 | ROH3D | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-motorcycle-001-38a3b1f8cdb24a049d2430520eb9882a |

@@ -1198,9 +1198,29 @@
     let total = 0;
     if (scene.updateMatrixWorld) scene.updateMatrixWorld(true);
     const m = new THREE.Matrix4(), gm = new THREE.Matrix4();
+    const MA = CC.ModelAdapter;
+    const skAC = !!(MA && typeof MA.canInstance === 'function' && MA.canInstance('sk_ac_unit'));
+    // Fixture local origin is the wall centre; the Sketchfab AC model is
+    // centred in XZ with its bottom at y=0, so shift it into the wall slot.
+    const acOff = new THREE.Matrix4().makeTranslation(0, -0.32, 0.28);
     QUEUES.forEach(function (list, part) {
       const def = PARTS[part];
       if (!def || !list.length) return;
+      if (skAC && (part === 'ac_body' || part === 'ac_grille' || part === 'ac_drip')) {
+        if (part === 'ac_body') {
+          for (let i = 0; i < list.length; i++) {
+            const it = list[i];
+            if (it.group) {
+              gm.copy(it.group.matrixWorld || new THREE.Matrix4());
+              m.multiplyMatrices(gm, it.local);
+            } else m.copy(it.local);
+            m.multiply(acOff);
+            MA.queueInstanceMatrix('sk_ac_unit', m);
+          }
+        }
+        total += (part === 'ac_body') ? list.length : 0;
+        return;
+      }
       const mesh = new THREE.InstancedMesh(def.geo, def.mat, list.length);
       mesh.name = 'PSX_' + part;
       for (let i = 0; i < list.length; i++) {

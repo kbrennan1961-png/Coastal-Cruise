@@ -1100,10 +1100,33 @@
     const rotation = rng() * Math.PI * 2;
     let s = U.randRange(rng, 0.8, 1.25);
     const useBakedVegetation = !(CC.perfQuality && CC.perfQuality < 0.75);
-    if (type !== 'palm' && useBakedVegetation && CC.AssetVegetation &&
+    const sk = useBakedVegetation && CC.ModelAdapter &&
+      typeof CC.ModelAdapter.canInstance === 'function' ? CC.ModelAdapter : null;
+    let queued = false;
+    // Sketchfab PSX replacements for the main play-area trees and palms (oak,
+    // pine and coastal coconut palm). They are flushed into InstancedMesh tiles
+    // after world generation, so tree counts and collider radii stay intact.
+    if (sk) {
+      if (type === 'palm' && sk.canInstance('sk_palm_tree')) {
+        s = U.randRange(rng, 0.84, 1.16);
+        queued = sk.queueInstance('sk_palm_tree', { x: x, y: y, z: z, rotation: rotation, scale: s });
+      } else if (type === 'broadleaf' && sk.canInstance('sk_oak_tree')) {
+        s = U.randRange(rng, 0.78, 1.14);
+        queued = sk.queueInstance('sk_oak_tree', { x: x, y: y, z: z, rotation: rotation, scale: s });
+      } else if (type === 'pine' && sk.canInstance('sk_pine_tree')) {
+        if (rng() < 0.06 && CC.AssetVegetation && CC.AssetVegetation.available !== false) {
+          s = U.randRange(rng, 0.72, 1.12);
+          CC.AssetVegetation.queue('deadTree', x, y, z, s, rotation);
+          queued = true;
+        } else {
+          s = U.randRange(rng, 0.72, 1.12);
+          queued = sk.queueInstance('sk_pine_tree', { x: x, y: y, z: z, rotation: rotation, scale: s });
+        }
+      }
+    }
+    if (!queued && type !== 'palm' && useBakedVegetation && CC.AssetVegetation &&
         CC.AssetVegetation.available !== false) {
-      // The CC0 nature models replace the old cone/icosahedron trees. Palms are
-      // kept procedural because the pack has no coastal palm.
+      // Remaining CC0 nature models (birch, dead tree) keep backdrop variety.
       let model = 'pine';
       if (type === 'broadleaf') {
         model = rng() < 0.63 ? 'oak' : 'birch';
@@ -1114,7 +1137,7 @@
         s = U.randRange(rng, 0.72, 1.12);
       }
       CC.AssetVegetation.queue(model, x, y, z, s, rotation);
-    } else {
+    } else if (!queued) {
       const t = type === 'palm' ? makePalm() : type === 'broadleaf' ? makeBroadleaf() : makePine();
       t.position.set(x, y, z);
       t.rotation.y = rotation;
@@ -1883,7 +1906,23 @@
         const scale = model === 'boulder' ? U.randRange(rng, 0.6, 1.4)
           : model === 'stump' ? U.randRange(rng, 0.7, 1.1)
             : U.randRange(rng, 0.85, 1.6);
-        CC.AssetVegetation.queue(model, x, groundYAt(x, z), z, scale, rng() * Math.PI * 2);
+        const gy = groundYAt(x, z);
+        let queuedCover = false;
+        const MA = CC.ModelAdapter;
+        if (MA && typeof MA.canInstance === 'function') {
+          if (model === 'bush' && rng() < 0.62 && MA.canInstance('sk_bush')) {
+            queuedCover = MA.queueInstance('sk_bush', {
+              x: x, y: gy, z: z, rotation: rng() * Math.PI * 2,
+              scale: U.randRange(rng, 0.72, 1.25)
+            });
+          } else if ((model === 'boulder' || model === 'rocks') && MA.canInstance('sk_rock')) {
+            queuedCover = MA.queueInstance('sk_rock', {
+              x: x, y: gy, z: z, rotation: rng() * Math.PI * 2,
+              scale: model === 'boulder' ? U.randRange(rng, 0.78, 1.25) : U.randRange(rng, 0.5, 0.92)
+            });
+          }
+        }
+        if (!queuedCover) CC.AssetVegetation.queue(model, x, gy, z, scale, rng() * Math.PI * 2);
         cover++;
       }
       World.assetGroundCover = cover;

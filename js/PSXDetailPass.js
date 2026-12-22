@@ -1294,6 +1294,34 @@
     if (ctx.occupancy) ctx.occupancy.add(x, z, radius);
     ctx.propCount++;
   }
+
+  // Sketchfab street-furniture swaps. These queue instanced GLB placements
+  // through ModelAdapter and fall back to the original procedural meshes when
+  // the optional model pack is unavailable (e.g. file:// boot).
+  const SKETCHFAB_STREET_MODELS = {
+    hydrant: 'sk_hydrant',
+    jerseyBarrier: 'sk_road_barrier',
+    trafficCone: 'sk_traffic_cone',
+    deadEndSign: 'sk_dead_end_sign',
+    fence: 'sk_fence'
+  };
+  function sketchfabKindModel(kind) {
+    const id = SKETCHFAB_STREET_MODELS[kind];
+    if (!id || !CC.ModelAdapter || typeof CC.ModelAdapter.canInstance !== 'function') return null;
+    return CC.ModelAdapter.canInstance(id) ? id : null;
+  }
+  function queueSketchfab(ctx, kind, x, y, z, ry, scale) {
+    const id = sketchfabKindModel(kind);
+    if (!id) return false;
+    const ok = CC.ModelAdapter.queueInstance(id, {
+      x: x, y: y, z: z, rotation: ry || 0, scale: scale == null ? 1 : scale
+    });
+    if (ok) {
+      ctx.sketchfabCounts = ctx.sketchfabCounts || {};
+      ctx.sketchfabCounts[kind] = (ctx.sketchfabCounts[kind] || 0) + 1;
+    }
+    return ok;
+  }
   function roadSample(road, s) {
     CC.sampleRoad(road, s, _smp);
     return { x: _smp.x, z: _smp.z, dx: _smp.dx, dz: _smp.dz };
@@ -1437,6 +1465,11 @@
         }
         if (!clearForProp(pt.x, pt.z, rad, { roadPad: 0.1, minClearance: 0.12, waterMargin: 1.9 })) continue;
         const sc = 0.94 + rand() * 0.14;
+        if (type === 'hydrant' && queueSketchfab(ctx, 'hydrant', pt.x, groundHeightAt(pt.x, pt.z), pt.z, yaw, sc)) {
+          ctx.occupancy.add(pt.x, pt.z, rad);
+          ctx.propCount++;
+          continue;
+        }
         addProp(ctx, type, pt.x, pt.z, yaw, rad, sc);
         if (type === 'sandwichFrame') {
           ctx.lists.sandwichFace.push({ x: pt.x, y: groundHeightAt(pt.x, pt.z), z: pt.z, ry: yaw, sx: sc, sy: 1, sz: 1 });
@@ -1487,7 +1520,24 @@
         const pt = roadPoint(p, side, off);
         if (!clearForProp(pt.x, pt.z, 1.55, { roadPad: 0.1, minClearance: 0.25, waterMargin: 2.0 })) continue;
         const yaw = yawTangent(p);
-        ctx.lists.jerseyBarrier.push({ x: pt.x, y: groundHeightAt(pt.x, pt.z), z: pt.z, ry: yaw, sx: 1, sy: 1, sz: 1 });
+        const gy = groundHeightAt(pt.x, pt.z);
+        if (queueSketchfab(ctx, 'jerseyBarrier', pt.x, gy, pt.z, Math.atan2(p.dx, p.dz), 1.05)) {
+          ctx.sketchfabJerseyCount = (ctx.sketchfabJerseyCount || 0) + 1;
+          // Flank the closed barrier with two traffic cones.
+          [[-1.65, 0.55], [1.65, -0.15]].forEach(function (cfg, ci) {
+            const cx = pt.x + p.dx * cfg[0] + p.dz * side * cfg[1];
+            const cz = pt.z + p.dz * cfg[0] - p.dx * side * cfg[1];
+            if (!dryLand(cx, cz, 0.3)) return;
+            if (!clearForProp(cx, cz, 0.25, { roadPad: 0.05, minClearance: 0.05, waterMargin: 1.2 })) return;
+            if (queueSketchfab(ctx, 'trafficCone', cx, groundHeightAt(cx, cz), cz,
+                Math.atan2(p.dx, p.dz) + (ci ? 0.55 : -0.35), 1.0)) {
+              ctx.propCount++;
+              ctx.sketchfabCones = (ctx.sketchfabCones || 0) + 1;
+            }
+          });
+        } else {
+          ctx.lists.jerseyBarrier.push({ x: pt.x, y: gy, z: pt.z, ry: yaw, sx: 1, sy: 1, sz: 1 });
+        }
         ctx.occupancy.add(pt.x, pt.z, 1.6);
         ctx.propCount++;
         ctx.newObstacles.push({ x: pt.x, z: pt.z, r: 1.45, type: 'psxJerseyBarrier' });
@@ -1495,6 +1545,83 @@
       }
     }
     ctx.jerseyCount = placed;
+  }
+
+  function placeDeadEndSigns(ctx) {
+    const roads = ((state.opts && state.opts.roads) || CC.roadDefs || []);
+    const wanted = ['South Cul-de-sac', 'Dune Road A', 'Cape Hatteras Lighthouse Road', 'Park North Connector'];
+    let placed = 0;
+    for (let i = 0; i < wanted.length && placed < 4; i++) {
+      let road = null;
+      for (let r = 0; r < roads.length; r++) {
+        if (roads[r] && roads[r].name === wanted[i]) { road = roads[r]; break; }
+      }
+      if (!road || !road._length || road._length < 12) continue;
+      const ends = [Math.max(4, road._length - 10), 10];
+      let done = false;
+      for (let e = 0; e < ends.length && !done; e++) {
+        for (let si = 0; si < 2 && !done; si++) {
+          const side = si ? 1 : -1;
+          const p = roadSample(road, ends[e]);
+          for (let off = 3.2; off <= 5.2 && !done; off += 0.8) {
+            const pt = roadPoint(p, side, road.width * 0.5 + off);
+            if (!dryLand(pt.x, pt.z, 1.4)) continue;
+            if (CC.roadClearance && CC.roadClearance(pt.x, pt.z, 0.45) < 0.15) continue;
+            if (CC.pointInPaved && CC.pointInPaved(pt.x, pt.z, 0.25)) continue;
+            const yaw = Math.atan2(-p.dx, -p.dz);
+            if (queueSketchfab(ctx, 'deadEndSign', pt.x, groundHeightAt(pt.x, pt.z), pt.z, yaw, 1.0)) {
+              ctx.occupancy.add(pt.x, pt.z, 0.55);
+              ctx.propCount++;
+              placed++;
+              done = true;
+            }
+          }
+        }
+      }
+    }
+    ctx.sketchfabDeadEndSigns = placed;
+  }
+
+  function placeSketchfabFenceRun(ctx, ax, az, bx, bz, maxSegs) {
+    if (!sketchfabKindModel('fence')) return 0;
+    const dx = bx - ax, dz = bz - az;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const yaw = Math.atan2(-uz, ux);
+    const spacing = 2.25;
+    const n = Math.max(1, Math.min(maxSegs || 12, Math.floor(len / spacing)));
+    let count = 0;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const x = ax + dx * t, z = az + dz * t;
+      if (!dryLand(x, z, 1.2)) continue;
+      if (!clearForProp(x, z, 1.1, {
+        roadPad: 0.4, minClearance: 0.6, waterMargin: 2.5,
+        allowZones: true, ignoreTypes: { tree: 1, palm: 1, rock: 1, dune: 1 }
+      })) continue;
+      const sc = 0.95 + ((i * 7) % 5) * 0.018;
+      if (queueSketchfab(ctx, 'fence', x, groundHeightAt(x, z), z, yaw, sc)) {
+        ctx.newObstacles.push({ x: x, z: z, r: 0.48, type: 'fence' });
+        ctx.propCount++;
+        count++;
+      }
+    }
+    return count;
+  }
+
+  function placeSketchfabFenceRuns(ctx) {
+    const lines = [
+      [-96, 344, -68, 344, 12],
+      [-96, 336, -68, 336, 12],
+      [-26, 292, -26, 320, 12],
+      [-322, -128, -322, -100, 12],
+      [-300, -100, -272, -100, 12]
+    ];
+    let total = 0;
+    for (let i = 0; i < lines.length && total < 18; i++) {
+      total += placeSketchfabFenceRun(ctx, lines[i][0], lines[i][1], lines[i][2], lines[i][3], lines[i][4]);
+    }
+    ctx.sketchfabFences = total;
   }
 
   /* ---------- utility poles and merged overhead wires ---------- */
@@ -2543,6 +2670,7 @@
     add('busShelters', function () { placeBusShelters(ctx); });
     add('jerseyBarriers', function () { placeJerseyBarriers(ctx); });
     roads.forEach(function (road, ri) { add('clutter:' + ri, function () { placeStreetClutterRoad(ctx, road, ri); }); });
+    add('sketchfabStreet', function () { placeDeadEndSigns(ctx); placeSketchfabFenceRuns(ctx); });
     add('decals:service', function () { placeServiceFoundationDecals(ctx); });
     const BCOUNT = (CC.World && CC.World.imageBuildings) ? CC.World.imageBuildings.length : 0;
     const CHUNK = 16;
@@ -2644,8 +2772,14 @@
       for (let i = 0; i < ctx.newObstacles.length; i++) CC.World.obstacles.push(ctx.newObstacles[i]);
     }
     st.layers.busShelters = ctx.lists.busShelter.length;
-    st.layers.jerseyBarriers = ctx.lists.jerseyBarrier.length;
+    st.layers.jerseyBarriers = ctx.lists.jerseyBarrier.length + (ctx.sketchfabJerseyCount || 0);
     st.layers.turbines = ctx.turbineCount || 0;
+    if (ctx.sketchfabCounts) {
+      st.sketchfabStreet = Object.assign({}, ctx.sketchfabCounts);
+      st.sketchfabStreet.fences = ctx.sketchfabFences || 0;
+      st.sketchfabStreet.deadEndSigns = ctx.sketchfabDeadEndSigns || 0;
+      st.sketchfabStreet.cones = ctx.sketchfabCones || 0;
+    }
     st.layers.radarDishes = ctx.radarCount || 0;
     st.layers.aviationBeacons = ctx.beaconCount || 0;
     st.layers.neonSigns = ctx.neonCount || 0;

@@ -2330,8 +2330,11 @@
       glName = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
     } catch (e) {}
     const softwareRenderer = /swiftshader|software|llvmpipe|softpipe|mesa offscreen/i.test(glName);
+    // QA/debug escape hatch: ?detail=high forces the full-detail world even
+    // when the browser falls back to a software WebGL driver.
+    const forceHighDetail = /[?&](?:detail|quality)=(?:high|full|1)\b/i.test(location.search || '');
     Game.softwareRenderer = softwareRenderer;
-    if (softwareRenderer) {
+    if (softwareRenderer && !forceHighDetail) {
       Game.detailQuality = 0.5;
       CC.perfQuality = 0.5;
     }
@@ -2436,6 +2439,12 @@
     if (CC.yieldToBrowser) await CC.yieldToBrowser();
     setLoadingProgress(86, 'batching scenery 86%');
     mark('scene/batching');
+    // Flush queued Sketchfab foliage / street-furniture / building-detail
+    // instances now that every world, environment and detail stage has run.
+    if (CC.ModelAdapter && CC.ModelAdapter.flushInstances) {
+      try { CC.ModelAdapter.flushInstances(scene); }
+      catch (err) { if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err); }
+    }
     CC.StaticBatcher.run(scene);
     if (CC.initShellBeachBillboards) {
       Game.shellBeachBillboards = CC.initShellBeachBillboards(scene, {
