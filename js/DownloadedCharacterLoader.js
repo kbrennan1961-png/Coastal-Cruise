@@ -132,6 +132,9 @@
       const source = new THREE.Group();
       source.add(raw);
       if (asset.kind === 'redneck') source.rotation.x = Math.PI / 2;
+      // The giant cockroach GLB is authored facing -Z; the game's walkers
+      // use +Z as forward, so flip it 180 degrees to scuttle head-first.
+      if (asset.kind === 'creature') source.rotation.y = Math.PI;
       source.updateMatrixWorld(true);
       const bounds = boundsOf(source);
       const scale = 1.9 / bounds.h;
