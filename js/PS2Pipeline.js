@@ -4,9 +4,11 @@
  *
  *   Shift+F2  render mode:  PS2 480p (default) -> PS1 240p -> Native HD
  *   Shift+F3  16-bit RGB565 + 4x4 Bayer dither pass (NearestFilter render target)
- *   Shift+F4  atmosphere:   PS2 Sunset Haze (default) -> Clear Day -> Original Lighting
+ *   Shift+F4  atmosphere:   Dynamic Day/Night (default) -> PS2 Sunset Haze -> Clear Day
  *   (Shift is part of the binding so it works on macOS where bare F-keys are
- *    captured by Mission Control / media keys; bare F-keys still work too.)
+ *    captured by Mission Control / media keys; bare F-keys still work too.
+ *    Dynamic Day/Night leaves the sky, sun, fog and hemisphere light to
+ *    Weather + LightingSystem, so the clock and time-of-day slider always work.)
  *
  *   - renderer.setPixelRatio(1); internal buffer height 480 / 240 / native with
  *     width aspect-matched to the window via renderer.setSize(w, h, false);
@@ -42,9 +44,9 @@
     { id: 'hd', label: 'NATIVE HD', height: 0 }
   ];
   const ATMOS = [
+    { id: 'dynamic', label: 'DYNAMIC DAY/NIGHT' },
     { id: 'sunset', label: 'PS2 SUNSET HAZE' },
-    { id: 'day', label: 'CLEAR DAY' },
-    { id: 'original', label: 'ORIGINAL LIGHTING' }
+    { id: 'day', label: 'CLEAR DAY' }
   ];
 
   // Storm targets shared by both presets (seen through the storm at t = 1).
@@ -179,13 +181,11 @@
       this.acesUniform = { value: 0 };
       this.exposureUniform = { value: 1 };
 
-      // Remember the legacy lighting state so F4 -> ORIGINAL can restore it.
+      // Remember the base lighting state so F4 presets / dynamic mode can
+      // hand the sky and lights back to Weather + LightingSystem cleanly.
       this._origToneMapping = renderer.toneMapping;
       this._origExposure = renderer.toneMappingExposure;
       const g = this.game;
-      this._origSunColor = g && g.sun ? g.sun.color.clone() : null;
-      this._origHemiColor = g && g.hemi ? g.hemi.color.clone() : null;
-      this._origHemiGround = g && g.hemi ? g.hemi.groundColor.clone() : null;
       this._origFillIntensity = g && g.fill ? g.fill.intensity : 0.28;
       this._fogExp2 = scene.fog || null;                 // LightingSystem's FogExp2
       this._fog = new THREE.Fog(0xf29a5e, PRESETS.sunset.fogNear, PRESETS.sunset.fogFar);
@@ -549,7 +549,7 @@
     },
 
     /* ------------------------------------------------------------------ */
-    /* F4: PS2 sunset haze + storm blending / clear day / original         */
+    /* F4: dynamic day/night + PS2 sunset haze / clear day presets         */
     /* ------------------------------------------------------------------ */
 
     cycleAtmosphere() {
@@ -559,6 +559,7 @@
     },
 
     setAtmosphere(id) {
+      if (id === 'original') id = 'dynamic'; // legacy id for manual-lighting mode
       const i = ATMOS.findIndex(function (a) { return a.id === id; });
       if (i < 0) return false;
       this.atmoIndex = i;
@@ -586,20 +587,17 @@
       mats.forEach(function (m) { m.needsUpdate = true; });
     },
 
-    _restoreOriginal(clouds) {
-      if (this._atmoApplied === 'original') return;
-      this._atmoApplied = 'original';
+    _restoreDynamic(clouds) {
+      if (this._atmoApplied === 'dynamic') return;
+      this._atmoApplied = 'dynamic';
       const scene = this.scene, g = CC.Game || this.game;
       if (this._fogExp2 && scene.fog !== this._fogExp2) scene.fog = this._fogExp2;
       this._ensureTone(true);
-      if (g) {
-        if (g.sun && this._origSunColor) g.sun.color.copy(this._origSunColor);
-        if (g.hemi) {
-          if (this._origHemiColor) g.hemi.color.copy(this._origHemiColor);
-          if (this._origHemiGround) g.hemi.groundColor.copy(this._origHemiGround);
-        }
-        if (g.fill) g.fill.intensity = this._origFillIntensity;
-      }
+      // Weather.update() and LightingSystem.update() run earlier in the same
+      // frame and already apply the current time-of-day colours/intensities
+      // to sun, hemisphere, fog and sky. Do not overwrite them with the
+      // startup snapshot here or the clock would freeze at the boot hour.
+      if (g && g.fill) g.fill.intensity = this._origFillIntensity;
       if (clouds && clouds.setPaletteOverride) clouds.setPaletteOverride(null);
       const psx = this._psxWater();
       if (psx && psx.applyStorm) {
@@ -625,8 +623,8 @@
       const clouds = CC.Weather && CC.Weather.cloudSystem ? CC.Weather.cloudSystem : null;
       const atmo = ATMOS[this.atmoIndex].id;
 
-      if (atmo === 'original') {
-        this._restoreOriginal(clouds);
+      if (atmo === 'dynamic') {
+        this._restoreDynamic(clouds);
         return;
       }
       const P = PRESETS[atmo];
