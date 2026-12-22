@@ -132,8 +132,8 @@ def walk_frames(run=False):
         base_knee = 8.0
         knee_amp = 88.0
         foot_amp = 0.20
-        arm_base = -58.0
-        arm_pump = 26.0
+        arm_base = 54.0
+        arm_pump = 22.0
         sway = 2.0
         twist = 3.0
     else:
@@ -144,8 +144,8 @@ def walk_frames(run=False):
         base_knee = 4.0
         knee_amp = 50.0
         foot_amp = 0.24
-        arm_base = -12.0
-        arm_pump = 14.0
+        arm_base = 8.0
+        arm_pump = 16.0
         sway = 2.0
         twist = 2.5
 
@@ -171,10 +171,12 @@ def walk_frames(run=False):
             'calf_r_018': {'rot': (knee_r, 0, 0)},
             'foot_l_016': {'rot': (-left * foot_amp - knee_l * 0.12, 0, 0)},
             'foot_r_019': {'rot': (-right * foot_amp - knee_r * 0.12, 0, 0)},
-            'upper_arm_l_07': {'rot': (-arm_swing * s, 0, sway)},
-            'upper_arm_r_011': {'rot': (arm_swing * s, 0, -sway)},
-            'forearm_l_08': {'rot': (arm_base - max(0.0, s) * arm_pump, 0, 0)},
-            'forearm_r_012': {'rot': (arm_base - max(0.0, -s) * arm_pump, 0, 0)}
+            # +X on the upper arm swings it forward (+Z) and +X on the forearm
+            # bends the elbow forward; arms counter-swing against the legs.
+            'upper_arm_l_07': {'rot': (arm_swing * s, 0, sway)},
+            'upper_arm_r_011': {'rot': (-arm_swing * s, 0, -sway)},
+            'forearm_l_08': {'rot': (arm_base + max(0.0, s) * arm_pump, 0, 0)},
+            'forearm_r_012': {'rot': (arm_base + max(0.0, -s) * arm_pump, 0, 0)}
         }
 
     return cycle(count, pose, 1)

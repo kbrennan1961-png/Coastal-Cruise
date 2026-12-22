@@ -619,7 +619,8 @@
             group: group, tilt: tilt, wheels: wheels, brakeMat: brakeMat,
             headMat: headMat, beams: beams, blob: blob, spec: spec, key: key,
             spin: spin, assetModel: assetName, sirenMats: av.sirenMats,
-            groundOffset: groundOffset
+            groundOffset: groundOffset, factoryKey: key, color: color,
+            variant: variant || null
           };
           applySketchfabVehicleVisual(visual, key, color, variant);
           return visual;
@@ -961,7 +962,8 @@
         });
         mergeStaticCharacter(tilt, exclude);
       }
-      const visual = { group, tilt, wheels, brakeMat, headMat, beams, blob, spec, key, spin, groundOffset };
+      const visual = { group, tilt, wheels, brakeMat, headMat, beams, blob, spec, key, spin, groundOffset,
+        factoryKey: key, color: color, variant: variant || null };
       applySketchfabVehicleVisual(visual, key, color, variant);
       return visual;
     }
@@ -1023,6 +1025,63 @@
      * @param {boolean} v - Whether the vehicle should be visible.
      */
     setVisible(v) { this.group.visible = v; }
+
+    /**
+     * Rebuilds the body visual with another factory spec (used when the player
+     * steals a roadside car: the stolen color/model should carry over to the
+     * drivable vehicle). Passing null restores this key's default visual.
+     * @param {Object|null} appearance - { key, color, variant }
+     */
+    applyStolenAppearance(appearance) {
+      const wantKey = (appearance && appearance.key) || this.key;
+      const wantColor = appearance && appearance.color != null ? appearance.color : undefined;
+      const wantVariant = appearance && appearance.variant ? appearance.variant : undefined;
+      const sig = wantKey + '|' + (wantColor == null ? '' : (Number(wantColor) >>> 0)) + '|' + (wantVariant || '');
+      if (!appearance && this._appearanceSig == null) return;
+      if (this._appearanceSig === sig) return;
+      let nextVisual;
+      try {
+        nextVisual = appearance
+          ? Factory.build(wantKey, wantColor, wantVariant)
+          : Factory.build(this.key);
+      } catch (err) {
+        return;
+      }
+      if (!nextVisual || !nextVisual.group) return;
+      const oldGroup = this.group;
+      const oldVisual = this.visual;
+      const parent = oldGroup && oldGroup.parent;
+      if (oldGroup) {
+        nextVisual.group.visible = oldGroup.visible;
+        nextVisual.group.position.copy(oldGroup.position);
+        nextVisual.group.rotation.copy(oldGroup.rotation);
+      }
+      if (this.damageFx && this.damageFx.group) {
+        if (this.damageFx.group.parent) this.damageFx.group.parent.remove(this.damageFx.group);
+        nextVisual.group.add(this.damageFx.group);
+      }
+      if (oldVisual && oldVisual.modelAdapter) {
+        try { oldVisual.modelAdapter.detach(false); } catch (e) {}
+        oldVisual.modelAdapter = null;
+      }
+      if (CC.EnvironmentManager && CC.EnvironmentManager.detachVehicleFx) {
+        CC.EnvironmentManager.detachVehicleFx(oldGroup);
+      }
+      if (parent) {
+        parent.remove(oldGroup);
+        parent.add(nextVisual.group);
+      } else if (CC.Game && CC.Game.scene) {
+        CC.Game.scene.add(nextVisual.group);
+      }
+      this.visual = nextVisual;
+      this.assetModel = nextVisual.assetModel || null;
+      this.groundOffset = nextVisual.groundOffset || 0;
+      this.group = nextVisual.group;
+      this.tilt = nextVisual.tilt;
+      this.wheels = nextVisual.wheels;
+      this.brakeMat = nextVisual.brakeMat;
+      this._appearanceSig = appearance ? sig : null;
+    }
 
     /**
      * Resets all damage-related state to clean values.

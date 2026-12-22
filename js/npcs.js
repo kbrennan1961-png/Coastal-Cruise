@@ -516,6 +516,7 @@
       this.dir = dir;
       this.kind = kind;
       this.visual = CC.VehicleFactory.build(kind, U.pick(rng, trafficColors));
+      this.color = this.visual.color;
       this.group = this.visual.group;
       this.groundOffset = this.visual.groundOffset || 0;
       scene.add(this.group);
@@ -966,19 +967,25 @@
       this.exhaustTimer = Math.random() * 0.25;
       this.heavySmoker = false;
 
-      const blue = mat(0x204c86);
-      [-1.05, 1.05].forEach(function (x) {
-        this.group.add(box(0.1, 0.46, 3.2, blue, x, 1.0, 0));
-      }, this);
-      this.group.add(box(1.85, 0.16, 0.5, mat(0x252c31), 0, 2.05, -0.2));
+      // The GLB police cruiser already carries its own blue livery and roof
+      // light bar. Only the procedural fallback needs the added panels/lights;
+      // attaching them over a swapped model leaves a floating black bar.
+      const extraLivery = !(this.visual && this.visual.modelAdapter && this.visual.modelAdapter.attached);
       this.redMat = new THREE.MeshStandardMaterial({
         color: 0xd84035, emissive: 0xff2a14, emissiveIntensity: 0.05, flatShading: true
       });
       this.blueMat = new THREE.MeshStandardMaterial({
         color: 0x3d8fe0, emissive: 0x2a7ee8, emissiveIntensity: 0.05, flatShading: true
       });
-      this.group.add(box(0.8, 0.25, 0.48, this.redMat, -0.46, 2.24, -0.2));
-      this.group.add(box(0.8, 0.25, 0.48, this.blueMat, 0.46, 2.24, -0.2));
+      if (extraLivery) {
+        const blue = mat(0x204c86);
+        [-1.05, 1.05].forEach(function (x) {
+          this.group.add(box(0.1, 0.46, 3.2, blue, x, 1.0, 0));
+        }, this);
+        this.group.add(box(1.85, 0.16, 0.5, mat(0x252c31), 0, 2.05, -0.2));
+        this.group.add(box(0.8, 0.25, 0.48, this.redMat, -0.46, 2.24, -0.2));
+        this.group.add(box(0.8, 0.25, 0.48, this.blueMat, 0.46, 2.24, -0.2));
+      }
       this.setRoadPose();
     }
 
@@ -4908,9 +4915,14 @@
       source._stealType = type;
       this.stolenCar = source;
       this.reportCrimeDelayed(target.crime || 'Car theft', 60);
+      const sourceVisual = source.visual;
+      const appearance = (sourceVisual && sourceVisual.factoryKey)
+        ? { key: sourceVisual.factoryKey, color: sourceVisual.color, variant: sourceVisual.variant || null }
+        : null;
       return {
         source: source, type: type, key: key, kind: key,
-        label: target.label || CC.vehicleSpecs[key].label, pose: pose
+        label: target.label || CC.vehicleSpecs[key].label, pose: pose,
+        appearance: appearance
       };
     },
 

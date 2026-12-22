@@ -1423,7 +1423,7 @@
             // Aircraft keep their exact spawn so the right parked craft is
             // hidden and its altitude is applied when the player boards it.
             if (target.type === 'aircraft') selectVehicle(stolen.key, stolen.pose, target.source);
-            else selectVehicle(stolen.key, stolen.pose);
+            else selectVehicle(stolen.key, stolen.pose, null, stolen.appearance);
             return;
           }
         }
@@ -1435,7 +1435,7 @@
           Game.activeStolenCar = car;
           selectVehicle(car.kind, {
             x: car.pose.x, z: car.pose.z, h: car.pose.h, s: 0
-          });
+          }, null, car.appearance);
           return;
         }
       }
@@ -2045,7 +2045,7 @@
     });
   }
 
-  function selectVehicle(key, poseOverride, aircraftSpawn) {
+  function selectVehicle(key, poseOverride, aircraftSpawn, appearance) {
     if (CC.InteriorSystem && CC.InteriorSystem.current) {
       toast('Leave the venue first', 1.8);
       return false;
@@ -2130,6 +2130,13 @@
         key !== Game.activeKey && CC.NPCSystem && CC.NPCSystem.releaseStolenCar) {
       CC.NPCSystem.releaseStolenCar({ x: old.pos.x, z: old.pos.z, h: old.heading });
       Game.activeStolenCar = null;
+      if (old && typeof old.applyStolenAppearance === 'function') old.applyStolenAppearance(null);
+    }
+    // Match the vehicle the player just stole instead of using the menu
+    // vehicle's stock model/color; restore stock appearance otherwise.
+    if (next && typeof next.applyStolenAppearance === 'function') {
+      if (appearance) next.applyStolenAppearance(appearance);
+      else next.applyStolenAppearance(null);
     }
     // Switching to FPV replaces the active body with the quad. The launch
     // vehicle/pedestrian is hidden while the drone is equipped so the airframe
@@ -3752,8 +3759,8 @@
     cemetery: 'Cemetery',
     hospital: 'Coastal General', boatyard: 'Harbor Boatyard', dogpark: 'Dog Park',
     powerStation: 'Power Station', satellite: 'Satellite Link',
-    airDefense: 'Air Defense', walmart: 'Walmart', nuclear: 'Nuclear Plant',
-    walkingStream: 'Walking Stream', beaconSeafood: 'Beacon Seafood',
+    airDefense: 'Air Defense', walmart: 'Wallmart', nuclear: 'Nuclear Plant',
+    walkingStream: 'Walking Stream', beaconSeafood: 'Beakon Seafood',
     port: 'River Container Port',
     motel: 'No Tell Motel', park: 'Park', farm: 'Farm', boardwalk: 'Boardwalk',
     amusement: 'Harbor Amusement Park', pier: 'Fishing Pier',

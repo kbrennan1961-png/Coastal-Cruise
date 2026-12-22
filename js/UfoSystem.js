@@ -685,7 +685,7 @@
         }
       };
       add('Boatyard', zones.boatyard);
-      add('Beacon Seafood', zones.beaconSeafood);
+      add('Beakon Seafood', zones.beaconSeafood);
       add('Power station', zones.powerStation);
       if (CC.Details && CC.Details.marina) {
         add('Marina', CC.Details.marina);

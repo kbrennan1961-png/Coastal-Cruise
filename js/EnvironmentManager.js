@@ -715,6 +715,24 @@
       return proxy;
     },
 
+    // Release shadow/headlight proxies owned by a vehicle group that is being
+    // swapped out (e.g. when a stolen car's visual is rebuilt to match).
+    detachVehicleFx(parent) {
+      if (!parent) return;
+      for (let i = blobs.length - 1; i >= 0; i--) {
+        if (blobs[i].parent === parent) blobs.splice(i, 1);
+      }
+      for (let i = headlightBeams.length - 1; i >= 0; i--) {
+        let node = headlightBeams[i];
+        let owned = false;
+        while (node) {
+          if (node === parent) { owned = true; break; }
+          node = node.parent;
+        }
+        if (owned) headlightBeams.splice(i, 1);
+      }
+    },
+
     updateVehicleLights(visual, braking, night) {
       if (!visual) return;
       const n = U.clamp(night == null ? nightAmount : night, 0, 1);

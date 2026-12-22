@@ -5569,18 +5569,23 @@
   }
 
   function policePatrolCar(x, z, yaw) {
-    const car = CC.VehicleFactory.build('car', 0xf2f3ee);
+    const car = CC.VehicleFactory.build('car', 0xf3f4f0, 'police');
+    const extraLivery = !(car.modelAdapter && car.modelAdapter.attached);
     const blue = getMat('policeBlue', 0x244f8c);
     const dark = getMat('policeDark', 0x222a32);
     const red = getMat('policeRed', 0xd93c34, { emissive: 0x8a1712 });
     const lightBlue = getMat('policeLightBlue', 0x3e8fe0, { emissive: 0x1b5ea8 });
-    // Door stripe and roof light bar make the parked cars read as patrol units.
-    [-1.1, 1.1].forEach(function (sx) {
-      car.group.add(box(0.09, 0.55, 3.4, blue, sx, 1.05, 0));
-    });
-    car.group.add(box(1.9, 0.18, 0.55, dark, 0, 2.05, -0.2));
-    car.group.add(box(0.82, 0.24, 0.5, red, -0.48, 2.22, -0.2));
-    car.group.add(box(0.82, 0.24, 0.5, lightBlue, 0.48, 2.22, -0.2));
+    // Door stripe and roof light bar make the fallback procedural car read as
+    // a patrol unit. The GLB police model already carries its own livery and
+    // roof light bar, so those boxes would float above it.
+    if (extraLivery) {
+      [-1.1, 1.1].forEach(function (sx) {
+        car.group.add(box(0.09, 0.55, 3.4, blue, sx, 1.05, 0));
+      });
+      car.group.add(box(1.9, 0.18, 0.55, dark, 0, 2.05, -0.2));
+      car.group.add(box(0.82, 0.24, 0.5, red, -0.48, 2.22, -0.2));
+      car.group.add(box(0.82, 0.24, 0.5, lightBlue, 0.48, 2.22, -0.2));
+    }
     car.group.position.set(x, 0.13, z);
     car.group.rotation.y = yaw;
     return registerStaticCar(car.group);
@@ -6069,7 +6074,7 @@
       g.stroke();
     }
     g.fillStyle = '#ffffff'; g.textAlign = 'left'; g.textBaseline = 'middle';
-    fitText(g, 'Walmart', 138, 84, 350, 78);
+    fitText(g, 'Wallmart', 138, 84, 350, 78);
     const tex = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
     shopTexCache[key] = tex;
@@ -6531,9 +6536,9 @@
       g2.fillStyle = '#4a3a26'; g2.fillRect(0, 0, w, h);
       g2.strokeStyle = '#2a1f14'; g2.lineWidth = 6; g2.strokeRect(3, 3, w - 6, h - 6);
       g2.fillStyle = '#f4d38a';
-      g2.font = 'bold 30px "Courier New", monospace';
+      g2.font = 'bold 27px "Courier New", monospace';
       g2.textAlign = 'center'; g2.textBaseline = 'middle';
-      g2.fillText('BEACON SEAFOOD', w / 2, h / 2 + 2);
+      g2.fillText('BEAKON SEAFOOD', w / 2, h / 2 + 2);
       const r = beaconRand(41);
       for (let i = 0; i < 40; i++) {
         g2.fillStyle = 'rgba(74,58,38,0.8)';

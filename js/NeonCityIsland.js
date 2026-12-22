@@ -54,7 +54,7 @@
     { dx: -47.03, dz: -38.72, w: 34, d: 26, h: 28 },  // northwest
     { dx: 30, dz: -50, w: 34, d: 26, h: 28 }          // northeast
   ];
-  var DATA_CENTER_NAMES = ['Google', 'Oracle', 'Microsoft', 'Truth Social'];
+  var DATA_CENTER_NAMES = ['Goggle', 'Orakle', 'Microsalt', 'Lies Social'];
   var DC_WINDOW_MATS = [];
   var DC_FLAGS = [];
   var DC_SEARCHLIGHTS = [];
@@ -795,8 +795,8 @@
     g.strokeStyle = '#2ce8ff'; g.lineWidth = 10; g.strokeRect(10, 10, 1004, 236);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     var key = (name || '').toLowerCase();
-    if (key === 'google') {
-      var letters = [['G', '#4285F4'], ['o', '#EA4335'], ['o', '#FBBC05'],
+    if (key === 'goggle') {
+      var letters = [['G', '#4285F4'], ['o', '#EA4335'], ['g', '#FBBC05'],
         ['g', '#4285F4'], ['l', '#34A853'], ['e', '#EA4335']];
       g.font = '700 120px Arial, sans-serif';
       g.textAlign = 'left';
@@ -808,7 +808,7 @@
         g.fillText(l[0], lx, 116);
         lx += widths[i];
       });
-    } else if (key === 'microsoft') {
+    } else if (key === 'microsalt') {
       var sx = 250, sy = 64, sq = 50, gap = 8;
       [['#F25022', 0, 0], ['#7FBA00', 1, 0], ['#00A4EF', 0, 1], ['#FFB900', 1, 1]].forEach(function (q) {
         g.fillStyle = q[0];
@@ -817,19 +817,19 @@
       g.fillStyle = '#d7dde3';
       g.font = '600 80px "Segoe UI", Arial, sans-serif';
       g.textAlign = 'left';
-      g.fillText('Microsoft', sx + 2 * sq + gap + 24, sy + 56);
-    } else if (key === 'oracle') {
+      g.fillText('Microsalt', sx + 2 * sq + gap + 24, sy + 56);
+    } else if (key === 'orakle') {
       g.fillStyle = '#C74634';
       g.font = '700 132px Arial, sans-serif';
-      g.fillText('ORACLE', 512, 112);
+      g.fillText('ORAKLE', 512, 112);
     } else {
-      // Truth Social: bold T mark plus wordmark.
+      // Lies Social: bold L mark plus wordmark.
       g.fillStyle = '#ffffff';
       g.font = '700 140px Georgia, serif';
-      g.fillText('T', 210, 112);
+      g.fillText('L', 210, 112);
       g.font = '700 72px Georgia, serif';
       g.textAlign = 'left';
-      g.fillText('TRUTH SOCIAL', 300, 96);
+      g.fillText('LIES SOCIAL', 300, 96);
       g.textAlign = 'center';
     }
     g.fillStyle = '#9aa4b2';
@@ -3012,14 +3012,14 @@
         new THREE.MeshBasicMaterial({ map: companySignTexture(DATA_CENTER_NAMES[idx] || 'DATA CENTER') }));
       sign.position.set(x, y + h - 5, z + dp / 2 + 0.32);
       scene.add(sign);
-      if (DATA_CENTER_NAMES[idx] === 'Truth Social') {
+      if (DATA_CENTER_NAMES[idx] === 'Lies Social') {
         // Ayatollah banner with Arabic writing, right below the company sign.
         var banner = new THREE.Mesh(new THREE.PlaneGeometry(10, 15),
           new THREE.MeshBasicMaterial({ map: makeAyatollahBannerTexture() }));
         banner.position.set(x, y + h - 5 - 3 - 7.5, z + dp / 2 + 0.32);
         scene.add(banner);
       }
-      if (DATA_CENTER_NAMES[idx] === 'Oracle') {
+      if (DATA_CENTER_NAMES[idx] === 'Orakle') {
         // Neon UNIT 8200 signs with a Star of David on the other three sides.
         var u8200Mat = new THREE.MeshBasicMaterial({ map: makeUnit8200Texture() });
         [

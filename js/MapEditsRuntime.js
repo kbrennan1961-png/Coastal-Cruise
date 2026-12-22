@@ -37,6 +37,64 @@
     });
   }
 
+  // A map-editor road can be saved as two road objects meeting end-to-end at
+  // a point inside what is really one continuous curve. When the joint is
+  // collinear the split creates a tiny terminal segment; the render fillet
+  // then gets squeezed below the road half-width and the shoulder stripe folds
+  // back on itself. Join such pieces (dropping the redundant joint vertex) so
+  // the ribbon and painted lines follow one smooth contour.
+  function mergeContinuingRoads(roads) {
+    if (!Array.isArray(roads)) return roads;
+    function sameRoadFlags(a, b) {
+      const keys = new Set(Object.keys(a).concat(Object.keys(b)));
+      for (const k of keys) {
+        if (k === 'name' || k === 'points') continue;
+        if (k === 'width') {
+          if (Math.abs((Number(a[k]) || 0) - (Number(b[k]) || 0)) > 0.5) return false;
+          continue;
+        }
+        if (a[k] !== b[k]) return false;
+      }
+      return true;
+    }
+    let changed = true;
+    while (changed) {
+      changed = false;
+      outer: for (let i = 0; i < roads.length; i++) {
+        const a = roads[i];
+        if (!a || a.closed || !Array.isArray(a.points) || a.points.length < 2) continue;
+        for (let j = 0; j < roads.length; j++) {
+          if (i === j) continue;
+          const b = roads[j];
+          if (!b || b.closed || !Array.isArray(b.points) || b.points.length < 2) continue;
+          if (!sameRoadFlags(a, b)) continue;
+          const ae = a.points[a.points.length - 1];
+          const bs = b.points[0];
+          if (Math.hypot(ae[0] - bs[0], ae[1] - bs[1]) > 2.5) continue;
+          const ap = a.points[a.points.length - 2];
+          const bn = b.points[1];
+          let d1x = ae[0] - ap[0], d1z = ae[1] - ap[1];
+          let d2x = bn[0] - bs[0], d2z = bn[1] - bs[1];
+          const l1 = Math.hypot(d1x, d1z), l2 = Math.hypot(d2x, d2z);
+          if (l1 < 1e-4 || l2 < 1e-4) continue;
+          d1x /= l1; d1z /= l1; d2x /= l2; d2z /= l2;
+          if (d1x * d2x + d1z * d2z < 0.99) continue;
+          // The shared vertex must lie almost on the straight chord between
+          // its neighbours; that makes dropping it a negligible change.
+          const chx = bn[0] - ap[0], chz = bn[1] - ap[1];
+          const chLen = Math.hypot(chx, chz) || 1;
+          const off = Math.abs((ae[0] - ap[0]) * chz - (ae[1] - ap[1]) * chx) / chLen;
+          if (off > 1.0) continue;
+          a.points = a.points.slice(0, -1).concat(b.points.slice(1));
+          roads.splice(j, 1);
+          changed = true;
+          break outer;
+        }
+      }
+    }
+    return roads;
+  }
+
   function cloneAsset(a) {
     return Object.assign({}, a);
   }
@@ -91,7 +149,7 @@
   CC.applyMapEdits = function (IM) {
     const edits = CC.mapEdits;
     if (!edits || !edits.active) return false;
-    if (Array.isArray(edits.roads)) IM.roads = edits.roads.map(cloneRoad);
+    if (Array.isArray(edits.roads)) IM.roads = mergeContinuingRoads(edits.roads.map(cloneRoad));
     if (Array.isArray(edits.buildings)) IM.buildings = edits.buildings.map(cloneAsset);
     if (Array.isArray(edits.landmarks)) IM.landmarks = edits.landmarks.map(cloneAsset);
     if (Array.isArray(edits.challenges)) {
