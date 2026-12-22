@@ -52,6 +52,7 @@
     walmart: false,
     walmartStalls: 0,
     walmartPoles: 0,
+    walmartSecurityCameras: 0,
     walmartLights: [],
     nuclearPlant: false,
     riverPylons: 0,
@@ -6091,12 +6092,32 @@
     return sign;
   }
 
+  // High-mounted parking section markers ("A1".."A5", "B1".."B5") shown on
+  // the tall lot light posts so shoppers can find their row and zone.
+  function walmartLotSignTexture(code) {
+    const key = 'walmart-lot-' + code;
+    if (shopTexCache[key]) return shopTexCache[key];
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 192;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0757a6'; g.fillRect(0, 0, 256, 192);
+    g.strokeStyle = '#ffd414'; g.lineWidth = 12; g.strokeRect(8, 8, 240, 176);
+    g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '900 112px Arial, sans-serif';
+    g.fillText(String(code), 128, 86);
+    g.fillStyle = '#ffd414'; g.font = '700 24px Arial, sans-serif';
+    g.fillText('PARKING', 128, 160);
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    shopTexCache[key] = tex;
+    return tex;
+  }
+
   function buildWalmart() {
     const site = serviceSite('walmart');
     if (!site) return;
     const g = site.g, q = site.q;
     servicePad(g, q.w - 4, q.h - 4, 0x7c8386, 0.06);
-    serviceFence(g, q.w - 3, q.h - 3, 12);
 
     const blue = getMat('walmartBlue', 0x0b5ca8);
     const white = getMat('walmartWhite', 0xf5f8fb);
@@ -6104,6 +6125,11 @@
     const glass = getMat('walmartGlass', 0x9fc4d4, { emissive: 0x183440 });
     const yellow = getMat('walmartYellow', 0xffd414, { emissive: 0x6b4d00 });
     const poleMat = getMat('walmartPole', 0x555d63);
+    const camBodyMat = getMat('walmartCamBody', 0x272d33);
+    const camTrimMat = getMat('walmartCamTrim', 0xd9dee2);
+    const camLensMat = getMat('walmartCamLens', 0x0a1014);
+    const camLedMat = new THREE.MeshBasicMaterial({ color: 0xff3322 });
+    const lotSignBackMat = getMat('walmartLotSignBack', 0x172330);
 
     // Store shell: blue walls, white parapet/pilasters and a broad glass front.
     const bw = 74, bd = 30, bz = -27, bh = 11.5;
@@ -6156,27 +6182,92 @@
       Details.parkedVehicles++;
     });
 
-    // Lot lighting uses the shared lamp materials so it brightens at night.
+    Details.walmartSecurityCameras = 0;
+    function addSecurityCamera(parent, x, y, z, tx, ty, tz) {
+      const cam = new THREE.Group();
+      cam.name = 'Wallmart security camera';
+      cam.add(box(0.52, 0.3, 0.84, camTrimMat, 0, 0, 0));
+      cam.add(box(0.6, 0.1, 0.94, camBodyMat, 0, 0.18, 0.02));
+      cam.add(box(0.42, 0.2, 0.08, camBodyMat, 0, -0.02, 0.44));
+      const lens = cylinder(0.1, 0.1, 0.14, 8, camLensMat, 0, -0.02, 0.5);
+      lens.rotation.x = Math.PI / 2;
+      cam.add(lens);
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.04, 5, 4), camLedMat);
+      led.position.set(0.16, 0.09, 0.44);
+      cam.add(led);
+      // Bracket arm reaching back toward the pole/wall.
+      cam.add(box(0.14, 0.14, 0.48, camBodyMat, 0, 0.24, -0.36));
+      cam.add(box(0.24, 0.3, 0.09, camBodyMat, 0, 0.27, -0.57));
+      cam.position.set(x, y, z);
+      const dx = tx - x, dy = ty - y, dz = tz - z;
+      const len = Math.hypot(dx, dy, dz) || 1;
+      cam.rotation.order = 'YXZ';
+      cam.rotation.y = Math.atan2(dx, dz);
+      cam.rotation.x = -Math.asin(U.clamp(dy / len, -1, 1));
+      parent.add(cam);
+      Details.walmartSecurityCameras++;
+      return cam;
+    }
+    function addPostSign(lamp, codeNegZ, codePosZ, y) {
+      lamp.add(box(2.16, 1.6, 0.16, lotSignBackMat, 0, y, 0));
+      function face(code, z, rotY) {
+        const mat = new THREE.MeshBasicMaterial({ map: walmartLotSignTexture(code) });
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.45), mat);
+        board.position.set(0, y, z);
+        board.rotation.y = rotY;
+        lamp.add(board);
+      }
+      face(codeNegZ, -0.09, Math.PI);
+      face(codePosZ, 0.09, 0);
+    }
+
+    // Tall lot light posts with roof-level-ish heads, parking-zone signs and
+    // downward-facing security cameras. Shared lamp materials brighten at night.
     Details.walmartLights.length = 0;
-    function addLotLamp(x, z) {
+    function addLotLamp(x, z, codeNegZ, codePosZ) {
       const lamp = new THREE.Group();
-      lamp.add(cylinder(0.14, 0.2, 8, 8, poleMat, 0, 4, 0));
-      lamp.add(box(2.2, 0.22, 0.7, white, 0, 8.05, 0));
-      const bulb = box(1.8, 0.16, 0.5, lampMat, 0, 7.9, 0);
-      lamp.add(bulb);
+      lamp.name = 'Wallmart light post ' + codeNegZ;
+      lamp.add(cylinder(0.16, 0.25, 11.5, 8, poleMat, 0, 5.75, 0));
+      lamp.add(box(0.62, 0.5, 0.62, poleMat, 0, 0.25, 0));
+      lamp.add(box(3.0, 0.16, 0.16, poleMat, 0, 11.4, 0));
+      lamp.add(box(2.9, 0.22, 0.86, white, 0, 11.52, 0));
+      lamp.add(box(2.5, 0.14, 0.64, lampMat, 0, 11.34, 0));
       const glow = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 6), lampGlowMat);
-      glow.position.set(0, 7.7, 0);
-      glow.scale.set(1.5, 0.5, 0.6);
+      glow.position.set(0, 11.15, 0);
+      glow.scale.set(1.6, 0.5, 0.66);
       lamp.add(glow);
-      const light = new THREE.PointLight(0xffe7b5, 0.08, 38, 2);
-      light.position.set(0, 7.7, 0);
+      const light = new THREE.PointLight(0xffe7b5, 0.08, 56, 2);
+      light.position.set(0, 11.15, 0);
       lamp.add(light);
       Details.walmartLights.push(light);
+      addPostSign(lamp, codeNegZ, codePosZ, 8.45);
+      // Cameras look down over the front (A) and rear (B) parking rows.
+      addSecurityCamera(lamp, 0, 6.8, -0.46, 0.35, 0.55, -7.6);
+      addSecurityCamera(lamp, 0, 6.8, 0.46, -0.35, 0.55, 7.6);
       lamp.position.set(x, 0, z);
       g.add(lamp);
     }
-    [-36, -18, 0, 18, 36].forEach(function (x) { addLotLamp(x, 14); });
-    [-36, 36].forEach(function (x) { addLotLamp(x, 43); });
+    [
+      { x: -36, z: 14, neg: 'A1', pos: 'B1' },
+      { x: -18, z: 14, neg: 'A2', pos: 'B2' },
+      { x: 0, z: 14, neg: 'A3', pos: 'B3' },
+      { x: 18, z: 14, neg: 'A4', pos: 'B4' },
+      { x: 36, z: 14, neg: 'A5', pos: 'B5' },
+      // Rear posts sit slightly inboard so their B1/B5 boards clear the tall
+      // roadside Wallmart pylon at the rear-left corner.
+      { x: -28, z: 43, neg: 'B1', pos: 'B1' },
+      { x: 28, z: 43, neg: 'B5', pos: 'B5' }
+    ].forEach(function (spot) { addLotLamp(spot.x, spot.z, spot.neg, spot.pos); });
+
+    // Security cameras on all four store corners at roof level, angled down.
+    const roofCamY = bh - 0.35;
+    const camX = bw * 0.5 + 0.5;
+    const camFrontZ = bz + bd * 0.5 + 0.45;
+    const camRearZ = bz - bd * 0.5 - 0.45;
+    addSecurityCamera(g, -camX, roofCamY, camFrontZ, -30, 0.5, -1.5);
+    addSecurityCamera(g, camX, roofCamY, camFrontZ, 30, 0.5, -1.5);
+    addSecurityCamera(g, -camX, roofCamY, camRearZ, -33, 0.5, -47);
+    addSecurityCamera(g, camX, roofCamY, camRearZ, 33, 0.5, -47);
 
     // Double-sided roadside pylon beside the entrance gap.
     beamBetween(g, -39, 0, 44, -39, 11, 44, 0.28, poleMat);
