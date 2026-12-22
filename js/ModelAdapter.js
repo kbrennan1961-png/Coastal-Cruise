@@ -401,11 +401,27 @@
     template.bulbMaterial = mat;
   }
 
+  // Billboards authored as crossed cards have one normal per card, so the
+  // same sun/hemisphere light paints the panels at different brightnesses.
+  // Point every foliage-card normal up instead; the painted PSX texture then
+  // shades uniformly from any camera angle and matches the terrain palette.
+  function flattenFoliageNormals(scene) {
+    scene.traverse(function (node) {
+      if (!node.isMesh || !node.geometry || !node.geometry.attributes) return;
+      const nor = node.geometry.attributes.normal;
+      if (!nor) return;
+      for (let i = 0; i < nor.count; i++) nor.setXYZ(i, 0, 1, 0);
+      nor.needsUpdate = true;
+      node.geometry.computeBoundingSphere();
+    });
+  }
+
   function prepareTemplate(entry, gltf) {
     const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
     if (!scene) throw new Error('ModelAdapter: glTF has no scene (' + entry.path + ')');
     scene.updateMatrixWorld(true);
     patchTemplateMaterials(scene);
+    if (entry.foliageCard) flattenFoliageNormals(scene);
     if (entry.type === 'prop') simplifyPropMaterials(scene);
     let animations = gltf.animations || [];
     if (entry.rig) {
@@ -516,10 +532,11 @@
       return list.filter(function (entry) { return entry.id === options.modelId || entry.path === options.modelId; });
     }
     if (type === 'car') {
-      // Never replace vehicles that have no suitable Sketchfab counterpart
-      // (police livery, planes, boats, bikes, ATVs, carts, bus, etc.).
-      if (options.variant === 'police') return [];
-      const kind = String(options.kind || options.key || 'car');
+      // Vehicle kinds map onto manifest vehicleKinds. Police livery requests
+      // match entries tagged 'police'; kinds with no low-poly counterpart keep
+      // their existing embedded/procedural visual.
+      const kind = String(options.variant === 'police'
+        ? 'police' : (options.kind || options.key || 'car'));
       const matching = list.filter(function (entry) {
         return !Array.isArray(entry.vehicleKinds) || entry.vehicleKinds.indexOf(kind) >= 0;
       });

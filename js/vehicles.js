@@ -501,19 +501,25 @@
   }
 
   /**
-   * Optional Sketchfab low-poly visual swap for generic cars/trucks and the
-   * player golf cart / motorcycle. Physics, wheelbase, collision radius,
-   * spawning and wheel spin loops stay untouched; on any load/build failure the
-   * original visual remains visible.
+   * Optional GLB low-poly visual swap for cars/trucks, selectable land
+   * variants (coupe/taxi/offroad/compact), police cruisers and the player golf
+   * cart / motorcycle. Physics, wheelbase, collision radius, spawning and
+   * wheel spin loops stay untouched; on any load/build failure the original
+   * visual remains visible.
    */
+  const MODEL_SWAP_VEHICLE_KEYS = {
+    car: true, truck: true, coupe: true, muscleCar: true, taxi: true,
+    limo: true, bus: true, offroad: true, compact: true,
+    cart: true, motorcycle: true
+  };
   function applySketchfabVehicleVisual(visual, key, color, variant) {
     if (!CC.ModelAdapter || typeof CC.ModelAdapter.attachNormalizedModel !== 'function') return false;
-    if (variant === 'police') return false; // no suitable Sketchfab police-livery replacement
-    if (key !== 'car' && key !== 'truck' && key !== 'cart' && key !== 'motorcycle') return false;
+    if (!MODEL_SWAP_VEHICLE_KEYS[key]) return false;
+    const kind = variant === 'police' ? 'police' : key;
     try {
       const handle = CC.ModelAdapter.attachNormalizedModel(visual.tilt, 'car', {
         key: key,
-        kind: key,
+        kind: kind,
         color: color,
         variant: variant || null,
         spec: visual.spec,

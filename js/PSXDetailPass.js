@@ -1393,6 +1393,7 @@
       'lifeRingCabinet', 'riprapBoulder', 'driftwoodLog', 'foamBelt'
     ].forEach(function (k) { ctx.lists[k] = []; });
     ctx.occupancy = state.occupancy = new Occupancy();
+    ctx.streetTrashSpots = [];
     ctx.decalBuckets = [new TexBuilder(true), new TexBuilder(true), new TexBuilder(true), new TexBuilder(true)];
     ctx.wireBuckets = [new GeoBuilder(), new GeoBuilder()];
     ctx.builders = {
@@ -1487,6 +1488,15 @@
         }
         if (!clearForProp(pt.x, pt.z, rad, { roadPad: 0.1, minClearance: 0.12, waterMargin: 1.9 })) continue;
         const sc = 0.94 + rand() * 0.14;
+        if (type === 'trashCan') {
+          // Remember bin positions so the later street-litter pass can drop
+          // PSX Street Pack rubbish beside some of them (visual only).
+          ctx.streetTrashSpots.push({
+            x: pt.x, y: groundHeightAt(pt.x, pt.z), z: pt.z, yaw: yaw,
+            outX: p.dz * side, outZ: -p.dx * side,
+            tanX: p.dx, tanZ: p.dz
+          });
+        }
         if (type === 'hydrant' && queueSketchfab(ctx, 'hydrant', pt.x, groundHeightAt(pt.x, pt.z), pt.z, yaw, sc)) {
           ctx.occupancy.add(pt.x, pt.z, rad);
           ctx.propCount++;
@@ -1504,6 +1514,46 @@
           ctx.lists.sandwichFace.push({ x: pt.x, y: groundHeightAt(pt.x, pt.z), z: pt.z, ry: yaw, sx: sc, sy: 1, sz: 1 });
         }
       }
+    }
+  }
+
+  // Scatter a few PSX Street Pack litter props (cup/box/bag/can) beside some
+  // terrain street bins. Visual-only, with its own deterministic RNG so the
+  // existing road-dressing layout and collision occupancy stay identical.
+  function placeStreetRubbish(ctx) {
+    const spots = ctx.streetTrashSpots || [];
+    if (!spots.length || !CC.ModelAdapter ||
+        typeof CC.ModelAdapter.canInstance !== 'function' ||
+        typeof CC.ModelAdapter.queueInstance !== 'function') return;
+    const ids = ['psx_rubbish_a', 'psx_rubbish_b', 'psx_rubbish_c',
+      'psx_rubbish_d', 'psx_rubbish_e', 'psx_rubbish_f'].filter(function (id) {
+      return CC.ModelAdapter.canInstance(id);
+    });
+    if (!ids.length) return;
+    const rrand = mulberry(0x52554242);
+    let placed = 0;
+    for (let i = 0; i < spots.length; i++) {
+      const s = spots[i];
+      if (rrand() > 0.46) continue;
+      const sign = rrand() < 0.5 ? -1 : 1;
+      const along = 0.9 + rrand() * 0.35;
+      const out = 0.16 + rrand() * 0.42;
+      const x = s.x + s.tanX * along * sign + s.outX * out;
+      const z = s.z + s.tanZ * along * sign + s.outZ * out;
+      if (!clearForProp(x, z, 0.16, { roadPad: 0.02, minClearance: 0.04, waterMargin: 1.5 })) continue;
+      const id = ids[Math.floor(rrand() * ids.length) % ids.length];
+      const sc = 0.9 + rrand() * 0.28;
+      if (CC.ModelAdapter.queueInstance(id, {
+        x: x, y: groundHeightAt(x, z), z: z,
+        rotation: rrand() * Math.PI * 2, scale: sc
+      })) {
+        placed++;
+      }
+    }
+    if (placed) {
+      ctx.sketchfabCounts = ctx.sketchfabCounts || {};
+      ctx.sketchfabCounts.rubbish = (ctx.sketchfabCounts.rubbish || 0) + placed;
+      ctx.propCount += placed;
     }
   }
 
@@ -1713,7 +1763,13 @@
       ctx.occupancy.add(pt.x, pt.z, 1.5);
       ctx.propCount++;
       const c = Math.cos(yaw), sn = Math.sin(yaw);
-      const locals = [[-1.1, 7.45, 0], [0, 7.45, 0], [1.1, 7.45, 0], [-0.8, 6.72, 0], [0.8, 6.72, 0]];
+      // The GLB wood pole's crossarm is narrower than the old procedural one
+      // (2.2 m wide at 8.2 m tall); keep wire ends seated on its insulators.
+      const glbPole = !!(CC.ModelAdapter && typeof CC.ModelAdapter.canInstance === 'function' &&
+        CC.ModelAdapter.canInstance('psx_utility_pole'));
+      const locals = glbPole
+        ? [[-0.82, 7.45, 0], [0, 7.45, 0], [0.82, 7.45, 0], [-0.28, 6.72, 0], [0.28, 6.72, 0]]
+        : [[-1.1, 7.45, 0], [0, 7.45, 0], [1.1, 7.45, 0], [-0.8, 6.72, 0], [0.8, 6.72, 0]];
       const anchors = locals.map(function (a) {
         return { x: pt.x + a[0] * c, y: y + a[1], z: pt.z - a[0] * sn };
       });
@@ -2699,6 +2755,7 @@
     add('busShelters', function () { placeBusShelters(ctx); });
     add('jerseyBarriers', function () { placeJerseyBarriers(ctx); });
     roads.forEach(function (road, ri) { add('clutter:' + ri, function () { placeStreetClutterRoad(ctx, road, ri); }); });
+    add('streetRubbish', function () { placeStreetRubbish(ctx); });
     add('sketchfabStreet', function () { placeDeadEndSigns(ctx); placeSketchfabFenceRuns(ctx); });
     add('decals:service', function () { placeServiceFoundationDecals(ctx); });
     const BCOUNT = (CC.World && CC.World.imageBuildings) ? CC.World.imageBuildings.length : 0;
@@ -2756,10 +2813,18 @@
     rows.forEach(function (row) {
       const name = row[0], gkey = row[1], mkey = row[2];
       add('emit:' + name, function () {
-        if (name === 'fishCrate' || name === 'rustyDrum') {
-          // Repeatable harbor clutter: swap loose crates/drums for the low-poly
+        if (name === 'rustyDrum' && queueSketchfabList(ctx, name, 'psx_street_barrel', 1)) {
+          // PSX Street Pack rusty barrel (low-poly, 128px texture).
+          return;
+        }
+        if (name === 'fishCrate') {
+          // Repeatable harbor clutter: swap loose crates for the low-poly
           // Sketchfab crate-and-barrel cluster, instanced with shared materials.
           if (queueSketchfabList(ctx, name, 'psx_crates_barrels', 0.56)) return;
+        }
+        if (name === 'utilityPole') {
+          // PSX wood utility pole (Utility Infrastructure pack, LOD2).
+          if (queueSketchfabList(ctx, name, 'psx_utility_pole', 1)) return;
         }
         const geometry = ctx.geoms[gkey], material = state.mats[mkey], list = ctx.lists[name];
         if (name === 'turbineSpinner') {

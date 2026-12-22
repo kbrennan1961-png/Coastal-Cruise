@@ -66,8 +66,61 @@ runtime with Three.js `GLTFLoader` and keep their original animations.
   it is used only as this project's optional loading intro and is not offered
   as a standalone asset.
 
-The `PSX Style Cars by GGBot` archive was **not** used: it contains no license
-file or redistribution terms, so it was not embedded here.
+## Local itch.io archive imports
+
+A curated subset of the user's local `/home/kb/games/assets/itchio/` archive
+was imported to replace simple procedural placeholders while keeping the
+PSX/PS2 low-poly look. Each asset's author, pack, license and source are
+recorded in `assets/models/manifest.json` and `assets/models/ATTRIBUTION.md`.
+
+- **Cars** by **Elbolilloduro** (<https://elbolilloduro.itch.io/cars>) — CC0
+  1.0. `Cars.zip` exterior `Models/Car_01..05.glb` (with their embedded 512 px
+  textures) are used as `cars/itch_elbo_car_01..05.glb`; interior models are
+  not used.
+- **PSX Style Cars** by **GGBotNet** (<https://ggbot.itch.io/psx-style-cars>)
+  — CC0 1.0, as stated on the itch.io asset page (the archive itself has no
+  license file). Selected exterior OBJ bodies (wagon, saloon, hatchback,
+  minivan, sedan, police, taxi, vintage, step van) were converted to GLB with
+  their native 128 px texture atlases; sound effects and colour/snow variants
+  are not used.
+- **Farm Animals Animated by Quaternius**
+  (<https://quaternius.com/packs/farmanimal.html>) — CC0 1.0. Cow, Horse,
+  Llama, Pig, Pug and Sheep FBX models were converted to GLB with their
+  authored flat-colour materials and Idle animations (plus Walk/Run for Cow
+  and Horse). They are visual scenery inside the existing farm pen; no
+  collisions or gameplay spawns changed.
+- **PSX Street Pack Free** by **Goutrial**
+  (<https://near201.itch.io/psx-street-pack>) — free to use in commercial and
+  non-commercial games; may not be redistributed/resold as assets, used for
+  NFT/crypto products, or used for AI training; attribution appreciated.
+  `mdl_barrel_metal.fbx` and `mdl_Rubbish_A..F.fbx` were converted to GLB with
+  the pack's 128 px PNG textures. `mdl_StreetSign.fbx` is not used.
+- **PSX style modular walls & fences** by **valsekamerplant**
+  (<https://valsekamerplant.itch.io/psx-style-walls-fences>) — CC0 1.0.
+  `low_wooden_fence/wooden_fence_closed.glb` and
+  `white_picket_fence/white_picket_fence_closed_left.glb` from `all_fences.zip`
+  are used directly as instanced farm/dog-park/trailhead fences.
+- **Utility Infrastructure** update for **FREE - 3D Retro World** by
+  **Mutum Studios** (<https://mutum-studios.itch.io/3d-retroworld>) — the
+  pack links an external license document and the author states the assets may
+  be edited and used in commercial projects freely without attribution, but
+  may not be resold as a final product/standalone asset. Only
+  `Electric Utilities/Poles/pole_wood_b_lod_2.glb` (LOD2 wood pole, 497 tris,
+  512 px textures) is used as the roadside utility-pole visual; all other
+  models in the archive are unused.
+- **`tree_pack_1.1.zip`** (user-supplied archive) — billboard trees and bushes
+  with 128×128 RGBA textures. The archive contained no license, author or
+  credit file; ten tree FBX and four bush FBX models were converted to
+  alpha-cutout GLB for the background/dense/home vegetation layers. They are
+  included only because they were supplied for this project and are not
+  offered as a standalone asset pack.
+
+Other local archives (Pizzeria, DINER, Abandoned House, House, Gas station,
+Laundry, Trailer Park, CityMix1, Industrial exterior, suburban house sample,
+VoxelGraveyard, PSX Tech sample, PSX Large Terrain Rock Pack 2, 3D Retro
+World base pack) were reviewed and left unused: their scale, poly/texture
+budget, voxel/sci-fi style, or building-pack look did not fit the existing
+procedural town and low-poly coastal palette consistently.
 
 ## Runtime Sketchfab low-poly assets
 

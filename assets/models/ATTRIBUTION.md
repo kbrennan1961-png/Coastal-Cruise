@@ -51,3 +51,58 @@ are preserved.
 | `details/sk_satellite_dish.glb` | Satellite Dish / Antenna - Low Poly | wallstreetgoat | CC BY 4.0 | https://sketchfab.com/3d-models/satellite-dish-antenna-low-poly-efb1e337031e467d8caf4fb3e577c4db |
 | `vehicles/sk_golf_cart.glb` | Golf Cart | gonrath | CC BY 4.0 | https://sketchfab.com/3d-models/golf-cart-a3adc3d127b04fc58a45ba5e5135cd17 |
 | `vehicles/sk_motorcycle.glb` | Low Poly Motorcycle 001 | ROH3D | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-motorcycle-001-38a3b1f8cdb24a049d2430520eb9882a |
+
+## Local itch.io archive models
+
+Imported from the user's local `assets/itchio/` archive. GLBs use embedded
+base-colour textures capped at the pack's native 128–512 px resolution; the
+manifest carries the source pack, author, license and source URL for each
+record. Unspecified entries came from the user-supplied `tree_pack_1.1.zip`
+archive, which included no license file.
+
+| File | Model | Author | License | Source |
+| --- | --- | --- | --- | --- |
+| `cars/itch_elbo_car_01.glb` | Cars - Compact Beetle | Elbolilloduro | CC0 1.0 | https://elbolilloduro.itch.io/cars |
+| `cars/itch_elbo_car_02.glb` | Cars - Cargo Van | Elbolilloduro | CC0 1.0 | https://elbolilloduro.itch.io/cars |
+| `cars/itch_elbo_car_03.glb` | Cars - Family Sedan | Elbolilloduro | CC0 1.0 | https://elbolilloduro.itch.io/cars |
+| `cars/itch_elbo_car_04.glb` | Cars - Coupe | Elbolilloduro | CC0 1.0 | https://elbolilloduro.itch.io/cars |
+| `cars/itch_elbo_car_05.glb` | Cars - SUV | Elbolilloduro | CC0 1.0 | https://elbolilloduro.itch.io/cars |
+| `cars/itch_gg_wagon.glb` | PSX Style Cars - Wagon | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `cars/itch_gg_saloon.glb` | PSX Style Cars - Saloon | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `cars/itch_gg_hatchback.glb` | PSX Style Cars - Hatchback | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `cars/itch_gg_minivan.glb` | PSX Style Cars - Minivan | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `cars/itch_gg_sedan.glb` | PSX Style Cars - Sedan | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `cars/itch_gg_police.glb` | PSX Style Cars - Police | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `cars/itch_gg_taxi.glb` | PSX Style Cars - Taxi | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `cars/itch_gg_vintage.glb` | PSX Style Cars - Vintage | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `cars/itch_gg_stepvan.glb` | PSX Style Cars - Step Van | GGBotNet | CC0 1.0 | https://ggbot.itch.io/psx-style-cars |
+| `npcs/itch_farm_cow.glb` | Farm Animal - Cow | Quaternius | CC0 1.0 | https://quaternius.com/packs/farmanimal.html |
+| `npcs/itch_farm_horse.glb` | Farm Animal - Horse | Quaternius | CC0 1.0 | https://quaternius.com/packs/farmanimal.html |
+| `npcs/itch_farm_llama.glb` | Farm Animal - Llama | Quaternius | CC0 1.0 | https://quaternius.com/packs/farmanimal.html |
+| `npcs/itch_farm_pig.glb` | Farm Animal - Pig | Quaternius | CC0 1.0 | https://quaternius.com/packs/farmanimal.html |
+| `npcs/itch_farm_sheep.glb` | Farm Animal - Sheep | Quaternius | CC0 1.0 | https://quaternius.com/packs/farmanimal.html |
+| `npcs/itch_farm_pug.glb` | Farm Animal - Pug | Quaternius | CC0 1.0 | https://quaternius.com/packs/farmanimal.html |
+| `foliage/itch_tree01.glb` | Billboard Fir 01 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree03.glb` | Billboard Fir 03 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree05.glb` | Billboard Spruce 05 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree11.glb` | Billboard Pine 11 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree12.glb` | Billboard Pine 12 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree17.glb` | Billboard Broadleaf 17 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree19.glb` | Billboard Broadleaf 19 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree20.glb` | Billboard Broadleaf 20 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree23.glb` | Billboard Broadleaf 23 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_tree25.glb` | Billboard Broadleaf 25 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_bush02.glb` | Billboard Bush 02 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_bush04.glb` | Billboard Bush 04 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_bush06.glb` | Billboard Bush 06 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `foliage/itch_bush03.glb` | Billboard Bush 03 | Unknown (user-supplied tree_pack_1.1) | User-supplied archive; no license file included | — |
+| `fences/psx_wood_fence.glb` | PSX Modular Low Wooden Fence | valsekamerplant | CC0 1.0 | https://valsekamerplant.itch.io/psx-style-walls-fences |
+| `fences/psx_white_picket_fence.glb` | PSX Modular White Picket Fence | valsekamerplant | CC0 1.0 | https://valsekamerplant.itch.io/psx-style-walls-fences |
+| `props/psx_utility_pole.glb` | Wood Utility Pole LOD2 | Mutum Studios | FREE - 3D Retro World license (commercial use allowed; no standalone resale/redistribution) | https://mutum-studios.itch.io/3d-retroworld |
+| `props/itch_street_barrel.glb` | PSX Street Pack - Rusty Barrel | Goutrial | PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training) | https://near201.itch.io/psx-street-pack |
+| `props/itch_rubbish_a.glb` | PSX Street Pack - Rubbish A - Red Cup | Goutrial | PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training) | https://near201.itch.io/psx-street-pack |
+| `props/itch_rubbish_b.glb` | PSX Street Pack - Rubbish B - Crumpled Box | Goutrial | PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training) | https://near201.itch.io/psx-street-pack |
+| `props/itch_rubbish_c.glb` | PSX Street Pack - Rubbish C - Blue Cup with Straw | Goutrial | PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training) | https://near201.itch.io/psx-street-pack |
+| `props/itch_rubbish_d.glb` | PSX Street Pack - Rubbish D - Red Cup with Straw | Goutrial | PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training) | https://near201.itch.io/psx-street-pack |
+| `props/itch_rubbish_e.glb` | PSX Street Pack - Rubbish E - Trash Bag | Goutrial | PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training) | https://near201.itch.io/psx-street-pack |
+| `props/itch_rubbish_f.glb` | PSX Street Pack - Rubbish F - Crushed Can | Goutrial | PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training) | https://near201.itch.io/psx-street-pack |

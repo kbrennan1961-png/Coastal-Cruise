@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notes": "Low-poly PSX/PS2 Sketchfab replacements. target dimensions match the existing procedural car/truck/pedestrian/street-prop visual footprints and collider radii; vehicle physics, pathfinding, hitboxes, colliders and spawn coordinates are untouched. Prop models are visual-only swaps on existing standalone prop groups; yRotationOffset is in radians around Y. New category records also carry publicUrl, uid, category, license object, sketchfabUrl, faceCount, centerXZ, runTimeScale, clips, armDown and importedAt for provenance. Coastal prop and boat records carry category (streetlight/bench/clutter/dock/boat), propKinds, target scale, fit and frontYawOffset (mirrored as yRotationOffset); repeated static props are queued through ModelAdapter's InstancedMesh path.",
+  "notes": "Low-poly PSX/PS2 Sketchfab replacements. target dimensions match the existing procedural car/truck/pedestrian/street-prop visual footprints and collider radii; vehicle physics, pathfinding, hitboxes, colliders and spawn coordinates are untouched. Prop models are visual-only swaps on existing standalone prop groups; yRotationOffset is in radians around Y. New category records also carry publicUrl, uid, category, license object, sketchfabUrl, faceCount, centerXZ, runTimeScale, clips, armDown and importedAt for provenance. Coastal prop and boat records carry category (streetlight/bench/clutter/dock/boat), propKinds, target scale, fit and frontYawOffset (mirrored as yRotationOffset); repeated static props are queued through ModelAdapter's InstancedMesh path. Local itch.io archive imports (cars, farm animals, billboard foliage, modular fences, utility pole, street litter/barrel) carry pack, author, license and source metadata; alpha-cutout billboard foliage entries set foliageCard.",
   "models": [
     {
       "id": "psx_sedan",
@@ -98,7 +98,7 @@
       "id": "psx_soviet_car",
       "path": "assets/models/cars/psx_soviet_car.glb",
       "type": "car",
-      "name": "Old Soviet Car \u2014 PSX Style / Low Poly",
+      "name": "Old Soviet Car — PSX Style / Low Poly",
       "author": "My Name Is This",
       "license": "CC Attribution",
       "source": "https://sketchfab.com/models/e83d3048ebf34739a6c2a7163329360e",
@@ -1102,6 +1102,1310 @@
       "vehicleKinds": [
         "motorcycle"
       ]
+    },
+    {
+      "id": "itch_elbo_car_01",
+      "path": "assets/models/cars/itch_elbo_car_01.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "Cars - Compact Beetle",
+      "author": "Elbolilloduro",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://elbolilloduro.itch.io/cars",
+      "pack": "Cars.zip",
+      "triangles": 1792,
+      "faceCount": 1792,
+      "vehicleKinds": [
+        "car",
+        "compact"
+      ],
+      "target": {
+        "width": 1.65,
+        "height": 1.55,
+        "length": 3.9
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_elbo_car_02",
+      "path": "assets/models/cars/itch_elbo_car_02.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "Cars - Cargo Van",
+      "author": "Elbolilloduro",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://elbolilloduro.itch.io/cars",
+      "pack": "Cars.zip",
+      "triangles": 1494,
+      "faceCount": 1494,
+      "vehicleKinds": [
+        "truck"
+      ],
+      "target": {
+        "width": 2.05,
+        "height": 2.2,
+        "length": 5.3
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_elbo_car_03",
+      "path": "assets/models/cars/itch_elbo_car_03.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "Cars - Family Sedan",
+      "author": "Elbolilloduro",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://elbolilloduro.itch.io/cars",
+      "pack": "Cars.zip",
+      "triangles": 1366,
+      "faceCount": 1366,
+      "vehicleKinds": [
+        "car"
+      ],
+      "target": {
+        "width": 1.92,
+        "height": 1.52,
+        "length": 4.7
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_elbo_car_04",
+      "path": "assets/models/cars/itch_elbo_car_04.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "Cars - Coupe",
+      "author": "Elbolilloduro",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://elbolilloduro.itch.io/cars",
+      "pack": "Cars.zip",
+      "triangles": 838,
+      "faceCount": 838,
+      "vehicleKinds": [
+        "car",
+        "coupe"
+      ],
+      "target": {
+        "width": 1.92,
+        "height": 1.42,
+        "length": 4.8
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_elbo_car_05",
+      "path": "assets/models/cars/itch_elbo_car_05.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "Cars - SUV",
+      "author": "Elbolilloduro",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://elbolilloduro.itch.io/cars",
+      "pack": "Cars.zip",
+      "triangles": 1496,
+      "faceCount": 1496,
+      "vehicleKinds": [
+        "car",
+        "truck",
+        "offroad"
+      ],
+      "target": {
+        "width": 2.0,
+        "height": 1.85,
+        "length": 4.75
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_wagon",
+      "path": "assets/models/cars/itch_gg_wagon.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Wagon",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 438,
+      "faceCount": 438,
+      "vehicleKinds": [
+        "car"
+      ],
+      "target": {
+        "width": 1.92,
+        "height": 1.62,
+        "length": 4.95
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_saloon",
+      "path": "assets/models/cars/itch_gg_saloon.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Saloon",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 312,
+      "faceCount": 312,
+      "vehicleKinds": [
+        "car"
+      ],
+      "target": {
+        "width": 1.9,
+        "height": 1.6,
+        "length": 4.75
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_hatchback",
+      "path": "assets/models/cars/itch_gg_hatchback.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Hatchback",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 448,
+      "faceCount": 448,
+      "vehicleKinds": [
+        "car",
+        "compact"
+      ],
+      "target": {
+        "width": 1.78,
+        "height": 1.55,
+        "length": 3.95
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_minivan",
+      "path": "assets/models/cars/itch_gg_minivan.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Minivan",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 476,
+      "faceCount": 476,
+      "vehicleKinds": [
+        "car",
+        "truck"
+      ],
+      "target": {
+        "width": 2.0,
+        "height": 1.85,
+        "length": 4.85
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_sedan",
+      "path": "assets/models/cars/itch_gg_sedan.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Sedan",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 454,
+      "faceCount": 454,
+      "vehicleKinds": [
+        "car"
+      ],
+      "target": {
+        "width": 1.92,
+        "height": 1.6,
+        "length": 4.8
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_police",
+      "path": "assets/models/cars/itch_gg_police.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Police",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 472,
+      "faceCount": 472,
+      "vehicleKinds": [
+        "police"
+      ],
+      "target": {
+        "width": 1.95,
+        "height": 1.68,
+        "length": 4.9
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_taxi",
+      "path": "assets/models/cars/itch_gg_taxi.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Taxi",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 440,
+      "faceCount": 440,
+      "vehicleKinds": [
+        "taxi"
+      ],
+      "target": {
+        "width": 1.95,
+        "height": 1.65,
+        "length": 4.8
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_vintage",
+      "path": "assets/models/cars/itch_gg_vintage.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Vintage",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 457,
+      "faceCount": 457,
+      "vehicleKinds": [
+        "car"
+      ],
+      "target": {
+        "width": 1.72,
+        "height": 1.8,
+        "length": 4.1
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_gg_stepvan",
+      "path": "assets/models/cars/itch_gg_stepvan.glb",
+      "type": "car",
+      "category": "vehicle",
+      "categoryGroup": "vehicle",
+      "name": "PSX Style Cars - Step Van",
+      "author": "GGBotNet",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://ggbot.itch.io/psx-style-cars",
+      "pack": "PSX_Style_Cars_by_GGBot_(August2023).zip",
+      "triangles": 376,
+      "faceCount": 376,
+      "vehicleKinds": [
+        "truck"
+      ],
+      "target": {
+        "width": 2.2,
+        "height": 2.45,
+        "length": 5.7
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_farm_cow",
+      "path": "assets/models/npcs/itch_farm_cow.glb",
+      "type": "npc",
+      "roles": [
+        "farm_animal"
+      ],
+      "name": "Farm Animal - Cow",
+      "author": "Quaternius",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://quaternius.com/packs/farmanimal.html",
+      "pack": "Farm Animals Animated  by Quaternius.zip",
+      "triangles": 796,
+      "faceCount": 796,
+      "target": {
+        "height": 1.45
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_farm_horse",
+      "path": "assets/models/npcs/itch_farm_horse.glb",
+      "type": "npc",
+      "roles": [
+        "farm_animal"
+      ],
+      "name": "Farm Animal - Horse",
+      "author": "Quaternius",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://quaternius.com/packs/farmanimal.html",
+      "pack": "Farm Animals Animated  by Quaternius.zip",
+      "triangles": 690,
+      "faceCount": 690,
+      "target": {
+        "height": 1.65
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_farm_llama",
+      "path": "assets/models/npcs/itch_farm_llama.glb",
+      "type": "npc",
+      "roles": [
+        "farm_animal"
+      ],
+      "name": "Farm Animal - Llama",
+      "author": "Quaternius",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://quaternius.com/packs/farmanimal.html",
+      "pack": "Farm Animals Animated  by Quaternius.zip",
+      "triangles": 662,
+      "faceCount": 662,
+      "target": {
+        "height": 1.7
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Idle",
+        "Run": "Idle"
+      },
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_farm_pig",
+      "path": "assets/models/npcs/itch_farm_pig.glb",
+      "type": "npc",
+      "roles": [
+        "farm_animal"
+      ],
+      "name": "Farm Animal - Pig",
+      "author": "Quaternius",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://quaternius.com/packs/farmanimal.html",
+      "pack": "Farm Animals Animated  by Quaternius.zip",
+      "triangles": 562,
+      "faceCount": 562,
+      "target": {
+        "height": 0.82
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Idle",
+        "Run": "Idle"
+      },
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_farm_sheep",
+      "path": "assets/models/npcs/itch_farm_sheep.glb",
+      "type": "npc",
+      "roles": [
+        "farm_animal"
+      ],
+      "name": "Farm Animal - Sheep",
+      "author": "Quaternius",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://quaternius.com/packs/farmanimal.html",
+      "pack": "Farm Animals Animated  by Quaternius.zip",
+      "triangles": 612,
+      "faceCount": 612,
+      "target": {
+        "height": 0.95
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Idle",
+        "Run": "Idle"
+      },
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_farm_pug",
+      "path": "assets/models/npcs/itch_farm_pug.glb",
+      "type": "npc",
+      "roles": [
+        "farm_animal"
+      ],
+      "name": "Farm Animal - Pug",
+      "author": "Quaternius",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://quaternius.com/packs/farmanimal.html",
+      "pack": "Farm Animals Animated  by Quaternius.zip",
+      "triangles": 644,
+      "faceCount": 644,
+      "target": {
+        "height": 0.42
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Idle",
+        "Run": "Idle"
+      },
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_01",
+      "path": "assets/models/foliage/itch_tree01.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_pine",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Fir 01",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.0
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_03",
+      "path": "assets/models/foliage/itch_tree03.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_pine",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Fir 03",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.0
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_05",
+      "path": "assets/models/foliage/itch_tree05.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_pine",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Spruce 05",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.5
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_11",
+      "path": "assets/models/foliage/itch_tree11.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_pine",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Pine 11",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.0
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_12",
+      "path": "assets/models/foliage/itch_tree12.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_pine",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Pine 12",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.5
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_17",
+      "path": "assets/models/foliage/itch_tree17.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_oak",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Broadleaf 17",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.0
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_19",
+      "path": "assets/models/foliage/itch_tree19.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_oak",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Broadleaf 19",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.0
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_20",
+      "path": "assets/models/foliage/itch_tree20.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_oak",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Broadleaf 20",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.5
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_23",
+      "path": "assets/models/foliage/itch_tree23.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_oak",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Broadleaf 23",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 7.5
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_tree_25",
+      "path": "assets/models/foliage/itch_tree25.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "tree_oak",
+        "tree",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Broadleaf 25",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 52,
+      "faceCount": 52,
+      "target": {
+        "height": 8.0
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_bush_02",
+      "path": "assets/models/foliage/itch_bush02.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "bush",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Bush 02",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 16,
+      "faceCount": 16,
+      "target": {
+        "height": 1.1
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_bush_04",
+      "path": "assets/models/foliage/itch_bush04.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "bush",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Bush 04",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 16,
+      "faceCount": 16,
+      "target": {
+        "height": 1.1
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_bush_06",
+      "path": "assets/models/foliage/itch_bush06.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "bush",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Bush 06",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 16,
+      "faceCount": 16,
+      "target": {
+        "height": 1.1
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "itch_bush_03",
+      "path": "assets/models/foliage/itch_bush03.glb",
+      "type": "prop",
+      "category": "foliage",
+      "propKinds": [
+        "bush",
+        "foliage",
+        "foliage_billboard"
+      ],
+      "name": "Billboard Bush 03",
+      "author": "Unknown (user-supplied tree_pack_1.1)",
+      "license": {
+        "slug": "unspecified",
+        "label": "User-supplied archive; no license file included"
+      },
+      "pack": "tree_pack_1.1.zip",
+      "triangles": 16,
+      "faceCount": 16,
+      "target": {
+        "height": 1.1
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "foliageCard": true,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_wood_fence",
+      "path": "assets/models/fences/psx_wood_fence.glb",
+      "type": "prop",
+      "category": "fence",
+      "propKinds": [
+        "fence",
+        "fence_wood",
+        "wood_fence"
+      ],
+      "name": "PSX Modular Low Wooden Fence",
+      "author": "valsekamerplant",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://valsekamerplant.itch.io/psx-style-walls-fences",
+      "pack": "all_fences.zip",
+      "triangles": 144,
+      "faceCount": 144,
+      "target": {
+        "width": 2.21,
+        "height": 1.2,
+        "length": 0.2
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_white_picket_fence",
+      "path": "assets/models/fences/psx_white_picket_fence.glb",
+      "type": "prop",
+      "category": "fence",
+      "propKinds": [
+        "fence",
+        "fence_white_picket",
+        "picket_fence"
+      ],
+      "name": "PSX Modular White Picket Fence",
+      "author": "valsekamerplant",
+      "license": {
+        "slug": "cc0",
+        "label": "CC0 1.0"
+      },
+      "source": "https://valsekamerplant.itch.io/psx-style-walls-fences",
+      "pack": "all_fences.zip",
+      "triangles": 156,
+      "faceCount": 156,
+      "target": {
+        "width": 2.39,
+        "height": 1.37,
+        "length": 0.3
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_utility_pole",
+      "path": "assets/models/props/psx_utility_pole.glb",
+      "type": "prop",
+      "category": "street_furniture",
+      "propKinds": [
+        "utility_pole",
+        "pole",
+        "utility"
+      ],
+      "name": "Wood Utility Pole LOD2",
+      "author": "Mutum Studios",
+      "license": {
+        "slug": "custom",
+        "label": "FREE - 3D Retro World license (commercial use allowed; no standalone resale/redistribution)"
+      },
+      "source": "https://mutum-studios.itch.io/3d-retroworld",
+      "pack": "Utility Infrastructure.zip",
+      "triangles": 497,
+      "faceCount": 497,
+      "target": {
+        "height": 8.2
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_street_barrel",
+      "path": "assets/models/props/itch_street_barrel.glb",
+      "type": "prop",
+      "category": "clutter",
+      "propKinds": [
+        "barrel",
+        "rusty_drum",
+        "dock_clutter",
+        "pier_clutter",
+        "clutter"
+      ],
+      "name": "PSX Street Pack - Rusty Barrel",
+      "author": "Goutrial",
+      "license": {
+        "slug": "custom",
+        "label": "PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training)"
+      },
+      "source": "https://near201.itch.io/psx-street-pack",
+      "pack": "PSX Street Pack Free.zip",
+      "triangles": 240,
+      "faceCount": 240,
+      "target": {
+        "height": 0.92
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_rubbish_a",
+      "path": "assets/models/props/itch_rubbish_a.glb",
+      "type": "prop",
+      "category": "clutter",
+      "propKinds": [
+        "rubbish",
+        "litter",
+        "street_litter",
+        "dock_clutter",
+        "pier_clutter",
+        "clutter"
+      ],
+      "name": "PSX Street Pack - Rubbish A - Red Cup",
+      "author": "Goutrial",
+      "license": {
+        "slug": "custom",
+        "label": "PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training)"
+      },
+      "source": "https://near201.itch.io/psx-street-pack",
+      "pack": "PSX Street Pack Free.zip",
+      "triangles": 28,
+      "faceCount": 28,
+      "target": {
+        "height": 0.34
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_rubbish_b",
+      "path": "assets/models/props/itch_rubbish_b.glb",
+      "type": "prop",
+      "category": "clutter",
+      "propKinds": [
+        "rubbish",
+        "litter",
+        "street_litter",
+        "dock_clutter",
+        "pier_clutter",
+        "clutter"
+      ],
+      "name": "PSX Street Pack - Rubbish B - Crumpled Box",
+      "author": "Goutrial",
+      "license": {
+        "slug": "custom",
+        "label": "PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training)"
+      },
+      "source": "https://near201.itch.io/psx-street-pack",
+      "pack": "PSX Street Pack Free.zip",
+      "triangles": 20,
+      "faceCount": 20,
+      "target": {
+        "height": 0.18
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_rubbish_c",
+      "path": "assets/models/props/itch_rubbish_c.glb",
+      "type": "prop",
+      "category": "clutter",
+      "propKinds": [
+        "rubbish",
+        "litter",
+        "street_litter",
+        "dock_clutter",
+        "pier_clutter",
+        "clutter"
+      ],
+      "name": "PSX Street Pack - Rubbish C - Blue Cup with Straw",
+      "author": "Goutrial",
+      "license": {
+        "slug": "custom",
+        "label": "PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training)"
+      },
+      "source": "https://near201.itch.io/psx-street-pack",
+      "pack": "PSX Street Pack Free.zip",
+      "triangles": 76,
+      "faceCount": 76,
+      "target": {
+        "height": 0.36
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_rubbish_d",
+      "path": "assets/models/props/itch_rubbish_d.glb",
+      "type": "prop",
+      "category": "clutter",
+      "propKinds": [
+        "rubbish",
+        "litter",
+        "street_litter",
+        "dock_clutter",
+        "pier_clutter",
+        "clutter"
+      ],
+      "name": "PSX Street Pack - Rubbish D - Red Cup with Straw",
+      "author": "Goutrial",
+      "license": {
+        "slug": "custom",
+        "label": "PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training)"
+      },
+      "source": "https://near201.itch.io/psx-street-pack",
+      "pack": "PSX Street Pack Free.zip",
+      "triangles": 124,
+      "faceCount": 124,
+      "target": {
+        "height": 0.36
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_rubbish_e",
+      "path": "assets/models/props/itch_rubbish_e.glb",
+      "type": "prop",
+      "category": "clutter",
+      "propKinds": [
+        "rubbish",
+        "litter",
+        "street_litter",
+        "dock_clutter",
+        "pier_clutter",
+        "clutter"
+      ],
+      "name": "PSX Street Pack - Rubbish E - Trash Bag",
+      "author": "Goutrial",
+      "license": {
+        "slug": "custom",
+        "label": "PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training)"
+      },
+      "source": "https://near201.itch.io/psx-street-pack",
+      "pack": "PSX Street Pack Free.zip",
+      "triangles": 20,
+      "faceCount": 20,
+      "target": {
+        "height": 0.22
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "psx_rubbish_f",
+      "path": "assets/models/props/itch_rubbish_f.glb",
+      "type": "prop",
+      "category": "clutter",
+      "propKinds": [
+        "rubbish",
+        "litter",
+        "street_litter",
+        "dock_clutter",
+        "pier_clutter",
+        "clutter"
+      ],
+      "name": "PSX Street Pack - Rubbish F - Crushed Can",
+      "author": "Goutrial",
+      "license": {
+        "slug": "custom",
+        "label": "PSX Street Pack Free license (commercial game use; no standalone resale/redistribution, NFT or AI training)"
+      },
+      "source": "https://near201.itch.io/psx-street-pack",
+      "pack": "PSX Street Pack Free.zip",
+      "triangles": 76,
+      "faceCount": 76,
+      "target": {
+        "height": 0.28
+      },
+      "fit": "height",
+      "centerXZ": true,
+      "yRotationOffset": 0.0,
+      "importedAt": "2026-12-21T23:50:00Z"
     }
   ]
 }

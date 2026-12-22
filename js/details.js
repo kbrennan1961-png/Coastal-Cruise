@@ -96,6 +96,8 @@
     crosswalks: 0,
     guardRails: 0,
     extraTrees: 0,
+    billboardTrees: 0,
+    billboardBushes: 0,
     bushes: 0,
     shrubs: 0,
     grassTufts: 0,
@@ -1005,6 +1007,7 @@
     bench: 'bench',
     trashcan: 'clutter', trash_can: 'clutter',
     pier_clutter: 'clutter', dock_clutter: 'clutter',
+    rubbish: 'clutter', barrel: 'clutter', rusty_drum: 'clutter',
     dock: 'dock',
     boat: 'boat', fishingboat: 'boat'
   };
@@ -1611,12 +1614,12 @@
     const wood = getMat('trailFence', 0xa98052);
     const x0 = q.x - q.w * 0.5, x1 = q.x + q.w * 0.5;
     const z0 = q.z - q.h * 0.5, z1 = q.z + q.h * 0.5;
-    fenceRun(scene, x0, z0, x1, z0, y, wood, 1.5, 2.3);
-    fenceRun(scene, x0, z0, x0, z1, y, wood, 1.5, 2.3);
-    fenceRun(scene, x1, z0, x1, z1, y, wood, 1.5, 2.3);
+    fenceRun(scene, x0, z0, x1, z0, y, wood, 1.4, 2.3, 'psx_wood_fence');
+    fenceRun(scene, x0, z0, x0, z1, y, wood, 1.4, 2.3, 'psx_wood_fence');
+    fenceRun(scene, x1, z0, x1, z1, y, wood, 1.4, 2.3, 'psx_wood_fence');
     // South edge has a central opening onto the trail spur.
-    fenceRun(scene, x0, z1, q.x - 3.6, z1, y, wood, 1.5, 2.3);
-    fenceRun(scene, q.x + 3.6, z1, x1, z1, y, wood, 1.5, 2.3);
+    fenceRun(scene, x0, z1, q.x - 3.6, z1, y, wood, 1.4, 2.3, 'psx_wood_fence');
+    fenceRun(scene, q.x + 3.6, z1, x1, z1, y, wood, 1.4, 2.3, 'psx_wood_fence');
 
     const sign = new THREE.Group();
     const postMat = getMat('trailPost', 0x7d5b3c);
@@ -1990,20 +1993,60 @@
         cx + Math.cos(t1) * r, cz + Math.sin(t1) * r, y, color, thick);
     }
   }
-  function fenceRun(group, ax, az, bx, bz, baseY, material, height, spacing) {
+  function fenceRun(group, ax, az, bx, bz, baseY, material, height, spacing, modelId) {
     const len = Math.hypot(bx - ax, bz - az) || 1;
     const yaw = Math.atan2(-(bz - az), bx - ax);
-    const n = Math.max(1, Math.floor(len / (spacing || 2.4)));
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      group.add(box(0.16, height, 0.16, material,
-        U.lerp(ax, bx, t), baseY + height * 0.5, U.lerp(az, bz, t)));
+    // Optional modular GLB fence panels (PSX style walls/fences pack) tile
+    // the same run as evenly-sized visual-only instances. The procedural
+    // posts/rails remain as the file:// fallback and the obstacle circles
+    // below are always registered identically.
+    let usedModel = false;
+    let panelCount = 0;
+    const MA = CC.ModelAdapter;
+    if (modelId && MA && typeof MA.canInstance === 'function' && MA.canInstance(modelId)) {
+      const entries = MA.entries || MA.manifest || [];
+      let entry = null;
+      for (let i = 0; i < entries.length; i++) {
+        if (entries[i] && entries[i].id === modelId) { entry = entries[i]; break; }
+      }
+      const tw = entry && entry.target && Number(entry.target.width);
+      const th = entry && entry.target && Number(entry.target.height);
+      if (tw > 0 && th > 0) {
+        group.updateMatrixWorld(true);
+        // Instance geometry is normalised to target.height/th (the source was
+        // authored at those exact dimensions), then each panel is stretched
+        // to fill its slice of the run so there are no gaps.
+        const panels = Math.max(1, Math.round(len / Math.max(0.8, tw * (height / th))));
+        const pitch = len / panels;
+        const sx = pitch / tw;
+        const sy = height / th;
+        const world = new THREE.Vector3();
+        const groupYaw = group.rotation ? (group.rotation.y || 0) : 0;
+        for (let i = 0; i < panels; i++) {
+          const t = (i + 0.5) / panels;
+          world.set(U.lerp(ax, bx, t), baseY, U.lerp(az, bz, t));
+          group.localToWorld(world);
+          if (MA.queueInstance(modelId, {
+            x: world.x, y: world.y, z: world.z,
+            rotation: yaw + groupYaw,
+            scale: [sx, sy, sy]
+          })) { usedModel = true; panelCount++; }
+        }
+      }
     }
-    [height * 0.42, height * 0.82].forEach(function (ry) {
-      const rail = box(len, 0.12, 0.1, material, (ax + bx) * 0.5, baseY + ry, (az + bz) * 0.5);
-      rail.rotation.y = yaw;
-      group.add(rail);
-    });
+    if (!usedModel) {
+      const n = Math.max(1, Math.floor(len / (spacing || 2.4)));
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        group.add(box(0.16, height, 0.16, material,
+          U.lerp(ax, bx, t), baseY + height * 0.5, U.lerp(az, bz, t)));
+      }
+      [height * 0.42, height * 0.82].forEach(function (ry) {
+        const rail = box(len, 0.12, 0.1, material, (ax + bx) * 0.5, baseY + ry, (az + bz) * 0.5);
+        rail.rotation.y = yaw;
+        group.add(rail);
+      });
+    }
     // Fences are solid: register world-space circles along the run so
     // pedestrians/vehicles slide along them instead of passing through.
     if (CC.World && CC.World.obstacles) {
@@ -2017,6 +2060,7 @@
         CC.World.obstacles.push({ x: v.x, z: v.z, r: 0.6, type: 'fence' });
       }
     }
+    if (panelCount) Details.modelFences = (Details.modelFences || 0) + panelCount;
   }
 
   // Last-pass safety net: any ordinary fence mesh whose world footprint lands
@@ -2320,6 +2364,10 @@
     }
     addSketchfabPropGroup(g, 'trashcan', -49, 0, 6.2, 0, { seed: 'parkbin-a' });
     addSketchfabPropGroup(g, 'trashcan', 49, 0, 6.2, 0, { seed: 'parkbin-b' });
+    addSketchfabPropGroup(g, 'rubbish', -47.8, 0.01, 5.9, 0.8,
+      { modelId: 'psx_rubbish_c', seed: 'parkrubbish-a' });
+    addSketchfabPropGroup(g, 'rubbish', 47.8, 0.01, 6.0, -1.1,
+      { modelId: 'psx_rubbish_a', seed: 'parkrubbish-b' });
     [[-48, -40], [46, -38], [-46, 36], [44, 38]].forEach(function (p) {
       g.add(cylinder(0.12, 0.16, 5, 6, metal, p[0], 2.5, p[1]));
       g.add(box(0.9, 0.22, 0.5, getMat('parkLamp', 0xfff0c0), p[0], 5.05, p[1]));
@@ -2411,6 +2459,85 @@
     return mesh;
   }
 
+  // Animated Quaternius farm animals (CC0) inside the existing animal pen.
+  // Purely visual scenery: no obstacles/spawns are added or changed. Cows and
+  // horses use the authored Walk clip for a slow wander; the other animals
+  // play their authored Idle clip in place.
+  function buildFarmAnimals(scene, q) {
+    Details.farmAnimals.length = 0;
+    const MA = CC.ModelAdapter;
+    if (!MA || typeof MA.attachNormalizedModel !== 'function' || !MA.templates) return;
+    Details._farmAnimalRng = Details._farmAnimalRng || CC.rng(0x4641524d);
+    const arng = Details._farmAnimalRng;
+    // local farm coordinates: pen spanning x[-38,-4], z[-6,14].
+    const defs = [
+      { id: 'itch_farm_cow', kind: 'cow', lx: -22, lz: -2.4, heading: 1.3, canWalk: true, speed: 0.55 },
+      { id: 'itch_farm_cow', kind: 'cow', lx: -13.5, lz: 7.6, heading: -2.0, canWalk: true, speed: 0.5 },
+      { id: 'itch_farm_horse', kind: 'horse', lx: -33.2, lz: 10.0, heading: 0.7, canWalk: true, speed: 0.62 },
+      { id: 'itch_farm_llama', kind: 'llama', lx: -34.8, lz: -2.8, heading: 1.9, canWalk: false, speed: 0 },
+      { id: 'itch_farm_sheep', kind: 'sheep', lx: -17, lz: 1.5, heading: 2.6, canWalk: false, speed: 0 },
+      { id: 'itch_farm_sheep', kind: 'sheep', lx: -9.5, lz: -2.0, heading: -0.9, canWalk: false, speed: 0 },
+      { id: 'itch_farm_pig', kind: 'pig', lx: -22.5, lz: 8.8, heading: -0.6, canWalk: false, speed: 0 },
+      { id: 'itch_farm_pig', kind: 'pig', lx: -11.5, lz: 3.2, heading: 0.5, canWalk: false, speed: 0 },
+      { id: 'itch_farm_pug', kind: 'pug', lx: -35.4, lz: 5.4, heading: 0.2, canWalk: false, speed: 0 }
+    ];
+    for (let i = 0; i < defs.length; i++) {
+      const d = defs[i];
+      if (!MA.templates[d.id]) continue;
+      const wx = q.x + d.lx, wz = q.z + d.lz;
+      const group = new THREE.Group();
+      group.name = 'FarmAnimal_' + d.kind;
+      group.position.set(wx, CC.heightAt(wx, wz), wz);
+      group.rotation.y = d.heading;
+      const entity = { position: group.position };
+      let handle = null;
+      try {
+        handle = MA.attachNormalizedModel(group, 'npc', {
+          modelId: d.id, modelRole: 'farm_animal', entity: entity,
+          bottomY: 0, runThreshold: 10
+        });
+      } catch (err) {
+        if (MA.recordError) MA.recordError(err);
+      }
+      if (!handle || !handle.attached) { group.clear(); continue; }
+      scene.add(group);
+      const a = {
+        group: group, handle: handle, kind: d.kind, canWalk: d.canWalk,
+        speed: d.speed, homeX: wx, homeZ: wz,
+        tx: wx, tz: wz, timer: 1.5 + arng() * 4, moving: false,
+        baseY: CC.heightAt(wx, wz)
+      };
+      Details.farmAnimals.push(a);
+    }
+    Details.farmAnimalCount = Details.farmAnimals.length;
+  }
+
+  function pickFarmAnimalTarget(a, q) {
+    const arng = Details._farmAnimalRng || (Details._farmAnimalRng = CC.rng(0x4641524d));
+    const minX = q.x - 35.5, maxX = q.x - 6.0, minZ = q.z - 3.8, maxZ = q.z + 11.8;
+    const avoid = [[-6, 10, 2.6], [-30, 3.2, 2.4], [-29, 5.5, 2.2]];
+    for (let i = 0; i < 12; i++) {
+      const lx = U.randRange(arng, minX, maxX);
+      const lz = U.randRange(arng, minZ, maxZ);
+      let ok = true;
+      for (let k = 0; k < avoid.length; k++) {
+        const dx = lx - (q.x + avoid[k][0]), dz = lz - (q.z + avoid[k][1]);
+        if (dx * dx + dz * dz < avoid[k][2] * avoid[k][2]) { ok = false; break; }
+      }
+      if (!ok) continue;
+      for (let k = 0; k < Details.farmAnimals.length; k++) {
+        const o = Details.farmAnimals[k];
+        if (o === a) continue;
+        const dx = lx - o.group.position.x, dz = lz - o.group.position.z;
+        if (dx * dx + dz * dz < 2.2 * 2.2) { ok = false; break; }
+      }
+      if (!ok) continue;
+      a.tx = lx; a.tz = lz;
+      return;
+    }
+    a.tx = a.homeX; a.tz = a.homeZ;
+  }
+
   function buildFarm(scene) {
     const q = CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.farm;
     if (!q) return;
@@ -2424,15 +2551,15 @@
 
     // Perimeter fence with a gate on the south side.
     const hx = q.w * 0.5 - 2, hz = q.h * 0.5 - 2;
-    fenceRun(g, -hx, -hz, hx, -hz, 0, fenceMat, 1.7, 2.6);
-    fenceRun(g, -hx, hz, hx, hz, 0, fenceMat, 1.7, 2.6);
-    fenceRun(g, -hx, -hz, -hx, hz, 0, fenceMat, 1.7, 2.6);
-    fenceRun(g, hx, -hz, hx, hz, 0, fenceMat, 1.7, 2.6);
+    fenceRun(g, -hx, -hz, hx, -hz, 0, fenceMat, 1.6, 2.6, 'psx_wood_fence');
+    fenceRun(g, -hx, hz, hx, hz, 0, fenceMat, 1.6, 2.6, 'psx_wood_fence');
+    fenceRun(g, -hx, -hz, -hx, hz, 0, fenceMat, 1.6, 2.6, 'psx_wood_fence');
+    fenceRun(g, hx, -hz, hx, hz, 0, fenceMat, 1.6, 2.6, 'psx_wood_fence');
     // A second fence around the animal pen.
-    fenceRun(g, -38, -6, -4, -6, 0, fenceMat, 1.3, 2.4);
-    fenceRun(g, -38, 14, -4, 14, 0, fenceMat, 1.3, 2.4);
-    fenceRun(g, -38, -6, -38, 14, 0, fenceMat, 1.3, 2.4);
-    fenceRun(g, -4, -6, -4, 14, 0, fenceMat, 1.3, 2.4);
+    fenceRun(g, -38, -6, -4, -6, 0, fenceMat, 1.25, 2.4, 'psx_wood_fence');
+    fenceRun(g, -38, 14, -4, 14, 0, fenceMat, 1.25, 2.4, 'psx_wood_fence');
+    fenceRun(g, -38, -6, -38, 14, 0, fenceMat, 1.25, 2.4, 'psx_wood_fence');
+    fenceRun(g, -4, -6, -4, 14, 0, fenceMat, 1.25, 2.4, 'psx_wood_fence');
 
     // Quaternius farm buildings replace procedural barn/silo/house where available.
     const barnM = farmModel('BigBarn', { height: 14, x: -19, z: -21, yaw: Math.PI });
@@ -2494,6 +2621,11 @@
       bale.rotation.z = Math.PI / 2; g.add(bale);
     });
     g.add(box(4, 0.9, 1.6, getMat('trough', 0x8d9092), -6, 0.45, 10));
+    // Visual-only weathered barrels beside the barn (PSX Street Pack).
+    addSketchfabPropGroup(g, 'barrel', -5.6, 0, -14.6, 0.4,
+      { modelId: 'psx_street_barrel', seed: 'farmbarrel-a' });
+    addSketchfabPropGroup(g, 'barrel', -4.6, 0, -15.3, 1.7,
+      { modelId: 'psx_street_barrel', seed: 'farmbarrel-b', scale: 0.94 });
 
     // Crop fields with painted furrows and instanced plants.
     const fields = [
@@ -2555,6 +2687,7 @@
     g.add(farmSign);
 
     scene.add(g);
+    buildFarmAnimals(scene, q);
     Details.farm = true;
     Details.cropRows = fields.length;
   }
@@ -3072,6 +3205,13 @@
       addBench(g, bx, by, z, -Math.PI / 2);
       addSketchfabPropGroup(g, 'trashcan', bx + 0.5, by, z + 2.5, 0,
         { seed: 'boardwalkbin|' + z });
+      if (z === -325 || z === -212) {
+        const rz = z + 3.4, rx = boardwalkX(rz, 25.5) + 0.15;
+        addSketchfabPropGroup(g, 'rubbish', rx, CC.heightAt(rx, rz) + 0.905, rz,
+          z === -325 ? 0.7 : -0.4,
+          { modelId: z === -325 ? 'psx_rubbish_b' : 'psx_rubbish_d',
+            seed: 'boardwalkrubbish|' + z });
+      }
     });
     // Entrance arches at both ends of the wooden walkway.
     [z0 + 2, z1 - 2].forEach(function (z) {
@@ -3394,6 +3534,10 @@
       { seed: 'pier-bin-a' });
     addSketchfabPropGroup(g, 'trashcan', x0 - 16.5, deckY + 0.225, PIER_Z + 4.1, 0.7,
       { seed: 'pier-bin-b' });
+    addSketchfabPropGroup(g, 'rubbish', x1 + 5.1, deckY + 0.235, PIER_Z + 5.6, 0.9,
+      { modelId: 'psx_rubbish_d', seed: 'pier-rubbish-a' });
+    addSketchfabPropGroup(g, 'rubbish', x0 - 15.35, deckY + 0.235, PIER_Z + 3.85, -0.5,
+      { modelId: 'psx_rubbish_e', seed: 'pier-rubbish-b' });
     g.add(box(3.8, 0.18, 1.8, getMat('fishTable', 0xa9adb0), x1 + 3, deckY + 1.2, PIER_Z - 6));
     addShopSign(g, 'PIER END', 5.5, 1.3, 0x1f6b8c, 0xfff4d5, x1 + 8, deckY + 3.6, PIER_Z, -Math.PI / 2);
     // Bait shack at the shore end.
@@ -5703,13 +5847,13 @@
     servicePad(g, q.w - 3, q.h - 3, 0x9fc083, 0.06);
     const fence = getMat('dogFence', 0xd7dad0);
     const hw = q.w * 0.5 - 2, hd = q.h * 0.5 - 2;
-    fenceRun(g, -hw, -hd, hw, -hd, 0, fence, 1.65, 2.0);
-    fenceRun(g, -hw, -hd, -hw, hd, 0, fence, 1.65, 2.0);
-    fenceRun(g, hw, -hd, hw, hd, 0, fence, 1.65, 2.0);
-    fenceRun(g, -hw, hd, -3, hd, 0, fence, 1.65, 2.0);
-    fenceRun(g, 3, hd, hw, hd, 0, fence, 1.65, 2.0);
+    fenceRun(g, -hw, -hd, hw, -hd, 0, fence, 1.5, 2.0, 'psx_white_picket_fence');
+    fenceRun(g, -hw, -hd, -hw, hd, 0, fence, 1.5, 2.0, 'psx_white_picket_fence');
+    fenceRun(g, hw, -hd, hw, hd, 0, fence, 1.5, 2.0, 'psx_white_picket_fence');
+    fenceRun(g, -hw, hd, -3, hd, 0, fence, 1.5, 2.0, 'psx_white_picket_fence');
+    fenceRun(g, 3, hd, hw, hd, 0, fence, 1.5, 2.0, 'psx_white_picket_fence');
     // Divider separates small and large dogs, with a gate at the front.
-    fenceRun(g, 0, -hd, 0, hd - 4, 0, fence, 1.65, 2.0);
+    fenceRun(g, 0, -hd, 0, hd - 4, 0, fence, 1.5, 2.0, 'psx_white_picket_fence');
     addShopSign(g, 'DOG PARK', 14, 3.2, 0x2f6b45, 0xffffff, 0, 3.5, hd + 0.3, 0);
     addShopSign(g, 'SMALL DOGS', 9, 2.0, 0x3d7a4a, 0xffffff, -12, 2.0, -hd + 0.3, 0);
     addShopSign(g, 'LARGE DOGS', 9, 2.0, 0x3d7a4a, 0xffffff, 12, 2.0, -hd + 0.3, 0);
@@ -7524,16 +7668,56 @@
       mesh.castShadow = false; mesh.receiveShadow = true;
       scene.add(mesh);
     }
-    inst(new THREE.CylinderGeometry(0.18, 0.26, 3.0, 5), getMat('extraTrunk', C.COLORS.trunk), pines,
-      function (d, s) { d.position.set(s[0], CC.heightAt(s[0], s[1]) + 1.5 * s[2], s[1]); d.rotation.set(0, rng() * 6.28, 0); d.scale.setScalar(s[2]); });
-    inst(new THREE.ConeGeometry(1.9, 5.4, 6), getMat('extraPine', C.COLORS.pine), pines,
-      function (d, s) { d.position.set(s[0], CC.heightAt(s[0], s[1]) + 4.8 * s[2], s[1]); d.rotation.set(0, rng() * 6.28, 0); d.scale.setScalar(s[2]); });
-    inst(new THREE.CylinderGeometry(0.22, 0.3, 3.4, 6), getMat('extraTrunk', C.COLORS.trunk), broads,
-      function (d, s) { d.position.set(s[0], CC.heightAt(s[0], s[1]) + 1.7 * s[2], s[1]); d.rotation.set(0, rng() * 6.28, 0); d.scale.setScalar(s[2]); });
-    inst(new THREE.IcosahedronGeometry(2.3, 0), getMat('extraBroad', 0x4e8c48), broads,
-      function (d, s) { d.position.set(s[0], CC.heightAt(s[0], s[1]) + 4.6 * s[2], s[1]); d.rotation.set(0, rng() * 6.28, 0); d.scale.set(s[2], s[2] * 0.85, s[2]); });
+    const MA = CC.ModelAdapter;
+    const pineModels = availableFoliageModels(['itch_tree_01', 'itch_tree_03', 'itch_tree_05', 'itch_tree_11', 'itch_tree_12']);
+    const broadModels = availableFoliageModels(['itch_tree_17', 'itch_tree_19', 'itch_tree_20', 'itch_tree_23', 'itch_tree_25']);
+    if (pineModels.length && MA && typeof MA.queueInstance === 'function') {
+      // Billboard forest: keep the original placement and rng stream, swap
+      // the hand-built cone/cylinder trees for crossed-card PSX trees.
+      for (let i = 0; i < pines.length; i++) {
+        const s = pines[i];
+        const rot = rng() * 6.28; rng(); // trunk + crown rotations
+        const id = pineModels[Math.abs(i * 7 + Math.floor(s[0] * 3 + s[1] * 5)) % pineModels.length];
+        MA.queueInstance(id, {
+          x: s[0], y: CC.heightAt(s[0], s[1]), z: s[1],
+          rotation: rot, scale: s[2] * 0.82
+        });
+      }
+      Details.billboardTrees = (Details.billboardTrees || 0) + pines.length;
+    } else {
+      inst(new THREE.CylinderGeometry(0.18, 0.26, 3.0, 5), getMat('extraTrunk', C.COLORS.trunk), pines,
+        function (d, s) { d.position.set(s[0], CC.heightAt(s[0], s[1]) + 1.5 * s[2], s[1]); d.rotation.set(0, rng() * 6.28, 0); d.scale.setScalar(s[2]); });
+      inst(new THREE.ConeGeometry(1.9, 5.4, 6), getMat('extraPine', C.COLORS.pine), pines,
+        function (d, s) { d.position.set(s[0], CC.heightAt(s[0], s[1]) + 4.8 * s[2], s[1]); d.rotation.set(0, rng() * 6.28, 0); d.scale.setScalar(s[2]); });
+    }
+    if (broadModels.length && MA && typeof MA.queueInstance === 'function') {
+      for (let i = 0; i < broads.length; i++) {
+        const s = broads[i];
+        const rot = rng() * 6.28; rng(); // trunk + crown rotations
+        const id = broadModels[Math.abs(i * 11 + Math.floor(s[0] * 5 + s[1] * 3)) % broadModels.length];
+        MA.queueInstance(id, {
+          x: s[0], y: CC.heightAt(s[0], s[1]), z: s[1],
+          rotation: rot, scale: s[2] * 0.82
+        });
+      }
+      Details.billboardTrees = (Details.billboardTrees || 0) + broads.length;
+    } else {
+      inst(new THREE.CylinderGeometry(0.22, 0.3, 3.4, 6), getMat('extraTrunk', C.COLORS.trunk), broads,
+        function (d, s) { d.position.set(s[0], CC.heightAt(s[0], s[1]) + 1.7 * s[2], s[1]); d.rotation.set(0, rng() * 6.28, 0); d.scale.setScalar(s[2]); });
+      inst(new THREE.IcosahedronGeometry(2.3, 0), getMat('extraBroad', 0x4e8c48), broads,
+        function (d, s) { d.position.set(s[0], CC.heightAt(s[0], s[1]) + 4.6 * s[2], s[1]); d.rotation.set(0, rng() * 6.28, 0); d.scale.set(s[2], s[2] * 0.85, s[2]); });
+    }
     Details.denseTrees = pines.length + broads.length;
     Details.forestTrails = trailPaths.reduce(function (n, runs) { return n + runs.length; }, 0);
+  }
+
+  const FOLIAGE_BILLBOARD_PINES = ['itch_tree_01', 'itch_tree_03', 'itch_tree_05', 'itch_tree_11', 'itch_tree_12'];
+  const FOLIAGE_BILLBOARD_BROADS = ['itch_tree_17', 'itch_tree_19', 'itch_tree_20', 'itch_tree_23', 'itch_tree_25'];
+  const FOLIAGE_BILLBOARD_BUSHES = ['itch_bush_02', 'itch_bush_03', 'itch_bush_04', 'itch_bush_06'];
+  function availableFoliageModels(ids) {
+    const MA = CC.ModelAdapter;
+    if (!MA || typeof MA.canInstance !== 'function') return [];
+    return ids.filter(function (id) { return MA.canInstance(id); });
   }
 
   /* ---------- house detail: windows, fences, pools and gardens ---------- */
@@ -8503,40 +8687,88 @@
     const trunkMat = getMat('extraTrunk', C.COLORS.trunk);
     const pineMat = getMat('extraPine', C.COLORS.pine);
     const broadMat = getMat('extraBroad', 0x5d9a52);
+    const MA = CC.ModelAdapter;
+    const canBillboard = !!(MA && typeof MA.queueInstance === 'function');
+    const pineModels = availableFoliageModels(FOLIAGE_BILLBOARD_PINES);
+    const broadModels = availableFoliageModels(FOLIAGE_BILLBOARD_BROADS);
+    const bushModels = availableFoliageModels(FOLIAGE_BILLBOARD_BUSHES);
 
-    instanced(new THREE.CylinderGeometry(0.16, 0.23, 2.7, 5), trunkMat, pines, function (d, s) {
-      d.position.set(s[0], CC.heightAt(s[0], s[1]) + 1.35 * s[2], s[1]);
-      d.rotation.set(0, rng() * Math.PI * 2, 0);
-      d.scale.setScalar(s[2]);
-    });
-    instanced(new THREE.ConeGeometry(1.7, 4.7, 6), pineMat, pines, function (d, s) {
-      d.position.set(s[0], CC.heightAt(s[0], s[1]) + 4.2 * s[2], s[1]);
-      d.rotation.set(0, rng() * Math.PI * 2, 0);
-      d.scale.setScalar(s[2]);
-    });
-    instanced(new THREE.CylinderGeometry(0.2, 0.28, 3.2, 6), trunkMat, broads, function (d, s) {
-      d.position.set(s[0], CC.heightAt(s[0], s[1]) + 1.6 * s[2], s[1]);
-      d.rotation.set(0, rng() * Math.PI * 2, 0);
-      d.scale.setScalar(s[2]);
-    });
-    instanced(new THREE.IcosahedronGeometry(2.1, 0), broadMat, broads, function (d, s) {
-      d.position.set(s[0], CC.heightAt(s[0], s[1]) + 4.3 * s[2], s[1]);
-      d.rotation.set(0, rng() * Math.PI * 2, 0);
-      d.scale.set(s[2], s[2] * 0.85, s[2]);
-    });
-
-    const bushMesh = instanced(new THREE.IcosahedronGeometry(1, 0),
-      getMat('bush', 0x4f8a49), bushes, function (d, s) {
-        d.position.set(s[0], CC.heightAt(s[0], s[1]) + 0.55 * s[2], s[1]);
+    if (canBillboard && pineModels.length) {
+      for (let i = 0; i < pines.length; i++) {
+        const s = pines[i];
+        const rot = rng() * Math.PI * 2; rng(); // matches old trunk + cone passes
+        const id = pineModels[Math.abs(i * 7 + Math.floor(s[0] * 3 + s[1] * 5)) % pineModels.length];
+        MA.queueInstance(id, {
+          x: s[0], y: CC.heightAt(s[0], s[1]), z: s[1],
+          rotation: rot, scale: s[2] * 0.82
+        });
+      }
+      Details.billboardTrees = (Details.billboardTrees || 0) + pines.length;
+    } else {
+      instanced(new THREE.CylinderGeometry(0.16, 0.23, 2.7, 5), trunkMat, pines, function (d, s) {
+        d.position.set(s[0], CC.heightAt(s[0], s[1]) + 1.35 * s[2], s[1]);
         d.rotation.set(0, rng() * Math.PI * 2, 0);
-        d.scale.set(s[2], s[2] * 0.7, s[2]);
+        d.scale.setScalar(s[2]);
       });
-    if (bushMesh) {
-      const col = new THREE.Color();
-      bushes.forEach(function (s, i) {
-        col.setHSL(0.27 + rng() * 0.07, 0.34 + rng() * 0.16, 0.28 + rng() * 0.16);
-        bushMesh.setColorAt(i, col);
+      instanced(new THREE.ConeGeometry(1.7, 4.7, 6), pineMat, pines, function (d, s) {
+        d.position.set(s[0], CC.heightAt(s[0], s[1]) + 4.2 * s[2], s[1]);
+        d.rotation.set(0, rng() * Math.PI * 2, 0);
+        d.scale.setScalar(s[2]);
       });
+    }
+    if (canBillboard && broadModels.length) {
+      for (let i = 0; i < broads.length; i++) {
+        const s = broads[i];
+        const rot = rng() * Math.PI * 2; rng(); // matches old trunk + crown passes
+        const id = broadModels[Math.abs(i * 11 + Math.floor(s[0] * 5 + s[1] * 3)) % broadModels.length];
+        MA.queueInstance(id, {
+          x: s[0], y: CC.heightAt(s[0], s[1]), z: s[1],
+          rotation: rot, scale: s[2] * 0.82
+        });
+      }
+      Details.billboardTrees = (Details.billboardTrees || 0) + broads.length;
+    } else {
+      instanced(new THREE.CylinderGeometry(0.2, 0.28, 3.2, 6), trunkMat, broads, function (d, s) {
+        d.position.set(s[0], CC.heightAt(s[0], s[1]) + 1.6 * s[2], s[1]);
+        d.rotation.set(0, rng() * Math.PI * 2, 0);
+        d.scale.setScalar(s[2]);
+      });
+      instanced(new THREE.IcosahedronGeometry(2.1, 0), broadMat, broads, function (d, s) {
+        d.position.set(s[0], CC.heightAt(s[0], s[1]) + 4.3 * s[2], s[1]);
+        d.rotation.set(0, rng() * Math.PI * 2, 0);
+        d.scale.set(s[2], s[2] * 0.85, s[2]);
+      });
+    }
+
+    let bushMesh = null;
+    if (canBillboard && bushModels.length) {
+      for (let i = 0; i < bushes.length; i++) {
+        const s = bushes[i];
+        const rot = rng() * Math.PI * 2;
+        // The old instanced color loop consumed three rng values per bush;
+        // consume them here too so later world dressing keeps its layout.
+        rng(); rng(); rng();
+        const id = bushModels[Math.abs(i * 5 + Math.floor(s[0] * 7 + s[1] * 3)) % bushModels.length];
+        MA.queueInstance(id, {
+          x: s[0], y: CC.heightAt(s[0], s[1]), z: s[1],
+          rotation: rot, scale: s[2] * 0.9
+        });
+      }
+      Details.billboardBushes = (Details.billboardBushes || 0) + bushes.length;
+    } else {
+      bushMesh = instanced(new THREE.IcosahedronGeometry(1, 0),
+        getMat('bush', 0x4f8a49), bushes, function (d, s) {
+          d.position.set(s[0], CC.heightAt(s[0], s[1]) + 0.55 * s[2], s[1]);
+          d.rotation.set(0, rng() * Math.PI * 2, 0);
+          d.scale.set(s[2], s[2] * 0.7, s[2]);
+        });
+      if (bushMesh) {
+        const col = new THREE.Color();
+        bushes.forEach(function (s, i) {
+          col.setHSL(0.27 + rng() * 0.07, 0.34 + rng() * 0.16, 0.28 + rng() * 0.16);
+          bushMesh.setColorAt(i, col);
+        });
+      }
     }
     Details.extraTrees = pines.length + broads.length;
     Details.bushes = bushes.length;
@@ -8562,6 +8794,22 @@
       }
     });
     if (!spots.length) return;
+    const MA = CC.ModelAdapter;
+    const bushModels = availableFoliageModels(FOLIAGE_BILLBOARD_BUSHES);
+    if (bushModels.length && MA && typeof MA.queueInstance === 'function') {
+      for (let i = 0; i < spots.length; i++) {
+        const s = spots[i];
+        const rot = rng() * Math.PI * 2;
+        const id = bushModels[Math.abs(i * 5 + Math.floor(s[0] * 7 + s[1] * 3)) % bushModels.length];
+        MA.queueInstance(id, {
+          x: s[0], y: CC.heightAt(s[0], s[1]), z: s[1],
+          rotation: rot, scale: s[2] * 0.85
+        });
+      }
+      Details.billboardBushes = (Details.billboardBushes || 0) + spots.length;
+      Details.shrubs = spots.length;
+      return;
+    }
     const mesh = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(0.85, 0),
       new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), spots.length
@@ -9114,10 +9362,41 @@
         }
       }
     }
-    if (near(280, 320, 180)) for (let i = 0; i < Details.farmAnimals.length; i++) {
-      const a = Details.farmAnimals[i];
-      a.position.y = (a.userData.baseY || 0) + Math.sin(time * 1.8 + a.userData.phase) * 0.045;
-      a.rotation.z = Math.sin(time * 1.3 + a.userData.phase) * 0.02;
+    if (Details.farmAnimals.length) {
+      const fq = CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.farm;
+      if (fq && near(fq.x, fq.z, 190)) {
+        for (let i = 0; i < Details.farmAnimals.length; i++) {
+          const a = Details.farmAnimals[i];
+          if (!a.canWalk || !a.handle || !a.handle.attached) continue;
+          a.timer -= dt;
+          const dx = a.tx - a.group.position.x, dz = a.tz - a.group.position.z;
+          const dist = Math.hypot(dx, dz);
+          if (a.moving) {
+            if (dist < 0.35 || a.timer <= 0) {
+              a.moving = false;
+              a.timer = 2.2 + (Details._farmAnimalRng ? Details._farmAnimalRng() : Math.random()) * 4.5;
+              a.handle.setSpeed(0);
+            } else {
+              const step = Math.min(dist, a.speed * dt);
+              const nx = a.group.position.x + dx / dist * step;
+              const nz = a.group.position.z + dz / dist * step;
+              a.group.position.x = nx;
+              a.group.position.z = nz;
+              a.group.position.y = CC.heightAt(nx, nz);
+              const want = Math.atan2(dx, dz);
+              let diff = want - a.group.rotation.y;
+              diff = ((diff + Math.PI) % (Math.PI * 2)) - Math.PI;
+              if (diff < -Math.PI) diff += Math.PI * 2;
+              a.group.rotation.y += diff * Math.min(1, dt * 3.2);
+              if (a.handle._stateName !== 'Walk') a.handle.setSpeed(a.speed);
+            }
+          } else if (a.timer <= 0 && fq) {
+            pickFarmAnimalTarget(a, fq);
+            a.moving = true;
+            a.timer = 12 + (Details._farmAnimalRng ? Details._farmAnimalRng() : Math.random()) * 6;
+          }
+        }
+      }
     }
     if (Details.dogParkDogs && near(0, 0, 260)) {
       for (let i = 0; i < Details.dogParkDogs.length; i++) {
