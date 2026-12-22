@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "notes": "Low-poly PSX/PS2 Sketchfab replacements. target dimensions match the existing procedural car/truck/pedestrian/street-prop visual footprints and collider radii; vehicle physics, pathfinding, hitboxes, colliders and spawn coordinates are untouched. Prop models are visual-only swaps on existing standalone prop groups; yRotationOffset is in radians around Y. New category records also carry publicUrl, uid, category, license object, sketchfabUrl, faceCount, centerXZ, runTimeScale, clips, armDown and importedAt for provenance.",
+  "notes": "Low-poly PSX/PS2 Sketchfab replacements. target dimensions match the existing procedural car/truck/pedestrian/street-prop visual footprints and collider radii; vehicle physics, pathfinding, hitboxes, colliders and spawn coordinates are untouched. Prop models are visual-only swaps on existing standalone prop groups; yRotationOffset is in radians around Y. New category records also carry publicUrl, uid, category, license object, sketchfabUrl, faceCount, centerXZ, runTimeScale, clips, armDown and importedAt for provenance. Coastal prop and boat records carry category (streetlight/bench/clutter/dock/boat), propKinds, target scale, fit and frontYawOffset (mirrored as yRotationOffset); repeated static props are queued through ModelAdapter's InstancedMesh path.",
   "models": [
     {
       "id": "psx_sedan",
@@ -398,18 +398,21 @@
       "source": "https://sketchfab.com/models/81a8d1861bbd4cef8ab1aed2986bf873",
       "triangles": 172,
       "propKinds": [
-        "streetlamp"
+        "streetlamp",
+        "streetlight"
       ],
       "target": {
         "height": 6.4
       },
       "fit": "height",
       "yRotationOffset": -1.5707963267948966,
-      "centerXZ": false
+      "centerXZ": false,
+      "category": "streetlight",
+      "frontYawOffset": -1.5707963267948966
     },
     {
       "id": "psx_boat",
-      "path": "assets/models/props/psx_boat.glb",
+      "path": "assets/models/boats/psx_boat.glb",
       "type": "prop",
       "name": "Retro Low Poly Boat",
       "author": "LL (borymaster3)",
@@ -417,17 +420,20 @@
       "source": "https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de",
       "triangles": 196,
       "propKinds": [
-        "boat"
+        "boat",
+        "ambient_boat"
       ],
       "target": {
         "length": 5.6
       },
       "fit": "length",
-      "yRotationOffset": -1.5707963267948966
+      "yRotationOffset": -1.5707963267948966,
+      "category": "boat",
+      "frontYawOffset": -1.5707963267948966
     },
     {
       "id": "psx_fishing_boat",
-      "path": "assets/models/props/psx_fishing_boat.glb",
+      "path": "assets/models/boats/psx_fishing_boat.glb",
       "type": "prop",
       "name": "Low Poly Fishing Boat",
       "author": "wasabicats",
@@ -443,7 +449,44 @@
         "length": 11.5
       },
       "fit": "stretch",
-      "yRotationOffset": 0
+      "yRotationOffset": 0.0,
+      "category": "boat",
+      "frontYawOffset": 0.0
+    },
+    {
+      "id": "psx_motorboat",
+      "path": "assets/models/boats/psx_motorboat.glb",
+      "type": "prop",
+      "category": "boat",
+      "publicUrl": "assets/models/boats/psx_motorboat.glb",
+      "uid": "b488d632a4804cd783e9ef009976bcd4",
+      "name": "Small Motorboat",
+      "author": "Timon Matthews",
+      "license": {
+        "slug": "by",
+        "label": "CC Attribution"
+      },
+      "sketchfabUrl": "https://sketchfab.com/3d-models/small-motorboat-b488d632a4804cd783e9ef009976bcd4",
+      "source": "https://sketchfab.com/3d-models/small-motorboat-b488d632a4804cd783e9ef009976bcd4",
+      "triangles": 1192,
+      "faceCount": 1192,
+      "propKinds": [
+        "motorboat",
+        "ambient_boat"
+      ],
+      "target": {
+        "width": 2.1,
+        "height": 1.5,
+        "length": 6.0
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "frontYawOffset": -1.5707963267948966,
+      "yRotationOffset": -1.5707963267948966,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-22T01:30:00Z"
     },
     {
       "id": "psx_crates_barrels",
@@ -456,13 +499,16 @@
       "triangles": 578,
       "propKinds": [
         "pier_clutter",
-        "dock_clutter"
+        "dock_clutter",
+        "clutter"
       ],
       "target": {
         "height": 1.38
       },
       "fit": "height",
-      "yRotationOffset": 0
+      "yRotationOffset": 0.0,
+      "category": "clutter",
+      "frontYawOffset": 0.0
     },
     {
       "id": "psx_bench",
@@ -482,7 +528,9 @@
         "length": 0.85
       },
       "fit": "stretch",
-      "yRotationOffset": 1.5707963267948966
+      "yRotationOffset": 1.5707963267948966,
+      "category": "bench",
+      "frontYawOffset": 1.5707963267948966
     },
     {
       "id": "psx_trash_can",
@@ -494,13 +542,17 @@
       "source": "https://sketchfab.com/models/94ddb44b235c460694613c31938bfd0a",
       "triangles": 260,
       "propKinds": [
-        "trashcan"
+        "trashcan",
+        "trash_can",
+        "clutter"
       ],
       "target": {
         "height": 1.0
       },
       "fit": "height",
-      "yRotationOffset": 0
+      "yRotationOffset": 0.0,
+      "category": "clutter",
+      "frontYawOffset": 0.0
     },
     {
       "id": "psx_dock_platform",
@@ -520,7 +572,9 @@
         "length": 5.0
       },
       "fit": "stretch",
-      "yRotationOffset": 1.5707963267948966
+      "yRotationOffset": 1.5707963267948966,
+      "category": "dock",
+      "frontYawOffset": 1.5707963267948966
     },
     {
       "id": "psx_rabbit",

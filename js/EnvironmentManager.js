@@ -387,28 +387,42 @@
       }
     });
 
-    const poleMat = new THREE.MeshStandardMaterial({
-      color: 0x5a6265, roughness: 0.72, metalness: 0.24, flatShading: true
-    });
-    const headMat = new THREE.MeshStandardMaterial({
-      color: 0xfff1c9, emissive: 0xffd98a, emissiveIntensity: 0.1, flatShading: true
-    });
-    const poleGeo = new THREE.CylinderGeometry(0.1, 0.16, 6.1, 7);
-    poleGeo.translate(0, 3.05, 0);
-    instanced(poleGeo, poleMat, lamps, function (d, s) {
-      d.position.set(s.x, s.y, s.z); d.rotation.y = s.r;
-    });
-    const armGeo = new THREE.BoxGeometry(0.13, 0.13, 2.5);
-    instanced(armGeo, poleMat, lamps, function (d, s) {
-      d.rotation.y = s.r;
-      d.position.set(s.x + Math.sin(s.r) * 1.2, s.y + 6.0, s.z + Math.cos(s.r) * 1.2);
-      d.rotateX(-0.1);
-    });
-    const headGeo = new THREE.BoxGeometry(0.72, 0.2, 1.05);
-    instanced(headGeo, headMat, lamps, function (d, s) {
-      d.rotation.y = s.r;
-      d.position.set(s.x + Math.sin(s.r) * 2.35, s.y + 5.82, s.z + Math.cos(s.r) * 2.35);
-    });
+    const MA = CC.ModelAdapter;
+    const skReady = MA && typeof MA.canInstance === 'function' ? MA : null;
+    if (skReady && skReady.canInstance('psx_street_lamp')) {
+      // Batch every simple roadside lamp through ModelAdapter's InstancedMesh
+      // path; the shared template material is driven by Details/ModelAdapter
+      // setNight(), so all heads glow at dusk without per-lamp PointLights.
+      lamps.forEach(function (s) {
+        skReady.queueInstance('psx_street_lamp', {
+          x: s.x, y: s.y, z: s.z, rotation: s.r
+        });
+      });
+      counts.sketchfabLamps = lamps.length;
+    } else {
+      const poleMat = new THREE.MeshStandardMaterial({
+        color: 0x5a6265, roughness: 0.72, metalness: 0.24, flatShading: true
+      });
+      const headMat = new THREE.MeshStandardMaterial({
+        color: 0xfff1c9, emissive: 0xffd98a, emissiveIntensity: 0.1, flatShading: true
+      });
+      const poleGeo = new THREE.CylinderGeometry(0.1, 0.16, 6.1, 7);
+      poleGeo.translate(0, 3.05, 0);
+      instanced(poleGeo, poleMat, lamps, function (d, s) {
+        d.position.set(s.x, s.y, s.z); d.rotation.y = s.r;
+      });
+      const armGeo = new THREE.BoxGeometry(0.13, 0.13, 2.5);
+      instanced(armGeo, poleMat, lamps, function (d, s) {
+        d.rotation.y = s.r;
+        d.position.set(s.x + Math.sin(s.r) * 1.2, s.y + 6.0, s.z + Math.cos(s.r) * 1.2);
+        d.rotateX(-0.1);
+      });
+      const headGeo = new THREE.BoxGeometry(0.72, 0.2, 1.05);
+      instanced(headGeo, headMat, lamps, function (d, s) {
+        d.rotation.y = s.r;
+        d.position.set(s.x + Math.sin(s.r) * 2.35, s.y + 5.82, s.z + Math.cos(s.r) * 2.35);
+      });
+    }
 
     // One instanced additive cone for every street lamp; visibility/night
     // strength is driven by EnvironmentManager.setNight().
@@ -426,8 +440,6 @@
       streetBeamMaterial.uniforms.uOpacity.value = 0.025 + Math.max(0, nightAmount) * 0.2;
     }
 
-    const MA = CC.ModelAdapter;
-    const skReady = MA && typeof MA.canInstance === 'function' ? MA : null;
     if (skReady && skReady.canInstance('sk_hydrant')) {
       hydrants.forEach(function (s) {
         skReady.queueInstance('sk_hydrant', { x: s.x, y: s.y, z: s.z, rotation: s.r });
@@ -445,16 +457,25 @@
       }), hydrants, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
     }
 
-    const canGeo = new THREE.CylinderGeometry(0.34, 0.3, 1.0, 9);
-    canGeo.translate(0, 0.5, 0);
-    instanced(canGeo, new THREE.MeshStandardMaterial({
-      color: 0x3f5f63, roughness: 0.8, metalness: 0.12, flatShading: true
-    }), trash, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
-    const lidGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.09, 9);
-    lidGeo.translate(0, 1.03, 0);
-    instanced(lidGeo, new THREE.MeshStandardMaterial({
-      color: 0x2a4145, roughness: 0.8, metalness: 0.12, flatShading: true
-    }), trash, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
+    if (skReady && skReady.canInstance('psx_trash_can')) {
+      trash.forEach(function (s) {
+        skReady.queueInstance('psx_trash_can', {
+          x: s.x, y: s.y, z: s.z, rotation: s.r
+        });
+      });
+      counts.sketchfabTrashCans = trash.length;
+    } else {
+      const canGeo = new THREE.CylinderGeometry(0.34, 0.3, 1.0, 9);
+      canGeo.translate(0, 0.5, 0);
+      instanced(canGeo, new THREE.MeshStandardMaterial({
+        color: 0x3f5f63, roughness: 0.8, metalness: 0.12, flatShading: true
+      }), trash, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
+      const lidGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.09, 9);
+      lidGeo.translate(0, 1.03, 0);
+      instanced(lidGeo, new THREE.MeshStandardMaterial({
+        color: 0x2a4145, roughness: 0.8, metalness: 0.12, flatShading: true
+      }), trash, function (d, s) { d.position.set(s.x, s.y, s.z); d.rotation.y = s.r; });
+    }
 
     if (skReady && skReady.canInstance('sk_palm_tree')) {
       palms.forEach(function (s, i) {

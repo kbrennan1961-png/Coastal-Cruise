@@ -121,7 +121,10 @@
       if (type !== 'car' && type !== 'npc' && type !== 'prop') continue;
       if (!e.target || typeof e.target !== 'object') e.target = {};
       e.type = type;
-      e.yRotationOffset = Number(e.yRotationOffset) || 0;
+      const yaw = e.yRotationOffset != null ? e.yRotationOffset
+        : (e.frontYawOffset != null ? e.frontYawOffset : 0);
+      e.yRotationOffset = Number(yaw) || 0;
+      e.frontYawOffset = Number(e.frontYawOffset != null ? e.frontYawOffset : e.yRotationOffset) || 0;
       out.push(e);
     }
     return out;
@@ -353,6 +356,51 @@
     }
   }
 
+  // Add a shared emissive bulb at the lamp head so every Sketchfab
+  // streetlight visibly turns on at dusk even when its texture has no
+  // emissive map. The material is registered for ModelAdapter.setNight().
+  function addStreetlightBulb(scene, template, entry) {
+    if (!scene) return;
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(scene);
+    if (box.isEmpty() || !isFinite(box.min.x) || !isFinite(box.max.y)) return;
+    const size = box.getSize(new THREE.Vector3());
+    const topCut = box.max.y - Math.max(0.2, size.y * 0.22);
+    let sx = 0, sz = 0, count = 0;
+    const v = new THREE.Vector3();
+    scene.traverse(function (node) {
+      if (!node.isMesh || !node.geometry || !node.geometry.attributes.position) return;
+      const pos = node.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(pos.count / 600));
+      for (let i = 0; i < pos.count; i += step) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(node.matrixWorld);
+        if (v.y >= topCut) { sx += v.x; sz += v.z; count++; }
+      }
+    });
+    const bx = count ? sx / count : 0;
+    const bz = count ? sz / count : 0;
+    const by = box.max.y - Math.max(0.04, size.y * 0.035);
+    const radius = Math.max(0.05, Math.min(Math.max(size.x, size.z), size.y) * 0.055);
+    const mat = new THREE.MeshStandardMaterial({
+      name: 'streetlight_bulb_emissive',
+      color: 0xfff3d0,
+      emissive: 0xffd27a,
+      emissiveIntensity: LAMP_DAY_INTENSITY,
+      roughness: 0.35,
+      metalness: 0,
+      flatShading: true
+    });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 6), mat);
+    bulb.name = 'StreetlightBulb';
+    bulb.position.set(bx, by, bz);
+    bulb.castShadow = false;
+    bulb.receiveShadow = false;
+    scene.add(bulb);
+    if (state.lampMaterials.indexOf(mat) < 0) state.lampMaterials.push(mat);
+    template.bulb = bulb;
+    template.bulbMaterial = mat;
+  }
+
   function prepareTemplate(entry, gltf) {
     const scene = gltf.scene || (gltf.scenes && gltf.scenes[0]);
     if (!scene) throw new Error('ModelAdapter: glTF has no scene (' + entry.path + ')');
@@ -375,21 +423,27 @@
       })()
     };
     const propKinds = Array.isArray(entry.propKinds) ? entry.propKinds : [];
-    if (entry.type === 'prop' && propKinds.indexOf('streetlamp') >= 0) {
+    const isStreetlight = entry.category === 'streetlight' ||
+      propKinds.indexOf('streetlamp') >= 0 || propKinds.indexOf('streetlight') >= 0;
+    if (entry.type === 'prop' && isStreetlight) {
       const mats = [];
       scene.traverse(function (node) {
         if (!node.isMesh && !node.isSkinnedMesh) return;
         const arr = Array.isArray(node.material) ? node.material : [node.material];
         arr.forEach(function (mat) {
           if (!mat || !mat.isMaterial) return;
+          const nodeName = String(node.name || '');
+          const namedLamp = /bulb|lamp|light|glow|emissive/i.test(nodeName) &&
+            !/pole|arm|post/i.test(nodeName);
           const hasEmissive = !!mat.emissiveMap ||
             !!(mat.emissive && (mat.emissive.r || mat.emissive.g || mat.emissive.b));
-          if (!hasEmissive) return;
+          if (!hasEmissive && !namedLamp) return;
           if (mats.indexOf(mat) < 0) mats.push(mat);
           if (state.lampMaterials.indexOf(mat) < 0) state.lampMaterials.push(mat);
           applyNightToMaterial(mat, state.night);
         });
       });
+      addStreetlightBulb(scene, template, entry);
       template.lampMaterials = mats;
       const Adapter = CC.ModelAdapter;
       if (Adapter) Adapter.lampMaterials = state.lampMaterials;
@@ -491,10 +545,18 @@
         list = list.filter(function (entry) { return !Array.isArray(entry.roles); });
       }
     } else if (type === 'prop') {
+      const category = options.category;
       const kind = options.kind || options.propKind;
+      if (category) {
+        list = list.filter(function (entry) {
+          if (entry.category === category) return true;
+          return Array.isArray(entry.propKinds) && entry.propKinds.indexOf(category) >= 0;
+        });
+      }
       if (kind) {
         list = list.filter(function (entry) {
-          return !Array.isArray(entry.propKinds) || entry.propKinds.indexOf(kind) >= 0;
+          if (Array.isArray(entry.propKinds)) return entry.propKinds.indexOf(kind) >= 0;
+          return entry.category === kind;
         });
       }
     }
@@ -509,7 +571,7 @@
     let seed;
     if (options.seed != null) seed = options.seed;
     else if (type === 'car') seed = (options.color != null ? options.color : '') + '|' + (options.key || options.kind || 'car');
-    else if (type === 'prop') seed = (options.kind || 'prop') + '|' + (state.propCursor++);
+    else if (type === 'prop') seed = (options.category || '') + '|' + (options.kind || 'prop') + '|' + (state.propCursor++);
     else seed = (options.modelRole || options.role || 'walk') + '|' + (state.npcCursor++);
     const idx = hashString(seed) % list.length;
     return list[idx];
@@ -744,6 +806,91 @@
     return queueInstance(modelId, { matrix: matrix.isMatrix4 ? matrix : new THREE.Matrix4().fromArray(matrix) });
   }
 
+  // Collapse multi-mesh instanced templates (e.g. the 11-material bench)
+  // into one baked BufferGeometry per shared material. This keeps draw calls
+  // low: one InstancedMesh per material per spatial tile instead of one per
+  // authoring sub-mesh.
+  function mergeInstanceParts(parts) {
+    const byMaterial = new Map();
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (!part.geometry || !part.geometry.attributes || !part.geometry.attributes.position) continue;
+      let bucket = byMaterial.get(part.material);
+      if (!bucket) { bucket = []; byMaterial.set(part.material, bucket); }
+      bucket.push(part);
+    }
+    const merged = [];
+    byMaterial.forEach(function (list, material) {
+      if (list.length === 1) { merged.push(list[0]); return; }
+      let vCount = 0, iCount = 0, hasColor = false;
+      for (let i = 0; i < list.length; i++) {
+        const g = list[i].geometry;
+        const pc = g.attributes.position.count;
+        vCount += pc;
+        iCount += g.index ? g.index.count : pc;
+        if (g.attributes.color) hasColor = true;
+      }
+      const positions = new Float32Array(vCount * 3);
+      const normals = new Float32Array(vCount * 3);
+      const uvs = new Float32Array(vCount * 2);
+      const colors = hasColor ? new Float32Array(vCount * 3) : null;
+      const IndexCtor = vCount > 65535 ? Uint32Array : Uint16Array;
+      const indices = new IndexCtor(iCount);
+      const vec = new THREE.Vector3();
+      const nrm = new THREE.Vector3();
+      const nmat = new THREE.Matrix3();
+      let vo = 0, io = 0;
+      for (let p = 0; p < list.length; p++) {
+        const part = list[p];
+        const g = part.geometry;
+        const pos = g.attributes.position;
+        const nor = g.attributes.normal;
+        const uv = g.attributes.uv;
+        const col = g.attributes.color;
+        nmat.getNormalMatrix(part.matrix);
+        for (let i = 0; i < pos.count; i++) {
+          const vi = vo + i;
+          vec.fromBufferAttribute(pos, i).applyMatrix4(part.matrix);
+          positions[vi * 3] = vec.x; positions[vi * 3 + 1] = vec.y; positions[vi * 3 + 2] = vec.z;
+          if (nor) {
+            nrm.fromBufferAttribute(nor, i).applyMatrix3(nmat).normalize();
+            normals[vi * 3] = nrm.x; normals[vi * 3 + 1] = nrm.y; normals[vi * 3 + 2] = nrm.z;
+          } else {
+            normals[vi * 3] = 0; normals[vi * 3 + 1] = 1; normals[vi * 3 + 2] = 0;
+          }
+          if (uv) { uvs[vi * 2] = uv.getX(i); uvs[vi * 2 + 1] = uv.getY(i); }
+          if (colors) {
+            if (col) { colors[vi * 3] = col.getX(i); colors[vi * 3 + 1] = col.getY(i); colors[vi * 3 + 2] = col.getZ(i); }
+            else { colors[vi * 3] = 1; colors[vi * 3 + 1] = 1; colors[vi * 3 + 2] = 1; }
+          }
+        }
+        if (g.index) {
+          for (let k = 0; k < g.index.count; k++) indices[io + k] = g.index.getX(k) + vo;
+          io += g.index.count;
+        } else {
+          for (let k = 0; k < pos.count; k++) indices[io + k] = k + vo;
+          io += pos.count;
+        }
+        vo += pos.count;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      if (colors) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.setIndex(new THREE.BufferAttribute(indices, 1));
+      geo.computeBoundingBox();
+      geo.computeBoundingSphere();
+      merged.push({
+        name: material.name || list[0].name || 'merged',
+        geometry: geo,
+        material: material,
+        matrix: new THREE.Matrix4()
+      });
+    });
+    return merged;
+  }
+
   function prepareInstanceTemplate(entry, template) {
     const scene = template.scene;
     scene.updateMatrixWorld(true);
@@ -795,7 +942,7 @@
         matrix: mat
       });
     });
-    return { parts: parts };
+    return { parts: mergeInstanceParts(parts) };
   }
 
   function flushInstances(scene) {
@@ -1161,6 +1308,64 @@
     }
   }
 
+  /* ---------- requested high-level prop API --------------------------------
+     attachNormalizedProp(rootGroup, targetDimensions, category, options)
+
+     - targetDimensions: {width,height,length} (or {x,y,z} / {target:{...}})
+       overrides the manifest target; null keeps the manifest target.
+     - category: streetlight / bench / clutter / dock / boat (manifest
+       category, or a legacy propKinds kind).
+     - options: { modelId, kind, seed, fit, bottomY, waterline/draft, scale,
+       rotation?, dynamic? ... }. Preserves rootGroup's position/rotation and
+       any gameplay colliders; only child visuals are hidden. If the model is
+       unavailable the procedural children stay visible as fallback. */
+  function attachNormalizedProp(rootGroup, targetDimensions, category, options) {
+    if (typeof targetDimensions === 'string') {
+      // Legacy alias call: attachNormalizedProp(group, 'prop', opts)
+      return attachNormalizedModel(rootGroup, targetDimensions, category || {});
+    }
+    const opts = Object.assign({},
+      (options && typeof options === 'object') ? options : {});
+    if (category && typeof category === 'object') {
+      Object.assign(opts, category);
+    } else if (typeof category === 'string' && category) {
+      if (opts.category == null) opts.category = category;
+    }
+    if (targetDimensions && typeof targetDimensions === 'object') {
+      const t = {};
+      if (targetDimensions.target && typeof targetDimensions.target === 'object') {
+        Object.assign(t, targetDimensions.target);
+      }
+      ['width', 'height', 'length'].forEach(function (k) {
+        if (targetDimensions[k] != null && isFinite(targetDimensions[k])) {
+          t[k] = Number(targetDimensions[k]);
+        }
+      });
+      if (targetDimensions.x != null && t.width == null) t.width = Number(targetDimensions.x);
+      if (targetDimensions.y != null && t.height == null) t.height = Number(targetDimensions.y);
+      if (targetDimensions.z != null && t.length == null) t.length = Number(targetDimensions.z);
+      if (targetDimensions.scale != null && opts.scale == null) opts.scale = targetDimensions.scale;
+      if (Object.keys(t).length) opts.target = Object.assign({}, t, opts.target || {});
+    }
+    if (opts.waterline != null && opts.bottomY == null) {
+      opts.bottomY = -Math.abs(Number(opts.waterline) || 0);
+    } else if (opts.draft != null && opts.bottomY == null) {
+      opts.bottomY = -Math.abs(Number(opts.draft) || 0);
+    }
+    if (!opts.fit && opts.target) {
+      const tg = opts.target;
+      const dims = ['width', 'height', 'length'].filter(function (k) {
+        return tg[k] != null && isFinite(tg[k]);
+      });
+      if (dims.length === 1) {
+        opts.fit = dims[0] === 'height' ? 'height' : dims[0] === 'length' ? 'length' : 'width';
+      } else if (dims.length > 1) {
+        opts.fit = 'stretch';
+      }
+    }
+    return attachNormalizedModel(rootGroup, 'prop', opts);
+  }
+
   function update(dt) {
     if (!state.instances.length) return;
     const step = Math.max(0, Math.min(0.1, Number(dt) || 0));
@@ -1209,7 +1414,7 @@
     lampMaterials: state.lampMaterials,
     preload: preload,
     attachNormalizedModel: attachNormalizedModel,
-    attachNormalizedProp: attachNormalizedModel,
+    attachNormalizedProp: attachNormalizedProp,
     canInstance: canInstance,
     queueInstance: queueInstance,
     queueInstanceMatrix: queueInstanceMatrix,
@@ -1225,7 +1430,7 @@
   };
   // Also expose the requested named function directly for other modules/tests.
   CC.attachNormalizedModel = attachNormalizedModel;
-  CC.attachNormalizedProp = attachNormalizedModel;
+  CC.attachNormalizedProp = attachNormalizedProp;
   window.attachNormalizedModel = attachNormalizedModel;
-  window.attachNormalizedProp = attachNormalizedModel;
+  window.attachNormalizedProp = attachNormalizedProp;
 })();

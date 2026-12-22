@@ -4117,6 +4117,30 @@
         this.group.add(box(1.4, 0.5, 0.06, mat(0x2e566b), 0, 1.3, 0.25));
         this.group.add(cylinder(0.05, 0.05, 2.3, 5, mat(0xb9c1c6), 0, 2.0, -1.6));
       }
+      // Small ambient runabouts swap to lightweight Sketchfab boat models.
+      // The visual model is a child of the same bobbing/pathfinding group and
+      // its hull is aligned to the waterline (y=0) pivot so buoyancy, colliders
+      // and marine traffic logic continue unchanged.
+      this.modelAdapter = null;
+      if (kind === 'boat' && CC.ModelAdapter &&
+          typeof CC.ModelAdapter.attachNormalizedProp === 'function') {
+        try {
+          Watercraft._boatSerial = (Watercraft._boatSerial || 0) + 1;
+          const modelHandle = CC.ModelAdapter.attachNormalizedProp(
+            this.group,
+            { width: 2.25, height: 1.75, length: 6.2 },
+            'boat',
+            {
+              kind: 'ambient_boat',
+              seed: 'watercraft|' + Watercraft._boatSerial,
+              waterline: 0.32,
+              fit: 'stretch'
+            });
+          if (modelHandle && modelHandle.attached) this.modelAdapter = modelHandle;
+        } catch (err) {
+          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
       scene.add(this.group);
       this.update(0);
     }

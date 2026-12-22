@@ -1303,7 +1303,9 @@
     jerseyBarrier: 'sk_road_barrier',
     trafficCone: 'sk_traffic_cone',
     deadEndSign: 'sk_dead_end_sign',
-    fence: 'sk_fence'
+    fence: 'sk_fence',
+    bench: 'psx_bench',
+    trashCan: 'psx_trash_can'
   };
   function sketchfabKindModel(kind) {
     const id = SKETCHFAB_STREET_MODELS[kind];
@@ -1321,6 +1323,26 @@
       ctx.sketchfabCounts[kind] = (ctx.sketchfabCounts[kind] || 0) + 1;
     }
     return ok;
+  }
+  // Batch an already-built list of repeated static placements through the
+  // ModelAdapter instancer, then clear the procedural list so the old
+  // GeoBuilder InstancedMesh is not emitted.
+  function queueSketchfabList(ctx, listName, modelId, scale) {
+    if (!CC.ModelAdapter || typeof CC.ModelAdapter.canInstance !== 'function' ||
+        !CC.ModelAdapter.canInstance(modelId)) return false;
+    const list = ctx.lists[listName];
+    if (!list || !list.length) return false;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      const sc = (e.sx == null ? 1 : e.sx) * (scale == null ? 1 : scale);
+      CC.ModelAdapter.queueInstance(modelId, {
+        x: e.x, y: e.y, z: e.z, rotation: e.ry || 0, scale: sc
+      });
+    }
+    ctx.sketchfabCounts = ctx.sketchfabCounts || {};
+    ctx.sketchfabCounts[listName] = (ctx.sketchfabCounts[listName] || 0) + list.length;
+    ctx.lists[listName] = [];
+    return true;
   }
   function roadSample(road, s) {
     CC.sampleRoad(road, s, _smp);
@@ -1466,6 +1488,13 @@
         if (!clearForProp(pt.x, pt.z, rad, { roadPad: 0.1, minClearance: 0.12, waterMargin: 1.9 })) continue;
         const sc = 0.94 + rand() * 0.14;
         if (type === 'hydrant' && queueSketchfab(ctx, 'hydrant', pt.x, groundHeightAt(pt.x, pt.z), pt.z, yaw, sc)) {
+          ctx.occupancy.add(pt.x, pt.z, rad);
+          ctx.propCount++;
+          continue;
+        }
+        if ((type === 'bench' || type === 'trashCan') &&
+            queueSketchfab(ctx, type, pt.x, groundHeightAt(pt.x, pt.z), pt.z, yaw,
+              type === 'bench' ? sc * 0.88 : sc)) {
           ctx.occupancy.add(pt.x, pt.z, rad);
           ctx.propCount++;
           continue;
@@ -2727,6 +2756,11 @@
     rows.forEach(function (row) {
       const name = row[0], gkey = row[1], mkey = row[2];
       add('emit:' + name, function () {
+        if (name === 'fishCrate' || name === 'rustyDrum') {
+          // Repeatable harbor clutter: swap loose crates/drums for the low-poly
+          // Sketchfab crate-and-barrel cluster, instanced with shared materials.
+          if (queueSketchfabList(ctx, name, 'psx_crates_barrels', 0.56)) return;
+        }
         const geometry = ctx.geoms[gkey], material = state.mats[mkey], list = ctx.lists[name];
         if (name === 'turbineSpinner') {
           const mesh = emitInstances(ctx, name, geometry, material, list, true);

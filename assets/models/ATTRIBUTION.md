@@ -29,8 +29,9 @@ are preserved.
 | `npcs/psx_rabbit.glb` | Low poly rabbit | Tin3D | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-rabbit-284412021a4c42879b894271c0bcc634 |
 | `npcs/psx_fox.glb` | Low Poly Fox | JangoFettX183 | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-fox-4a1f06634d6b467483bd1640275b5f69 |
 | `props/psx_street_lamp.glb` | Low Poly Psx Street lamp | SaukrDev | CC Attribution | https://sketchfab.com/models/81a8d1861bbd4cef8ab1aed2986bf873 |
-| `props/psx_boat.glb` | Retro Low Poly Boat | LL (borymaster3) | CC Attribution | https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de |
-| `props/psx_fishing_boat.glb` | Low Poly Fishing Boat | wasabicats | CC Attribution | https://sketchfab.com/models/3e929d6f6ee6452fa2a05a8e8faae7ab |
+| `boats/psx_boat.glb` | Retro Low Poly Boat | LL (borymaster3) | CC Attribution | https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de |
+| `boats/psx_fishing_boat.glb` | Low Poly Fishing Boat | wasabicats | CC Attribution | https://sketchfab.com/models/3e929d6f6ee6452fa2a05a8e8faae7ab |
+| `boats/psx_motorboat.glb` | Small Motorboat | Timon Matthews | CC BY 4.0 | https://sketchfab.com/3d-models/small-motorboat-b488d632a4804cd783e9ef009976bcd4 |
 | `props/psx_crates_barrels.glb` | Lowpoly Boxes and Barrels Pack (Free) | mcsteegs | Free Standard | https://sketchfab.com/models/d3b3880d5cc74d26b7ddb059c4b83fba |
 | `props/psx_bench.glb` | PSX Low Poly Old Wooden Village Bench | Rakalyse | CC Attribution | https://sketchfab.com/models/162b888103154d5ebbba57797f29aa19 |
 | `props/psx_trash_can.glb` | PSX Trash Can | ziro | Free Standard | https://sketchfab.com/models/94ddb44b235c460694613c31938bfd0a |

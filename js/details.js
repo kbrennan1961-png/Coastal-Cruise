@@ -972,6 +972,15 @@
     const spot = clearRoadside(x, z, 1.2);
     if (!spot) return;
     x = spot.x; z = spot.z;
+    const y = CC.heightAt(x, z);
+    const MA = CC.ModelAdapter;
+    if (MA && typeof MA.canInstance === 'function' && MA.canInstance('psx_street_lamp') &&
+        MA.queueInstance('psx_street_lamp', { x: x, y: y, z: z, rotation: yaw })) {
+      Details.sketchfabProps = Details.sketchfabProps || {};
+      Details.sketchfabProps.streetlamp = (Details.sketchfabProps.streetlamp || 0) + 1;
+      Details.streetLamps++;
+      return;
+    }
     const g = markRoadside(new THREE.Group(), 'streetLamp');
     g.add(cylinder(0.11, 0.16, 6.1, 7, getMat('lampPole', 0x596164), 0, 3.05, 0));
     const arm = box(0.13, 0.13, 2.5, getMat('lampPole', 0x596164), 0, 6.0, 1.2);
@@ -981,7 +990,7 @@
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 6), lampGlowMat);
     glow.position.set(0, 5.65, 2.35);
     g.add(glow);
-    g.position.set(x, CC.heightAt(x, z), z);
+    g.position.set(x, y, z);
     g.rotation.y = yaw;
     scene.add(g);
     attachSketchfabProp(g, 'streetlamp', { seed: x.toFixed(1) + '|' + z.toFixed(1) });
@@ -991,11 +1000,28 @@
   // Optional Sketchfab prop swap for standalone visual prop groups. Physics,
   // colliders and spawn positions stay untouched; on any failure the
   // procedural children remain visible.
+  const SKETCHFAB_CATEGORY_BY_KIND = {
+    streetlamp: 'streetlight', streetlight: 'streetlight',
+    bench: 'bench',
+    trashcan: 'clutter', trash_can: 'clutter',
+    pier_clutter: 'clutter', dock_clutter: 'clutter',
+    dock: 'dock',
+    boat: 'boat', fishingboat: 'boat'
+  };
   function attachSketchfabProp(group, kind, options) {
-    if (!group || !CC.ModelAdapter || typeof CC.ModelAdapter.attachNormalizedModel !== 'function') return null;
+    if (!group || !CC.ModelAdapter) return null;
+    const MA = CC.ModelAdapter;
+    if (typeof MA.attachNormalizedProp !== 'function' &&
+        typeof MA.attachNormalizedModel !== 'function') return null;
     try {
       const opts = Object.assign({ kind: kind }, options || {});
-      const handle = CC.ModelAdapter.attachNormalizedModel(group, 'prop', opts);
+      let handle;
+      if (typeof MA.attachNormalizedProp === 'function') {
+        const category = SKETCHFAB_CATEGORY_BY_KIND[kind] || null;
+        handle = MA.attachNormalizedProp(group, opts.target || null, category, opts);
+      } else {
+        handle = MA.attachNormalizedModel(group, 'prop', opts);
+      }
       if (handle && handle.attached) {
         Details.sketchfabProps = Details.sketchfabProps || {};
         Details.sketchfabProps[kind] = (Details.sketchfabProps[kind] || 0) + 1;
