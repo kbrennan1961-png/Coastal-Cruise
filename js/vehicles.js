@@ -2719,13 +2719,33 @@
       }
       if (this.downloaded) {
         const rig = this.downloaded;
-        const movingNow = !this.isSwimming && (moving > 0.05 || running);
-        const wantClip = !movingNow ? 'Idle'
-          : ((running || this.runBlend > 0.55) && rig.actions && rig.actions.Run ? 'Run' : 'Walk');
-        if (rig.actions && rig.actions[wantClip]) {
-          if (rig._pedClip !== wantClip) {
-            rig.setClip(wantClip, true);
-            rig._pedClip = wantClip;
+        const absSpeed = Math.abs(this.speed);
+        const movingNow = !this.isSwimming && absSpeed > 0.15;
+        if (rig.actions && rig.actions.Idle) {
+          // Switch to the run cycle as soon as ground speed leaves a walking
+          // pace, then sync playback rate to the authored stride (Walk covers
+          // ~1.73 m/s, Run ~4.22 m/s) so the feet track the pavement instead of
+          // sliding while the legs barely move.
+          const wantClip = !movingNow ? 'Idle'
+            : ((absSpeed >= 2.8 && rig.actions.Run) ? 'Run' : 'Walk');
+          const clipName = rig.actions[wantClip] ? wantClip : 'Walk';
+          if (rig.actions[clipName]) {
+            if (rig._pedClip !== clipName) {
+              rig.setClip(clipName, true);
+              rig._pedClip = clipName;
+            }
+            const action = rig.actions[clipName];
+            let rate = 1;
+            if (clipName === 'Walk') {
+              rate = U.clamp(this.speed / 1.73, -1.65, 1.65);
+              if (Math.abs(rate) < 0.6) rate = rate < 0 ? -0.6 : 0.6;
+            } else if (clipName === 'Run') {
+              rate = U.clamp(this.speed / 4.22, -2.15, 2.15);
+              if (Math.abs(rate) < 0.8) rate = rate < 0 ? -0.8 : 0.8;
+            }
+            if (action && action.setEffectiveTimeScale) action.setEffectiveTimeScale(rate);
+          } else {
+            rig.setMoving(movingNow);
           }
         } else {
           rig.setMoving(movingNow);

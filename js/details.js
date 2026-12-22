@@ -6751,23 +6751,25 @@
     const lot = new THREE.Group();
     lot.name = 'Beacon Seafood parking lot';
     g.add(lot);
-    // Sit the parking lot on the dry ground east of the shoreline (it used to
-    // straddle the water's edge and sink below the terrain because the site
-    // origin sits at seabed height).
-    const lotCx = 27, lotCz = -52, lotW = 46, lotD = 30;
+    // Keep the lot on the open grass immediately north of the fish-house pad.
+    // The old roadside lot straddled Dune Road A/B and reached across the
+    // street into the front yards of the houses there; this smaller lot sits
+    // clear of the road corridors and those houses while staying a short walk
+    // from the dock.
+    const lotCx = 19, lotCz = -32, lotW = 24, lotD = 14;
     const lotRel = CC.heightAt(bx + lotCx, bz + lotCz) - groundY;
     part(lot, lotW, 0.08, lotD, asphaltMat, lotCx, lotRel + 0.08, lotCz).userData.paved = true;
-    part(lot, 12, 0.06, 24, asphaltMat, lotCx, lotRel + 0.06, lotCz - 28).userData.paved = true;
+    const rowZ = [lotCz - 4.2, lotCz + 4.2];
     const spotXs = [];
-    for (let x = lotCx - 18; x <= lotCx + 18; x += 6) spotXs.push(x);
+    for (let x = lotCx - 10; x <= lotCx + 10; x += 4) spotXs.push(x);
     spotXs.forEach(function (x) {
-      part(lot, 0.18, 0.03, 5, lineMat, x, lotRel + 0.15, -44);
-      part(lot, 0.18, 0.03, 5, lineMat, x, lotRel + 0.15, -60);
+      part(lot, 0.18, 0.03, 5, lineMat, x, lotRel + 0.15, rowZ[0]);
+      part(lot, 0.18, 0.03, 5, lineMat, x, lotRel + 0.15, rowZ[1]);
     });
 
     const parkSpots = []
-      .concat(spotXs.map(function (x) { return { x: x, z: -60, h: 0 }; }))
-      .concat(spotXs.map(function (x) { return { x: x, z: -44, h: Math.PI }; }));
+      .concat(spotXs.map(function (x) { return { x: x, z: rowZ[0], h: 0 }; }))
+      .concat(spotXs.map(function (x) { return { x: x, z: rowZ[1], h: Math.PI }; }));
 
     const carPalette = [0xb23b35, 0x2e5d8f, 0xd6c7a1, 0x4c6b46,
                         0x8d8d92, 0xe0d9c8, 0x2b2b2f, 0xd8a13a];

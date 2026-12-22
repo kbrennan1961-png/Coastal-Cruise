@@ -4,6 +4,10 @@ This script runs in Blender 3.6+ (headless is fine). It imports the supplied
 Sketchfab GLB, keeps its 26-bone skin and textures, and adds six pose actions
 that the glTF exporter turns into named animation clips.
 
+Walk and Run are authored every frame with an automatic ground constraint so
+the stride stays planted instead of floating: each keyframe lowers/raises the
+hips until the lowest skinned vertex rests on the floor.
+
 Usage:
   Blender --background --factory-startup --python tools/author-redneck-animations.py \
     -- assets/downloaded_src/redneck_source.glb assets/downloaded_src/redneck_animated.glb
@@ -14,6 +18,8 @@ import sys
 
 import bpy
 from mathutils import Euler
+
+BODY = None
 
 
 def args():
@@ -45,7 +51,22 @@ def apply_pose(arm, pose):
             bone.scale = values['scale']
 
 
-def make_action(arm, name, frames):
+def lowest_vertex_y():
+    """World Y (Blender up) of the lowest deformed body vertex in this pose."""
+    bpy.context.view_layer.update()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    evaluated = BODY.evaluated_get(depsgraph)
+    mesh = evaluated.to_mesh()
+    low = 1e9
+    for vert in mesh.vertices:
+        y = (evaluated.matrix_world @ vert.co).y
+        if y < low:
+            low = y
+    evaluated.to_mesh_clear()
+    return low
+
+
+def make_action(arm, name, frames, ground=False):
     action = bpy.data.actions.new(name)
     arm.animation_data_create()
     arm.animation_data.action = action
@@ -54,10 +75,16 @@ def make_action(arm, name, frames):
         scene.frame_set(frame)
         reset_pose(arm)
         apply_pose(arm, pose)
+        if ground:
+            # hips_00 local Y points straight up, so shifting it by -lowest
+            # vertex height plants the support foot on the ground plane.
+            hips = arm.pose.bones.get('hips_00')
+            if hips is not None:
+                hips.location.y -= lowest_vertex_y()
         for bone_name in pose:
             bone = arm.pose.bones[bone_name]
             bone.keyframe_insert(data_path='rotation_quaternion', frame=frame, group=bone_name)
-            if 'loc' in pose[bone_name]:
+            if 'loc' in pose[bone_name] or (ground and bone_name == 'hips_00'):
                 bone.keyframe_insert(data_path='location', frame=frame, group=bone_name)
             if 'scale' in pose[bone_name]:
                 bone.keyframe_insert(data_path='scale', frame=frame, group=bone_name)
@@ -65,7 +92,7 @@ def make_action(arm, name, frames):
     return action
 
 
-def cycle(name, count, fn, step=4):
+def cycle(count, fn, step=4):
     frames = []
     for frame in range(1, count + 1, step):
         frames.append((frame, fn((frame - 1) / (count - 1) * math.pi * 2)))
@@ -93,34 +120,64 @@ def idle_frames():
 
 
 def walk_frames(run=False):
-    count = 16 if run else 24
-    swing = 42.0 if run else 28.0
-    arm_swing = 36.0 if run else 22.0
-    lean = -8.0 if run else -2.0
-    bob = 0.055 if run else 0.03
+    # Walk: 25 frames @ 24 fps = 1.0 s cycle, ~0.86 m foot travel per step.
+    # Run: 15 frames @ 24 fps = 0.583 s cycle, ~1.08 m foot travel per step.
+    # Both are authored every frame so the ground constraint can keep the
+    # support foot planted through the whole cycle.
+    if run:
+        count = 15
+        swing = 54.0
+        arm_swing = 44.0
+        lean = -12.0
+        base_knee = 8.0
+        knee_amp = 88.0
+        foot_amp = 0.20
+        arm_base = -58.0
+        arm_pump = 26.0
+        sway = 2.0
+        twist = 3.0
+    else:
+        count = 25
+        swing = 34.0
+        arm_swing = 26.0
+        lean = -2.5
+        base_knee = 4.0
+        knee_amp = 50.0
+        foot_amp = 0.24
+        arm_base = -12.0
+        arm_pump = 14.0
+        sway = 2.0
+        twist = 2.5
 
     def pose(phase):
         s = math.sin(phase)
+        c = math.cos(phase)
         left = swing * s
         right = -left
+        # Knee flex peaks while each leg swings forward (thigh vertical) and
+        # straightens at heel strike / toe-off so the stride reads clearly.
+        knee_l = base_knee + knee_amp * (max(0.0, c) ** 1.4)
+        knee_r = base_knee + knee_amp * (max(0.0, -c) ** 1.4)
         return {
-            'hips_00': {'rot': (0, 0, 3 * math.sin(phase * 2)),
-                        'loc': (0, bob * abs(s), 0)},
+            'hips_00': {'rot': (0, twist * s, 2.2 * s),
+                        'loc': (0.0, 0.0, 0.0)},
             'spine_01': {'rot': (lean * 0.35, 0, 0)},
-            'chest_03': {'rot': (lean * 0.65, 0, -2.5 * s)},
+            'spine1_02': {'rot': (lean * 0.25, 0, 0)},
+            'chest_03': {'rot': (lean * 0.40, 0, -2.5 * s)},
+            'head_05': {'rot': (-lean * 0.25, 0, 1.5 * s)},
             'thigh_l_014': {'rot': (left, 0, 0)},
             'thigh_r_017': {'rot': (right, 0, 0)},
-            'calf_l_015': {'rot': (max(0.0, -left) * 0.85, 0, 0)},
-            'calf_r_018': {'rot': (max(0.0, -right) * 0.85, 0, 0)},
-            'foot_l_016': {'rot': (-left * 0.18, 0, 0)},
-            'foot_r_019': {'rot': (-right * 0.18, 0, 0)},
-            'upper_arm_l_07': {'rot': (-arm_swing * s, 0, 0)},
-            'upper_arm_r_011': {'rot': (arm_swing * s, 0, 0)},
-            'forearm_l_08': {'rot': (-8 - max(0.0, s) * 14, 0, 0)},
-            'forearm_r_012': {'rot': (-8 - max(0.0, -s) * 14, 0, 0)}
+            'calf_l_015': {'rot': (knee_l, 0, 0)},
+            'calf_r_018': {'rot': (knee_r, 0, 0)},
+            'foot_l_016': {'rot': (-left * foot_amp - knee_l * 0.12, 0, 0)},
+            'foot_r_019': {'rot': (-right * foot_amp - knee_r * 0.12, 0, 0)},
+            'upper_arm_l_07': {'rot': (-arm_swing * s, 0, sway)},
+            'upper_arm_r_011': {'rot': (arm_swing * s, 0, -sway)},
+            'forearm_l_08': {'rot': (arm_base - max(0.0, s) * arm_pump, 0, 0)},
+            'forearm_r_012': {'rot': (arm_base - max(0.0, -s) * arm_pump, 0, 0)}
         }
 
-    return cycle('Walk', count, pose, 4)
+    return cycle(count, pose, 1)
 
 
 def attack_frames():
@@ -191,18 +248,24 @@ def death_frames():
 
 
 def main():
+    global BODY
     source, output = args()
     bpy.ops.import_scene.gltf(filepath=source)
     armatures = [o for o in bpy.data.objects if o.type == 'ARMATURE']
     if not armatures:
         raise RuntimeError('GLB has no armature: ' + source)
     arm = armatures[0]
+    meshes = [o for o in bpy.data.objects if o.type == 'MESH']
+    meshes.sort(key=lambda o: len(o.data.vertices), reverse=True)
+    if not meshes:
+        raise RuntimeError('GLB has no skinned body mesh: ' + source)
+    BODY = meshes[0]
     arm.animation_data_clear()
     reset_pose(arm)
 
     make_action(arm, 'Idle', idle_frames())
-    make_action(arm, 'Walk', walk_frames(False))
-    make_action(arm, 'Run', walk_frames(True))
+    make_action(arm, 'Walk', walk_frames(False), ground=True)
+    make_action(arm, 'Run', walk_frames(True), ground=True)
     make_action(arm, 'Attack', attack_frames())
     make_action(arm, 'Hit', hit_frames())
     make_action(arm, 'Death', death_frames())

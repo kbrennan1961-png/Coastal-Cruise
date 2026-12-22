@@ -681,6 +681,81 @@
     return null;
   }
 
+  // Separate Sketchfab exports of the same character can share bone names and
+  // hierarchy while keeping different rest offsets/rotations (e.g. the walk
+  // and idle PS1 character GLBs). Applying the source clip verbatim then
+  // teleports and stretches the borrowed skeleton. Rebase every track onto the
+  // destination rig's rest transforms so borrowed walk/run cycles stay in place.
+  function restTransformMap(root) {
+    const map = Object.create(null);
+    if (!root) return map;
+    root.traverse(function (node) {
+      if (!node.name || map[node.name]) return;
+      map[node.name] = {
+        position: node.position.clone(),
+        quaternion: node.quaternion.clone(),
+        scale: node.scale.clone()
+      };
+    });
+    return map;
+  }
+
+  function templateRestTransforms(template) {
+    if (!template.restTransforms) template.restTransforms = restTransformMap(template.scene);
+    return template.restTransforms;
+  }
+
+  function retargetClip(clip, sourceTemplate, targetTemplate) {
+    if (!clip || !sourceTemplate || !targetTemplate || !sourceTemplate.scene || !targetTemplate.scene) return clip;
+    const srcRest = templateRestTransforms(sourceTemplate);
+    const dstRest = templateRestTransforms(targetTemplate);
+    const tracks = [];
+    for (let i = 0; i < clip.tracks.length; i++) {
+      const track = clip.tracks[i];
+      const trackName = track && track.name;
+      if (!trackName) continue;
+      const cut = trackName.lastIndexOf('.');
+      if (cut < 0) continue;
+      const nodeName = trackName.slice(0, cut);
+      const prop = trackName.slice(cut + 1);
+      const sr = srcRest[nodeName];
+      const dr = dstRest[nodeName];
+      if (!sr || !dr) continue;
+      const srcVals = track.values;
+      const times = Array.prototype.slice.call(track.times);
+      if (prop === 'quaternion') {
+        const qSrcInv = sr.quaternion.clone().invert();
+        const qAnim = new THREE.Quaternion();
+        const qOut = new THREE.Quaternion();
+        const out = new Float32Array(srcVals.length);
+        for (let k = 0; k < srcVals.length; k += 4) {
+          qAnim.set(srcVals[k], srcVals[k + 1], srcVals[k + 2], srcVals[k + 3]);
+          qOut.copy(qAnim).multiply(qSrcInv).multiply(dr.quaternion);
+          out[k] = qOut.x; out[k + 1] = qOut.y; out[k + 2] = qOut.z; out[k + 3] = qOut.w;
+        }
+        tracks.push(new THREE.QuaternionKeyframeTrack(nodeName + '.quaternion', times, out));
+      } else if (prop === 'position') {
+        const out = new Float32Array(srcVals.length);
+        for (let k = 0; k < srcVals.length; k += 3) {
+          out[k] = dr.position.x + (srcVals[k] - sr.position.x);
+          out[k + 1] = dr.position.y + (srcVals[k + 1] - sr.position.y);
+          out[k + 2] = dr.position.z + (srcVals[k + 2] - sr.position.z);
+        }
+        tracks.push(new THREE.VectorKeyframeTrack(nodeName + '.position', times, out));
+      } else if (prop === 'scale') {
+        const out = new Float32Array(srcVals.length);
+        for (let k = 0; k < srcVals.length; k += 3) {
+          out[k] = dr.scale.x * (sr.scale.x ? srcVals[k] / sr.scale.x : 1);
+          out[k + 1] = dr.scale.y * (sr.scale.y ? srcVals[k + 1] / sr.scale.y : 1);
+          out[k + 2] = dr.scale.z * (sr.scale.z ? srcVals[k + 2] / sr.scale.z : 1);
+        }
+        tracks.push(new THREE.VectorKeyframeTrack(nodeName + '.scale', times, out));
+      }
+    }
+    if (!tracks.length) return clip;
+    return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+  }
+
   function resolveNpcActions(entry, template, mixer) {
     // Some rigs ship as separate idle/walk GLBs with an identical skeleton;
     // allow walk/run clips to be borrowed from another cached template while
@@ -706,9 +781,19 @@
       if (classified[stateName]) return classified[stateName];
       return null;
     }
-    const walkClip = findClip('Walk') || clips.find(function (c) { return c.duration > 0.01; }) || clips[0] || null;
-    const runClip = findClip('Run') || walkClip;
-    let idleClip = findClip('Idle');
+    function adaptClip(clip) {
+      if (!clip || !sourceTemplate || sourceTemplate === template) return clip;
+      // Clips that already belong to this template (its own idle) stay as-is.
+      if (template.animations && template.animations.indexOf(clip) >= 0) return clip;
+      const cache = template.retargetedClips || (template.retargetedClips = Object.create(null));
+      const sourceId = (sourceTemplate.entry && sourceTemplate.entry.id) || 'source';
+      const key = sourceId + '|' + clip.name;
+      if (!cache[key]) cache[key] = retargetClip(clip, sourceTemplate, template);
+      return cache[key];
+    }
+    const walkClip = adaptClip(findClip('Walk') || clips.find(function (c) { return c.duration > 0.01; }) || clips[0] || null);
+    const runClip = adaptClip(findClip('Run')) || walkClip;
+    let idleClip = adaptClip(findClip('Idle'));
     let freezeIdle = !!entry.freezeMissingIdle;
     if (!idleClip) {
       // No idle clip: hold the first frame of the walk clip instead of T-posing.

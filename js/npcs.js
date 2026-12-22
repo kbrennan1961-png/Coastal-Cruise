@@ -1394,33 +1394,49 @@
         }
       }
 
+      // Procedural role accessories only exist to dress the fallback body.
+      // Once a GLB (or Sketchfab) model owns the character visual these boxes
+      // are not attached to its bones, so they read as a floating rectangle
+      // trailing the NPC; keep them hidden (and out of static batching) then.
+      const addAccessory = function (object) {
+        if (!object) return object;
+        if (this.modelAdapter) {
+          object.visible = false;
+          object.traverse(function (o) {
+            o.userData = o.userData || {};
+            o.userData.dynamic = true;
+          });
+        }
+        this.group.add(object);
+        return object;
+      }.bind(this);
       if (cop) {
         const badge = new THREE.Mesh(new THREE.CircleGeometry(0.11, 6), mat(0xe7c76a));
         badge.position.set(-0.22, 1.42, 0.28);
-        this.group.add(badge);
-        this.group.add(box(0.72, 0.11, 0.42, mat(0x161b20), 0, 1.12, 0.02));
+        addAccessory(badge);
+        addAccessory(box(0.72, 0.11, 0.42, mat(0x161b20), 0, 1.12, 0.02));
       }
       if (gang) {
         const gun = box(0.12, 0.12, 0.62, mat(0x24282c), 0.38, 1.06, 0.34);
-        this.group.add(gun);
+        addAccessory(gun);
         this.gunMesh = gun;
       }
       if (worker) {
         // Apron and name tag make boardwalk clerks and cart vendors readable
         // from the walkway without needing a separate character model.
-        this.group.add(box(0.72, 0.95, 0.08, mat(shopColor), 0, 1.02, 0.3));
-        this.group.add(box(0.46, 0.09, 0.06, mat(0xf6f1e3), 0.18, 1.2, 0.36));
+        addAccessory(box(0.72, 0.95, 0.08, mat(shopColor), 0, 1.02, 0.3));
+        addAccessory(box(0.46, 0.09, 0.06, mat(0xf6f1e3), 0.18, 1.2, 0.36));
       }
       if (this.role === 'fish' || this.role === 'pierfish') {
         const rod = box(0.04, 2.2, 0.04, mat(0x8a704b), 0.42, 1.8, 0.5);
         rod.rotation.x = -0.6;
-        this.group.add(rod);
+        addAccessory(rod);
       }
       if (this.isPatron) {
         // Park guests carry a little camera. Keep the rng call order stable so
         // existing spawn patterns don't shift now that balloons are gone.
         if (rng() < 0.55) U.pick(rng, [0xe45745, 0x4e9bd0, 0xf2c94c, 0x62a878]);
-        this.group.add(box(0.28, 0.2, 0.16, mat(0x30353a), 0.36, 1.28, 0.3));
+        addAccessory(box(0.28, 0.2, 0.16, mat(0x30353a), 0.36, 1.28, 0.3));
       }
       if (this.role === 'dog') {
         this.dog = new THREE.Group();
