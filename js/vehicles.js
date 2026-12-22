@@ -1080,6 +1080,9 @@
       this.tilt = nextVisual.tilt;
       this.wheels = nextVisual.wheels;
       this.brakeMat = nextVisual.brakeMat;
+      if (CC.PSXDetailPass && CC.PSXDetailPass.replaceVehicleVisual) {
+        CC.PSXDetailPass.replaceVehicleVisual(oldVisual, nextVisual, this.key);
+      }
       this._appearanceSig = appearance ? sig : null;
     }
 

@@ -1087,11 +1087,22 @@
     if (!visual || !visual.tilt) return null;
     const bset = new Set(visual.beams || []);
     const box = new THREE.Box3(), tmp = new THREE.Box3(), partM = new THREE.Matrix4();
-    visual.tilt.updateWorldMatrix(true, true);
-    const inv = new THREE.Matrix4().copy(visual.tilt.matrixWorld).invert();
-    visual.tilt.traverse(function (o) {
+    const tilt = visual.tilt;
+    tilt.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(tilt.matrixWorld).invert();
+    tilt.traverse(function (o) {
       if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || bset.has(o)) return;
       if (!o.geometry) return;
+      // Only measure what is actually visible. A Sketchfab/GLB swap hides the
+      // procedural or baked body as a fallback, and its larger/different box
+      // used to push the instanced headlights, taillights and plate far off
+      // the visible car body.
+      let vis = true, anc = o;
+      while (anc && anc !== tilt) {
+        if (anc.visible === false) { vis = false; break; }
+        anc = anc.parent;
+      }
+      if (!vis) return;
       const mt = o.material;
       if (mt && (Array.isArray(mt) || mt.isShaderMaterial || mt.transparent)) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
@@ -1175,6 +1186,21 @@
       try { registerVehicleVisual(visual, key); } catch (e) { /* keep vehicle build robust */ }
       return visual;
     };
+  }
+
+  // A stolen car rebuilds its visual to match the source model/color. The
+  // Factory hook registers the replacement automatically; drop the stale
+  // entry pointing at the removed group so its overlays do not linger.
+  function replaceVehicleVisual(oldVisual, newVisual, key) {
+    if (oldVisual) {
+      for (let i = state.vehicles.length - 1; i >= 0; i--) {
+        if (state.vehicles[i].visual === oldVisual) state.vehicles.splice(i, 1);
+      }
+      oldVisual.__psxDetail = null;
+    }
+    if (newVisual && !newVisual.__psxDetail && state.vehicleMeshes) {
+      try { registerVehicleVisual(newVisual, key || newVisual.key || 'car'); } catch (e) {}
+    }
   }
 
   function buildVehicleDetailGeometries() {
@@ -2960,8 +2986,12 @@
         if (nPlate >= VEHICLE_CAP) break;
         const g = e.group;
         if (!g || !g.parent || !g.visible) continue;
-        g.updateMatrix(); e.tilt.updateMatrix();
-        _m4b.multiplyMatrices(g.matrix, e.tilt.matrix);
+        // Instance overlays live in the root scene, so use the full world
+        // transform of the tilt (not group-local matrices). Static lot cars
+        // sit under translated/rotated site groups; local matrices left
+        // their lights floating at the site origin / wrong rotation.
+        e.tilt.updateWorldMatrix(true, false);
+        _m4b.copy(e.tilt.matrixWorld);
         _m4.multiplyMatrices(_m4b, e.plateLocal); vm.plate.setMatrixAt(nPlate++, _m4);
         _m4.multiplyMatrices(_m4b, e.headLocal); vm.head.setMatrixAt(nHead++, _m4);
         _m4.multiplyMatrices(_m4b, e.tailLocal); vm.tail.setMatrixAt(nTail++, _m4);
@@ -3094,7 +3124,8 @@
     buildSync: buildSync,
     update: update,
     getStats: function () { return state.stats; },
-    getVehicles: function () { return state.vehicles; }
+    getVehicles: function () { return state.vehicles; },
+    replaceVehicleVisual: replaceVehicleVisual
   });
   Object.defineProperty(Pass, 'ready', {
     get: function () { return !!state.built; }, set: function () {}, configurable: true
