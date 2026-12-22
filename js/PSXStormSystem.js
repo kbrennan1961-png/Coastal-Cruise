@@ -263,11 +263,13 @@
       return this.setState('clear', { intensity: n });
     },
 
-    /** Debug cycle: clear -> breezy -> squall -> nor'easter -> severe. */
+    /** Debug/UI cycle: clear -> breezy -> squall -> nor'easter -> severe. */
     cycle(debug) {
       const idx = CYCLE.indexOf(this.state);
       const next = CYCLE[(idx + 1) % CYCLE.length];
-      this._applyState(next, { duration: debug ? 3.2 : undefined });
+      // Manual weather changes (V key / settings Weather button) apply right
+      // away; the natural random state machine keeps its 20-40 s timing.
+      this._applyState(next, { duration: debug ? 3.2 : 0 });
       if (CC.Game && CC.Game.showMessage) {
         CC.Game.showMessage('Storm: ' + this.stateLabel + ' (' + Math.round(this.targetIntensity * 100) + '%)', 2.2);
       }

@@ -2454,6 +2454,9 @@
       this.isSwimming = false;
       this.swimDepth = 0;
       this.setVisible(false);
+      // The supplied animated Redneck GLB is the on-foot pedestrian body.
+      // setSkin keeps the Sketchfab/procedural rigs as automatic fallbacks.
+      this.setSkin('redneck');
     }
 
     /**
@@ -2715,8 +2718,19 @@
         this.group.rotation.z = Math.sin(this.walkPhase) * (0.03 + run * 0.015) * moving;
       }
       if (this.downloaded) {
-        this.downloaded.setMoving(!this.isSwimming && (moving > 0.05 || running));
-        this.downloaded.update(dt);
+        const rig = this.downloaded;
+        const movingNow = !this.isSwimming && (moving > 0.05 || running);
+        const wantClip = !movingNow ? 'Idle'
+          : ((running || this.runBlend > 0.55) && rig.actions && rig.actions.Run ? 'Run' : 'Walk');
+        if (rig.actions && rig.actions[wantClip]) {
+          if (rig._pedClip !== wantClip) {
+            rig.setClip(wantClip, true);
+            rig._pedClip = wantClip;
+          }
+        } else {
+          rig.setMoving(movingNow);
+        }
+        rig.update(dt);
       }
       if (this.modelAdapter) {
         this.modelAdapter.setSpeed(this.isSwimming ? 0 : (moving > 0.05 ? Math.abs(this.speed) : 0));

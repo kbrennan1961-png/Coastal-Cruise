@@ -195,7 +195,13 @@
     return templateFor(key).then(function (template) {
       if (!template) return null;
       const group = new THREE.Group();
-      const model = template.source.clone(true);
+      // Skinned meshes must be cloned with SkeletonUtils so the clone's
+      // skeleton points at its own bones. A plain Object3D.clone keeps the
+      // shared template skeleton whose bones are never in the scene, which
+      // leaves the character invisible/collapsed.
+      const model = (THREE.SkeletonUtils && typeof THREE.SkeletonUtils.clone === 'function')
+        ? THREE.SkeletonUtils.clone(template.source)
+        : template.source.clone(true);
       const scaleMul = Number(opts.scale) || 1;
       model.scale.setScalar(template.scale * scaleMul);
       model.position.y = template.offsetY * scaleMul;

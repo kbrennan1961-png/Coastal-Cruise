@@ -1492,7 +1492,11 @@
       const z = p.z - p.dx * side * (road.width * 0.5 + U.randRange(rng, 3, 9));
       if (CC.coast.isWater(x, z)) continue;
       if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) continue;
-      addDestructible(scene, U.pick(rng, ['mailbox', 'trash', 'chair']), x, z);
+      let propType = U.pick(rng, ['mailbox', 'trash', 'chair']);
+      if (propType === 'mailbox' && CC.roadsideHasHome && !CC.roadsideHasHome(road, x, z, 70)) {
+        propType = 'trash';
+      }
+      addDestructible(scene, propType, x, z);
     }
   }
 
@@ -2012,7 +2016,11 @@
       const z = p.z - p.dx * side * (road.width * 0.5 + 3.2);
       if (!CC.coast.isWater(x, z) &&
           !(CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z))) {
-        addDestructible(scene, U.pick(rng, ['mailbox', 'trash', 'chair']), x, z);
+        let propType = U.pick(rng, ['mailbox', 'trash', 'chair']);
+        if (propType === 'mailbox' && CC.roadsideHasHome && !CC.roadsideHasHome(road, x, z, 70)) {
+          propType = 'trash';
+        }
+        addDestructible(scene, propType, x, z);
       }
     }
   }

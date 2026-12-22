@@ -363,9 +363,10 @@
         // Arm points from the sidewalk back over the asphalt, not along it.
         const yaw = Math.atan2(-p.dz * side, p.dx * side);
         lamps.push({ x: x, y: CC.heightAt(x, z), z: z, r: yaw });
-        if (!crowded(x + p.dx * 2.4, z + p.dz * 2.4, 0.7)) {
-          hydrants.push({ x: x + p.dx * 2.4, y: CC.heightAt(x + p.dx * 2.4, z + p.dz * 2.4),
-            z: z + p.dz * 2.4, r: yaw });
+        const hx = x + p.dx * 2.4, hz = z + p.dz * 2.4;
+        if (!crowded(hx, hz, 0.7) &&
+            (!CC.roadsideHasHome || CC.roadsideHasHome(road, hx, hz, 80))) {
+          hydrants.push({ x: hx, y: CC.heightAt(hx, hz), z: hz, r: yaw });
         }
         if (!crowded(x - p.dx * 2.8, z - p.dz * 2.8, 0.8)) {
           trash.push({ x: x - p.dx * 2.8, y: CC.heightAt(x - p.dx * 2.8, z - p.dz * 2.8),

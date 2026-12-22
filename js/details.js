@@ -1752,6 +1752,8 @@
         const yaw = Math.atan2(-p.dx, -p.dz);
         const roll = (ri * 7 + Math.floor(s / 52)) % 5;
         if (roll === 0 || roll === 1) {
+          // No hydrants on roads with no houses (or far from their homes).
+          if (CC.roadsideHasHome && !CC.roadsideHasHome(road, x, z, 80)) continue;
           // Fire hydrant: prefer the instanced Sketchfab hydrant model.
           const queued = CC.ModelAdapter && typeof CC.ModelAdapter.canInstance === 'function' &&
             CC.ModelAdapter.canInstance('sk_hydrant') &&

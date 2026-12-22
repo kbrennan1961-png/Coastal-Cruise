@@ -651,7 +651,7 @@
           }).join('') +
           '</div>' +
           '<div class="paneSliderRow"><span>Time of day</span><input id="pauseTimeSlider" type="range" min="0" max="100" step="1" value="34" /><output id="pauseTimeVal">08:09</output></div>' +
-          '<p class="paneText">Storms build and clear over 20–40 seconds. Heavy weather pulls the fog in, darkens the sky and whips up big surf along the beach.</p>';
+          '<p class="paneText">Natural storms build and clear over 20–40 seconds; clicking a preset changes the weather immediately. Heavy weather pulls the fog in, darkens the sky and whips up big surf along the beach.</p>';
       } else if (row.id === 'audio') {
         html = '<h3 class="paneTitle">AUDIO</h3>' +
           '<div class="paneSliderRow"><span>Master sound</span><input id="pauseMasterVol" type="range" min="0" max="100" /><output id="pauseMasterVal">85%</output></div>' +
@@ -722,12 +722,22 @@
       this.refreshPauseLive();
     },
     setWeather(key) {
+      const Game = CC.Game;
       if (CC.StormSystem && CC.StormSystem.setState) {
-        CC.StormSystem.setState(key);
+        // The pause menu freezes the simulation, so a normal 20-40 s storm
+        // transition would never advance while the pane is open. Apply the
+        // clicked preset immediately and sync the shared weather fields so
+        // it is already active the moment the player resumes.
+        CC.StormSystem.setState(key, key === 'clear'
+          ? { duration: 0, intensity: 0 }
+          : { duration: 0 });
+        if (CC.StormSystem.update) {
+          const v = Game && Game.vehicles ? Game.vehicles[Game.activeKey] : null;
+          CC.StormSystem.update(0, Game ? Game.time : 0, v, Game && Game.camera);
+        }
       } else if (CC.Weather && CC.Weather.setWeather) {
         CC.Weather.setWeather(key === 'clear' ? 'clear' : key === 'breezy' ? 'cloudy' : 'rain');
       }
-      const Game = CC.Game;
       if (Game && Game.refreshWorldUI) Game.refreshWorldUI();
       this.refreshPauseLive();
     },

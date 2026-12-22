@@ -707,8 +707,9 @@
     vehicles: {},
     activeKey: 'coupe',
     lastVehicle: 'pedestrian',
-    // The playable on-foot body is always the classic procedural pedestrian.
-    pedSkin: 'default',
+    // The playable on-foot body is the supplied animated Redneck character;
+    // PlayerPed falls back to the Sketchfab/procedural rigs if it fails.
+    pedSkin: 'redneck',
     started: false,
     bootMessage: '',
     freeRoam: false,

@@ -1486,6 +1486,8 @@
           else if (r < 0.89 && !inExcludedZone(pt.x, pt.z, 0)) { type = 'sandwichFrame'; rad = 0.44; yaw = yr + (rand() - 0.5) * 0.35; }
           else { type = 'trashCan'; rad = 0.56; yaw = rand() * Math.PI; }
         }
+        if ((type === 'hydrant' || type === 'mailBox') &&
+            CC.roadsideHasHome && !CC.roadsideHasHome(road, pt.x, pt.z, 80)) continue;
         if (!clearForProp(pt.x, pt.z, rad, { roadPad: 0.1, minClearance: 0.12, waterMargin: 1.9 })) continue;
         const sc = 0.94 + rand() * 0.14;
         if (type === 'trashCan') {

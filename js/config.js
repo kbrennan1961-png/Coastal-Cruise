@@ -743,6 +743,60 @@
     return CC.nearestRoadInto(x, z, typeFilter, null);
   };
 
+  // Roadside hydrants and post boxes only belong on roads that actually serve
+  // homes. Houses are the residential imageBuildings (homes/trailers); a road
+  // counts as residential when at least one house is attached to it (nearest
+  // paved road, within a generous frontage beyond the road edge).
+  let _roadHouseCache = null, _roadHouseSrc = null, _roadHouseLen = -1, _roadHouseSegs = -1;
+  function residentialPoints() {
+    const W = CC.World;
+    if (!W) return [];
+    if (W.imageBuildings && W.imageBuildings.length) return W.imageBuildings;
+    return (W.obstacles || []).filter(function (o) { return o && o.type === 'home'; });
+  }
+  function roadHouseCache() {
+    const homes = residentialPoints();
+    const segs = CC.roadSegments || [];
+    if (_roadHouseCache && _roadHouseSrc === homes && _roadHouseLen === homes.length &&
+        _roadHouseSegs === segs.length) {
+      return _roadHouseCache;
+    }
+    const cache = Object.create(null);
+    const hit = {};
+    for (let i = 0; i < homes.length; i++) {
+      const b = homes[i];
+      if (!b || !isFinite(b.x) || !isFinite(b.z)) continue;
+      const nr = CC.nearestRoadInto(b.x, b.z, 'paved', hit);
+      if (!nr) continue;
+      const road = CC.roadDefs && CC.roadDefs[nr.roadIndex];
+      if (!road) continue;
+      if (nr.dist <= road.width * 0.5 + 25) cache[nr.roadIndex] = true;
+    }
+    _roadHouseCache = cache; _roadHouseSrc = homes; _roadHouseLen = homes.length;
+    _roadHouseSegs = segs.length;
+    return cache;
+  }
+  CC.roadHasHouses = function (road) {
+    return !!(road && road._index != null && roadHouseCache()[road._index]);
+  };
+  CC.hasHouseNear = function (x, z, radius) {
+    const homes = residentialPoints();
+    const rad = radius == null ? 80 : Math.max(0, Number(radius) || 0);
+    const r2 = rad * rad;
+    for (let i = 0; i < homes.length; i++) {
+      const b = homes[i];
+      if (!b) continue;
+      const dx = x - b.x, dz = z - b.z;
+      if (dx * dx + dz * dz <= r2) return true;
+    }
+    return false;
+  };
+  // Used for roadside furniture placement: the road must serve houses and the
+  // exact spot must be near one of them (keeps empty highway stretches clear).
+  CC.roadsideHasHome = function (road, x, z, radius) {
+    return CC.roadHasHouses(road) && CC.hasHouseNear(x, z, radius == null ? 80 : radius);
+  };
+
   // Signed clearance from a footprint centred at (x,z) to the nearest road
   // surface. 1.8 m is the rendered shoulder width, so a positive result means
   // the footprint is clear of both asphalt and its dark verge.
