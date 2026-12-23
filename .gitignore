@@ -3,6 +3,7 @@ capture/
 music compressed/
 tools/__pycache__/
 *.webm
+!media/nwo-airbase-intro.webm
 *.mp4
 assets/gta/work/
 assets/gta/asset-index.generated.json

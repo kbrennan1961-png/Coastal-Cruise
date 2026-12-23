@@ -1,6 +1,7 @@
 /* Coastal Cruise - modular Mission Manager.
  *
- * Eight playable missions across four categories:
+ * Nine jobs across five categories:
+ *   0. NWO Airbase — Opening Gambit (in-engine intro cutscene via CutsceneManager)
  *   1. Food & Fuel Deliveries (Harbor Grill Hot Dash, Refinery Tanker Run)
  *   2. Smuggling & Police Evasion (Trailer Park Contraband Run, Drawbridge Getaway)
  *   3. Water & Air Runs (Marina Buoy Channel Run, Airport Bush Pilot Drop)
@@ -550,6 +551,19 @@
   /* Mission config array (plain data, easily extended)                  */
   /* ------------------------------------------------------------------ */
   const MISSIONS = [
+    {
+      id: 'nwo-airbase-intro',
+      title: 'NWO Airbase: Opening Gambit',
+      category: 'NWO Airbase',
+      tag: 'INTRO CUTSCENE',
+      startLocation: 'NWO Airbase',
+      objective: 'Watch the NWO Airbase intro cutscene, then take command of the drug operation on foot. Press SPACE / ENTER / ESC to skip.',
+      payout: 0,
+      timeLimit: 0,
+      type: 'nwo-intro',
+      cinematic: true,
+      startPed: { x: 0.5, z: -292.5, h: 0 }
+    },
     {
       id: 'harbor-grill-hot-dash',
       title: 'Harbor Grill Hot Dash',
@@ -1103,6 +1117,15 @@
       rt.phase = outcome;
       const G = CC.Game;
       const wasFpv = !!(rt.fpv && rt.fpv.controller);
+      const cfgHandler = rt.cfg && Handlers[rt.cfg.type];
+      if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+        try { CC.CutsceneManager.stop(); } catch (e) {}
+      }
+      if (cfgHandler && cfgHandler.cleanup) {
+        try { cfgHandler.cleanup(rt); } catch (err) {
+          if (window.console && console.error) console.error('[MissionManager] cleanup failed for ' + rt.cfg.id, err);
+        }
+      }
 
       // 1. Dispose FPV controller/overlay first so banners are visible.
       if (rt.fpv && rt.fpv.controller) {
@@ -1156,15 +1179,21 @@
       // 8. Outcome banner + reward/cleanup rules.
       if (outcome === 'passed') {
         this.stats.passed++;
-        if (CC.CrimeSystem && CC.CrimeSystem.addMoney) CC.CrimeSystem.addMoney(info.payout);
         if (N && N.clearWanted) N.clearWanted();
         if (G && G.clearWaypoint) G.clearWaypoint(true);
         try {
           if (CC.GTA3UI && CC.GTA3UI.playChime) CC.GTA3UI.playChime();
         } catch (e) {}
-        const sub = '+$' + info.payout + (info.detail ? ' — ' + info.detail : '');
-        if (CC.showGTA3Banner) CC.showGTA3Banner('MISSION PASSED!', sub, { kind: 'passed', duration: 4.4 });
-        else if (G && G.bigMessage) G.bigMessage('MISSION PASSED! +$' + info.payout, 'safe', 4.2);
+        if (rt.cfg && rt.cfg.cinematic) {
+          const sub = info.detail || 'NEW WORLD ORDER OPERATION — FREE ROAM';
+          if (CC.showGTA3Banner) CC.showGTA3Banner('NWO AIRBASE ONLINE', sub, { kind: 'passed', duration: 4.2 });
+          else if (G && G.bigMessage) G.bigMessage('NWO AIRBASE ONLINE', 'safe', 4.2);
+        } else {
+          if (CC.CrimeSystem && CC.CrimeSystem.addMoney) CC.CrimeSystem.addMoney(info.payout);
+          const sub = '+$' + info.payout + (info.detail ? ' — ' + info.detail : '');
+          if (CC.showGTA3Banner) CC.showGTA3Banner('MISSION PASSED!', sub, { kind: 'passed', duration: 4.4 });
+          else if (G && G.bigMessage) G.bigMessage('MISSION PASSED! +$' + info.payout, 'safe', 4.2);
+        }
       } else if (outcome === 'failed') {
         this.stats.failed++;
         // Mission-granted heat is cleared so a failed job does not strand the
@@ -1243,6 +1272,9 @@
 
     resetForTitle() {
       if (CC.MissionMenu && CC.MissionMenu.forceClose) CC.MissionMenu.forceClose();
+      if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+        try { CC.CutsceneManager.stop(); } catch (e) {}
+      }
       if (this.active) {
         const rt = this.active;
         try { this.finish(rt, 'aborted', { silent: true }); } catch (e) {}
@@ -1555,6 +1587,38 @@
   /* Mission handlers                                                   */
   /* ------------------------------------------------------------------ */
   const Handlers = {};
+
+  // 0. NWO Airbase intro cutscene ------------------------------------
+  Handlers['nwo-intro'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      const pose = cfg.startPed || { x: 0.5, z: -292.5, h: 0 };
+      G.selectVehicle('pedestrian', { x: pose.x, z: pose.z, h: pose.h, s: 0 });
+      rt.hint = '';
+      rt.sub = '';
+      rt.nav = null;
+      rt.blips = [];
+      rt.objectiveText = cfg.objective;
+      if (CC.CutsceneManager && CC.CutsceneManager.play) {
+        CC.CutsceneManager.play('nwo-airbase-intro', {
+          onComplete: function () {
+            if (M.active === rt && rt.phase === 'active') {
+              M.complete(0, 'NEW WORLD ORDER OPERATION — FREE ROAM');
+            }
+          }
+        });
+      } else {
+        M.complete(0, 'NEW WORLD ORDER OPERATION — FREE ROAM');
+      }
+    },
+    update(rt, dt, v) { void rt; void dt; void v; },
+    cleanup(rt) {
+      if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+        CC.CutsceneManager.stop();
+      }
+      void rt;
+    }
+  };
 
   // 1. Harbor Grill Hot Dash -----------------------------------------
   Handlers['hot-dash'] = {

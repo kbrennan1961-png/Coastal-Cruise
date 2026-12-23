@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=7" />
-  <link rel="stylesheet" href="gta3-ui.css?v=7" />
+  <link rel="stylesheet" href="gta3-ui.css?v=8" />
 </head>
 <body>
   <!-- Shared paint servers for the stacked GTA III-style title emblem (splash + pause menu) -->
@@ -273,6 +273,7 @@
         <span>Shift+F2 / Shift+F3 / Shift+F4</span><span>PS2 480p / PS1 240p / Native HD · RGB565 dither pass · dynamic day/night / sunset haze / clear day atmosphere (Shift avoids macOS media keys)</span>
         <span>M / Start / Y</span><span>Mission Menu — also the ★ MISSIONS button beside the radar and the MISSIONS row in the pause menu; start or abort jobs; G spawns on foot at the waypoint; Back / minimap opens the full map</span>
         <span>Mission FPV</span><span>W/S throttle · A/D yaw · Arrows pitch/roll · Space or RT detonates; release Space/X over the beach drop zone in the bush pilot run</span>
+        <span>Cutscenes</span><span>NWO Airbase intro plays from the Mission Menu — SPACE / ENTER / ESC or gamepad A/B/Start skips</span>
         <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
         <span>Left stick</span><span>Steer / walk; aircraft yaw + lift or plane throttle</span>
         <span>Right stick</span><span>Look around on land; aircraft roll / pitch</span>
@@ -469,10 +470,11 @@
   <script src="createLighthouseComplex.js?v=2"></script>
   <script src="js/PS2Pipeline.js?v=4"></script>
   <script src="js/GTA3UI.js?v=6"></script>
-  <script src="src/ui/MissionMenu.js?v=1"></script>
+  <script src="src/ui/MissionMenu.js?v=2"></script>
   <script src="src/vehicles/FPVDroneController.js?v=1"></script>
-  <script src="src/missions/MissionManager.js?v=1"></script>
-  <script src="js/game.js?v=30"></script>
+  <script src="src/cutscenes/CutsceneManager.js?v=1"></script>
+  <script src="src/missions/MissionManager.js?v=2"></script>
+  <script src="js/game.js?v=31"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

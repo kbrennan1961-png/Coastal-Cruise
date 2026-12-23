@@ -304,7 +304,7 @@
             '<span class="mmIndex">' + String(i + 1).padStart(2, '0') + '</span>' +
             '<span class="mmItemMain"><b class="mmItemTitle">' + escHtml(m.title) + (active ? ' <em>ACTIVE</em>' : '') + '</b>' +
             '<span class="mmItemTag">' + escHtml(m.category) + ' &nbsp;·&nbsp; ' + escHtml(m.tag || m.location || '') + '</span></span>' +
-            '<span class="mmItemPay">+$' + escHtml(m.payout) + '</span></button>';
+            '<span class="mmItemPay">' + (m.cinematic ? 'INTRO' : '+$' + escHtml(m.payout)) + '</span></button>';
         }
       });
       this.dom.list.innerHTML = html;
@@ -330,16 +330,23 @@
           '<div class="mmDetailCloseRow"><button id="missionMenuCloseBtn" class="mmCloseBtn" type="button">CLOSE MENU</button></div>';
       } else {
         const timed = m.timeLimit ? fmtTime(m.timeLimit) + ' TIME LIMIT' : 'NO TIME LIMIT';
+        const payRow = m.cinematic
+          ? '<div class="mmDetailPayout">BRIEFING <b>INTRO CUTSCENE</b></div>'
+          : '<div class="mmDetailPayout">PAYOUT <b>+$' + escHtml(m.payout) + '</b></div>';
+        const typeLine = m.cinematic
+          ? escHtml(m.tag || m.category) + ' &nbsp;·&nbsp; SKIPPABLE'
+          : escHtml(m.tag || m.category) + ' &nbsp;·&nbsp; ' + escHtml(timed);
         this.dom.detail.innerHTML =
           '<div class="mmDetailTag">' + escHtml(m.category) + '</div>' +
           '<h2 class="mmDetailTitle">' + escHtml(m.title) + '</h2>' +
-          '<div class="mmDetailPayout">PAYOUT <b>+$' + escHtml(m.payout) + '</b></div>' +
+          payRow +
           '<div class="mmDetailGrid">' +
             '<span class="mmK">START LOCATION</span><span class="mmV">' + escHtml(m.startLocation) + '</span>' +
-            '<span class="mmK">JOB TYPE</span><span class="mmV">' + escHtml(m.tag || m.category) + ' &nbsp;·&nbsp; ' + escHtml(timed) + '</span>' +
+            '<span class="mmK">JOB TYPE</span><span class="mmV">' + typeLine + '</span>' +
           '</div>' +
           '<p class="mmDetailObjective">' + escHtml(m.objective) + '</p>' +
           (m.fpv ? '<div class="mmDetailNote">FPV mission — launches directly from your current position. No teleport.</div>' : '') +
+          (m.cinematic ? '<div class="mmDetailNote">In-engine cinematic — staged at the NWO Airbase with full camera, dialogue and aircraft flyby.</div>' : '') +
           '<div class="mmDetailCloseRow"><button id="missionMenuCloseBtn" class="mmCloseBtn" type="button">CLOSE MENU</button></div>';
       }
     }

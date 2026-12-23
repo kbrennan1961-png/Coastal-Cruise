@@ -1656,6 +1656,9 @@
   function returnToMenu() {
     if (!Game.started) return;
 
+    if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+      CC.CutsceneManager.stop();
+    }
     if (CC.MissionManager && CC.MissionManager.resetForTitle) CC.MissionManager.resetForTitle();
     if (CC.InteriorSystem && CC.InteriorSystem.current) CC.InteriorSystem.leave();
     if (Game.activeKey === 'fpv') exitFpv();
@@ -1696,6 +1699,17 @@
   function bindInput() {
     window.addEventListener('keydown', function (e) {
       const k = e.key.toLowerCase();
+      // In-engine cutscenes are modal: skip on Space/Enter/Esc/E/X, swallow
+      // every other control so the player cannot wander or open menus mid-shot.
+      if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+        if (!e.repeat && (k === ' ' || k === 'enter' || k === 'escape' || k === 'e' || k === 'x')) {
+          e.preventDefault();
+          CC.CutsceneManager.skip();
+        } else if (k === ' ' || k.indexOf('arrow') === 0) {
+          e.preventDefault();
+        }
+        return;
+      }
       // Mission Menu is a modal overlay: it consumes every key while open.
       if (CC.MissionMenu && CC.MissionMenu.isOpen && CC.MissionMenu.isOpen()) {
         if (k === 'enter' || k === ' ' || k === 'escape' || k.indexOf('arrow') === 0 || k === 'tab') e.preventDefault();
@@ -2037,6 +2051,10 @@
   function handleGamepadActions(pad) {
     if (!Game.started) {
       if (pad.start || pad.camera) startOrSkip();
+      return;
+    }
+    if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+      if (pad.cancel || pad.confirm || pad.menuOpen) CC.CutsceneManager.skip();
       return;
     }
     // Start / Y / Triangle opens the Mission Menu anywhere in free roam.
@@ -4748,6 +4766,13 @@
     if (CC.MissionManager && CC.MissionManager.applyInput) {
       CC.MissionManager.applyInput(input, v, dt);
     }
+    // In-engine cutscenes take over the actor and camera: zero player input
+    // while the director stages the shot.
+    if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+      input.throttle = 0; input.steer = 0; input.boost = false; input.handbrake = true;
+      input.dive = false; input.yaw = 0; input.lift = 0; input.pitch = 0; input.roll = 0;
+      Game.keys = {};
+    }
     // During a struggle the movement keys are used to fight the officer, not
     // to walk away; the raw keys/pad axes are read by NPCSystem separately.
     if (CC.NPCSystem && CC.NPCSystem.arrest && CC.NPCSystem.arrest.active && v.isPedestrian) {
@@ -4795,6 +4820,7 @@
       updatePrivateMoment(dt, v);
       updateCamera(dt, v, pad);
       if (CC.MissionManager && CC.MissionManager.update) CC.MissionManager.update(dt, v);
+      if (CC.CutsceneManager && CC.CutsceneManager.update) CC.CutsceneManager.update(dt, v);
       updateChallenges(dt, v);
       Audio.update(v.speed, input.throttle, input.boost, surface);
       // Pedestrian mode is intentionally silent.

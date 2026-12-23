@@ -1400,3 +1400,123 @@ body.missionFpvActive #hud > * { display: none !important; }
   font-size: 10px; font-weight: 600; letter-spacing: 0.14em; color: #b8e7d4; opacity: 0.88;
 }
 .mfBottom .mfWarn { color: #ff8a70; }
+
+/* ------------------------------------------------------------------ */
+/* In-engine cutscenes: letterbox, title cards, subtitles, skip hint   */
+/* ------------------------------------------------------------------ */
+.cutsceneOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  pointer-events: auto;
+  overflow: hidden;
+  font-family: var(--g3-tech);
+  color: #f4fbff;
+  cursor: pointer;
+}
+.cutsceneOverlay.hidden { display: none !important; }
+.cutsceneBar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 11vh;
+  background: #000;
+  pointer-events: none;
+}
+.cutsceneBar.top { top: 0; border-bottom: 1px solid rgba(88, 180, 232, 0.32); }
+.cutsceneBar.bottom { bottom: 0; border-top: 1px solid rgba(88, 180, 232, 0.32); }
+.cutsceneTitleCard {
+  position: absolute;
+  left: 5.5vw;
+  top: 17vh;
+  max-width: 64vw;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity, transform;
+}
+.cutsceneKicker {
+  font-size: clamp(10px, 1.15vw, 14px);
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: #ffd166;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 #000, 0 0 12px rgba(0, 0, 0, 0.85);
+}
+.cutsceneTitle {
+  margin-top: 4px;
+  font-family: var(--g3-display);
+  font-weight: 400;
+  font-size: clamp(34px, 5.6vw, 76px);
+  line-height: 0.96;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  -webkit-text-stroke: 1px #000;
+  text-shadow: 3px 3px 0 #000, 0 0 24px rgba(88, 180, 232, 0.55);
+}
+.cutsceneTitleSub {
+  margin-top: 8px;
+  font-size: clamp(11px, 1.3vw, 16px);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #bfe6ff;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 #000, 0 0 12px rgba(0, 0, 0, 0.9);
+}
+.cutsceneCaption {
+  position: absolute;
+  left: 50%;
+  bottom: 14.5vh;
+  transform: translateX(-50%);
+  width: min(82vw, 980px);
+  padding: 7px 26px 8px;
+  text-align: center;
+  font-size: clamp(14px, 1.75vw, 23px);
+  line-height: 1.32;
+  letter-spacing: 0.02em;
+  background: linear-gradient(90deg, rgba(2, 8, 14, 0), rgba(2, 8, 14, 0.84) 12%, rgba(2, 8, 14, 0.84) 88%, rgba(2, 8, 14, 0));
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+.cutsceneSpeaker {
+  color: #ffd166;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin-right: 0.65em;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 #000;
+}
+.cutsceneLine {
+  color: #f4fbff;
+  text-shadow: 1px 2px 0 #000, 0 0 10px rgba(0, 0, 0, 0.9);
+}
+.cutsceneSkip {
+  position: absolute;
+  right: 4vw;
+  bottom: 3.7vh;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: #a9c7d8;
+  text-transform: uppercase;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.cutsceneFade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+body.cutsceneActive #hud,
+body.cutsceneActive #missionHud,
+body.cutsceneActive #bigMessage,
+body.cutsceneActive #toast,
+body.cutsceneActive #stationBanner,
+body.cutsceneActive #help,
+body.cutsceneActive #settings,
+body.cutsceneActive #pauseMenu {
+  display: none !important;
+}
