@@ -1393,6 +1393,8 @@
 
   function toggleOnFoot() {
     if (Game.ride) { Game.showMessage('Enjoy the ride — you get off at the station', 1.8); return; }
+    if (CC.MissionManager && CC.MissionManager.tryBoardVehicle && CC.MissionManager.tryBoardVehicle()) return;
+    if (CC.MissionManager && CC.MissionManager.shouldBlockExit && CC.MissionManager.shouldBlockExit()) return;
     if (Game.activeKey === 'fpv') { exitFpv(); return; }
     if (CC.InteriorSystem && CC.InteriorSystem.current) {
       CC.InteriorSystem.exit(Game.vehicles.pedestrian);
@@ -1646,6 +1648,7 @@
   function returnToMenu() {
     if (!Game.started) return;
 
+    if (CC.MissionManager && CC.MissionManager.resetForTitle) CC.MissionManager.resetForTitle();
     if (CC.InteriorSystem && CC.InteriorSystem.current) CC.InteriorSystem.leave();
     if (Game.activeKey === 'fpv') exitFpv();
     if (Game.mapOpen) toggleFullMap(false);
@@ -1685,6 +1688,28 @@
   function bindInput() {
     window.addEventListener('keydown', function (e) {
       const k = e.key.toLowerCase();
+      // Mission Menu is a modal overlay: it consumes every key while open.
+      if (CC.MissionMenu && CC.MissionMenu.isOpen && CC.MissionMenu.isOpen()) {
+        if (k === 'enter' || k === ' ' || k === 'escape' || k.indexOf('arrow') === 0 || k === 'tab') e.preventDefault();
+        CC.MissionMenu.handleKey(k, e);
+        return;
+      }
+      // M opens the Mission Menu anywhere in free roam (closing the map first).
+      if (k === 'm' && CC.MissionMenu && Game.started && !Game.paused &&
+          !(CC.GTA3UI && CC.GTA3UI.pause && CC.GTA3UI.pause.open) &&
+          !(CC.InteriorSystem && CC.InteriorSystem.current)) {
+        if (Game.mapOpen) toggleFullMap(false);
+        if (CC.MissionMenu.canOpen && CC.MissionMenu.canOpen()) {
+          e.preventDefault();
+          Audio.init();
+          if (CC.MissionMenu.open()) return;
+        }
+      }
+      // During an active mission, block vehicle-switch/exit keys the mission owns.
+      if (CC.MissionManager && CC.MissionManager.handleKey && CC.MissionManager.handleKey(e)) {
+        e.preventDefault();
+        return;
+      }
       if (k === 'escape') {
         if (Game.mapOpen) { toggleFullMap(false); return; }
         if (Game.activeKey === 'fpv') { exitFpv(); return; }
@@ -1988,19 +2013,29 @@
       if (pad.start || pad.camera) startOrSkip();
       return;
     }
+    // Start / Y / Triangle opens the Mission Menu anywhere in free roam.
+    if (pad.menuOpen && CC.MissionMenu && CC.MissionMenu.canOpen) {
+      if (!CC.MissionMenu.canOpen() && Game.mapOpen) toggleFullMap(false);
+      if (CC.MissionMenu.canOpen() && CC.MissionMenu.open()) return;
+    }
+    const missionActive = !!(CC.MissionManager && CC.MissionManager.hasActive && CC.MissionManager.hasActive());
+    const missionFpv = !!(CC.MissionManager && CC.MissionManager.isFpvControlActive && CC.MissionManager.isFpvControlActive());
+    const missionOwnsCamera = !!(CC.MissionManager && CC.MissionManager.ownsGamepadCameraAction && CC.MissionManager.ownsGamepadCameraAction());
     // A gamepad button counts as a user gesture on browsers that allow it.
-    if (pad.camera || pad.reset || pad.prevVehicle || pad.nextVehicle || pad.help || pad.spawn || pad.map || pad.music || pad.radio || pad.horn || pad.exit) Audio.init();
+    if (pad.camera || pad.reset || pad.prevVehicle || pad.nextVehicle || pad.help || pad.spawn || pad.map || pad.music || pad.radio || pad.horn || pad.exit || pad.menuOpen) Audio.init();
     if (pad.music) Audio.toggleMusic();
     if (pad.radio) Audio.cycleStation(1);
-    if (pad.horn) Game.horn();
-    if (pad.exit) toggleOnFoot();
-    if (pad.camera) cycleCamera();
+    if (pad.horn && !missionFpv) Game.horn();
+    if (pad.exit && !missionFpv) toggleOnFoot();
+    if (pad.camera && !missionOwnsCamera) cycleCamera();
     if (pad.reset) {
-      Game.vehicles[Game.activeKey].reset(CC.World);
-      toast('Vehicle reset', 1.2);
+      if (!missionActive && !missionFpv) {
+        Game.vehicles[Game.activeKey].reset(CC.World);
+        toast('Vehicle reset', 1.2);
+      }
     }
-    if (pad.prevVehicle) selectVehicleByDelta(-1);
-    if (pad.nextVehicle) selectVehicleByDelta(1);
+    if (pad.prevVehicle && !missionActive && !missionFpv) selectVehicleByDelta(-1);
+    if (pad.nextVehicle && !missionActive && !missionFpv) selectVehicleByDelta(1);
     if (Game.mapOpen) {
       const now = Game.time || 0;
       const step = (pad.boost ? 30 : 10);
@@ -2033,6 +2068,7 @@
       else toggleSettings();
     }
     if (pad.map) {
+      if (missionFpv) return;
       const settings = $('settings');
       if (settings && !settings.classList.contains('hidden')) toggleSettings(false);
       else toggleFullMap();
@@ -2188,7 +2224,9 @@
     // Keep the last *land* vehicle remembered so E returns to it after a trip.
     if (key !== 'pedestrian' && key !== 'boat' && !next.isAircraft) Game.lastVehicle = key;
     Audio.setVehicle(next.spec);
-    toast(cleanVehicleToast(next.spec.label + ' — ' + next.spec.desc), 2.4);
+    if (!(CC.MissionManager && (CC.MissionManager.suppressVehicleToast || CC.MissionManager.hasActive() || CC.MissionManager._finishing))) {
+      toast(cleanVehicleToast(next.spec.label + ' — ' + next.spec.desc), 2.4);
+    }
     updateVehicleHud();
     if (CC.GTA3UI && CC.GTA3UI.notifyVehicle) CC.GTA3UI.notifyVehicle(next);
     return true;
@@ -2541,6 +2579,7 @@
     mark('scene/crime');
     CC.CrimeSystem.init();
     if (CC.DeliverySystem) CC.DeliverySystem.init(scene);
+    if (CC.MissionManager && CC.MissionManager.init) CC.MissionManager.init(scene);
     mark('scene/done');
 
     // PS2 pipeline: nearest textures + chained PS1 jitter hooks before warm-up
@@ -4149,6 +4188,9 @@
         const o = CC.OilRefinerySite.ORIGIN || CC.OilRefinerySite.midpoint;
         if (o) squareBlip(o.x, o.z, 6.5, '#ff9a3d');
       }
+      if (CC.MissionManager && CC.MissionManager.drawMinimapBlips) {
+        CC.MissionManager.drawMinimapBlips(g, proj, w, h, squareBlip, pulse);
+      }
     }
 
     proj.restore(g);
@@ -4576,6 +4618,10 @@
     // GTA III pause menu: freeze the simulation, keep the last rendered frame,
     // and let the UI process gamepad navigation + live pane values.
     if (Game.paused) {
+      if (CC.MissionMenu && CC.MissionMenu.isOpen && CC.MissionMenu.isOpen()) {
+        if (CC.MissionMenu.tick) CC.MissionMenu.tick(dt);
+        return;
+      }
       if (CC.GTA3UI && CC.GTA3UI.pauseTick) CC.GTA3UI.pauseTick(dt);
       return;
     }
@@ -4654,6 +4700,9 @@
     if (CC.MissionPlanner && CC.MissionPlanner.applyInput) {
       CC.MissionPlanner.applyInput(input, v, dt);
     }
+    if (CC.MissionManager && CC.MissionManager.applyInput) {
+      CC.MissionManager.applyInput(input, v, dt);
+    }
     // During a struggle the movement keys are used to fight the officer, not
     // to walk away; the raw keys/pad axes are read by NPCSystem separately.
     if (CC.NPCSystem && CC.NPCSystem.arrest && CC.NPCSystem.arrest.active && v.isPedestrian) {
@@ -4700,6 +4749,7 @@
       if (CC.DeliverySystem) CC.DeliverySystem.update(dt, v);
       updatePrivateMoment(dt, v);
       updateCamera(dt, v, pad);
+      if (CC.MissionManager && CC.MissionManager.update) CC.MissionManager.update(dt, v);
       updateChallenges(dt, v);
       Audio.update(v.speed, input.throttle, input.boost, surface);
       // Pedestrian mode is intentionally silent.
@@ -4729,15 +4779,22 @@
       }
       const q = Game.detailQuality || 1;
       // Aircraft see further: widen the ground-scenery culling ring with
-      // altitude so the mainland and town resolve from the air.
+      // altitude so the mainland and town resolve from the air. Mission FPV
+      // drones also carry the culling center out to their own position.
       const airK = CC.airViewFactor ? CC.airViewFactor(v) : 0;
+      let viewPos = v.pos;
+      if (CC.MissionManager && CC.MissionManager.isFpvControlActive && CC.MissionManager.isFpvControlActive() &&
+          CC.MissionManager.getViewPosition) {
+        const fpvPos = CC.MissionManager.getViewPosition(v);
+        if (fpvPos) viewPos = fpvPos;
+      }
       if (CC.StaticBatcher && CC.StaticBatcher.update) {
         const staticRadius = (q >= 1 ? 560 : q >= 0.75 ? 400 : 280) + Math.round(airK * 520);
-        CC.StaticBatcher.update(v.pos, dt, staticRadius);
+        CC.StaticBatcher.update(viewPos, dt, staticRadius);
       }
       if (CC.AssetLoader && CC.AssetLoader.updateBatches) {
         const assetRadius = (q >= 1 ? 520 : q >= 0.75 ? 380 : 260) + Math.round(airK * 480);
-        CC.AssetLoader.updateBatches(v.pos, dt, assetRadius);
+        CC.AssetLoader.updateBatches(viewPos, dt, assetRadius);
       }
     }
 
@@ -4796,6 +4853,10 @@
         }
         if (!action && CC.DeliverySystem && CC.DeliverySystem.currentHint) {
           action = CC.DeliverySystem.currentHint(v.pos, v);
+        }
+        if (CC.MissionManager && CC.MissionManager.currentHint) {
+          const missionHint = CC.MissionManager.currentHint(v);
+          if (missionHint) action = missionHint;
         }
         // The sharp-cornered top-left help box is always populated: contextual
         // actions first, otherwise a quiet GTA III key reference.

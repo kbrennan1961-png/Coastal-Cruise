@@ -49,7 +49,7 @@
         camera: false, reset: false, prevVehicle: false, nextVehicle: false,
         help: false, map: false, music: false, radio: false, exit: false, start: false, horn: false,
         spawn: false, menuLeft: false, menuRight: false, menuUp: false, menuDown: false,
-        confirm: false
+        confirm: false, cancel: false, menuOpen: false
       };
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       let pad = null;
@@ -98,16 +98,24 @@
       out.handbrake = pressed(0) || pressed(13) || pressed(2); // A / D-down / X as fallback
       out.boost = pressed(1) || pressed(5);                     // B / RB as fallback
 
-      out.camera = edge(2);  // X / Square
-      out.reset = edge(3);   // Y / Triangle
+      const cameraEdge = edge(2);  // X / Square
+      const yEdge = edge(3);       // Y / Triangle
+      const startEdge = edge(9);   // Start / Options
+      const cancelEdge = edge(1);  // B / Circle
+      out.camera = cameraEdge;
+      out.reset = yEdge;
       out.prevVehicle = lb || dLeft;
       out.nextVehicle = rb || dRight;
       out.menuLeft = dLeft || Gamepad.axis(pad.axes[0], 0.45) < -0.5;
       out.menuRight = dRight || Gamepad.axis(pad.axes[0], 0.45) > 0.5;
       out.menuUp = dUp || Gamepad.axis(pad.axes[1], 0.45) < -0.5;
       out.menuDown = dDown || Gamepad.axis(pad.axes[1], 0.45) > 0.5;
-      out.help = edge(9);    // Start / Options
+      out.help = startEdge;
       out.confirm = edge(0); // A / Cross
+      out.cancel = cancelEdge;
+      // Start, Y and Triangle open/close the Mission Menu (and Start keeps its
+      // secondary waypoint/help duties when the menu cannot open).
+      out.menuOpen = startEdge || yEdge;
       out.spawn = out.help;               // Start also confirms a waypoint spawn
       out.start = out.confirm || out.help; // A / Start begins the game
       out.map = edge(8);     // Back / Select

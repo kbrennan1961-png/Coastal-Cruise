@@ -1,0 +1,2905 @@
+/* Coastal Cruise - modular Mission Manager.
+ *
+ * Eight playable missions across four categories:
+ *   1. Food & Fuel Deliveries (Harbor Grill Hot Dash, Refinery Tanker Run)
+ *   2. Smuggling & Police Evasion (Trailer Park Contraband Run, Drawbridge Getaway)
+ *   3. Water & Air Runs (Marina Buoy Channel Run, Airport Bush Pilot Drop)
+ *   4. FPV Kamikaze Drone Strikes (Channel Interdiction, Comms & Relay Blackout)
+ *
+ * The mission list is a plain, extensible config array (CC.MissionManager.missions)
+ * consumed by CC.MissionMenu. Each entry names a handler `type` in the Handlers
+ * table below; adding a new job means adding one config row + one handler.
+ *
+ * Fixed-landmark jobs teleport/place the player at the landmark and spawn their
+ * own temporary mission vehicle (which is detached from the scene on cleanup and
+ * the stock vehicle restored). FPV jobs never teleport the player: each drone
+ * launches from the player's current position.
+ */
+(function () {
+  'use strict';
+
+  const CC = window.CC = window.CC || {};
+  const SEA = (CC.C && Number(CC.C.SEA_LEVEL)) || 0;
+
+  /* ------------------------------------------------------------------ */
+  /* Small math / geometry helpers                                       */
+  /* ------------------------------------------------------------------ */
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function dist2D(a, b) { return Math.hypot((a.x || 0) - (b.x || 0), (a.z || 0) - (b.z || 0)); }
+  function distPts(ax, az, bx, bz) { return Math.hypot(ax - bx, az - bz); }
+  function wrapAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+  function smooth01(t) { const c = clamp(t, 0, 1); return c * c * (3 - 2 * c); }
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.ceil(Number(sec) || 0));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+  function surfaceY(x, z, mode) {
+    if (CC.getSurfaceHeight) {
+      try { return CC.getSurfaceHeight(x, z, { mode: mode || 'pedestrian' }); } catch (e) {}
+    }
+    return CC.heightAt ? CC.heightAt(x, z) : 0;
+  }
+  function waterY(x, z) {
+    const t = (CC.Game && CC.Game.time) || 0;
+    if (CC.RetroWater && CC.RetroWater.waterYFor) {
+      try { return CC.RetroWater.waterYFor(x, z, t, 0.12); } catch (e) {}
+    }
+    return SEA + 0.18;
+  }
+  function groundOrWaterY(x, z) {
+    const th = CC.heightAt ? CC.heightAt(x, z) : 0;
+    return (CC.coast && CC.coast.isWater && CC.coast.isWater(x, z)) ? Math.max(th, SEA) : th;
+  }
+  function rawPads() {
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return [];
+    try { return Array.prototype.slice.call(navigator.getGamepads()).filter(Boolean); }
+    catch (err) { return []; }
+  }
+  function padBtn(pad, i) { return !!(pad && pad.buttons && pad.buttons[i] && pad.buttons[i].pressed); }
+  function padVal(pad, i) {
+    if (!pad || !pad.buttons || !pad.buttons[i]) return 0;
+    const b = pad.buttons[i];
+    return typeof b.value === 'number' ? b.value : (b.pressed ? 1 : 0);
+  }
+
+  // Swept segment vs world-space numeric collider box (with radius padding).
+  function segmentAabb(p0, p1, box, pad) {
+    const r = pad || 0;
+    let tmin = 0, tmax = 1;
+    const P = [p0.x, p0.y, p0.z], Q = [p1.x, p1.y, p1.z];
+    const mn = [box.minX - r, box.minY - r, box.minZ - r];
+    const mx = [box.maxX + r, box.maxY + r, box.maxZ + r];
+    for (let a = 0; a < 3; a++) {
+      const d = Q[a] - P[a];
+      if (Math.abs(d) < 1e-9) {
+        if (P[a] < mn[a] || P[a] > mx[a]) return null;
+      } else {
+        let t1 = (mn[a] - P[a]) / d;
+        let t2 = (mx[a] - P[a]) / d;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tmin) tmin = t1;
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) return null;
+      }
+    }
+    return tmin;
+  }
+  function boxCollider(x, y, z, hx, hy, hz) {
+    return { minX: x - hx, maxX: x + hx, minY: y - hy, maxY: y + hy, minZ: z - hz, maxZ: z + hz };
+  }
+  function worldCollidersFromLocal(x, z, baseY, list) {
+    return list.map((c) => boxCollider(x + (c.ox || 0), baseY + c.oy, z + (c.oz || 0), c.hx, c.hy, c.hz));
+  }
+  function disposeNode(root, removeParent) {
+    if (!root) return;
+    if (removeParent !== false && root.parent) root.parent.remove(root);
+    const geos = new Set(), mats = new Set();
+    root.traverse((o) => {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.material) {
+        if (Array.isArray(o.material)) o.material.forEach((m) => mats.add(m));
+        else mats.add(o.material);
+      }
+    });
+    geos.forEach((g) => { try { g.dispose(); } catch (e) {} });
+    mats.forEach((m) => {
+      try {
+        if (m.map && m.map.dispose) m.map.dispose();
+        m.dispose();
+      } catch (e) {}
+    });
+  }
+
+  // Clear dry-land spot near (x,z) that is not inside a world obstacle.
+  function findClearSpot(x, z, radius, allowWater) {
+    const W = CC.World || {};
+    const rad = radius || 1.2;
+    const check = (cx, cz) => {
+      if (!allowWater && CC.coast && CC.coast.isWater && CC.coast.isWater(cx, cz) &&
+          !(CC.coast.distanceToWater && CC.coast.distanceToWater(cx, cz) > 0)) return false;
+      const obs = W.obstacles || [];
+      for (let i = 0; i < obs.length; i++) {
+        const o = obs[i];
+        if (!o || o.type === 'tree' || o.type === 'palm' || o.type === 'lamp' || o.type === 'hydrant' || o.type === 'trash') continue;
+        if (distPts(cx, cz, o.x, o.z) < (o.r || 0.5) + rad) return false;
+      }
+      return true;
+    };
+    if (check(x, z)) return { x: x, z: z };
+    for (let ring = 1; ring <= 8; ring++) {
+      const r = ring * 1.2;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
+        if (check(cx, cz)) return { x: cx, z: cz };
+      }
+    }
+    return { x: x, z: z };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Mission mesh builders (all bespoke, unique materials -> disposable) */
+  /* ------------------------------------------------------------------ */
+  function lam(color, opts) {
+    opts = opts || {};
+    return new THREE.MeshLambertMaterial({
+      color: color, transparent: !!opts.transparent, opacity: opts.opacity == null ? 1 : opts.opacity,
+      side: opts.side || THREE.FrontSide, emissive: opts.emissive == null ? 0x000000 : opts.emissive,
+      emissiveIntensity: opts.emissiveIntensity == null ? 1 : opts.emissiveIntensity,
+      flatShading: opts.flatShading !== false
+    });
+  }
+  function basic(color, opts) {
+    opts = opts || {};
+    return new THREE.MeshBasicMaterial({
+      color: color, transparent: !!opts.transparent, opacity: opts.opacity == null ? 1 : opts.opacity,
+      side: opts.side || THREE.FrontSide, depthWrite: opts.depthWrite !== false,
+      blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending
+    });
+  }
+  function addBox(parent, w, h, d, mat, x, y, z, rx, ry, rz) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x || 0, y || 0, z || 0);
+    if (rx) m.rotation.x = rx;
+    if (ry) m.rotation.y = ry;
+    if (rz) m.rotation.z = rz;
+    parent.add(m);
+    return m;
+  }
+  function addCyl(parent, rt, rb, h, seg, mat, x, y, z, rx, ry, rz) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 8), mat);
+    m.position.set(x || 0, y || 0, z || 0);
+    if (rx) m.rotation.x = rx;
+    if (ry) m.rotation.y = ry;
+    if (rz) m.rotation.z = rz;
+    parent.add(m);
+    return m;
+  }
+  const _beamUp = new THREE.Vector3(0, 1, 0);
+  function addBeam(parent, a, b, radius, mat, seg) {
+    const p0 = new THREE.Vector3(a[0], a[1], a[2]);
+    const p1 = new THREE.Vector3(b[0], b[1], b[2]);
+    const dir = new THREE.Vector3().subVectors(p1, p0);
+    const len = dir.length() || 0.01;
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, len, seg || 5), mat);
+    mesh.position.copy(p0).addScaledVector(dir, 0.5);
+    mesh.quaternion.setFromUnitVectors(_beamUp, dir.normalize());
+    parent.add(mesh);
+    return mesh;
+  }
+
+  function createSmallBoatMesh(bodyColor) {
+    const g = new THREE.Group();
+    const hullMat = lam(bodyColor == null ? 0xe9e4d4 : bodyColor);
+    const whiteMat = lam(0xf3efe2);
+    const trimMat = lam(0x3f7fa6);
+    const darkMat = lam(0x252b30);
+    const glassMat = lam(0x9bd3e2, { transparent: true, opacity: 0.55, side: THREE.DoubleSide, flatShading: false });
+    const redMat = basic(0xff4c3d), greenMat = basic(0x4cff8a), chrome = lam(0xc6ccd0);
+    addBox(g, 2.3, 0.8, 5.2, hullMat, 0, 0.4, 0);
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.4, 4), hullMat);
+    bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4;
+    bow.position.set(0, 0.4, 3.8);
+    g.add(bow);
+    addBox(g, 2.0, 0.12, 5.5, whiteMat, 0, 0.84, 0.25);
+    addBox(g, 1.45, 0.55, 0.7, darkMat, 0, 1.16, 0.35);
+    addBox(g, 1.55, 0.72, 0.07, glassMat, 0, 1.62, 0.72, -0.2);
+    addBox(g, 1.55, 0.2, 0.68, trimMat, 0, 1.02, -0.65);
+    addBox(g, 1.55, 0.2, 0.68, trimMat, 0, 1.02, -1.55);
+    addBox(g, 1.5, 0.68, 0.24, darkMat, 0, 1.0, -2.62);
+    addBox(g, 0.58, 0.82, 0.58, darkMat, 0, 0.62, -2.96);
+    addCyl(g, 0.32, 0.32, 0.07, 8, chrome, 0, 0.45, -3.3, Math.PI / 2, 0, 0);
+    [-1, 1].forEach((s) => {
+      addBox(g, 0.07, 0.07, 4.6, chrome, s * 1.14, 1.16, 0.3);
+      [-1.85, 0.1, 2.0].forEach((z) => addBox(g, 0.07, 0.58, 0.07, chrome, s * 1.14, 0.9, z));
+    });
+    addBox(g, 0.14, 0.14, 0.14, redMat, -0.94, 1.06, 2.3);
+    addBox(g, 0.14, 0.14, 0.14, greenMat, 0.94, 1.06, 2.3);
+    return g;
+  }
+
+  function createFreighterMesh() {
+    const g = new THREE.Group();
+    const hull = lam(0x6f2f2c);
+    const deck = lam(0x6f7774);
+    const white = lam(0xe6e2d6);
+    const dark = lam(0x2f373c);
+    const glass = lam(0x1c3540);
+    const orange = lam(0xd37a2e);
+    addBox(g, 7.2, 3.6, 22, hull, 0, 1.5, 0);
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(3.6, 5, 4), hull);
+    bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4;
+    bow.position.set(0, 1.5, 12);
+    g.add(bow);
+    addBox(g, 6.8, 0.26, 21, deck, 0, 3.43, 0);
+    // Trim / gunwale.
+    addBox(g, 7.5, 0.3, 21.5, dark, 0, 3.2, 0);
+    // Containers.
+    const cols = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0x8b6ab3, 0xc76b3f];
+    let ci = 0;
+    for (let row = 0; row < 5; row++) {
+      const z = -4.8 + row * 2.9;
+      for (let col = 0; col < 2; col++) {
+        const stack = 1 + ((row + col) % 3);
+        for (let level = 0; level < stack; level++) {
+          addBox(g, 2.9, 2.15, 2.5, lam(cols[ci % cols.length]), col ? 1.65 : -1.65, 4.65 + level * 2.2, z);
+          ci++;
+        }
+      }
+    }
+    // Bridge tower aft.
+    addBox(g, 5.8, 4.6, 4.2, white, 0, 5.7, -8.5);
+    addBox(g, 4.8, 2.2, 3.2, white, 0, 9.0, -8.5);
+    addBox(g, 4.9, 0.7, 0.14, glass, 0, 9.2, -6.85);
+    addBox(g, 0.14, 0.7, 3.2, glass, -2.45, 9.2, -8.5);
+    addBox(g, 0.14, 0.7, 3.2, glass, 2.45, 9.2, -8.5);
+    addBox(g, 2.6, 0.25, 3.4, deck, 0, 10.2, -8.5);
+    addCyl(g, 0.65, 0.8, 2.8, 8, orange, 0, 11.4, -9.7);
+    addCyl(g, 0.67, 0.67, 0.4, 8, dark, 0, 12.5, -9.7);
+    addCyl(g, 0.08, 0.08, 4.2, 5, dark, 0, 12.2, -6.4);
+    addBox(g, 0.45, 0.45, 0.45, basic(0xff4433), 0, 14.4, -6.4);
+    addBox(g, 0.16, 0.16, 0.16, basic(0xff4433), -3.7, 5.2, -8.5);
+    addBox(g, 0.16, 0.16, 0.16, basic(0x4cff8a), 3.7, 5.2, -8.5);
+    // Fore mast.
+    addCyl(g, 0.1, 0.12, 6, 5, dark, 0, 6.4, 8.8);
+    addBox(g, 0.35, 0.35, 0.35, basic(0xfff0b0), 0, 9.5, 8.8);
+    addBox(g, 5.6, 0.2, 0.2, dark, 0, 9.1, 8.8);
+    return g;
+  }
+
+  function createTugMesh() {
+    const g = new THREE.Group();
+    const hull = lam(0x8b3b2e);
+    const lower = lam(0x2b3238);
+    const deck = lam(0x7b6a55);
+    const white = lam(0xeee9dc);
+    const dark = lam(0x252b30);
+    const glass = lam(0x1c3540);
+    const orange = lam(0xe0772c);
+    const tyre = lam(0x1e2225);
+    addBox(g, 4.8, 2.8, 10.2, hull, 0, 1.2, 0);
+    addBox(g, 4.95, 0.55, 10.4, lower, 0, 0.05, 0);
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(2.4, 3.6, 4), hull);
+    bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4;
+    bow.position.set(0, 1.2, 5.9);
+    g.add(bow);
+    addBox(g, 4.3, 0.2, 9.6, deck, 0, 2.75, 0);
+    // Wheelhouse + pilothouse.
+    addBox(g, 3.6, 2.6, 3.2, white, 0, 4.3, 0.35);
+    addBox(g, 3.9, 0.28, 3.6, dark, 0, 5.75, 0.35);
+    addBox(g, 2.5, 0.85, 0.14, glass, 0, 4.75, 1.98);
+    addBox(g, 0.14, 0.8, 2.2, glass, -1.83, 4.7, 0.35);
+    addBox(g, 0.14, 0.8, 2.2, glass, 1.83, 4.7, 0.35);
+    addBox(g, 2.3, 1.4, 2.0, white, 0, 6.8, 0.4);
+    addBox(g, 2.4, 0.2, 2.2, dark, 0, 7.58, 0.4);
+    addBox(g, 1.9, 0.5, 0.12, glass, 0, 7.05, 1.43);
+    addCyl(g, 0.48, 0.55, 2.5, 8, orange, 0, 7.3, -1.55);
+    addCyl(g, 0.5, 0.5, 0.4, 8, dark, 0, 8.25, -1.55);
+    addCyl(g, 0.07, 0.07, 3.4, 5, dark, 0, 8.9, 0.4);
+    addBox(g, 0.35, 0.35, 0.35, basic(0xfff0b0), 0, 10.7, 0.4);
+    // Tires/fenders + rails.
+    [-1, 1].forEach((s) => {
+      [2.4, 0.6, -1.3, -3.2].forEach((z) => {
+        const t = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.16, 5, 9), tyre);
+        t.position.set(s * 2.45, 1.55, z);
+        t.rotation.y = Math.PI / 2;
+        g.add(t);
+      });
+      addBox(g, 0.07, 0.07, 6.8, lam(0xb9c0c4), s * 1.95, 3.55, 0);
+    });
+    // Stern tow winch + hook.
+    addCyl(g, 0.7, 0.7, 0.9, 8, dark, 0, 3.35, -3.7, 0, 0, Math.PI / 2);
+    addBox(g, 0.7, 0.5, 0.5, orange, 0, 3.1, -4.7);
+    addCyl(g, 0.08, 0.08, 1.6, 5, dark, 0, 3.9, -4.7, 0.4, 0, 0);
+    addBox(g, 0.16, 0.16, 0.16, basic(0xff4433), -2.05, 4.5, 0.4);
+    addBox(g, 0.16, 0.16, 0.16, basic(0x4cff8a), 2.05, 4.5, 0.4);
+    return g;
+  }
+
+  function createRadioTowerMesh() {
+    const g = new THREE.Group();
+    const steel = lam(0xa1a9ad);
+    const dark = lam(0x556066);
+    const concrete = lam(0x999b94);
+    const white = lam(0xe6e4dc);
+    const red = basic(0xff3b2e);
+    const panel = lam(0xdfe2dc);
+    // Base pad + shed.
+    addBox(g, 9, 1.0, 9, concrete, 0, 0.5, 0);
+    addBox(g, 4.8, 3.2, 4.0, lam(0x8d999a), 7.2, 1.6, 4.6);
+    addBox(g, 5.2, 0.3, 4.4, dark, 7.2, 3.35, 4.6);
+    // Tapered lattice mast.
+    const H = 35;
+    const halfAt = (y) => 3.4 - (3.4 - 0.85) * (y / H);
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    corners.forEach((c) => addBeam(g, [c[0] * halfAt(0), 0.9, c[1] * halfAt(0)], [c[0] * halfAt(H), 0.9 + H, c[1] * halfAt(H)], 0.19, steel));
+    for (let y = 0; y <= H; y += 5) {
+      const hw = halfAt(Math.min(y, H));
+      for (let f = 0; f < 4; f++) {
+        const a = corners[f], b = corners[(f + 1) % 4];
+        const y0 = 0.9 + y;
+        addBeam(g, [a[0] * hw, y0, a[1] * hw], [b[0] * hw, y0, b[1] * hw], 0.1, dark);
+        if (y < H) {
+          const hw2 = halfAt(Math.min(y + 5, H));
+          addBeam(g, [a[0] * hw, y0, a[1] * hw], [b[0] * hw2, y0 + 5, b[1] * hw2], 0.075, dark);
+          addBeam(g, [b[0] * hw, y0, b[1] * hw], [a[0] * hw2, y0 + 5, a[1] * hw2], 0.075, dark);
+        }
+      }
+    }
+    [14, 23, 31].forEach((y) => {
+      const w = halfAt(y) + 0.8;
+      for (let s = 0; s < 3; s++) {
+        const a = s * Math.PI * 2 / 3 + 0.3;
+        const panelMesh = addBox(g, 2.4, 2.0, 0.34, panel, Math.cos(a) * w, 0.9 + y, Math.sin(a) * w);
+        panelMesh.rotation.y = -a + Math.PI / 2;
+      }
+    });
+    addBox(g, 3.0, 0.18, 3.0, dark, 0, 22, 0);
+    // Top mast + beacons.
+    addCyl(g, 0.15, 0.2, 7.5, 6, white, 0, 0.9 + H + 3.7, 0);
+    [[0.9 + H + 2.4, 0xc23b30], [0.9 + H + 5.2, 0xe8e4da]].forEach((b) => addCyl(g, 0.17, 0.17, 2.4, 6, lam(b[1]), 0, b[0], 0));
+    addBox(g, 0.55, 0.55, 0.55, red, 0, 0.9 + H + 7.8, 0);
+    addBox(g, 0.42, 0.42, 0.42, red, 0, 0.9 + 20, 0);
+    addBox(g, 0.42, 0.42, 0.42, red, 0, 0.9 + 30, 0);
+    const colliders = [
+      { ox: 0, oy: 0.5, oz: 0, hx: 4.6, hy: 0.6, hz: 4.6 },
+      { ox: 0, oy: 11, oz: 0, hx: 3.7, hy: 11, hz: 3.7 },
+      { ox: 0, oy: 27, oz: 0, hx: 2.7, hy: 7, hz: 2.7 },
+      { ox: 0, oy: 38, oz: 0, hx: 1.8, hy: 5, hz: 1.8 },
+      { ox: 7.2, oy: 1.8, oz: 4.6, hx: 2.8, hy: 2.0, hz: 2.4 }
+    ];
+    return { group: g, colliders: colliders, height: 44.6, markerHeight: 26 };
+  }
+
+  function createRelayTowerMesh() {
+    const g = new THREE.Group();
+    const steel = lam(0x7e8894);
+    const dark = lam(0x4b555e);
+    const concrete = lam(0x999b94);
+    const white = lam(0xe4e0d6);
+    const red = basic(0xff3b2e);
+    const drumMat = lam(0xdfe2de);
+    const panel = lam(0xb9c1c6);
+    addBox(g, 12, 0.8, 12, concrete, 0, 0.4, 0);
+    addBox(g, 6.5, 3.8, 5.2, lam(0x9a958c), 7.4, 2.7, 5.0);
+    addBox(g, 7.1, 0.35, 5.8, dark, 7.4, 4.75, 5.0);
+    const H = 37;
+    const halfAt = (y) => 3.1 - (3.1 - 0.9) * (y / H);
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    corners.forEach((c) => addBeam(g, [c[0] * halfAt(0), 0.7, c[1] * halfAt(0)], [c[0] * halfAt(H), 0.7 + H, c[1] * halfAt(H)], 0.2, steel));
+    for (let y = 0; y <= H; y += 5) {
+      const hw = halfAt(Math.min(y, H));
+      for (let f = 0; f < 4; f++) {
+        const a = corners[f], b = corners[(f + 1) % 4];
+        const y0 = 0.7 + y;
+        addBeam(g, [a[0] * hw, y0, a[1] * hw], [b[0] * hw, y0, b[1] * hw], 0.11, dark);
+        if (y < H) {
+          const hw2 = halfAt(Math.min(y + 5, H));
+          addBeam(g, [a[0] * hw, y0, a[1] * hw], [b[0] * hw2, y0 + 5, b[1] * hw2], 0.08, dark);
+          addBeam(g, [b[0] * hw, y0, b[1] * hw], [a[0] * hw2, y0 + 5, a[1] * hw2], 0.08, dark);
+        }
+      }
+    }
+    // Platforms + microwave drums + panel antennas.
+    [17, 27].forEach((y) => addBox(g, 4.8, 0.25, 4.8, dark, 0, 0.7 + y, 0));
+    [[18, 1], [26, 0]].forEach((cfg) => {
+      addCyl(g, 1.05, 1.05, 1.8, 10, drumMat, cfg[1] ? 2.0 : 0, 0.7 + cfg[0], cfg[1] ? 0 : 2.0, Math.PI / 2, cfg[1] ? Math.PI / 2 : 0, 0);
+    });
+    for (let f = 0; f < 3; f++) {
+      const a = f * Math.PI * 2 / 3;
+      const w = halfAt(30) + 0.7;
+      const p = addBox(g, 0.25, 3.4, 1.4, panel, Math.cos(a) * w, 0.7 + 30, Math.sin(a) * w);
+      p.rotation.y = -a;
+    }
+    // Tall red/white broadcast mast.
+    const mastMats = [lam(0xc23b30), lam(0xe8e4da)];
+    for (let i = 0; i < 4; i++) addCyl(g, 0.16 - i * 0.02, 0.19 - i * 0.02, 3.2, 6, mastMats[i % 2], 0, 0.7 + H + 1.7 + i * 3.2, 0);
+    addBox(g, 0.55, 0.55, 0.55, red, 0, 0.7 + H + 13.2, 0);
+    [12, 24, 35].forEach((y) => addBox(g, 0.32, 0.32, 0.32, red, halfAt(y) + 0.5, 0.7 + y + 0.6, 0));
+    const colliders = [
+      { ox: 0, oy: 0.4, oz: 0, hx: 6.0, hy: 0.6, hz: 6.0 },
+      { ox: 0, oy: 10, oz: 0, hx: 3.5, hy: 10, hz: 3.5 },
+      { ox: 0, oy: 28, oz: 0, hx: 2.7, hy: 8, hz: 2.7 },
+      { ox: 0, oy: 40, oz: 0, hx: 2.0, hy: 4.5, hz: 2.0 },
+      { ox: 0, oy: 50, oz: 0, hx: 0.8, hy: 5, hz: 0.8 },
+      { ox: 7.4, oy: 2.8, oz: 5.0, hx: 3.5, hy: 2.4, hz: 3.0 }
+    ];
+    return { group: g, colliders: colliders, height: 54, markerHeight: 28 };
+  }
+
+  function createRadarDishMesh() {
+    const g = new THREE.Group();
+    const steel = lam(0x8d9699);
+    const concrete = lam(0xa4aaa5);
+    const white = lam(0xe7e9e3);
+    const rimMat = lam(0xb0b8ba);
+    const feed = lam(0x596166);
+    const red = basic(0xff3b2e);
+    addCyl(g, 3.6, 4.1, 1.2, 12, concrete, 0, 0.6, 0);
+    addBox(g, 5.2, 3.0, 4.4, lam(0x8d999a), 5.2, 1.5, 3.8);
+    addBox(g, 5.6, 0.3, 4.8, lam(0x5a6265), 5.2, 3.15, 3.8);
+    const H = 20;
+    const halfAt = (y) => 2.8 - (2.8 - 0.9) * (y / H);
+    const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    corners.forEach((c) => addBeam(g, [c[0] * halfAt(0), 1.0, c[1] * halfAt(0)], [c[0] * halfAt(H), 1.0 + H, c[1] * halfAt(H)], 0.18, steel));
+    for (let y = 0; y <= H; y += 4) {
+      const hw = halfAt(Math.min(y, H));
+      for (let f = 0; f < 4; f++) {
+        const a = corners[f], b = corners[(f + 1) % 4];
+        const y0 = 1.0 + y;
+        addBeam(g, [a[0] * hw, y0, a[1] * hw], [b[0] * hw, y0, b[1] * hw], 0.1, steel);
+        if (y < H) {
+          const hw2 = halfAt(Math.min(y + 4, H));
+          addBeam(g, [a[0] * hw, y0, a[1] * hw], [b[0] * hw2, y0 + 4, b[1] * hw2], 0.07, lam(0x5d666a));
+        }
+      }
+    }
+    addBox(g, 6.2, 0.45, 6.2, steel, 0, 21.2, 0);
+    addCyl(g, 1.25, 1.5, 2.6, 10, concrete, 0, 22.7, 0);
+    const swivel = new THREE.Group();
+    swivel.position.set(0, 25.0, 0);
+    swivel.rotation.y = 0.7;
+    g.add(swivel);
+    const face = new THREE.Group();
+    face.rotation.x = Math.PI / 2 - 0.18;
+    swivel.add(face);
+    const radius = 7.2;
+    const cap = Math.PI * 0.62;
+    const bowl = new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 20, 10, 0, Math.PI * 2, cap, Math.PI - cap),
+      new THREE.MeshLambertMaterial({ color: 0xe7e9e3, side: THREE.DoubleSide, flatShading: true })
+    );
+    bowl.position.y = -Math.cos(cap) * radius;
+    face.add(bowl);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(Math.sin(cap) * radius, 0.2, 6, 26), rimMat);
+    rim.rotation.x = -Math.PI / 2;
+    face.add(rim);
+    addCyl(face, 0.85, 0.85, 1.4, 10, steel, 0, -radius * 0.72, 0);
+    addCyl(face, 0.35, 0.48, 1.2, 8, feed, 0, radius * 0.58, 0);
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3 + 0.4;
+      addBeam(face, [Math.cos(a) * Math.sin(cap) * radius * 0.8, -0.1, Math.sin(a) * Math.sin(cap) * radius * 0.8], [0, radius * 0.5, 0], 0.08, steel);
+    }
+    addCyl(g, 0.1, 0.12, 4.6, 5, steel, 0, 29.8, 0);
+    addBox(g, 0.5, 0.5, 0.5, red, 0, 32.3, 0);
+    const colliders = [
+      { ox: 0, oy: 0.6, oz: 0, hx: 4.2, hy: 0.8, hz: 4.2 },
+      { ox: 0, oy: 11, oz: 0, hx: 3.3, hy: 11, hz: 3.3 },
+      { ox: 0, oy: 27, oz: 0, hx: 7.6, hy: 6.2, hz: 7.6 },
+      { ox: 5.2, oy: 1.6, oz: 3.8, hx: 3.0, hy: 1.9, hz: 2.5 }
+    ];
+    return { group: g, colliders: colliders, height: 32.5, markerHeight: 25.5, swivel: swivel };
+  }
+
+  function createBuoyMesh(color, scale, lit) {
+    const g = new THREE.Group();
+    const s = scale || 1;
+    const bodyMat = lam(color);
+    const whiteMat = lam(0xf1eee6);
+    const darkMat = lam(0x3a4045);
+    const lampMat = basic(color === 'red' ? 0xff3b30 : 0x45ff8a);
+    addCyl(g, 0.42, 0.95, 0.45, 10, darkMat, 0, 0.12, 0);
+    addCyl(g, 0.75, 0.9, 1.5, 10, bodyMat, 0, 1.0, 0);
+    addCyl(g, 0.52, 0.72, 0.48, 10, whiteMat, 0, 1.85, 0);
+    addCyl(g, 0.1, 0.12, 1.45, 6, darkMat, 0, 2.65, 0);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), lampMat);
+    lamp.position.y = 3.45;
+    g.add(lamp);
+    addBox(g, 0.62, 0.1, 0.62, darkMat, 0, 2.4, 0);
+    g.scale.setScalar(s);
+    return g;
+  }
+
+  function createCrateMesh() {
+    const g = new THREE.Group();
+    const wood = lam(0x8a6a3d);
+    const trim = lam(0x4f5558);
+    const band = basic(0xffd166);
+    addBox(g, 1.4, 1.1, 1.4, wood, 0, 0.55, 0);
+    addBox(g, 1.46, 0.16, 0.18, trim, 0, 0.55, 0.71);
+    addBox(g, 1.46, 0.16, 0.18, trim, 0, 0.55, -0.71);
+    addBox(g, 0.18, 0.16, 1.46, trim, 0.71, 0.55, 0);
+    addBox(g, 0.18, 0.16, 1.46, trim, -0.71, 0.55, 0);
+    addBox(g, 1.44, 0.08, 1.44, band, 0, 1.12, 0);
+    return g;
+  }
+
+  function createParachuteMesh() {
+    const g = new THREE.Group();
+    const canopyMat = new THREE.MeshLambertMaterial({ color: 0xf08a3c, side: THREE.DoubleSide, flatShading: true });
+    const canopy = new THREE.Mesh(new THREE.ConeGeometry(2.5, 1.5, 10, 1, true), canopyMat);
+    canopy.position.y = 2.7;
+    g.add(canopy);
+    const stripe = new THREE.Mesh(new THREE.ConeGeometry(2.52, 0.35, 10, 1, true), lam(0xf5efe2, { side: THREE.DoubleSide }));
+    stripe.position.y = 3.1;
+    g.add(stripe);
+    const lineMat = lam(0xd9d4c6);
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + 0.4;
+      addBeam(g, [Math.cos(a) * 2.1, 2.2, Math.sin(a) * 2.1], [0, 0.9, 0], 0.025, lineMat, 4);
+    }
+    return g;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Mission config array (plain data, easily extended)                  */
+  /* ------------------------------------------------------------------ */
+  const MISSIONS = [
+    {
+      id: 'harbor-grill-hot-dash',
+      title: 'Harbor Grill Hot Dash',
+      category: 'Food & Fuel Deliveries',
+      tag: 'FOOD RUN',
+      startLocation: 'Harbor Grill',
+      objective: 'Pick up the hot seafood order at Harbor Grill, then deliver it to 3 sequential yellow cones in the mobile-home trailer park within 90 seconds.',
+      payout: 250,
+      timeLimit: 90,
+      type: 'hot-dash',
+      vehicleKey: 'coupe',
+      vehicleColor: 0xf0b33d,
+      vehiclePose: { x: -100, z: -264, h: -Math.PI / 2 },
+      pickup: { x: -115, z: -268, radius: 8.5, label: 'HARBOR GRILL ORDER WINDOW' },
+      drops: [
+        { x: -114, z: -101.5 },
+        { x: -148.3, z: -104 },
+        { x: -112, z: -147 }
+      ],
+      dropRadius: 9.0,
+      maxDropSpeed: 20
+    },
+    {
+      id: 'refinery-tanker-run',
+      title: 'Refinery Tanker Run',
+      category: 'Food & Fuel Deliveries',
+      tag: 'FUEL RUN',
+      startLocation: 'Industrial Refinery / Oil Terminal',
+      objective: 'Spawn beside the fuel tanker and haul volatile fuel from the refinery to the Harbor Marina fuel dock within 120 seconds. Every collision costs 15% tank integrity — hitting 0% explodes. Payout scales with remaining integrity up to +$600.',
+      payout: 600,
+      timeLimit: 120,
+      type: 'tanker',
+      vehicleKey: 'truck',
+      vehicleColor: 0xd25527,
+      vehiclePose: { x: 262, z: -388, h: 0.76 },
+      pedPose: { x: 263.5, z: -384.5, h: 0.76 },
+      boardRange: 11,
+      dock: { x: -245.6, z: 116.2, radius: 9.0, label: 'HARBOR MARINA FUEL DOCK' }
+    },
+    {
+      id: 'trailer-park-contraband',
+      title: 'Trailer Park Contraband Run',
+      category: 'Smuggling & Police Evasion',
+      tag: 'SMUGGLING',
+      startLocation: 'Harbor Marina (moored boat)',
+      objective: 'Pick up the contraband package from the moored boat at Harbor Marina — instant 2-star wanted level. Evade police cruisers, deliver it to the hidden stash behind a trailer in the trailer park and lose the heat (or stay out of sight for 10 seconds at the drop).',
+      payout: 750,
+      timeLimit: 0,
+      type: 'contraband',
+      startPed: { x: -288, z: 95, h: -Math.PI / 2 },
+      pickup: { x: -296, z: 95, radius: 5.4, label: 'MOORED BOAT PACKAGE' },
+      mooredBoat: { x: -300.5, z: 102, h: Math.PI / 2 },
+      vehicleKey: 'coupe',
+      vehicleColor: 0x355c7d,
+      vehiclePose: { x: -282, z: 99, h: 1.1 },
+      boardRange: 13,
+      stash: { x: -242, z: 157, radius: 6.5, hiddenSeconds: 10 }
+    },
+    {
+      id: 'drawbridge-getaway',
+      title: 'The Drawbridge Getaway',
+      category: 'Smuggling & Police Evasion',
+      tag: 'GETAWAY',
+      startLocation: 'Downtown Commercial Strip',
+      objective: 'Jump into the muscle car with an instant 3-star wanted level. Race west across the bascule drawbridge toward the coastal highway; a ship passes after you cross, lowering the gates and raising the span to trap pursuing police behind you. Reach the safe house cone.',
+      payout: 1000,
+      timeLimit: 0,
+      type: 'drawbridge',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x243c63,
+      vehiclePose: { x: 200, z: 184.1, h: -Math.PI / 2 },
+      triggerX: 42,
+      safeHouse: { x: -171.4, z: 132.2, radius: 8.5, label: 'SAFE HOUSE CONE' },
+      shipRoute: [[90, 223], [100, 200], [108, 183], [116, 160], [130, 122], [145, 68]],
+      shipSpeed: 6.8
+    },
+    {
+      id: 'marina-buoy-channel',
+      title: 'Marina Buoy Channel Run',
+      category: 'Water & Air Runs',
+      tag: 'BOAT RUN',
+      startLocation: 'Harbor Marina dock',
+      objective: 'Board the speedboat at the marina dock, navigate the red-and-green buoy-marked river channel out to the offshore drop buoy, collect the floating crate and return to the marina slip within 110 seconds.',
+      payout: 1250,
+      timeLimit: 110,
+      type: 'buoy-run',
+      startPed: { x: -296, z: 95, h: -Math.PI / 2 },
+      vehicleKey: 'boat',
+      vehicleColor: 0x2f7fb5,
+      vehiclePose: { x: -307, z: 102.5, h: -0.5 },
+      boardRange: 15,
+      slip: { x: -307, z: 102.5, radius: 8.5, label: 'MARINA SLIP' },
+      route: [[-307, 102.5], [-330, 145], [-355, 205], [-385, 260], [-410, 290], [-430, 305]],
+      drop: { x: -430, z: 305, radius: 8.5, label: 'OFFSHORE DROP BUOY' }
+    },
+    {
+      id: 'airport-bush-pilot',
+      title: 'Airport Bush Pilot Drop',
+      category: 'Water & Air Runs',
+      tag: 'BUSH PILOT',
+      startLocation: 'Airport Runway / Tarmac',
+      objective: 'Board the light aircraft, take off from the airport runway and fly low through 4 coastal checkpoints past the lighthouse and beach. Press Space / X over the beach drop zone to release the supply crate, then land intact on the airport runway.',
+      payout: 1500,
+      timeLimit: 0,
+      type: 'airport-drop',
+      startPed: { x: 78, z: -328, h: -Math.PI / 2 },
+      vehicleKey: 'plane',
+      vehiclePose: { x: 70, z: -328, h: -Math.PI / 2, altitude: 3.2 },
+      boardRange: 13,
+      runway: { minX: -74, maxX: 104, minZ: -339, maxZ: -317, centerX: 20, centerZ: -328 },
+      checkpoints: [
+        { x: -145, z: -285, label: 'HARBOR BLUFF', short: 'CP1' },
+        { x: -235, z: -140, label: 'PINE COAST', short: 'CP2' },
+        { x: -295, z: 35, label: 'MARINA POINT', short: 'CP3' },
+        { x: -268, z: 334, label: 'LIGHTHOUSE POINT', short: 'CP4' }
+      ],
+      altitudeLimit: 32,
+      dropZone: { x: -245, z: 300, radius: 65, label: 'BEACH DROP ZONE' }
+    },
+    {
+      id: 'channel-freighter-tug',
+      title: 'Channel Freighter & Tug Interdiction',
+      category: 'FPV Kamikaze Drone Strikes',
+      tag: 'FPV STRIKE',
+      fpv: true,
+      startLocation: 'Launch from current position',
+      objective: 'Fly the FPV drone out over the river channel and coastal waters to strike and disable 2 moving commercial marine vessels — a cargo freighter and a harbor tugboat — before they clear the outer channel buoy. 130-second timer; up to 3 sequential drones launch from your current location.',
+      payout: 900,
+      timeLimit: 130,
+      type: 'fpv-channel',
+      drones: 3,
+      maxRange: 660,
+      rthAltitude: 30,
+      outerIndex: 14,
+      targets: [
+        { id: 'freighter', kind: 'freighter', label: 'CARGO FREIGHTER', short: 'FREIGHTER', startIndex: 8, speed: 2.15 },
+        { id: 'tug', kind: 'tug', label: 'HARBOR TUGBOAT', short: 'TUGBOAT', startIndex: 5, speed: 3.35 }
+      ]
+    },
+    {
+      id: 'coastal-comms-blackout',
+      title: 'Coastal Comms & Relay Blackout',
+      category: 'FPV Kamikaze Drone Strikes',
+      tag: 'FPV STRIKE',
+      fpv: true,
+      startLocation: 'Launch from current position',
+      objective: 'Pilot the FPV drone around coastal hills — managing line-of-sight static and auto-RTH — to destroy 3 communications infrastructure targets: the Harbor Radio Tower, the Hilltop Microwave Relay Station and the Port Radar Dish within 150 seconds. Up to 4 sequential drones launch from your current position.',
+      payout: 1350,
+      timeLimit: 150,
+      type: 'fpv-comms',
+      drones: 4,
+      maxRange: 660,
+      rthAltitude: 31,
+      structures: [
+        { id: 'radio', kind: 'radio', label: 'HARBOR RADIO TOWER', short: 'RADIO TOWER', x: -110, z: -315 },
+        { id: 'relay', kind: 'relay', label: 'HILLTOP MICROWAVE RELAY STATION', short: 'HILLTOP RELAY', x: 100, z: -690 },
+        { id: 'radar', kind: 'radar', label: 'PORT RADAR DISH', short: 'PORT RADAR', x: 100, z: -190 }
+      ]
+    }
+  ];
+
+  const HARBOR_MARKER = { x: -115, z: -268, radius: 5.6, label: 'HARBOR GRILL' };
+
+  /* ------------------------------------------------------------------ */
+  /* Manager state                                                       */
+  /* ------------------------------------------------------------------ */
+  const M = CC.MissionManager = {
+    missions: MISSIONS,
+    initialized: false,
+    scene: null,
+    active: null,
+    activeMission: null,
+    harborMarker: null,
+    harborArmed: true,
+    harborCooldown: 0,
+    markers: [],
+    fx: [],
+    stats: { passed: 0, failed: 0, aborted: 0 },
+    hud: null,
+    _origBusted: null,
+    _origWasted: null,
+    _harborBlip: null,
+    _spacePressed: false,
+
+    init(scene) {
+      const G = CC.Game;
+      if (!G) return this;
+      this.scene = scene || G.scene || this.scene || null;
+      if (CC.MissionMenu) CC.MissionMenu.init(this);
+      this.buildHud();
+      if (!this.harborMarker && this.scene) {
+        this.harborMarker = this.createMarker({
+          x: HARBOR_MARKER.x, z: HARBOR_MARKER.z, yMode: 'ground',
+          coneRadius: 1.55, coneHeight: 4.2, beamHeight: 20, name: 'HarborGrillMissionMarker'
+        }, null);
+      }
+      if (!this._spaceListener) {
+        this._spaceListener = function (e) {
+          if (e.key !== ' ' && e.code !== 'Space') return;
+          if (CC.MissionMenu && CC.MissionMenu.isOpen && CC.MissionMenu.isOpen()) return;
+          if (CC.Game && CC.Game.paused) return;
+          if (M.active && M.active.phase === 'active') M._spacePressed = true;
+        };
+        window.addEventListener('keydown', this._spaceListener);
+      }
+      if (!this._wrapped) {
+        this._wrapped = true;
+        this._origBusted = G.busted;
+        this._origWasted = G.wasted;
+        G.busted = function () {
+          const had = !!(M.active && M.active.phase === 'active');
+          if (M._origBusted) M._origBusted.apply(G, arguments);
+          if (had && M.active) M.fail('BUSTED', 'You were busted before finishing the job.');
+        };
+        G.wasted = function (reason) {
+          const had = !!(M.active && M.active.phase === 'active');
+          if (M._origWasted) M._origWasted.apply(G, arguments);
+          if (had && M.active && /explosion/i.test(String(arguments[0] || ''))) {
+            M.fail('WASTED', 'You were wasted before finishing the job.');
+          }
+        };
+      }
+      this.initialized = true;
+      return this;
+    },
+
+    buildHud() {
+      if (this.hud) return;
+      const root = document.createElement('div');
+      root.id = 'missionHud';
+      root.className = 'missionHud hidden';
+      root.innerHTML =
+        '<div id="missionTimer" class="missionTimer">1:30</div>' +
+        '<div id="missionHudTitle" class="missionHudTitle">MISSION</div>' +
+        '<div id="missionHudObjective" class="missionHudObjective"></div>' +
+        '<div id="missionMeter" class="missionMeter hidden"><span id="missionMeterLabel">TANK INTEGRITY: 100%</span><i class="missionMeterBar"><b id="missionMeterFill"></b></i></div>' +
+        '<div class="missionArrowWrap" id="missionArrowWrap">' +
+          '<span class="missionArrow" id="missionArrow">&#9650;</span>' +
+          '<span class="missionArrowText" id="missionArrowText">0m</span>' +
+        '</div>' +
+        '<div id="missionSub" class="missionSub"></div>';
+      document.body.appendChild(root);
+      this.hud = {
+        root: root,
+        timer: root.querySelector('#missionTimer'),
+        title: root.querySelector('#missionHudTitle'),
+        objective: root.querySelector('#missionHudObjective'),
+        meter: root.querySelector('#missionMeter'),
+        meterLabel: root.querySelector('#missionMeterLabel'),
+        meterFill: root.querySelector('#missionMeterFill'),
+        arrowWrap: root.querySelector('#missionArrowWrap'),
+        arrow: root.querySelector('#missionArrow'),
+        arrowText: root.querySelector('#missionArrowText'),
+        sub: root.querySelector('#missionSub')
+      };
+      this._hudCache = {};
+    },
+
+    /* ---------------------------------------------------------------- */
+    /* Markers / cones + light beams                                     */
+    /* ---------------------------------------------------------------- */
+    createMarker(opts, rt) {
+      const o = opts || {};
+      const scene = this.scene || (CC.Game && CC.Game.scene);
+      const group = new THREE.Group();
+      group.name = o.name || 'MissionMarker';
+      const color = o.color == null ? 0xffd500 : o.color;
+      const coneRadius = o.coneRadius == null ? 1.15 : o.coneRadius;
+      const coneHeight = o.coneHeight == null ? 3.2 : o.coneHeight;
+      const beamHeight = o.beamHeight == null ? 16 : o.beamHeight;
+      const elevation = o.elevation == null ? (coneHeight * 0.5 + 1.0) : o.elevation;
+      const coneGeo = new THREE.ConeGeometry(coneRadius, coneHeight, 12, 1, false);
+      coneGeo.rotateX(Math.PI);
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: color, transparent: true, opacity: o.opacity == null ? 0.55 : o.opacity,
+        depthWrite: false, side: THREE.DoubleSide
+      });
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.y = elevation;
+      cone.renderOrder = 4;
+      group.add(cone);
+
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: color, transparent: true, opacity: 0.32, depthWrite: false,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+      });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, beamHeight, 6, 1, true), beamMat);
+      beam.position.y = beamHeight * 0.5;
+      beam.renderOrder = 3;
+      group.add(beam);
+
+      let ring = null;
+      if (o.ring !== false) {
+        const ri = o.ringInner == null ? 1.5 : o.ringInner;
+        const ro = o.ringOuter == null ? 2.1 : o.ringOuter;
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: color, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false
+        });
+        ring = new THREE.Mesh(new THREE.RingGeometry(ri, ro, 28), ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.y = 0.1;
+        ring.renderOrder = 3;
+        group.add(ring);
+      }
+      const marker = {
+        group: group, cone: cone, beam: beam, ring: ring,
+        baseConeY: elevation, baseColor: color,
+        coneRadius: coneRadius, coneHeight: coneHeight, beamHeight: beamHeight,
+        phase: Math.random() * Math.PI * 2,
+        active: true
+      };
+      marker.setPosition = (x, z, y) => {
+        group.position.set(x, y == null ? surfaceY(x, z, 'pedestrian') : y, z);
+      };
+      marker.update = (dt, time) => {
+        const t = time == null ? ((CC.Game && CC.Game.time) || 0) : time;
+        cone.rotation.y += dt * 1.7;
+        cone.position.y = marker.baseConeY + Math.sin(t * 3.1 + marker.phase) * 0.24;
+        if (ring) {
+          const s = 1 + Math.sin(t * 4.4 + marker.phase) * 0.11;
+          ring.scale.set(s, s, 1);
+        }
+        beam.material.opacity = 0.25 + 0.09 * Math.sin(t * 5 + marker.phase);
+      };
+      marker.setVisible = (v) => { group.visible = !!v; };
+      marker.setPosition(o.x || 0, o.z || 0, o.y);
+      if (scene) scene.add(group);
+      this.markers.push(marker);
+      if (rt) rt.markers.push(marker);
+      return marker;
+    },
+
+    removeMarker(marker) {
+      if (!marker) return;
+      marker.active = false;
+      const i = this.markers.indexOf(marker);
+      if (i >= 0) this.markers.splice(i, 1);
+      if (marker.group && marker.group.parent) marker.group.parent.remove(marker.group);
+      disposeNode(marker.group, false);
+    },
+
+    removeRtMarker(rt, marker) {
+      if (!marker) return;
+      this.removeMarker(marker);
+      if (rt && rt.markers) {
+        const i = rt.markers.indexOf(marker);
+        if (i >= 0) rt.markers.splice(i, 1);
+      }
+    },
+
+    /* ---------------------------------------------------------------- */
+    /* Transient explosion FX (debris + smoke puffs)                    */
+    /* ---------------------------------------------------------------- */
+    spawnBoom(x, y, z, scale, kind) {
+      const world = CC.World || {};
+      const s = clamp(Number(scale) || 8, 3, 16);
+      if (world.createExplosion) {
+        try { world.createExplosion(x, z, { scale: s, y: y, duration: 32 }); } catch (e) {}
+      } else if (world.particles) {
+        world.particles.spawn(x, y, z, 60, 0xffb347, 6);
+        world.particles.spawn(x, y + 3, z, 30, 0x3f4140, 4);
+      }
+      const scene = this.scene || (CC.Game && CC.Game.scene);
+      if (!scene) return;
+      const boom = new THREE.Group();
+      boom.name = 'MissionExplosionFx';
+      scene.add(boom);
+      const debrisGeo = new THREE.BoxGeometry(0.32, 0.22, 0.42);
+      const m1 = new THREE.MeshLambertMaterial({ color: 0x2d3236, flatShading: true });
+      const m2 = new THREE.MeshLambertMaterial({ color: 0xb34b2e, flatShading: true });
+      const m3 = new THREE.MeshLambertMaterial({ color: 0x9aa2a6, flatShading: true });
+      const count = clamp(Math.round(s * 1.3), 8, 20);
+      const debris = [];
+      for (let i = 0; i < count; i++) {
+        const mesh = new THREE.Mesh(debrisGeo, i % 3 === 0 ? m2 : (i % 3 === 1 ? m3 : m1));
+        const sc = 0.55 + Math.random() * 1.5;
+        mesh.scale.setScalar(sc);
+        mesh.position.set(x + (Math.random() - 0.5) * 1.2, y + (Math.random() - 0.5) * 1.0, z + (Math.random() - 0.5) * 1.2);
+        const a = Math.random() * Math.PI * 2;
+        const sp = (4 + Math.random() * 9) * (s / 9);
+        mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+        boom.add(mesh);
+        debris.push({
+          mesh: mesh,
+          vx: Math.cos(a) * sp, vy: 4 + Math.random() * 8 + s * 0.3, vz: Math.sin(a) * sp,
+          rx: (Math.random() - 0.5) * 10, ry: (Math.random() - 0.5) * 10, rz: (Math.random() - 0.5) * 10,
+          sc: sc
+        });
+      }
+      const smokeGeo = new THREE.SphereGeometry(0.8, 7, 5);
+      const smokeMat = new THREE.MeshBasicMaterial({ color: 0x333738, transparent: true, opacity: 0.5, depthWrite: false });
+      const puffs = [];
+      const pcount = clamp(Math.round(s * 0.9), 5, 12);
+      for (let i = 0; i < pcount; i++) {
+        const m = new THREE.Mesh(smokeGeo, smokeMat);
+        const a = Math.random() * Math.PI * 2;
+        const sp = 1.2 + Math.random() * 2.8;
+        m.position.set(x + (Math.random() - 0.5) * 1.4, y + Math.random() * 1.2, z + (Math.random() - 0.5) * 1.4);
+        m.userData = { vx: Math.cos(a) * sp, vy: 1.6 + Math.random() * 2.6, vz: Math.sin(a) * sp, base: 0.9 + Math.random() * 1.6 };
+        m.scale.setScalar(0.7);
+        boom.add(m);
+        puffs.push(m);
+      }
+      this.fx.push({
+        group: boom, age: 0, life: 2.6, debris: debris, puffs: puffs,
+        smokeMat: smokeMat, ground: kind === 'structure' ? null : null,
+        geos: [debrisGeo, smokeGeo], mats: [m1, m2, m3, smokeMat]
+      });
+    },
+
+    updateFx(dt) {
+      for (let i = this.fx.length - 1; i >= 0; i--) {
+        const fx = this.fx[i];
+        fx.age += dt;
+        const k = fx.age / fx.life;
+        for (let j = 0; j < fx.debris.length; j++) {
+          const d = fx.debris[j];
+          d.vy -= 13 * dt;
+          d.mesh.position.x += d.vx * dt;
+          d.mesh.position.y += d.vy * dt;
+          d.mesh.position.z += d.vz * dt;
+          const floor = CC.heightAt ? CC.heightAt(d.mesh.position.x, d.mesh.position.z) + 0.18 : 0;
+          if (d.mesh.position.y < floor) {
+            d.mesh.position.y = floor;
+            d.vy = Math.abs(d.vy) * 0.28;
+            d.vx *= 0.55; d.vz *= 0.55;
+          }
+          d.mesh.rotation.x += d.rx * dt;
+          d.mesh.rotation.y += d.ry * dt;
+          d.mesh.rotation.z += d.rz * dt;
+          const fade = clamp(1 - (k - 0.72) / 0.28, 0, 1);
+          d.mesh.scale.setScalar(d.sc * (0.4 + 0.6 * fade));
+        }
+        for (let j = 0; j < fx.puffs.length; j++) {
+          const p = fx.puffs[j];
+          const u = p.userData;
+          p.position.x += u.vx * dt;
+          p.position.y += u.vy * dt;
+          p.position.z += u.vz * dt;
+          u.vy *= (1 - 0.3 * dt);
+          p.scale.setScalar(u.base * (0.9 + k * 2.8));
+        }
+        fx.smokeMat.opacity = 0.55 * clamp(1 - k, 0, 1);
+        if (fx.age >= fx.life) {
+          disposeNode(fx.group);
+          fx.geos.forEach((g) => { try { g.dispose(); } catch (e) {} });
+          fx.mats.forEach((m) => { try { m.dispose(); } catch (e) {} });
+          this.fx.splice(i, 1);
+        }
+      }
+    },
+
+    clearFx() {
+      this.fx.forEach((fx) => {
+        disposeNode(fx.group);
+        fx.geos.forEach((g) => { try { g.dispose(); } catch (e) {} });
+        fx.mats.forEach((m) => { try { m.dispose(); } catch (e) {} });
+      });
+      this.fx.length = 0;
+    },
+
+    /* ---------------------------------------------------------------- */
+    /* Start / finish / cleanup                                          */
+    /* ---------------------------------------------------------------- */
+    start(index, opts) {
+      const G = CC.Game;
+      if (!G || !G.started) return false;
+      if (!this.initialized) this.init(G.scene);
+      const list = this.missions;
+      const i = clamp(Math.floor(Number(index) || 0), 0, list.length - 1);
+      const cfg = list[i];
+      if (!cfg) return false;
+      if (CC.MissionMenu && CC.MissionMenu.isOpen()) CC.MissionMenu.close(true);
+      if (G.mapOpen) G.toggleFullMap(false);
+      if (this.active) this.finish(this.active, 'aborted', { silent: true });
+      if (G.clearWaypoint) G.clearWaypoint(true);
+      if (CC.InteriorSystem && CC.InteriorSystem.current) CC.InteriorSystem.leave();
+      G.keys = {};
+      this._spacePressed = false;
+      const rt = {
+        cfg: cfg, index: i, phase: 'active', time: 0, elapsed: 0,
+        remaining: cfg.timeLimit || 0,
+        nav: null, blips: [], markers: [], objects: [], targets: [], vessels: [],
+        hint: '', sub: '', objectiveText: cfg.objective, meter: null,
+        vehicle: null, appliedWanted: false,
+        completionPending: false, pendingFail: null,
+        fpv: null, tanker: null, drawbridge: null, airport: null, buoy: null
+      };
+      this.active = rt;
+      this.activeMission = cfg;
+      if (this.harborMarker) this.harborMarker.setVisible(false);
+      this.harborCooldown = 2.0;
+      if (document.body) {
+        document.body.classList.remove('missionFpvActive');
+        document.body.classList.add('missionActive');
+      }
+      // Clear any stale toast/radio banner from the previous job or menu.
+      if (G.toastTimer) G.toastTimer = 0;
+      const staleToast = document.getElementById('toast');
+      if (staleToast) staleToast.classList.remove('show');
+      const staleStation = document.getElementById('stationBanner');
+      if (staleStation) staleStation.classList.remove('show');
+      try {
+        const H = Handlers[cfg.type];
+        if (!H || !H.setup) throw new Error('Unknown mission handler: ' + cfg.type);
+        H.setup(rt, cfg);
+      } catch (err) {
+        console.error('[MissionManager] setup failed for ' + cfg.id, err);
+        this.finish(rt, 'failed', { reason: 'MISSION ERROR', detail: 'The job could not be started.' });
+        return false;
+      }
+      // Landmark teleports should not sweep the camera across the whole map.
+      if (!cfg.fpv && G.updateCamera) {
+        const pv = G.vehicles[G.activeKey];
+        if (pv) {
+          if (G.resetCameraLook) G.resetCameraLook();
+          try { G.updateCamera(0.016, pv, {}, true); } catch (e) {}
+        }
+      }
+      this.updateHud(rt, G.vehicles[G.activeKey]);
+      return true;
+    },
+
+    abort(label) {
+      if (!this.active) {
+        if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('No active mission to abort', 1.8);
+        return false;
+      }
+      if (CC.Game && CC.Game.showMessage) CC.Game.showMessage(label === 'ABORTED' ? 'Mission aborted' : (label || 'Mission aborted'), 2.2);
+      this.finish(this.active, 'aborted', {});
+      return true;
+    },
+
+    fail(reason, detail) {
+      if (!this.active || this.active.phase !== 'active') return false;
+      this.finish(this.active, 'failed', { reason: reason || 'MISSION FAILED', detail: detail || reason || 'Mission failed.' });
+      return true;
+    },
+
+    complete(payout, detail) {
+      if (!this.active || this.active.phase !== 'active') return false;
+      const amount = Math.max(0, Math.round(Number(payout) || this.active.cfg.payout || 0));
+      this.finish(this.active, 'passed', { payout: amount, detail: detail || '' });
+      return true;
+    },
+
+    finish(rt, outcome, info) {
+      if (!rt || rt.phase !== 'active') return;
+      info = info || {};
+      this._spacePressed = false;
+      rt.phase = outcome;
+      const G = CC.Game;
+      const wasFpv = !!(rt.fpv && rt.fpv.controller);
+
+      // 1. Dispose FPV controller/overlay first so banners are visible.
+      if (rt.fpv && rt.fpv.controller) {
+        try { rt.fpv.controller.dispose(); } catch (e) {}
+        rt.fpv.controller = null;
+      }
+      if (document.body) {
+        document.body.classList.remove('missionFpvActive');
+        document.body.classList.remove('missionActive');
+      }
+      if (rt.fpv) { rt.fpv.nextLaunch = false; rt.fpv.pendingFail = null; rt.fpv.completionPending = false; }
+
+      // 2. Remove mission vessels added to the NPC watercraft loop.
+      const N = CC.NPCSystem;
+      (rt.vessels || []).forEach((v) => {
+        if (!v) return;
+        if (N && N.watercraft) {
+          const vi = N.watercraft.indexOf(v);
+          if (vi >= 0) N.watercraft.splice(vi, 1);
+        }
+        if (v.group) disposeNode(v.group);
+      });
+      rt.vessels.length = 0;
+
+      // 3. Dispose mission markers (cones/beams) owned by this mission.
+      (rt.markers || []).slice().forEach((m) => this.removeMarker(m));
+      rt.markers.length = 0;
+
+      // 4. Dispose spawned structures/props/buoys/crates/ship meshes.
+      (rt.objects || []).forEach((o) => disposeNode(o));
+      rt.objects.length = 0;
+
+      // 5. Restore drawbridge police & other scripted transient state.
+      (rt.trappedPolice || []).forEach((p) => {
+        if (p) { try { p.chaseDelay = 0; } catch (e) {} }
+      });
+      if (rt.drawbridge && rt.drawbridge.cops) {
+        rt.drawbridge.cops.forEach((p) => { if (p) { try { p.chaseDelay = 0.5; } catch (e) {} } });
+      }
+      rt.trappedPolice = null;
+
+      // 6. Remove spawned mission vehicle and restore stock vehicle.
+      this._finishing = true;
+      this.cleanupMissionVehicle(rt);
+      this._finishing = false;
+
+      // 7. Clear mission HUD, nav and blips.
+      rt.nav = null; rt.blips = []; rt.targets = []; rt.hint = ''; rt.sub = '';
+      if (this.hud) this.hud.root.classList.add('hidden');
+
+      // 8. Outcome banner + reward/cleanup rules.
+      if (outcome === 'passed') {
+        this.stats.passed++;
+        if (CC.CrimeSystem && CC.CrimeSystem.addMoney) CC.CrimeSystem.addMoney(info.payout);
+        if (N && N.clearWanted) N.clearWanted();
+        if (G && G.clearWaypoint) G.clearWaypoint(true);
+        try {
+          if (CC.GTA3UI && CC.GTA3UI.playChime) CC.GTA3UI.playChime();
+        } catch (e) {}
+        const sub = '+$' + info.payout + (info.detail ? ' — ' + info.detail : '');
+        if (CC.showGTA3Banner) CC.showGTA3Banner('MISSION PASSED!', sub, { kind: 'passed', duration: 4.4 });
+        else if (G && G.bigMessage) G.bigMessage('MISSION PASSED! +$' + info.payout, 'safe', 4.2);
+      } else if (outcome === 'failed') {
+        this.stats.failed++;
+        // Mission-granted heat is cleared so a failed job does not strand the
+        // player on foot with no mission vehicle; WASTED/BUSTED already clears it.
+        if (rt.appliedWanted && N && N.clearWanted) N.clearWanted();
+        const detail = info.detail || info.reason || 'Mission failed.';
+        if (CC.showGTA3Banner) CC.showGTA3Banner('MISSION FAILED', detail, { kind: 'missionFailed', duration: 4.0 });
+        else if (G && G.bigMessage) G.bigMessage('MISSION FAILED', 'wasted', 4.0);
+      } else {
+        this.stats.aborted++;
+        if (rt.appliedWanted && N && N.clearWanted) N.clearWanted();
+      }
+
+      // 9. Reset references and restore free-roam marker; snap camera back.
+      if (this.active === rt) {
+        this.active = null;
+        this.activeMission = null;
+      }
+      if (this.harborMarker) {
+        this.harborMarker.setVisible(true);
+        this.harborArmed = false;
+        this.harborCooldown = 2.0;
+      }
+      if (wasFpv && G && G.updateCamera) {
+        const pv = G.vehicles[G.activeKey];
+        if (pv) { try { G.updateCamera(0.016, pv, {}, true); } catch (e) {} }
+      }
+      if (G) G.updateWantedHud && G.updateWantedHud();
+    },
+
+    cleanupMissionVehicle(rt) {
+      const rec = rt.vehicle;
+      if (!rec) return;
+      const G = CC.Game;
+      const obj = rec.obj;
+      if (rec.unbindCrash) { try { rec.unbindCrash(); } catch (e) {} rec.unbindCrash = null; }
+      if (rec.unbindUpdate) { try { rec.unbindUpdate(); } catch (e) {} rec.unbindUpdate = null; }
+      if (G && obj) {
+        if (G.activeKey === rec.key && G.vehicles[rec.key] === obj) {
+          // Drop the player onto foot at the mission end location.
+          const vx = obj.pos.x, vz = obj.pos.z, vh = obj.heading || 0;
+          let px = vx, pz = vz;
+          const overWater = CC.coast && CC.coast.isWater && CC.coast.isWater(vx, vz) &&
+            !(CC.coast.onBridge && CC.coast.onBridge(vx, vz, 1));
+          if (!overWater && obj.spec && !obj.spec.water) {
+            const spot = findClearSpot(vx, vz, 1.1, false);
+            px = spot.x; pz = spot.z;
+          }
+          try { G.selectVehicle('pedestrian', { x: px, z: pz, h: vh, s: 0 }); } catch (e) {}
+          if (G.activeKey === rec.key) G.activeKey = 'pedestrian';
+        }
+        if (G.vehicles[rec.key] === obj) G.vehicles[rec.key] = rec.original;
+      }
+      if (obj) {
+        if (obj.setVisible) obj.setVisible(false);
+        if (CC.PSXDetailPass && CC.PSXDetailPass.replaceVehicleVisual) {
+          try { CC.PSXDetailPass.replaceVehicleVisual(obj.visual, null, rec.key); } catch (e) {}
+        }
+        if (CC.EnvironmentManager && CC.EnvironmentManager.detachVehicleFx) {
+          try { CC.EnvironmentManager.detachVehicleFx(obj.group); } catch (e) {}
+        }
+        if (obj.damageFx) {
+          const smokes = obj.damageFx.smoke || [], flames = obj.damageFx.flames || [];
+          const sm = new Set(), sg = new Set();
+          smokes.concat(flames).forEach((m) => {
+            if (m.material) sm.add(m.material);
+            if (m.geometry) sg.add(m.geometry);
+          });
+          sg.forEach((g) => { try { g.dispose(); } catch (e) {} });
+          sm.forEach((m) => { try { m.dispose(); } catch (e) {} });
+        }
+        if (obj.group && obj.group.parent) obj.group.parent.remove(obj.group);
+      }
+      rt.vehicle = null;
+    },
+
+    resetForTitle() {
+      if (CC.MissionMenu && CC.MissionMenu.forceClose) CC.MissionMenu.forceClose();
+      if (this.active) {
+        const rt = this.active;
+        try { this.finish(rt, 'aborted', { silent: true }); } catch (e) {}
+      }
+      this.active = null;
+      this.activeMission = null;
+      this.clearFx();
+      if (this.harborMarker) this.harborMarker.setVisible(true);
+      if (this.hud) this.hud.root.classList.add('hidden');
+      if (document.body) {
+        document.body.classList.remove('missionFpvActive');
+        document.body.classList.remove('missionActive');
+      }
+    },
+
+    /* ---------------------------------------------------------------- */
+    /* Per-frame update + input hooks used by game.js                   */
+    /* ---------------------------------------------------------------- */
+    update(dt, v) {
+      const G = CC.Game;
+      const delta = clamp(Number(dt) || 0, 0, 0.05);
+      this.updateFx(delta);
+      if (!this.initialized && G && G.started) this.init(G.scene);
+      this.harborCooldown = Math.max(0, this.harborCooldown - delta);
+
+      // Harbor Grill free-roam marker.
+      if (this.harborMarker) {
+        this.harborMarker.update(delta, G ? G.time : 0);
+      }
+      const rt = this.active;
+      if (!rt || rt.phase !== 'active') {
+        // Free-roam: entering the Harbor Grill cone opens the Mission Menu.
+        if (this.harborMarker) this.harborMarker.setVisible(!!G && G.started);
+        if (G && G.started && v && v.pos && CC.MissionMenu && this.harborCooldown <= 0 &&
+            !G.mapOpen && !G.paused && !(CC.GTA3UI && CC.GTA3UI.pause && CC.GTA3UI.pause.open) &&
+            !(CC.InteriorSystem && CC.InteriorSystem.current)) {
+          const d = dist2D(v.pos, HARBOR_MARKER);
+          if (d < HARBOR_MARKER.radius) {
+            if (this.harborArmed) {
+              this.harborArmed = false;
+              if (CC.MissionMenu.open()) {
+                if (G.showMessage) G.showMessage('Mission board — Harbor Grill', 1.6);
+              }
+            }
+          } else if (d > HARBOR_MARKER.radius + 3) {
+            this.harborArmed = true;
+          }
+        }
+        return;
+      }
+
+      // Generic timer (pauses once the final target is destroyed or a return is pending).
+      rt.time += delta;
+      rt.elapsed += delta;
+      const fpvBusy = !!(rt.fpv && (rt.fpv.completionPending || rt.fpv.pendingFail));
+      if (rt.cfg.timeLimit && !rt.completionPending && !rt.pendingFail && !fpvBusy) {
+        rt.remaining = Math.max(0, rt.remaining - delta);
+        if (rt.remaining <= 0) {
+          this.fail('TIME EXPIRED', 'The clock ran out.');
+          return;
+        }
+      }
+
+      // Vehicle destruction guard for vehicle missions.
+      if (rt.vehicle && rt.vehicle.obj && rt.vehicle.obj.exploded && rt.phase === 'active') {
+        this.fail('VEHICLE DESTROYED', 'Your mission vehicle was destroyed.');
+        return;
+      }
+
+      try {
+        const H = Handlers[rt.cfg.type];
+        if (H && H.update) H.update(rt, delta, v);
+      } catch (err) {
+        console.error('[MissionManager] update failed for ' + rt.cfg.id, err);
+        this.fail('MISSION ERROR', 'The mission hit an unexpected error.');
+        return;
+      }
+      if (this.active !== rt || rt.phase !== 'active') return;
+
+      // Animate all live markers.
+      const now = G ? G.time : 0;
+      for (let i = 0; i < this.markers.length; i++) {
+        const m = this.markers[i];
+        if (m && m.active && m.update) m.update(delta, now);
+      }
+      this.updateHud(rt, v);
+    },
+
+    applyInput(input, v, dt) {
+      if (!this.active || this.active.phase !== 'active') return;
+      if (this.active.cfg.fpv || (this.active.fpv && this.active.fpv.controller)) {
+        input.throttle = 0; input.steer = 0; input.yaw = 0; input.lift = 0;
+        input.pitch = 0; input.roll = 0; input.handbrake = true;
+        input.dive = false; input.boost = false; input.climb = false; input.descend = false;
+        input.fpvPitch = 0; input.fpvRoll = 0; input.fpvYaw = 0;
+      }
+      void v; void dt;
+    },
+
+    hasActive() { return !!(this.active && this.active.phase === 'active'); },
+
+    isFpvControlActive() {
+      return !!(this.active && this.active.phase === 'active' && this.active.cfg.fpv);
+    },
+
+    ownsGamepadCameraAction() {
+      if (!this.active || this.active.phase !== 'active') return false;
+      return this.active.cfg.type === 'airport-drop' || !!this.active.cfg.fpv;
+    },
+
+    // Scenery culling follows the FPV drone while it is airborne so distant
+    // target areas stay dressed in scenery and static batches.
+    getViewPosition(v) {
+      const rt = this.active;
+      if (rt && rt.fpv && rt.fpv.controller) {
+        const c = rt.fpv.controller;
+        if (c.state !== 'returning' && c.state !== 'done') return c.pos;
+      }
+      return v && v.pos ? v.pos : null;
+    },
+
+    consumeSpaceEdge() {
+      if (this._spacePressed) { this._spacePressed = false; return true; }
+      return false;
+    },
+
+    handleKey(e) {
+      if (!this.active || this.active.phase !== 'active') return false;
+      const k = String(e.key || '').toLowerCase();
+      const cfg = this.active.cfg;
+      if (k === '0' || k === 'j' || k === 'u') return true;
+      if (k.length === 1 && k >= '1' && k <= '9') return true;
+      if (cfg.fpv) {
+        if (k === 'e' || k === 'c') return true;
+        return false;
+      }
+      if (k === 'e' && this.shouldBlockExit()) return true;
+      return false;
+    },
+
+    shouldBlockExit() {
+      const rt = this.active;
+      const G = CC.Game;
+      if (!rt || rt.phase !== 'active' || !G) return false;
+      if (rt.cfg.type === 'contraband') return false;
+      if (rt.cfg.fpv) return true;
+      if (G.activeKey === 'pedestrian') return false;
+      return true;
+    },
+
+    tryBoardVehicle() {
+      const rt = this.active;
+      const G = CC.Game;
+      if (!rt || rt.phase !== 'active' || !G) return false;
+      if (G.activeKey !== 'pedestrian') return false;
+      const rec = rt.vehicle;
+      if (!rec || !rec.obj || !rec.pose) return false;
+      if (rt.cfg.type === 'contraband' && rt.buoy) { /* no-op */ }
+      const ped = G.vehicles.pedestrian;
+      if (!ped) return false;
+      const range = rt.cfg.boardRange || 11;
+      if (dist2D(ped.pos, rec.obj.pos) > range) return false;
+      const pose = rec.pose;
+      const ok = G.selectVehicle(rec.key, pose, null, rec.appearance || undefined);
+      if (ok && G.showMessage) {
+        const labels = { truck: 'Fuel tanker', boat: 'Speedboat', plane: 'Light aircraft', coupe: 'Getaway car' };
+        G.showMessage((labels[rec.key] || 'Mission vehicle') + ' ready', 1.6);
+      }
+      return ok;
+    },
+
+    currentHint(v) {
+      if (this.active && this.active.phase === 'active') return this.active.hint || '';
+      const G = CC.Game;
+      if (G && G.started && v && v.pos && this.harborMarker) {
+        const d = dist2D(v.pos, HARBOR_MARKER);
+        if (d < 32) return 'M / START / Y &nbsp;•&nbsp; OPEN MISSION MENU AT HARBOR GRILL';
+      }
+      return '';
+    },
+
+    /* ---------------------------------------------------------------- */
+    /* HUD + minimap blips                                               */
+    /* ---------------------------------------------------------------- */
+    updateHud(rt, v) {
+      if (!this.hud) return;
+      const h = this.hud;
+      const cfg = rt.cfg;
+      if (!rt || rt.phase !== 'active') {
+        h.root.classList.add('hidden');
+        return;
+      }
+      h.root.classList.remove('hidden');
+      const cache = this._hudCache || (this._hudCache = {});
+      const set = (key, el, text) => {
+        if (!el) return;
+        if (cache[key] !== text) { cache[key] = text; el.textContent = text; }
+      };
+      set('title', h.title, cfg.title.toUpperCase());
+      set('objective', h.objective, rt.objectiveText || cfg.objective);
+      if (cfg.timeLimit) {
+        h.timer.classList.remove('hidden');
+        const txt = fmtTime(rt.remaining);
+        set('timer', h.timer, txt);
+        h.timer.classList.toggle('low', rt.remaining <= 10);
+      } else {
+        h.timer.classList.add('hidden');
+      }
+      if (rt.meter && rt.meter.label) {
+        h.meter.classList.remove('hidden');
+        set('meterLabel', h.meterLabel, rt.meter.label);
+        h.meterFill.style.width = Math.round(clamp(rt.meter.value, 0, 1) * 100) + '%';
+        h.meterFill.style.background = rt.meter.color || '#52c462';
+      } else {
+        h.meter.classList.add('hidden');
+      }
+      set('sub', h.sub, rt.sub || '');
+      h.sub.classList.toggle('hidden', !rt.sub);
+
+      // Directional HUD arrow to active objective.
+      const nav = rt.nav;
+      if (nav && v && v.pos) {
+        h.arrowWrap.classList.remove('hidden');
+        const dx = nav.x - v.pos.x, dz = nav.z - v.pos.z;
+        const dist = Math.hypot(dx, dz);
+        const rel = wrapAngle(Math.atan2(dx, dz) - (v.heading || 0));
+        h.arrow.style.transform = 'rotate(' + (-rel) + 'rad)';
+        const label = (nav.label ? nav.label + ' · ' : '') + Math.round(dist) + 'm';
+        set('arrow', h.arrowText, label);
+      } else {
+        h.arrowWrap.classList.add('hidden');
+      }
+    },
+
+    getBlips() {
+      const rt = this.active;
+      if (rt && rt.phase === 'active') return rt.blips || [];
+      if (this.harborMarker && this.harborMarker.group && this.harborMarker.group.visible) {
+        return [{ x: HARBOR_MARKER.x, z: HARBOR_MARKER.z, color: '#ffd500', size: 8.5 }];
+      }
+      return [];
+    },
+
+    // Hooked into game.js drawMapCanvas compact radar. squareBlip(x,z,size,color,pulse)
+    drawMinimapBlips(g, proj, w, h, squareBlip, pulse) {
+      const blips = this.getBlips();
+      if (!blips || !blips.length || typeof squareBlip !== 'function') return;
+      // Secondary blips first, primary objective on top.
+      for (let i = blips.length - 1; i >= 0; i--) {
+        const b = blips[i];
+        if (!b || !isFinite(b.x) || !isFinite(b.z)) continue;
+        squareBlip(b.x, b.z, b.size || 8.5, b.color || '#ffd500', b.primary === false ? 1 : pulse);
+      }
+      void g; void proj; void w; void h;
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Shared vehicle helpers                                             */
+  /* ------------------------------------------------------------------ */
+  function spawnMissionVehicle(rt, key, pose, opts) {
+    opts = opts || {};
+    const G = CC.Game;
+    const scene = G.scene;
+    const spec = CC.vehicleSpecs[key] || {};
+    // If the player is currently in this stock key, step them out first so the
+    // swap cannot leave activeKey pointing at the wrong object.
+    if (!opts.keepActive && G.activeKey === key && G.vehicles.pedestrian) {
+      const old = G.vehicles[key];
+      if (old && old.pos) {
+        G.selectVehicle('pedestrian', { x: old.pos.x, z: old.pos.z, h: old.heading || 0, s: 0 });
+      }
+    }
+    const original = G.vehicles[key];
+    if (original && original.setVisible) original.setVisible(false);
+    let obj;
+    if (key === 'plane' || spec.flying) obj = new CC.FlyingVehicle(key, scene);
+    else obj = new CC.Vehicle(key, scene);
+    const appearance = opts.color != null && obj.applyStolenAppearance ? { key: key, color: opts.color } : null;
+    if (appearance) {
+      try { obj.applyStolenAppearance(appearance); } catch (e) {}
+    }
+    obj.setVisible(false);
+    G.vehicles[key] = obj;
+    const rec = { key: key, obj: obj, original: original, pose: pose, appearance: appearance };
+    rt.vehicle = rec;
+    // Park the new vehicle at its mission start pose.
+    if (pose) {
+      if (obj.isAircraft && pose.altitude != null) obj.setPose(pose.x, pose.z, pose.h, 0, pose.altitude);
+      else obj.setPose(pose.x, pose.z, pose.h, 0);
+      obj.setVisible(true);
+    }
+    return rec;
+  }
+
+  function enterMissionVehicle(rt, pose) {
+    const G = CC.Game;
+    const rec = rt.vehicle;
+    if (!rec) return false;
+    const p = pose || rec.pose || { x: rec.obj.pos.x, z: rec.obj.pos.z, h: rec.obj.heading || 0, s: 0 };
+    const ok = G.selectVehicle(rec.key, p, null, rec.appearance || undefined);
+    if (ok) {
+      rec.obj.setVisible(true);
+      if (rec.obj.exploded) rec.obj.exploded = false;
+    }
+    return ok;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Mission handlers                                                   */
+  /* ------------------------------------------------------------------ */
+  const Handlers = {};
+
+  // 1. Harbor Grill Hot Dash -----------------------------------------
+  Handlers['hot-dash'] = {
+    setup(rt, cfg) {
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.pickupDone = false;
+      rt.dropIndex = 0;
+      rt.pickupMarker = M.createMarker({
+        x: cfg.pickup.x, z: cfg.pickup.z, yMode: 'ground',
+        ringOuter: 2.2, beamHeight: 18, name: 'HotDashPickupCone'
+      }, rt);
+      rt.dropMarkers = [];
+      rt.objectiveText = 'Pick up the hot seafood order at Harbor Grill.';
+      rt.hint = 'DRIVE INTO THE YELLOW ORDER CONE AT HARBOR GRILL';
+      rt.nav = { x: cfg.pickup.x, z: cfg.pickup.z, label: 'HARBOR GRILL' };
+      rt.blips = [{ x: cfg.pickup.x, z: cfg.pickup.z, color: '#ffd500', size: 9 }];
+      void rec;
+    },
+    spawnDropMarker(rt) {
+      const cfg = rt.cfg;
+      const drop = cfg.drops[rt.dropIndex];
+      if (!drop) return;
+      rt.currentDropMarker = M.createMarker({
+        x: drop.x, z: drop.z, yMode: 'ground', ringOuter: 2.4, beamHeight: 19, name: 'HotDashDropCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const rec = rt.vehicle;
+      const car = rec && rec.obj;
+      if (!car) return;
+      const inCar = CC.Game.activeKey === rec.key && v === car;
+      if (!rt.pickupDone) {
+        const d = dist2D(car.pos, cfg.pickup);
+        rt.objectiveText = 'Pick up the hot seafood order at Harbor Grill.';
+        rt.nav = { x: cfg.pickup.x, z: cfg.pickup.z, label: 'HARBOR GRILL' };
+        rt.blips = [{ x: cfg.pickup.x, z: cfg.pickup.z, color: '#ffd500', size: 9 }];
+        rt.hint = inCar ? 'PULL INTO THE ORDER CONE AT HARBOR GRILL · ' + Math.round(d) + 'm' : 'E / R3 • GET IN THE DELIVERY CAR';
+        if (inCar && d < cfg.pickup.radius) {
+          rt.pickupDone = true;
+          M.removeRtMarker(rt, rt.pickupMarker);
+          rt.pickupMarker = null;
+          rt.dropIndex = 0;
+          this.spawnDropMarker(rt);
+          if (CC.Game.showMessage) CC.Game.showMessage('Hot order picked up — hit 3 trailer-park drop cones!', 2.8);
+        }
+        return;
+      }
+      const drop = cfg.drops[rt.dropIndex];
+      if (!drop) return;
+      const dd = dist2D(car.pos, drop);
+      const spd = Math.abs(car.speed || 0);
+      rt.nav = { x: drop.x, z: drop.z, label: 'DROP ' + (rt.dropIndex + 1) + '/3' };
+      rt.blips = [{ x: drop.x, z: drop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Deliver the hot order to trailer-park cone ' + (rt.dropIndex + 1) + ' of 3.';
+      if (!inCar) {
+        rt.sub = '';
+        rt.hint = 'E / R3 • GET BACK IN THE DELIVERY CAR';
+        return;
+      }
+      if (dd < cfg.dropRadius) {
+        if (spd > cfg.maxDropSpeed) {
+          rt.sub = 'TOO FAST — SLOW DOWN TO HIT THE CONE';
+          rt.hint = 'SLOW DOWN IN THE YELLOW CONE';
+        } else {
+          rt.sub = '';
+          rt.dropIndex++;
+          if (rt.currentDropMarker) { M.removeRtMarker(rt, rt.currentDropMarker); rt.currentDropMarker = null; }
+          if (rt.dropIndex >= cfg.drops.length) {
+            M.complete(cfg.payout, '3/3 TRAILER PARK DROPS');
+            return;
+          }
+          this.spawnDropMarker(rt);
+          if (CC.Game.showMessage) CC.Game.showMessage('Drop ' + rt.dropIndex + '/3 — next trailer-park cone marked', 2.4);
+        }
+      } else {
+        rt.sub = '';
+        rt.hint = 'FOLLOW THE YELLOW CONE · DROP ' + (rt.dropIndex + 1) + '/3 · ' + Math.round(dd) + 'm';
+      }
+    }
+  };
+
+  // 2. Refinery Tanker Run -------------------------------------------
+  Handlers['tanker'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor });
+      // Place the player on foot beside the tanker.
+      let ped = cfg.pedPose ? findClearSpot(cfg.pedPose.x, cfg.pedPose.z, 1.2, false) : findClearSpot(cfg.vehiclePose.x + 2.5, cfg.vehiclePose.z - 3.5, 1.2, false);
+      G.selectVehicle('pedestrian', { x: ped.x, z: ped.z, h: cfg.pedPose ? cfg.pedPose.h : cfg.vehiclePose.h, s: 0 });
+      const car = rec.obj;
+      rt.tanker = { integrity: 100, crashCooldown: 0, dockDwell: 0 };
+      // Wrap registerCrash to notice every collision on the mission tanker.
+      const origCrash = car.registerCrash;
+      car.registerCrash = function (impact) {
+        origCrash.call(car, impact);
+        tankerCrash(rt, impact);
+      };
+      rec.unbindCrash = function () {
+        if (car.registerCrash) car.registerCrash = origCrash;
+      };
+      rt.dockMarker = M.createMarker({
+        x: cfg.dock.x, z: cfg.dock.z, yMode: 'ground', ringOuter: 2.4, beamHeight: 20, name: 'MarinaFuelDockCone'
+      }, rt);
+      rt.meter = { label: 'TANK INTEGRITY: 100%', value: 1, color: '#52c462' };
+      rt.objectiveText = 'Board the fuel tanker, then haul the volatile fuel to the Harbor Marina fuel dock.';
+      rt.hint = 'E / R3 • BOARD THE FUEL TANKER';
+      rt.nav = { x: car.pos.x, z: car.pos.z, label: 'FUEL TANKER' };
+      rt.blips = [
+        { x: cfg.dock.x, z: cfg.dock.z, color: '#ffd500', size: 9 },
+        { x: car.pos.x, z: car.pos.z, color: '#58b4e8', size: 7, primary: false }
+      ];
+      rt.waitingBoard = true;
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const rec = rt.vehicle;
+      const car = rec && rec.obj;
+      const tk = rt.tanker;
+      if (!car || !tk) return;
+      tk.crashCooldown = Math.max(0, tk.crashCooldown - dt);
+      const pct = Math.max(0, Math.round(tk.integrity));
+      rt.meter = {
+        label: 'TANK INTEGRITY: ' + pct + '%', value: pct / 100,
+        color: pct > 55 ? '#52c462' : (pct > 25 ? '#ffb347' : '#ff4b3e')
+      };
+      if (car.exploded) {
+        M.fail('TANK DESTROYED', 'The tanker exploded.');
+        return;
+      }
+      const inTruck = CC.Game.activeKey === rec.key && v === car;
+      if (!inTruck) {
+        rt.objectiveText = 'Board the fuel tanker beside you, then haul the fuel to the Harbor Marina fuel dock.';
+        rt.hint = 'E / R3 • BOARD THE FUEL TANKER';
+        rt.nav = { x: car.pos.x, z: car.pos.z, label: 'FUEL TANKER' };
+        rt.blips = [
+          { x: cfg.dock.x, z: cfg.dock.z, color: '#ffd500', size: 9 },
+          { x: car.pos.x, z: car.pos.z, color: '#58b4e8', size: 7, primary: false }
+        ];
+        rt.sub = '';
+        return;
+      }
+      const d = dist2D(car.pos, cfg.dock);
+      const spd = Math.abs(car.speed || 0);
+      rt.objectiveText = 'Haul the volatile fuel to the Harbor Marina fuel dock.';
+      rt.nav = { x: cfg.dock.x, z: cfg.dock.z, label: 'MARINA FUEL DOCK' };
+      rt.blips = [{ x: cfg.dock.x, z: cfg.dock.z, color: '#ffd500', size: 9.5 }];
+      rt.sub = 'TANK INTEGRITY ' + pct + '% · EACH COLLISION -15%';
+      if (d < cfg.dock.radius) {
+        if (spd < 11) {
+          tk.dockDwell += dt;
+          rt.hint = 'STOP IN THE MARINA FUEL DOCK CONE';
+          if (tk.dockDwell >= 0.55) {
+            const payout = Math.round(cfg.payout * tk.integrity / 100);
+            M.complete(payout, 'TANK INTEGRITY ' + pct + '%');
+            return;
+          }
+        } else {
+          tk.dockDwell = 0;
+          rt.hint = 'SLOW DOWN IN THE FUEL DOCK CONE';
+        }
+      } else {
+        tk.dockDwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO HARBOR MARINA FUEL DOCK · ' + Math.round(d) + 'm';
+      }
+    }
+  };
+
+  function tankerCrash(rt, impact) {
+    if (!M.active || M.active !== rt || rt.phase !== 'active') return;
+    const tk = rt.tanker;
+    if (!tk || tk.crashCooldown > 0 || tk.integrity <= 0) return;
+    tk.crashCooldown = 0.5;
+    tk.integrity = Math.max(0, tk.integrity - 15);
+    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('TANK INTEGRITY -15% — ' + tk.integrity + '% remaining', 2.2);
+    if (tk.integrity <= 0) {
+      const car = rt.vehicle && rt.vehicle.obj;
+      if (car) {
+        const p = car.pos;
+        M.spawnBoom(p.x, p.y + 1.2, p.z, 14, 'truck');
+        M.spawnBoom(p.x + 3, p.y + 1.8, p.z - 2, 9, 'truck');
+        M.spawnBoom(p.x - 3, p.y + 1.4, p.z + 2.5, 9, 'truck');
+        if (CC.Audio && CC.Audio.explosion) { try { CC.Audio.explosion(); } catch (e) {} }
+        car.setVisible(false);
+        car.exploded = true;
+      }
+      M.fail('TANK DESTROYED', 'Tank integrity hit 0% — the tanker exploded.');
+    }
+    void impact;
+  }
+
+  // 3. Trailer Park Contraband Run -----------------------------------
+  Handlers['contraband'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      // Moored boat prop beside the marina pier.
+      const moored = createSmallBoatMesh(0xe9e4d4);
+      moored.position.set(cfg.mooredBoat.x, waterY(cfg.mooredBoat.x, cfg.mooredBoat.z), cfg.mooredBoat.z);
+      moored.rotation.y = cfg.mooredBoat.h;
+      M.scene.add(moored);
+      rt.objects.push(moored);
+      // Getaway car parked at the dock.
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor });
+      const pedSpot = findClearSpot(cfg.startPed.x, cfg.startPed.z, 0.9, false);
+      // Marina ramp is a surface patch over water; do not reject it in findClearSpot.
+      G.selectVehicle('pedestrian', { x: cfg.startPed.x, z: cfg.startPed.z, h: cfg.startPed.h, s: 0 });
+      void pedSpot; void rec;
+      rt.hasPackage = false;
+      rt.hiddenTimer = 0;
+      rt.pickupMarker = M.createMarker({
+        x: cfg.pickup.x, z: cfg.pickup.z, yMode: 'ground', ringOuter: 2.0, beamHeight: 17, name: 'ContrabandPickupCone'
+      }, rt);
+      rt.objectiveText = 'Pick up the contraband package from the moored boat at Harbor Marina.';
+      rt.hint = 'WALK TO THE YELLOW CONE AT THE MOORED BOAT';
+      rt.nav = { x: cfg.pickup.x, z: cfg.pickup.z, label: 'MOORED BOAT' };
+      rt.blips = [
+        { x: cfg.pickup.x, z: cfg.pickup.z, color: '#ffd500', size: 9 },
+        { x: cfg.vehiclePose.x, z: cfg.vehiclePose.z, color: '#58b4e8', size: 7, primary: false }
+      ];
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const G = CC.Game;
+      const N = CC.NPCSystem;
+      const car = rt.vehicle && rt.vehicle.obj;
+      if (!v || !v.pos) return;
+      const wanted = N ? (N.wantedStars || 0) : 0;
+      if (!rt.hasPackage) {
+        const dp = dist2D(v.pos, cfg.pickup);
+        rt.objectiveText = 'Pick up the contraband package from the moored boat at Harbor Marina.';
+        rt.nav = { x: cfg.pickup.x, z: cfg.pickup.z, label: 'MOORED BOAT' };
+        rt.blips = [
+          { x: cfg.pickup.x, z: cfg.pickup.z, color: '#ffd500', size: 9 },
+          car ? { x: car.pos.x, z: car.pos.z, color: '#58b4e8', size: 7, primary: false } : null
+        ].filter(Boolean);
+        rt.hint = v.isPedestrian ? 'WALK TO THE YELLOW CONE AT THE MOORED BOAT · ' + Math.round(dp) + 'm' : 'GRAB THE PACKAGE FROM THE MOORED BOAT';
+        if (dp < cfg.pickup.radius) {
+          rt.hasPackage = true;
+          M.removeRtMarker(rt, rt.pickupMarker);
+          rt.pickupMarker = null;
+          rt.appliedWanted = true;
+          if (N && N.setWantedStars) N.setWantedStars(2);
+          if (N && N.clearWanted) { /* no-op: ensure stars remain */ }
+          if (CC.Game.showMessage) CC.Game.showMessage('Package secured — 2★ WANTED! Lose the cops or hide the stash.', 4.0);
+          rt.stashMarker = M.createMarker({
+            x: cfg.stash.x, z: cfg.stash.z, yMode: 'ground', ringOuter: 2.3, beamHeight: 16, name: 'ContrabandStashCone'
+          }, rt);
+          rt.objectiveText = 'Lose the police and stash the package behind the trailer in the trailer park.';
+        }
+        return;
+      }
+      const stash = cfg.stash;
+      const ds = dist2D(v.pos, stash);
+      const inCar = car && G.activeKey === rt.vehicle.key && v === car;
+      const atStash = ds < stash.radius;
+      const seen = atStash ? contrabandSeenByPolice(v.pos) : false;
+      if (wanted > 0 && atStash) {
+        if (!seen) rt.hiddenTimer += dt;
+        else rt.hiddenTimer = Math.max(0, rt.hiddenTimer - dt * 1.5);
+        if (rt.hiddenTimer >= stash.hiddenSeconds) {
+          M.complete(cfg.payout, 'STAYED OUT OF SIGHT AT THE STASH');
+          return;
+        }
+      } else {
+        rt.hiddenTimer = Math.max(0, rt.hiddenTimer - dt * 1.25);
+      }
+      if (atStash && wanted <= 0) {
+        M.complete(cfg.payout, 'LOST THE COPS AND STASHED THE PACKAGE');
+        return;
+      }
+      rt.nav = { x: stash.x, z: stash.z, label: 'HIDDEN STASH' };
+      const blips = [{ x: stash.x, z: stash.z, color: '#ffd500', size: 9.5 }];
+      if (!inCar && car && dist2D(v.pos, car.pos) > 3) {
+        blips.push({ x: car.pos.x, z: car.pos.z, color: '#58b4e8', size: 7, primary: false });
+      }
+      rt.blips = blips;
+      if (atStash) {
+        const tick = Math.min(stash.hiddenSeconds, rt.hiddenTimer).toFixed(1);
+        rt.objectiveText = 'Stay out of sight at the hidden stash for 10 seconds, or lose your wanted level.';
+        rt.sub = seen
+          ? 'SPOTTED! BREAK LINE OF SIGHT AT THE STASH'
+          : 'HIDING BEHIND THE TRAILER — ' + tick + 's / 10s' + (wanted ? ' · ' + '★'.repeat(Math.min(6, wanted)) + ' WANTED' : '');
+        rt.hint = seen ? 'GET OUT OF SIGHT OF THE POLICE' : 'STAY HIDDEN BEHIND THE TRAILER';
+      } else {
+        rt.sub = wanted > 0 ? 'WANTED ' + '★'.repeat(Math.min(6, wanted)) + ' — LOSE THE COPS OR STAY HIDDEN 10s AT THE STASH' : 'WANTED CLEARED — REACH THE HIDDEN STASH';
+        if (inCar) {
+          rt.hint = 'DRIVE TO THE HIDDEN STASH BEHIND THE TRAILER · ' + Math.round(ds) + 'm';
+        } else if (car && dist2D(v.pos, car.pos) < (cfg.boardRange || 12)) {
+          rt.hint = 'E / R3 • ENTER GETAWAY CAR';
+        } else if (car) {
+          rt.hint = 'REACH THE YELLOW STASH CONE OR GET TO THE GETAWAY CAR · ' + Math.round(ds) + 'm';
+        } else {
+          rt.hint = 'REACH THE YELLOW STASH CONE · ' + Math.round(ds) + 'm';
+        }
+      }
+      rt.objectiveText = atStash
+        ? 'Stay out of sight at the hidden stash for 10 seconds (or lose your wanted level).'
+        : 'Lose the police and stash the package behind the trailer in the trailer park.';
+    }
+  };
+
+  function pointSegDist2D(px, pz, ax, az, bx, bz) {
+    const vx = bx - ax, vz = bz - az;
+    const l2 = vx * vx + vz * vz;
+    if (l2 < 1e-6) return Math.hypot(px - ax, pz - az);
+    const t = clamp(((px - ax) * vx + (pz - az) * vz) / l2, 0, 1);
+    return Math.hypot(px - (ax + vx * t), pz - (az + vz * t));
+  }
+
+  // True when a trailer/building blocks the straight line between two points.
+  function lineBlockedByStructures(ax, az, bx, bz) {
+    const W = CC.World || {};
+    const obstacles = W.obstacles || [];
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
+      if (!o || (o.r || 0) < 1.8) continue;
+      const t = o.type || '';
+      if (!(t === 'home' || t === 'building' || t === 'landmark' || /warehouse|hangar|terminal|refinery|tower/i.test(t))) continue;
+      if (pointSegDist2D(o.x, o.z, ax, az, bx, bz) < o.r * 0.92) return true;
+    }
+    const blds = W.imageBuildings || [];
+    for (let i = 0; i < blds.length; i++) {
+      const b = blds[i];
+      if (!b) continue;
+      const w = b.w || 8, l = b.l || 8;
+      const rot = b.rot || 0;
+      const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
+      const hx = (c * w + s * l) * 0.5, hz = (s * w + c * l) * 0.5;
+      const minX = b.x - hx, maxX = b.x + hx, minZ = b.z - hz, maxZ = b.z + hz;
+      if (Math.max(ax, bx) < minX || Math.min(ax, bx) > maxX ||
+          Math.max(az, bz) < minZ || Math.min(az, bz) > maxZ) continue;
+      // Sample the 2D line against the conservative building footprint.
+      for (let k = 1; k < 8; k++) {
+        const t = k / 8;
+        const x = lerp(ax, bx, t), z = lerp(az, bz, t);
+        if (x > minX && x < maxX && z > minZ && z < maxZ) return true;
+      }
+    }
+    return false;
+  }
+
+  function contrabandSeenByPolice(pos) {
+    const N = CC.NPCSystem;
+    if (!N) return false;
+    if (N.arrest && N.arrest.active) return true;
+    const ped = N.pedestrians || [];
+    for (let i = 0; i < ped.length; i++) {
+      const p = ped[i];
+      if (!p || p.role !== 'cop' || p.inVehicle || !p.position) continue;
+      const d = distPts(pos.x, pos.z, p.position.x, p.position.z);
+      if (d > 42) continue;
+      if (d < 4.5 || !lineBlockedByStructures(p.position.x, p.position.z, pos.x, pos.z)) return true;
+    }
+    // The stash sits behind a trailer, out of view of cruisers on the road.
+    // A cruiser only spots the player if it actually pulls up to the stash.
+    const cars = N.policeCars || [];
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (!c || c.disabled || !c.pos) continue;
+      const d = distPts(pos.x, pos.z, c.pos.x, c.pos.z);
+      if (d < 6.5) return true;
+    }
+    return false;
+  }
+
+  // 4. The Drawbridge Getaway ----------------------------------------
+  Handlers['drawbridge'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      const N = CC.NPCSystem;
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.appliedWanted = true;
+      if (N && N.setWantedStars) N.setWantedStars(3);
+      // Locate the bascule span nearest the South Cross bridge.
+      let span = null;
+      if (CC.Drawbridges && CC.Drawbridges.spans) {
+        let best = 999;
+        (CC.Drawbridges.bascule || CC.Drawbridges.spans).forEach((s) => {
+          if (!s || !s.bascule) return;
+          const cx = s.centerX != null ? s.centerX : (s.ax + s.bx) * 0.5;
+          const cz = s.centerZ != null ? s.centerZ : (s.az + s.bz) * 0.5;
+          const d = Math.hypot(cx - 100, cz - 179);
+          if (d < best) { best = d; span = s; }
+        });
+      }
+      if (span) {
+        span.basculeState = 'CLOSED'; span.basculeAmount = 0; span.basculeGate = 0;
+        span.basculeTimer = 0; span.basculeWarn = 0; span.basculeMarineGreen = false; span.basculeClearDelay = 0;
+      }
+      rt.drawbridge = {
+        span: span, crossed: false, shipSpawned: false, ship: null,
+        trappedPolice: [], safeDwell: 0, passNoted: false
+      };
+      rt.trappedPolice = rt.drawbridge.trappedPolice;
+      // Put two patrol cruisers behind the player so there is a visible chase.
+      if (N && N.policeCars) {
+        const cops = N.policeCars.filter((p) => p && !p.disabled).slice(0, 2);
+        rt.drawbridge.cops = cops;
+        cops.forEach((p, i) => {
+          // Start well behind the player on the commercial strip (east of the
+          // bridge) with chaseDelay=0 so they stay in chase mode instead of
+          // snapping back to their old patrol road.
+          const x = 325 + i * 15, z = 191 + i * 0.6;
+          p.pos.set(x, CC.heightAt(x, z) + (p.groundOffset || 0.1), z);
+          p.heading = -Math.PI / 2;
+          if (p.group) { p.group.position.copy(p.pos); p.group.rotation.order = 'YXZ'; p.group.rotation.y = p.heading; }
+          p.mode = 'chase'; p.chase = true; p.chaseDelay = 0; p.speed = 20;
+        });
+      }
+      rt.safeMarker = M.createMarker({
+        x: cfg.safeHouse.x, z: cfg.safeHouse.z, yMode: 'ground', ringOuter: 2.4, beamHeight: 22, name: 'DrawbridgeSafeHouseCone'
+      }, rt);
+      rt.objectiveText = 'Race west across the bascule drawbridge toward the coastal highway.';
+      rt.hint = 'FLOOR IT — CROSS THE BASCULE DRAWBRIDGE WESTBOUND';
+      rt.nav = { x: cfg.safeHouse.x, z: cfg.safeHouse.z, label: 'SAFE HOUSE' };
+      rt.blips = [
+        { x: cfg.safeHouse.x, z: cfg.safeHouse.z, color: '#ffd500', size: 9.5 },
+        { x: 100, z: 179, color: '#ff9a3d', size: 7, primary: false }
+      ];
+      void rec;
+    },
+    spawnShip(rt) {
+      const cfg = rt.cfg;
+      const db = rt.drawbridge;
+      if (!db || db.shipSpawned) return;
+      const route = cfg.shipRoute.map((p) => ({ x: p[0], z: p[1] }));
+      const group = createFreighterMesh();
+      const vessel = createRouteVessel(M.scene, 'ship', group, route, cfg.shipSpeed, { hideAtEnd: true });
+      db.ship = vessel;
+      db.shipSpawned = true;
+      if (CC.NPCSystem && CC.NPCSystem.watercraft) CC.NPCSystem.watercraft.push(vessel);
+      rt.vessels.push(vessel);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const G = CC.Game;
+      const N = CC.NPCSystem;
+      const db = rt.drawbridge;
+      const rec = rt.vehicle;
+      const car = rec && rec.obj;
+      if (!db || !car) return;
+      const span = db.span;
+      // Keep the bascule closed until the player has crossed; ambient ships
+      // must not steal the scripted bridge beat.
+      if (!db.crossed && span) {
+        span.basculeState = 'CLOSED';
+        span.basculeAmount = 0; span.basculeGate = 0; span.basculeTimer = 0;
+        span.basculeWarn = 0; span.basculeMarineGreen = false; span.basculeClearDelay = 0;
+      }
+      const inCar = G.activeKey === rec.key && v === car;
+      const carX = car.pos.x;
+      if (!db.crossed && inCar && carX < cfg.triggerX) {
+        db.crossed = true;
+        this.spawnShip(rt);
+        if (G.showMessage) G.showMessage('Ship passing! Gates lowering — bridge span raising behind you!', 3.6);
+      }
+      // Clamp pursuing police to the east side once the gates drop / span lifts.
+      if (db.crossed && span && (span.basculeState !== 'CLOSED' || (span.basculeGate || 0) > 0.25)) {
+        (N && N.policeCars || []).forEach((p) => {
+          if (!p || p.disabled || !p.pos) return;
+          if (p.pos.x > 148 && p.pos.x < 390 && Math.abs(p.pos.z - 184) < 90) {
+            if (p.pos.x < 160) p.pos.x = 160;
+            p.speed = 0;
+            if (p.group) p.group.position.x = p.pos.x;
+            p.chase = true;
+            p.chaseDelay = 0;
+            if (db.trappedPolice.indexOf(p) < 0) {
+              db.trappedPolice.push(p);
+            }
+          }
+        });
+      }
+      const d = dist2D(car.pos, cfg.safeHouse);
+      const safeSpeed = Math.abs(car.speed || 0);
+      rt.nav = { x: cfg.safeHouse.x, z: cfg.safeHouse.z, label: 'SAFE HOUSE' };
+      rt.blips = [
+        { x: cfg.safeHouse.x, z: cfg.safeHouse.z, color: '#ffd500', size: 9.5 },
+        { x: 100, z: 179, color: '#ff9a3d', size: 7, primary: false }
+      ];
+      rt.objectiveText = db.crossed
+        ? 'The bridge is rising behind you — reach the safe house cone.'
+        : 'Race west across the bascule drawbridge toward the coastal highway.';
+      if (!db.crossed) {
+        rt.sub = '3★ WANTED · CROSS THE DRAWBRIDGE WESTBOUND';
+        rt.hint = inCar ? 'CROSS THE BASCULE DRAWBRIDGE! · ' + Math.round(dist2D(car.pos, { x: 100, z: 179 })) + 'm' : 'E / R3 • GET BACK IN THE MUSCLE CAR';
+      } else {
+        const raising = span && span.basculeState !== 'CLOSED';
+        if (raising) rt.sub = 'SPAN RAISING — PURSUING POLICE TRAPPED BEHIND YOU';
+        else if (d > 30) rt.sub = 'DRAWBRIDGE CROSSED — HEAD FOR THE SAFE HOUSE';
+        if (d < cfg.safeHouse.radius) {
+          if (safeSpeed > 15) {
+            rt.hint = 'SLOW DOWN IN THE SAFE HOUSE CONE';
+            db.safeDwell = 0;
+          } else {
+            db.safeDwell += dt;
+            rt.hint = 'PARK IN THE SAFE HOUSE CONE';
+            if (db.safeDwell >= 0.3) {
+              M.complete(cfg.payout, 'CLEAN GETAWAY');
+              return;
+            }
+          }
+        } else {
+          db.safeDwell = 0;
+          rt.hint = 'RACE TO THE SAFE HOUSE CONE · ' + Math.round(d) + 'm';
+        }
+      }
+    }
+  };
+
+  // Route-following NPC watercraft helper (ship for the drawbridge beat).
+  function createRouteVessel(scene, kind, group, route, speed, opts) {
+    opts = opts || {};
+    const cum = [0];
+    for (let i = 1; i < route.length; i++) {
+      cum.push(cum[i - 1] + Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z));
+    }
+    scene.add(group);
+    const vessel = {
+      kind: kind, group: group, pos: { x: route[0].x, z: route[0].z }, heading: 0,
+      speed: speed || 6, disabled: false, stolen: false, _s: 0, _t: Math.random() * 4,
+      halfLen: 13, halfBeam: 3.8, _route: route, _cum: cum, _speed: speed || 6,
+      _hideAtEnd: opts.hideAtEnd !== false,
+      update(dt) {
+        if (this.disabled) return;
+        const step = clamp(Number(dt) || 0, 0, 0.05);
+        this._s += this._speed * step;
+        this._t += step;
+        const total = this._cum[this._cum.length - 1];
+        if (this._s >= total) {
+          this._s = total;
+          if (this._hideAtEnd) { this.disabled = true; this.group.visible = false; return; }
+        }
+        const s = clamp(this._s, 0, total);
+        let i = 0;
+        while (i < this._cum.length - 2 && this._cum[i + 1] < s) i++;
+        const seg = Math.max(0.001, this._cum[i + 1] - this._cum[i]);
+        const t = clamp((s - this._cum[i]) / seg, 0, 1);
+        const a = this._route[i], b = this._route[i + 1];
+        const x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t);
+        this.heading = Math.atan2(b.x - a.x, b.z - a.z);
+        this.pos.x = x; this.pos.z = z;
+        this.group.position.set(x, waterY(x, z) + 0.02 + Math.sin(this._t * 1.6) * 0.08, z);
+        this.group.rotation.z = Math.sin(this._t * 1.1) * 0.025;
+        this.group.rotation.x = Math.sin(this._t * 1.4 + 1) * 0.018;
+        this.group.rotation.y = this.heading;
+      }
+    };
+    vessel.update(0);
+    return vessel;
+  }
+
+  // 5. Marina Buoy Channel Run ---------------------------------------
+  Handlers['buoy-run'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor });
+      G.selectVehicle('pedestrian', { x: cfg.startPed.x, z: cfg.startPed.z, h: cfg.startPed.h, s: 0 });
+      rt.hasCrate = false;
+      rt.buoys = [];
+      rt.returnDwell = 0;
+      // Pair of red/green channel buoys along the route.
+      const route = cfg.route.map((p) => ({ x: p[0], z: p[1] }));
+      const cum = [0];
+      for (let i = 1; i < route.length; i++) cum.push(cum[i - 1] + Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z));
+      const total = cum[cum.length - 1];
+      const spacing = 38;
+      let pair = 0;
+      for (let s = 24; s < total - 14; s += spacing) {
+        let i = 0;
+        while (i < cum.length - 2 && cum[i + 1] < s) i++;
+        const seg = Math.max(0.001, cum[i + 1] - cum[i]);
+        const t = clamp((s - cum[i]) / seg, 0, 1);
+        const a = route[i], b = route[i + 1];
+        const x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t);
+        const dx = (b.x - a.x) / seg, dz = (b.z - a.z) / seg;
+        const nx = -dz, nz = dx;
+        [-1, 1].forEach((side) => {
+          const bx = x + nx * side * 9.5, bz = z + nz * side * 9.5;
+          const color = (side < 0) === (pair % 2 === 0) ? 'red' : 'green';
+          const mesh = createBuoyMesh(color, 1.0, true);
+          mesh.position.set(bx, waterY(bx, bz), bz);
+          M.scene.add(mesh);
+          rt.objects.push(mesh);
+          rt.buoys.push({ mesh: mesh, x: bx, z: bz, phase: Math.random() * 6 });
+        });
+        pair++;
+      }
+      // Offshore drop buoy + floating crate.
+      const dropGroup = new THREE.Group();
+      const buoy = createBuoyMesh('red', 2.1, true);
+      dropGroup.add(buoy);
+      const crate = createCrateMesh();
+      crate.scale.setScalar(1.5);
+      crate.position.set(4.8, 0.05, 2.2);
+      dropGroup.add(crate);
+      dropGroup.position.set(cfg.drop.x, waterY(cfg.drop.x, cfg.drop.z), cfg.drop.z);
+      M.scene.add(dropGroup);
+      rt.objects.push(dropGroup);
+      rt.dropGroup = dropGroup;
+      rt.crateMesh = crate;
+      rt.dropMarker = M.createMarker({
+        x: cfg.drop.x, z: cfg.drop.z, y: waterY(cfg.drop.x, cfg.drop.z),
+        ringInner: 2.6, ringOuter: 3.7, coneRadius: 2.2, coneHeight: 5.2, beamHeight: 24, name: 'BuoyDropCone'
+      }, rt);
+      rt.slipMarker = null;
+      rt.objectiveText = 'Board the speedboat at the marina dock, then follow the red & green buoys to the offshore drop buoy.';
+      rt.hint = 'E / R3 • BOARD THE SPEEDBOAT';
+      rt.nav = { x: cfg.drop.x, z: cfg.drop.z, label: 'OFFSHORE DROP BUOY' };
+      rt.blips = [
+        { x: cfg.drop.x, z: cfg.drop.z, color: '#ffd500', size: 9.5 },
+        { x: rec.obj.pos.x, z: rec.obj.pos.z, color: '#58b4e8', size: 7, primary: false }
+      ];
+      void rec;
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const G = CC.Game;
+      const rec = rt.vehicle;
+      const boat = rec && rec.obj;
+      if (!boat) return;
+      const t = (G && G.time) || 0;
+      // Bob all mission buoys and the drop buoy / floating crate.
+      (rt.buoys || []).forEach((b) => {
+        b.mesh.position.y = waterY(b.x, b.z) + Math.sin(t * 2.1 + b.phase) * 0.13;
+        b.mesh.rotation.z = Math.sin(t * 1.7 + b.phase) * 0.05;
+      });
+      if (rt.dropGroup) {
+        rt.dropGroup.position.y = waterY(cfg.drop.x, cfg.drop.z) + Math.sin(t * 1.8) * 0.14;
+        rt.dropGroup.rotation.z = Math.sin(t * 1.3) * 0.04;
+      }
+      const inBoat = G.activeKey === rec.key && v === boat;
+      if (!rt.hasCrate) {
+        if (!inBoat) {
+          const db = dist2D(v.pos, boat.pos);
+          rt.nav = { x: boat.pos.x, z: boat.pos.z, label: 'SPEEDBOAT' };
+          rt.blips = [
+            { x: boat.pos.x, z: boat.pos.z, color: '#ffd500', size: 8.5 },
+            { x: cfg.drop.x, z: cfg.drop.z, color: '#ff9a3d', size: 7, primary: false }
+          ];
+          rt.objectiveText = 'Board the speedboat at the marina dock, then follow the red & green buoys to the offshore drop buoy.';
+          rt.hint = db < (cfg.boardRange || 13) + 2 ? 'E / R3 • BOARD THE SPEEDBOAT' : 'GET TO THE SPEEDBOAT AT THE MARINA DOCK';
+          rt.sub = '';
+          return;
+        }
+        rt.nav = { x: cfg.drop.x, z: cfg.drop.z, label: 'OFFSHORE DROP BUOY' };
+        rt.blips = [{ x: cfg.drop.x, z: cfg.drop.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Follow the red-and-green buoy channel out to the offshore drop buoy and collect the floating crate.';
+        const d = dist2D(boat.pos, cfg.drop);
+        rt.sub = 'FOLLOW THE RED & GREEN CHANNEL BUOYS';
+        rt.hint = 'FOLLOW THE BUOYS TO THE OFFSHORE DROP BUOY · ' + Math.round(d) + 'm';
+        if (d < cfg.drop.radius) {
+          rt.hasCrate = true;
+          if (rt.crateMesh) rt.crateMesh.visible = false;
+          M.removeRtMarker(rt, rt.dropMarker);
+          rt.dropMarker = null;
+          rt.slipMarker = M.createMarker({
+            x: cfg.slip.x, z: cfg.slip.z, y: waterY(cfg.slip.x, cfg.slip.z),
+            ringInner: 2.6, ringOuter: 3.7, coneRadius: 2.1, coneHeight: 5.0, beamHeight: 24, name: 'MarinaSlipCone'
+          }, rt);
+          if (G.showMessage) G.showMessage('Floating crate collected — race back to the Marina slip!', 3.2);
+          rt.objectiveText = 'Return the floating crate to the Marina slip.';
+        }
+        return;
+      }
+      const ds = dist2D(boat.pos, cfg.slip);
+      const spd = Math.abs(boat.speed || 0);
+      rt.nav = { x: cfg.slip.x, z: cfg.slip.z, label: 'MARINA SLIP' };
+      rt.blips = [{ x: cfg.slip.x, z: cfg.slip.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Return the floating crate to the Marina slip.';
+      if (!inBoat) {
+        rt.hint = dist2D(v.pos, boat.pos) < (cfg.boardRange || 13) ? 'E / R3 • BOARD THE SPEEDBOAT' : 'GET BACK TO THE SPEEDBOAT';
+        rt.sub = 'CRATE ON BOARD — RETURN TO THE MARINA SLIP';
+        return;
+      }
+      rt.sub = 'CRATE ON BOARD — RETURN TO THE MARINA SLIP';
+      if (ds < cfg.slip.radius) {
+        if (spd < 11) {
+          rt.returnDwell += dt;
+          rt.hint = 'STOP IN THE MARINA SLIP CONE';
+          if (rt.returnDwell >= 0.4) {
+            M.complete(cfg.payout, 'CRATE DELIVERED TO MARINA');
+            return;
+          }
+        } else {
+          rt.returnDwell = 0;
+          rt.hint = 'SLOW DOWN IN THE MARINA SLIP CONE';
+        }
+      } else {
+        rt.returnDwell = 0;
+        rt.hint = 'RETURN TO THE MARINA SLIP · ' + Math.round(ds) + 'm';
+      }
+    }
+  };
+
+  // 6. Airport Bush Pilot Drop ---------------------------------------
+  Handlers['airport-drop'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, {});
+      G.selectVehicle('pedestrian', { x: cfg.startPed.x, z: cfg.startPed.z, h: cfg.startPed.h, s: 0 });
+      rt.airport = {
+        cpIndex: 0, phase: 'board', dropped: false, landDwell: 0,
+        prevSpace: !!(G.keys && G.keys[' ']), prevPadX: false, planeCrashed: null,
+        cpMarkers: [], crate: null
+      };
+      const ap = rt.airport;
+      const plane = rec.obj;
+      // Wrap the plane update to detect crash/ditch/building impacts.
+      const origUpdate = plane.update.bind(plane);
+      plane.update = function (dt, input, world, time) {
+        const beforeY = plane.pos.y, beforeVy = plane.vy, beforeSpeed = plane.speed || 0;
+        const res = origUpdate(dt, input, world, time);
+        if (rt.phase === 'active' && !ap.planeCrashed) {
+          const th = CC.heightAt ? CC.heightAt(plane.pos.x, plane.pos.z) : 0;
+          const surf = CC.getSurfaceHeight ? CC.getSurfaceHeight(plane.pos.x, plane.pos.z, { mode: 'vehicle' }) : th;
+          const floor = surf + (plane.spec.minAltitude || 2.4);
+          const sea = (CC.C && Number(CC.C.SEA_LEVEL)) || 0;
+          const overWater = CC.coast && CC.coast.isWater && CC.coast.isWater(plane.pos.x, plane.pos.z) &&
+            !(CC.coast.onBridge && CC.coast.onBridge(plane.pos.x, plane.pos.z, 1));
+          const rw = cfg.runway;
+          const onRunway = plane.pos.x > rw.minX - 2 && plane.pos.x < rw.maxX + 2 && plane.pos.z > rw.minZ - 2 && plane.pos.z < rw.maxZ + 2;
+          if (overWater && plane.pos.y <= sea + (plane.spec.minAltitude || 2.4) + 0.35) {
+            ap.planeCrashed = 'DITCHED IN THE WATER';
+          } else if (plane.pos.y <= floor + 0.03 && beforeVy < -10.5) {
+            ap.planeCrashed = 'CRASHED ON LANDING';
+          } else if (plane.pos.y <= floor + 0.03 && beforeSpeed > 22 && !onRunway) {
+            ap.planeCrashed = 'COLLIDED WITH TERRAIN';
+          }
+          if (!ap.planeCrashed) {
+            // Large structure impact check against aircraft position.
+            const buildings = (CC.World && CC.World.imageBuildings) || [];
+            for (let i = 0; i < buildings.length; i++) {
+              const b = buildings[i];
+              if (!b) continue;
+              const w = b.w || 8, l = b.l || 8, rot = b.rot || 0;
+              const c = Math.abs(Math.cos(rot)), s = Math.abs(Math.sin(rot));
+              const hx = (c * w + s * l) * 0.5, hz = (s * w + c * l) * 0.5;
+              if (Math.abs(plane.pos.x - b.x) > hx + 3 || Math.abs(plane.pos.z - b.z) > hz + 3) continue;
+              const gy = CC.heightAt ? CC.heightAt(b.x, b.z) : 0;
+              if (plane.pos.y < gy + (b.h || 8) + 2 && plane.pos.y > gy - 2) {
+                ap.planeCrashed = 'COLLIDED WITH A BUILDING';
+                break;
+              }
+            }
+          }
+        }
+        return res;
+      };
+      rec.unbindUpdate = function () { plane.update = origUpdate; };
+      rt.airport.cpMarkers = [];
+      this.addCheckpointMarker(rt, 0);
+      rt.objectiveText = 'Board the light aircraft at the airport tarmac.';
+      rt.hint = 'E / R3 • BOARD THE LIGHT AIRCRAFT';
+      rt.nav = { x: plane.pos.x, z: plane.pos.z, label: 'LIGHT AIRCRAFT' };
+      rt.blips = [
+        { x: plane.pos.x, z: plane.pos.z, color: '#58b4e8', size: 8 },
+        { x: cfg.checkpoints[0].x, z: cfg.checkpoints[0].z, color: '#ffd500', size: 7, primary: false }
+      ];
+    },
+    addCheckpointMarker(rt, index) {
+      const cp = rt.cfg.checkpoints[index];
+      if (!cp) return;
+      const marker = M.createMarker({
+        x: cp.x, z: cp.z, yMode: 'ground', y: groundOrWaterY(cp.x, cp.z),
+        coneRadius: 3.2, coneHeight: 6.0, ringInner: 4.6, ringOuter: 6.2, beamHeight: 34, name: 'BushPilotCheckpoint'
+      }, rt);
+      rt.airport.cpMarkers[index] = marker;
+    },
+    removeCheckpointMarker(rt, index) {
+      const m = rt.airport.cpMarkers[index];
+      if (m) { M.removeRtMarker(rt, m); rt.airport.cpMarkers[index] = null; }
+    },
+    addDropMarker(rt) {
+      const dz = rt.cfg.dropZone;
+      const marker = M.createMarker({
+        x: dz.x, z: dz.z, yMode: 'ground', y: groundOrWaterY(dz.x, dz.z),
+        coneRadius: 4.0, coneHeight: 8.0, ringInner: 6.2, ringOuter: 8.2, beamHeight: 42, name: 'BushPilotDropZone'
+      }, rt);
+      rt.airport.dropMarker = marker;
+      // Ground ring marking the drop radius.
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(dz.radius - 1.0, dz.radius, 48),
+        new THREE.MeshBasicMaterial({ color: 0xffd500, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(dz.x, groundOrWaterY(dz.x, dz.z) + 0.22, dz.z);
+      ring.renderOrder = 2;
+      M.scene.add(ring);
+      rt.objects.push(ring);
+      rt.airport.dropRing = ring;
+    },
+    addLandingMarker(rt) {
+      const rw = rt.cfg.runway;
+      const marker = M.createMarker({
+        x: rw.centerX, z: rw.centerZ, yMode: 'ground',
+        coneRadius: 4.5, coneHeight: 8.0, ringInner: 7.0, ringOuter: 9.0, beamHeight: 36, name: 'BushPilotLandingCone'
+      }, rt);
+      rt.airport.landingMarker = marker;
+    },
+    dropCrate(rt, plane) {
+      const ap = rt.airport;
+      ap.dropped = true;
+      const dz = rt.cfg.dropZone;
+      const tx = clamp(plane.pos.x, dz.x - dz.radius * 0.55, dz.x + dz.radius * 0.55);
+      const tz = clamp(plane.pos.z, dz.z - dz.radius * 0.55, dz.z + dz.radius * 0.55);
+      const group = new THREE.Group();
+      const crate = createCrateMesh();
+      crate.scale.setScalar(1.3);
+      group.add(crate);
+      const chute = createParachuteMesh();
+      group.add(chute);
+      group.position.set(plane.pos.x, plane.pos.y - 1.6, plane.pos.z);
+      M.scene.add(group);
+      rt.objects.push(group);
+      ap.crate = {
+        group: group, chute: chute, x: plane.pos.x, y: plane.pos.y - 1.6, z: plane.pos.z,
+        tx: tx, tz: tz, vy: 3.2, landed: false,
+        landY: groundOrWaterY(tx, tz) + 0.65
+      };
+    },
+    updateCrate(rt, dt) {
+      const ap = rt.airport;
+      const cr = ap && ap.crate;
+      if (!cr || cr.landed) return;
+      const dx = cr.tx - cr.x, dz = cr.tz - cr.z;
+      const dist = Math.hypot(dx, dz) || 1;
+      const drift = Math.min(dist, 8 * dt);
+      cr.x += dx / dist * drift;
+      cr.z += dz / dist * drift;
+      cr.y -= cr.vy * dt;
+      cr.vy = Math.min(16, cr.vy + 1.8 * dt);
+      const ground = groundOrWaterY(cr.x, cr.z) + 0.65;
+      if (cr.y <= ground) {
+        cr.y = ground;
+        cr.landed = true;
+        cr.chute.visible = false;
+        if (CC.World && CC.World.particles) {
+          CC.World.particles.spawn(cr.x, ground, cr.z, 18, 0xe8d4a2, 1.1);
+        }
+        if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('Supply crate landed on the beach!', 2.4);
+      }
+      cr.group.position.set(cr.x, cr.y, cr.z);
+      cr.group.rotation.y += dt * 0.4;
+      cr.group.rotation.z = Math.sin((CC.Game ? CC.Game.time : 0) * 2.2) * 0.06;
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const G = CC.Game;
+      const rec = rt.vehicle;
+      const plane = rec && rec.obj;
+      const ap = rt.airport;
+      if (!plane || !ap) return;
+      const sea = (CC.C && Number(CC.C.SEA_LEVEL)) || 0;
+      this.updateCrate(rt, dt);
+      if (ap.planeCrashed) {
+        const p = plane.pos;
+        M.spawnBoom(p.x, p.y, p.z, 13, 'plane');
+        M.spawnBoom(p.x + 3, p.y + 1, p.z - 2, 8, 'plane');
+        if (CC.Audio && CC.Audio.explosion) { try { CC.Audio.explosion(); } catch (e) {} }
+        plane.setVisible(false);
+        plane.exploded = true;
+        M.fail('PLANE DESTROYED', ap.planeCrashed);
+        return;
+      }
+      const inPlane = G.activeKey === rec.key && v === plane;
+      if (ap.phase !== 'drop') M.consumeSpaceEdge();
+      const agl = plane.pos.y - Math.max(CC.heightAt ? CC.heightAt(plane.pos.x, plane.pos.z) : 0, sea);
+      const speed = Math.abs(plane.speed || 0);
+
+      if (!inPlane) {
+        rt.objectiveText = 'Board the light aircraft beside the runway.';
+        rt.hint = dist2D(v.pos, plane.pos) < (cfg.boardRange || 13) ? 'E / R3 • BOARD THE LIGHT AIRCRAFT' : 'GET TO THE LIGHT AIRCRAFT ON THE RUNWAY';
+        rt.nav = { x: plane.pos.x, z: plane.pos.z, label: 'LIGHT AIRCRAFT' };
+        rt.blips = [{ x: plane.pos.x, z: plane.pos.z, color: '#58b4e8', size: 8 }];
+        rt.sub = '';
+        return;
+      }
+
+      if (ap.phase === 'board') {
+        ap.phase = 'checkpoints';
+        rt.objectiveText = 'Take off and fly low through 4 coastal checkpoints.';
+        if (G.showMessage) G.showMessage('Airborne — fly low through the 4 coastal checkpoints!', 3.0);
+      }
+
+      const cpIndex = ap.cpIndex;
+      if (ap.phase === 'checkpoints' && cpIndex < cfg.checkpoints.length) {
+        const cp = cfg.checkpoints[cpIndex];
+        const d = dist2D(plane.pos, cp);
+        rt.nav = { x: cp.x, z: cp.z, label: cp.label || ('CHECKPOINT ' + (cpIndex + 1)) };
+        rt.blips = [{ x: cp.x, z: cp.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Fly through coastal checkpoint ' + (cpIndex + 1) + ' of 4 at low altitude (below ' + cfg.altitudeLimit + 'm).';
+        if (d < 38) {
+          if (agl <= cfg.altitudeLimit) {
+            this.removeCheckpointMarker(rt, cpIndex);
+            ap.cpIndex++;
+            if (G.showMessage) G.showMessage('Checkpoint ' + ap.cpIndex + '/4 cleared!', 2.0);
+            if (ap.cpIndex >= cfg.checkpoints.length) {
+              ap.phase = 'drop';
+              this.addDropMarker(rt);
+              rt.objectiveText = 'Press Space / X over the beach drop zone to release the supply crate.';
+              if (G.showMessage) G.showMessage('All checkpoints cleared — drop the supply crate over the beach!', 3.0);
+            } else {
+              this.addCheckpointMarker(rt, ap.cpIndex);
+            }
+          } else {
+            rt.sub = 'TOO HIGH — DESCEND BELOW ' + cfg.altitudeLimit + 'm TO CLEAR THE CHECKPOINT';
+            rt.hint = 'DESCEND! CHECKPOINT ' + (cpIndex + 1) + ' REQUIRES LOW ALTITUDE';
+          }
+        } else {
+          rt.sub = 'CHECKPOINT ' + (cpIndex + 1) + '/4 · LOW ALTITUDE BELOW ' + cfg.altitudeLimit + 'm';
+          rt.hint = (d < 180 ? 'FLY LOW THROUGH CHECKPOINT ' : 'FLY TO CHECKPOINT ') + (cpIndex + 1) + '/4 · ' + Math.round(d) + 'm';
+        }
+        return;
+      }
+
+      if (ap.phase === 'drop') {
+        const dz = cfg.dropZone;
+        const dd = dist2D(plane.pos, dz);
+        const pad = rawPads()[0] || null;
+        const spaceNow = !!(G.keys && (G.keys[' '] || G.keys['space']));
+        const padX = padBtn(pad, 2);
+        const spaceEdge = M.consumeSpaceEdge();
+        const pressed = (spaceNow && !ap.prevSpace) || spaceEdge || (padX && !ap.prevPadX);
+        ap.prevSpace = spaceNow;
+        ap.prevPadX = padX;
+        rt.nav = { x: dz.x, z: dz.z, label: dz.label || 'BEACH DROP ZONE' };
+        rt.blips = [{ x: dz.x, z: dz.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Press Space / X over the beach drop zone to release the supply crate.';
+        if (dd <= dz.radius) {
+          rt.sub = 'OVER THE BEACH DROP ZONE — PRESS SPACE / X TO RELEASE';
+          rt.hint = 'PRESS SPACE / X TO RELEASE THE SUPPLY CRATE';
+          if (pressed) {
+            this.dropCrate(rt, plane);
+            ap.phase = 'return';
+            if (ap.dropMarker) { M.removeRtMarker(rt, ap.dropMarker); ap.dropMarker = null; }
+            if (ap.dropRing) { disposeNode(ap.dropRing); const ri = rt.objects.indexOf(ap.dropRing); if (ri >= 0) rt.objects.splice(ri, 1); ap.dropRing = null; }
+            this.addLandingMarker(rt);
+            rt.sub = '';
+            if (G.showMessage) G.showMessage('Supply crate released! Land intact on the airport runway.', 3.2);
+          }
+        } else {
+          rt.sub = 'FLY TO THE BEACH DROP ZONE';
+          rt.hint = 'BEACH DROP ZONE · ' + Math.round(dd) + 'm';
+          if (pressed && G.showMessage) G.showMessage('Not over the drop zone yet', 1.4);
+        }
+        return;
+      }
+
+      if (ap.phase === 'return') {
+        M.consumeSpaceEdge();
+        ap.prevSpace = !!(G.keys && (G.keys[' '] || G.keys['space']));
+        const pad = rawPads()[0] || null;
+        ap.prevPadX = padBtn(pad, 2);
+        const rw = cfg.runway;
+        const dRun = dist2D(plane.pos, { x: rw.centerX, z: rw.centerZ });
+        rt.nav = { x: rw.centerX, z: rw.centerZ, label: 'AIRPORT RUNWAY' };
+        rt.blips = [{ x: rw.centerX, z: rw.centerZ, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Land intact on the airport runway.';
+        const inRunway = plane.pos.x > rw.minX && plane.pos.x < rw.maxX && plane.pos.z > rw.minZ && plane.pos.z < rw.maxZ;
+        const surf = CC.getSurfaceHeight ? CC.getSurfaceHeight(plane.pos.x, plane.pos.z, { mode: 'vehicle' }) : CC.heightAt(plane.pos.x, plane.pos.z);
+        const onFloor = plane.pos.y <= surf + (plane.spec.minAltitude || 2.4) + 0.25;
+        if (inRunway && onFloor && speed < 9.5) {
+          ap.landDwell += dt;
+          rt.sub = 'TOUCHDOWN — HOLD ON THE RUNWAY';
+          rt.hint = 'LANDING ON AIRPORT RUNWAY';
+          if (ap.landDwell >= 0.6) {
+            M.complete(cfg.payout, 'SUPPLY CRATE DELIVERED');
+            return;
+          }
+        } else {
+          ap.landDwell = 0;
+          rt.sub = 'RETURN TO THE AIRPORT RUNWAY — LAND INTACT';
+          rt.hint = (inRunway ? 'BRAKE TO A STOP ON THE RUNWAY' : 'FLY BACK TO THE AIRPORT RUNWAY · ' + Math.round(dRun) + 'm') + ' · AGL ' + Math.round(Math.max(0, agl)) + 'm';
+        }
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* FPV mission shared runtime                                         */
+  /* ------------------------------------------------------------------ */
+  function createFpvState(rt, cfg) {
+    rt.fpv = {
+      controller: null,
+      dronesMax: cfg.drones,
+      dronesLeft: cfg.drones,
+      dronesUsed: 0,
+      nextLaunch: false,
+      completionPending: false,
+      finishTimer: 0,
+      completionDetail: '',
+      pendingFail: null
+    };
+  }
+
+  function launchFpvDrone(rt) {
+    const fps = rt.fpv;
+    const G = CC.Game;
+    if (!fps || rt.phase !== 'active' || fps.dronesLeft <= 0) return null;
+    if (G.mapOpen) G.toggleFullMap(false);
+    if (G.activeKey === 'fpv' && G.exitFpv) G.exitFpv();
+    const v = G.vehicles[G.activeKey] || G.vehicles.pedestrian;
+    if (!v || !v.pos) return null;
+    const gy = groundOrWaterY(v.pos.x, v.pos.z);
+    const launchY = Math.max(gy + 2.2, (v.pos.y || gy) + (v.isAircraft ? 0.8 : 0.0));
+    const launch = { x: v.pos.x, y: launchY, z: v.pos.z };
+    fps.dronesLeft--;
+    fps.dronesUsed++;
+    const ctl = new CC.FPVDroneController(G.scene, {
+      launch: launch,
+      heading: v.heading || 0,
+      maxRange: rt.cfg.maxRange || 660,
+      rthAltitude: rt.cfg.rthAltitude || 30,
+      targets: rt.targets,
+      onHitTarget: function (target, point) { return handleFpvTargetHit(rt, target, point); },
+      onExplosion: function (x, y, z, scale) { M.spawnBoom(x, y, z, scale, 'drone'); },
+      onDetonate: function (info) { handleFpvDetonate(rt, info); },
+      onReturned: function (c) { handleFpvReturned(rt, c); },
+      consumeDetonate: function () { return M.consumeSpaceEdge(); },
+      onMessage: function (msg) {
+        if (rt.phase !== 'active') return;
+        rt.sub = msg;
+        if (G.showMessage) G.showMessage(msg, 2.2);
+      }
+    });
+    fps.controller = ctl;
+    fps.nextLaunch = false;
+    fps.pendingFail = null;
+    rt.sub = 'DRONE ' + fps.dronesUsed + ' / ' + fps.dronesMax + ' LAUNCHED FROM YOUR POSITION';
+    return ctl;
+  }
+
+  function handleFpvTargetHit(rt, target, point) {
+    if (!rt || rt.phase !== 'active' || !target || !target.alive) return false;
+    const fps = rt.fpv;
+    target.alive = false;
+    target.destroyed = true;
+    if (target.group) target.group.visible = false;
+    if (target.marker) {
+      M.removeRtMarker(rt, target.marker);
+      target.marker = null;
+    }
+    const c = target.center;
+    const k = target.kind || 'target';
+    const scale = target.isStructure ? 13 : 11;
+    M.spawnBoom(point.x, point.y, point.z, 8, 'target');
+    M.spawnBoom(c.x, c.y, c.z, scale, 'target');
+    if (target.isStructure) {
+      M.spawnBoom(c.x, (target.topY || c.y + 10), c.z, 12, 'target');
+      M.spawnBoom(target.x, target.baseY + 2, target.z, 10, 'target');
+    } else {
+      M.spawnBoom(c.x, c.y + 3.5, c.z, 9, 'target');
+    }
+    if (CC.Audio && CC.Audio.explosion) { try { CC.Audio.explosion(); } catch (e) {} }
+    const alive = rt.targets.filter((t) => t.alive).length;
+    rt.sub = (target.shortLabel || target.label || 'TARGET') + ' DESTROYED — ' + alive + ' REMAINING';
+    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('TARGET DESTROYED — ' + target.label, 2.8);
+    if (alive === 0) {
+      fps.completionPending = true;
+      rt.completionPending = true;
+      fps.finishTimer = 1.2;
+      fps.completionDetail = rt.targets.length + ' TARGETS DESTROYED';
+      fps.nextLaunch = false;
+      fps.pendingFail = null;
+      rt.sub = 'ALL TARGETS DESTROYED';
+    }
+    void k;
+    return true;
+  }
+
+  function handleFpvDetonate(rt, info) {
+    const fps = rt.fpv;
+    if (!fps || rt.phase !== 'active') return;
+    if (fps.completionPending || fps.pendingFail) return;
+    if (fps.dronesLeft > 0) {
+      fps.nextLaunch = true;
+      fps.pendingFail = null;
+      rt.sub = info && info.target ? 'TARGET HIT — NEXT DRONE PREPARING' : 'DRONE LOST — NEXT DRONE PREPARING';
+    } else {
+      fps.nextLaunch = false;
+      const detail = info && info.target
+        ? 'The last drone hit ' + (info.target.label || 'a target') + ', but targets remain.'
+        : 'All available drones were lost before the targets were destroyed.';
+      fps.pendingFail = { timer: 1.15, reason: 'DRONES EXPENDED', detail: detail };
+      rt.sub = 'NO DRONES REMAINING';
+    }
+  }
+
+  function handleFpvReturned(rt, controller) {
+    const fps = rt.fpv;
+    if (!fps) { controller.dispose(); return; }
+    if (fps.controller === controller) fps.controller = null;
+    controller.dispose();
+    if (rt.phase !== 'active') return;
+    if (fps.completionPending || fps.pendingFail) return;
+    if (fps.nextLaunch && fps.dronesLeft > 0) {
+      fps.nextLaunch = false;
+      launchFpvDrone(rt);
+    }
+  }
+
+  function fpvTick(rt, dt) {
+    const fps = rt.fpv;
+    const G = CC.Game;
+    if (!fps) return;
+    const alive = rt.targets.filter((t) => t.alive).length;
+    if (fps.controller) {
+      const active = fps.controller.state === 'piloting' || fps.controller.state === 'rth' ? 1 : 0;
+      fps.controller.setHudInfo({
+        title: rt.cfg.title,
+        timeRemaining: rt.cfg.timeLimit ? rt.remaining : null,
+        dronesRemaining: fps.dronesLeft + active,
+        targetsText: alive + '/' + rt.targets.length,
+        sub: rt.sub || '',
+        targets: rt.targets
+      });
+      fps.controller.update(dt);
+      if (rt.phase !== 'active') return;
+    }
+    if (fps.pendingFail) {
+      fps.pendingFail.timer -= dt;
+      if (fps.pendingFail.timer <= 0) {
+        const pf = fps.pendingFail;
+        fps.pendingFail = null;
+        M.fail(pf.reason, pf.detail);
+      }
+      return;
+    }
+    if (fps.completionPending) {
+      fps.finishTimer -= dt;
+      if (fps.finishTimer <= 0) {
+        M.complete(rt.cfg.payout, fps.completionDetail || 'ALL TARGETS DESTROYED');
+      }
+    }
+    void G;
+  }
+
+  function fpvCleanupObjects(rt) {
+    if (rt.fpv && rt.fpv.controller) {
+      try { rt.fpv.controller.dispose(); } catch (e) {}
+      rt.fpv.controller = null;
+    }
+    if (document.body) document.body.classList.remove('missionFpvActive');
+  }
+
+  // 7. Channel Freighter & Tug Interdiction --------------------------
+  Handlers['fpv-channel'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      if (G.activeKey === 'fpv' && G.exitFpv) G.exitFpv();
+      createFpvState(rt, cfg);
+      const N = CC.NPCSystem;
+      const channel = (CC.northChannel || []).map((p) => ({ x: p.x, z: p.z }));
+      const outerIndex = Math.min(cfg.outerIndex, channel.length - 1);
+      const route = channel.slice(0, outerIndex + 1);
+      const cum = [0];
+      for (let i = 1; i < route.length; i++) {
+        cum.push(cum[i - 1] + Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z));
+      }
+      const maxS = cum[cum.length - 1];
+      rt.channel = { route: route, cum: cum, maxS: maxS, outer: route[outerIndex] };
+      // Outer channel buoy boundary visual.
+      const outer = route[outerIndex];
+      const outerGroup = createBuoyMesh('red', 2.3, true);
+      outerGroup.position.set(outer.x, waterY(outer.x, outer.z), outer.z);
+      M.scene.add(outerGroup);
+      rt.objects.push(outerGroup);
+      rt.outerBuoy = outerGroup;
+      // Build the two moving commercial vessels.
+      cfg.targets.forEach((def) => {
+        let built;
+        if (def.kind === 'freighter') {
+          const g = createFreighterMesh();
+          built = { group: g, halfW: 4.5, halfL: 14.8, height: 11.8, waterline: 0, isStructure: false };
+        } else {
+          const g = createTugMesh();
+          built = { group: g, halfW: 3.0, halfL: 7.4, height: 9.6, waterline: 0, isStructure: false };
+        }
+        const group = built.group;
+        group.name = 'MissionTarget_' + def.id;
+        M.scene.add(group);
+        rt.objects.push(group);
+        const startS = cum[Math.min(def.startIndex, route.length - 1)] || 0;
+        const target = {
+          id: def.id, kind: def.kind, label: def.label, shortLabel: def.short,
+          alive: true, destroyed: false, escaped: false, solid: true, isStructure: false,
+          group: group, center: new THREE.Vector3(), colliders: [
+            boxCollider(0, 0, 0, 1, 1, 1), boxCollider(0, 0, 0, 1, 1, 1)
+          ],
+          halfW: built.halfW, halfL: built.halfL, height: built.height,
+          s: startS, speed: def.speed, x: 0, z: 0, heading: 0, baseY: waterY(route[0].x, route[0].z),
+          marker: null,
+          update: function (dt) {
+            if (!this.alive) return;
+            this.s += this.speed * dt;
+            if (this.s >= maxS) {
+              this.s = maxS;
+              this.escaped = true;
+            }
+            const s = clamp(this.s, 0, maxS);
+            let i = 0;
+            while (i < cum.length - 2 && cum[i + 1] < s) i++;
+            const seg = Math.max(0.001, cum[i + 1] - cum[i]);
+            const t = clamp((s - cum[i]) / seg, 0, 1);
+            const a = route[i], b = route[i + 1];
+            const x = lerp(a.x, b.x, t), z = lerp(a.z, b.z, t);
+            this.heading = Math.atan2(b.x - a.x, b.z - a.z);
+            const wy = waterY(x, z);
+            this.x = x; this.z = z; this.baseY = wy;
+            const bob = Math.sin(((CC.Game && CC.Game.time) || 0) * 1.6 + (this.id === 'tug' ? 1.4 : 0)) * 0.08;
+            this.group.position.set(x, wy + 0.02 + bob, z);
+            this.group.rotation.y = this.heading;
+            this.group.rotation.z = Math.sin(((CC.Game && CC.Game.time) || 0) * 1.2 + (this.id === 'tug' ? 2 : 0)) * 0.028;
+            const c = Math.abs(Math.cos(this.heading)), sn = Math.abs(Math.sin(this.heading));
+            const hx = c * this.halfW + sn * this.halfL;
+            const hz = sn * this.halfW + c * this.halfL;
+            const midY = wy + this.height * 0.5;
+            Object.assign(this.colliders[0], boxCollider(x, midY, z, hx, this.height * 0.5 + 0.4, hz));
+            Object.assign(this.colliders[1], boxCollider(x, wy + this.height * 0.72, z, Math.max(1.2, hx * 0.48), this.height * 0.3, Math.max(1.0, hz * 0.48)));
+            this.center.set(x, wy + this.height * 0.52, z);
+          }
+        };
+        target.update(0);
+        target.marker = M.createMarker({
+          x: target.x, z: target.z, y: target.baseY,
+          coneRadius: def.kind === 'freighter' ? 3.0 : 2.2,
+          coneHeight: def.kind === 'freighter' ? 5.6 : 4.4,
+          elevation: target.height + 4.2,
+          beamHeight: target.height + 15,
+          ring: false, name: 'FPVTargetCone_' + def.id
+        }, rt);
+        rt.targets.push(target);
+      });
+      // Small marker at the outer channel buoy boundary.
+      rt.outerMarker = M.createMarker({
+        x: outer.x, z: outer.z, y: waterY(outer.x, outer.z),
+        coneRadius: 2.4, coneHeight: 4.8, ringInner: 3.0, ringOuter: 4.0, beamHeight: 22,
+        color: 0xff8a3d, name: 'OuterChannelBuoyMarker'
+      }, rt);
+      rt.objectiveText = cfg.objective;
+      rt.hint = 'FPV DRONE AIRBORNE — STRIKE BOTH VESSELS';
+      rt.blips = rt.targets.map((t) => ({ x: t.x, z: t.z, color: '#ffd500', size: 8.5 }));
+      launchFpvDrone(rt);
+      void N;
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const fps = rt.fpv;
+      if (!fps) return;
+      let escapedTarget = null;
+      let alive = 0;
+      rt.targets.forEach((t) => {
+        if (!t.alive) return;
+        t.update(dt);
+        if (t.marker) {
+          t.marker.setPosition(t.x, t.z, t.baseY);
+          t.marker.update(dt, (CC.Game && CC.Game.time) || 0);
+        }
+        if (t.escaped) escapedTarget = t;
+        else alive++;
+      });
+      rt.blips = rt.targets.filter((t) => t.alive && !t.escaped).map((t) => ({ x: t.x, z: t.z, color: '#ffd500', size: 8.5 }));
+      rt.nav = null;
+      if (escapedTarget && !fps.completionPending) {
+        M.fail('VESSEL ESCAPED', escapedTarget.label + ' cleared the outer channel buoy.');
+        return;
+      }
+      rt.objectiveText = 'Destroy both moving commercial vessels before they clear the outer channel buoy.';
+      if (!fps.completionPending && !fps.pendingFail && !fps.controller) {
+        rt.hint = 'DRONE STANDBY — NEXT LAUNCH PREPARING';
+      } else {
+        rt.hint = 'FPV STRIKE — TARGETS ' + (rt.targets.length - alive) + '/' + rt.targets.length;
+      }
+      fpvTick(rt, dt);
+      void cfg; void v;
+    }
+  };
+
+  // 8. Coastal Comms & Relay Blackout --------------------------------
+  Handlers['fpv-comms'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      if (G.activeKey === 'fpv' && G.exitFpv) G.exitFpv();
+      createFpvState(rt, cfg);
+      cfg.structures.forEach((def) => {
+        const baseY = CC.heightAt ? CC.heightAt(def.x, def.z) : 0;
+        let built;
+        if (def.kind === 'radio') built = createRadioTowerMesh();
+        else if (def.kind === 'relay') built = createRelayTowerMesh();
+        else built = createRadarDishMesh();
+        const group = built.group;
+        group.name = 'MissionTarget_' + def.id;
+        group.position.set(def.x, baseY, def.z);
+        M.scene.add(group);
+        rt.objects.push(group);
+        const colliders = worldCollidersFromLocal(def.x, def.z, baseY, built.colliders);
+        const topY = baseY + built.height;
+        const target = {
+          id: def.id, kind: def.kind, label: def.label, shortLabel: def.short,
+          alive: true, destroyed: false, solid: true, isStructure: true,
+          group: group, colliders: colliders, x: def.x, z: def.z, baseY: baseY,
+          height: built.height, topY: topY, swivel: built.swivel || null,
+          center: new THREE.Vector3(def.x, baseY + built.markerHeight, def.z),
+          marker: null
+        };
+        target.marker = M.createMarker({
+          x: def.x, z: def.z, y: baseY,
+          coneRadius: 2.7, coneHeight: 5.2,
+          elevation: built.markerHeight + 3.0,
+          beamHeight: built.height + 8,
+          ring: false, color: 0xffd500, name: 'FPVTargetCone_' + def.id
+        }, rt);
+        rt.targets.push(target);
+      });
+      rt.objectiveText = cfg.objective;
+      rt.hint = 'FPV DRONE AIRBORNE — DESTROY ALL 3 COMMS TARGETS';
+      rt.blips = rt.targets.map((t) => ({ x: t.x, z: t.z, color: '#ffd500', size: 8.5 }));
+      launchFpvDrone(rt);
+    },
+    update(rt, dt, v) {
+      const fps = rt.fpv;
+      if (!fps) return;
+      const tNow = (CC.Game && CC.Game.time) || 0;
+      let alive = 0;
+      rt.targets.forEach((t) => {
+        if (!t.alive) return;
+        alive++;
+        if (t.swivel) t.swivel.rotation.y += dt * 0.42;
+        if (t.marker) t.marker.update(dt, tNow);
+      });
+      rt.blips = rt.targets.filter((t) => t.alive).map((t) => ({ x: t.x, z: t.z, color: '#ffd500', size: 8.5 }));
+      rt.nav = null;
+      rt.objectiveText = 'Destroy the Harbor Radio Tower, Hilltop Microwave Relay Station and Port Radar Dish.';
+      rt.hint = 'FPV STRIKE — COMMS TARGETS ' + (rt.targets.length - alive) + '/' + rt.targets.length;
+      fpvTick(rt, dt);
+      void v;
+    }
+  };
+
+  M.handlers = Handlers;
+  M._debug = {
+    contrabandSeenByPolice: contrabandSeenByPolice,
+    createFreighterMesh: createFreighterMesh,
+    createTugMesh: createTugMesh
+  };
+})();

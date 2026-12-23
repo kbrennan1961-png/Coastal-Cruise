@@ -1097,3 +1097,289 @@
   .gta3Meta { display: none; }
   #gta3Readout { font-size: 11.5px; max-width: 92vw; }
 }
+
+/* ------------------------------------------------------------------ */
+/* Mission System: retro Mission Menu, Mission HUD, FPV strike OSD     */
+/* ------------------------------------------------------------------ */
+.missionMenu {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(16, 46, 68, 0.72), rgba(1, 5, 10, 0.93)),
+    repeating-linear-gradient(180deg, rgba(88, 180, 232, 0.04) 0 1px, transparent 1px 4px);
+  pointer-events: auto;
+  font-family: var(--g3-tech);
+  color: #eaf7ff;
+}
+.missionMenu.hidden { display: none !important; }
+.missionMenuCard {
+  width: min(1060px, 96vw);
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  border: 2px solid var(--g3-cyan);
+  background: linear-gradient(180deg, rgba(8, 23, 36, 0.98), rgba(3, 10, 18, 0.98));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.95), 0 26px 90px rgba(0, 0, 0, 0.78), inset 0 0 70px rgba(88, 180, 232, 0.07);
+  overflow: hidden;
+}
+.missionMenuTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 20px 9px;
+  border-bottom: 2px solid var(--g3-cyan);
+  background: linear-gradient(180deg, rgba(88, 180, 232, 0.22), rgba(88, 180, 232, 0.03));
+}
+.missionMenuBrand { display: flex; align-items: baseline; gap: 16px; min-width: 0; }
+.missionMenuBrandMain {
+  font-family: var(--g3-display);
+  font-weight: 400;
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  -webkit-text-stroke: 1px #000;
+  text-shadow: 3px 3px 0 #000, 0 0 18px rgba(88, 180, 232, 0.55);
+}
+.missionMenuBrandSub { font-size: 10px; font-weight: 700; letter-spacing: 0.22em; color: var(--g3-cyan); white-space: nowrap; }
+.missionMenuTopRight { text-align: right; font-size: 10px; letter-spacing: 0.18em; color: var(--g3-ice); line-height: 1.4; white-space: nowrap; }
+.missionMenuTopRight b { display: block; color: #ffd166; font-size: 14px; letter-spacing: 0.14em; }
+.missionMenuBody { display: grid; grid-template-columns: minmax(300px, 420px) minmax(0, 1fr); min-height: 0; flex: 1; }
+.missionMenuListWrap { border-right: 1px solid rgba(88, 180, 232, 0.38); background: linear-gradient(180deg, rgba(88, 180, 232, 0.06), rgba(3, 10, 18, 0.28)); overflow-y: auto; max-height: 66vh; }
+.missionMenuList { display: flex; flex-direction: column; padding: 6px 0; }
+.mmRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 14px 8px 10px;
+  border: 0;
+  border-left: 4px solid transparent;
+  border-bottom: 1px solid rgba(88, 180, 232, 0.14);
+  background: transparent;
+  color: var(--g3-ice);
+  font-family: var(--g3-tech);
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  pointer-events: auto;
+  transition: background-color 0.08s linear, border-color 0.08s linear, color 0.08s linear;
+}
+.mmRow:hover { background: rgba(88, 180, 232, 0.16); }
+.mmRow.selected { background: linear-gradient(90deg, rgba(255, 209, 102, 0.22), rgba(88, 180, 232, 0.14)); border-left-color: #ffd166; color: #ffffff; }
+.mmIndex { width: 24px; flex: none; font-family: var(--g3-display); font-size: 16px; color: var(--g3-cyan); text-align: center; text-shadow: 1px 1px 0 #000; }
+.mmRow.selected .mmIndex { color: #ffd166; }
+.mmItemMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mmItemTitle { font-size: 14.5px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.2; text-transform: uppercase; text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.9); }
+.mmItemTitle em { display: inline-block; margin-left: 4px; padding: 1px 4px; border: 1px solid #52c462; color: #7dffa8; font-style: normal; font-size: 9px; letter-spacing: 0.12em; vertical-align: 1px; }
+.mmItemTag { font-size: 9px; font-weight: 600; letter-spacing: 0.13em; color: #8fb9d0; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mmItemPay { flex: none; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; color: #6ee78b; text-shadow: 1px 1px 0 #000; font-variant-numeric: tabular-nums; }
+.mmAbort .mmItemTitle { color: #ff8f84; }
+.mmAbort.selected .mmItemTitle { color: #ffb3ab; }
+.mmNoPay { color: #ff8f84; font-size: 10px; letter-spacing: 0.1em; }
+.missionMenuDetail {
+  padding: 18px 22px 16px;
+  overflow-y: auto;
+  max-height: 66vh;
+  background:
+    radial-gradient(ellipse at 80% 0%, rgba(88, 180, 232, 0.12), transparent 65%),
+    linear-gradient(180deg, rgba(10, 28, 44, 0.4), rgba(3, 10, 18, 0.15));
+}
+.mmDetailTag { display: inline-block; padding: 3px 8px 2px; background: var(--g3-cyan); color: #04131f; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.mmDetailTag.mmDanger { background: #ff5b4e; color: #1a0202; }
+.mmDetailTitle {
+  margin: 8px 0 4px;
+  font-family: var(--g3-display);
+  font-weight: 400;
+  font-size: clamp(28px, 3.5vw, 42px);
+  line-height: 1.02;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #ffd166;
+  -webkit-text-stroke: 1.5px #000;
+  text-shadow: 3px 3px 0 #000, 0 0 22px rgba(255, 209, 102, 0.25);
+}
+.mmDetailPayout { font-size: 12px; font-weight: 700; letter-spacing: 0.16em; color: var(--g3-ice); text-transform: uppercase; margin-bottom: 12px; }
+.mmDetailPayout b { color: #6ee78b; font-size: 22px; letter-spacing: 0.05em; margin-left: 4px; text-shadow: 2px 2px 0 #000; }
+.mmDetailPayout.mmDanger { color: #ff8f84; }
+.mmDetailGrid { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 6px 12px; padding: 9px 0; border-top: 1px solid rgba(88, 180, 232, 0.3); border-bottom: 1px solid rgba(88, 180, 232, 0.3); margin-bottom: 10px; }
+.mmK { font-size: 9.5px; font-weight: 700; letter-spacing: 0.15em; color: var(--g3-cyan); text-transform: uppercase; padding-top: 2px; }
+.mmV { font-size: 12.5px; font-weight: 600; letter-spacing: 0.05em; color: #f1faff; line-height: 1.35; }
+.mmDetailObjective { margin: 0 0 10px; font-size: 13px; line-height: 1.5; color: #d9edf8; letter-spacing: 0.02em; }
+.mmDetailNote { margin: 0 0 10px; padding: 7px 10px; border-left: 3px solid #ffd166; background: rgba(255, 209, 102, 0.09); color: #ffe8ad; font-size: 11px; letter-spacing: 0.05em; line-height: 1.4; }
+.mmDetailWarn { margin: 0 0 10px; padding: 7px 10px; border-left: 3px solid #ff5b4e; background: rgba(255, 91, 78, 0.12); color: #ffd2cd; font-size: 11px; letter-spacing: 0.05em; }
+.mmDetailWarn b { color: #ffd166; }
+.mmDetailCloseRow { margin-top: 12px; display: flex; justify-content: flex-end; }
+.mmCloseBtn { padding: 6px 14px; border: 1px solid var(--g3-cyan); background: rgba(88, 180, 232, 0.14); color: var(--g3-ice); font-family: var(--g3-tech); font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; pointer-events: auto; }
+.mmCloseBtn:hover { background: rgba(88, 180, 232, 0.34); color: #ffffff; }
+.missionMenuFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 18px;
+  border-top: 2px solid var(--g3-cyan);
+  background: rgba(3, 10, 18, 0.9);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--g3-ice);
+  text-transform: uppercase;
+}
+.missionMenuFoot b { color: #ffd166; font-weight: 700; }
+.mmPadHint { color: #9dc3d6; }
+@media (max-width: 760px) {
+  .missionMenuBody { grid-template-columns: 1fr; }
+  .missionMenuListWrap { border-right: 0; border-bottom: 1px solid rgba(88, 180, 232, 0.38); max-height: 36vh; }
+  .missionMenuDetail { max-height: 40vh; padding: 12px 14px; }
+  .missionMenuBrandSub, .mmPadHint { display: none; }
+  .missionMenuTop { padding: 8px 12px; }
+}
+
+/* Mission gameplay HUD (top-centre arcade timer + objective + arrow) */
+.missionHud {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  width: min(760px, 88vw);
+  text-align: center;
+  pointer-events: none;
+  font-family: var(--g3-tech);
+  color: #f4fbff;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.9);
+}
+.missionHud.hidden, .missionHud .hidden { display: none !important; }
+.missionTimer {
+  font-family: var(--g3-display);
+  font-weight: 400;
+  font-size: clamp(38px, 5.2vw, 62px);
+  line-height: 0.92;
+  letter-spacing: 0.05em;
+  color: #ffd166;
+  -webkit-text-stroke: 2px #000;
+  paint-order: stroke fill;
+  text-shadow: 4px 4px 0 #000, 0 0 22px rgba(255, 209, 102, 0.38);
+  font-variant-numeric: tabular-nums;
+}
+.missionTimer.low { color: #ff4136; animation: missionTimerFlash 0.5s steps(2, start) infinite; }
+@keyframes missionTimerFlash { 0% { opacity: 1; } 100% { opacity: 0.45; } }
+.missionHudTitle {
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #a8dcff;
+}
+.missionHudObjective {
+  margin: 2px auto 3px;
+  max-width: 680px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  color: #f2fbff;
+}
+.missionMeter { display: flex; flex-direction: column; align-items: center; gap: 3px; margin: 4px auto 2px; width: min(380px, 78vw); }
+.missionMeter span { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; color: #ffe4a1; }
+.missionMeterBar { display: block; width: 100%; height: 12px; padding: 2px; border: 2px solid #ffd166; background: rgba(2, 10, 16, 0.86); box-shadow: 0 0 0 1px #000, 0 0 12px rgba(255, 209, 102, 0.25); }
+.missionMeterBar b { display: block; height: 100%; width: 100%; background: #52c462; transition: width 0.16s linear, background-color 0.16s linear; }
+.missionArrowWrap { display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin-top: 3px; padding: 2px 10px 2px 7px; border: 1px solid rgba(255, 209, 102, 0.55); background: rgba(2, 10, 16, 0.72); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7); }
+.missionArrow { display: inline-block; font-size: 20px; line-height: 1; color: #ffd166; transform-origin: 50% 50%; transition: transform 0.08s linear; text-shadow: 0 0 8px rgba(255, 209, 102, 0.55), 1px 1px 0 #000; }
+.missionArrowText { font-size: 11px; font-weight: 700; letter-spacing: 0.11em; color: #ffe5a3; text-transform: uppercase; white-space: nowrap; }
+.missionSub { margin-top: 3px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.11em; color: #ffe08a; text-transform: uppercase; }
+/* Keep transient toasts/radio banners clear of the top-centre mission HUD. */
+body.missionActive #toast { top: 178px; }
+body.missionActive .stationBanner { top: 178px; }
+body.missionActive #bigMessage { top: 44%; }
+
+/* Pass / fail banners */
+.bigMessage.missionFailed .gta3BannerTitle { color: #ff4136; -webkit-text-stroke: 4px #000; text-shadow: 5px 5px 0 #000, 0 0 34px rgba(255, 52, 40, 0.6); font-size: clamp(42px, 8vw, 112px); }
+.bigMessage.missionFailed .gta3BannerSub { color: #ffd7d2; font-size: clamp(16px, 2.4vw, 30px); -webkit-text-stroke: 1.5px #000; max-width: 86vw; white-space: normal; line-height: 1.12; text-shadow: 2px 2px 0 #000; }
+.bigMessage.gta3banner .gta3BannerTitle { font-size: clamp(42px, 8.2vw, 114px); }
+.bigMessage.gta3banner .gta3BannerSub { font-size: clamp(20px, 3.2vw, 44px); }
+
+/* Mission FPV strike overlay */
+body.missionFpvActive #missionHud { display: none !important; }
+body.missionFpvActive #hud > * { display: none !important; }
+.missionFpvOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  pointer-events: none;
+  overflow: hidden;
+  font-family: var(--g3-tech);
+  color: #d8ffe9;
+  text-shadow: 0 0 8px rgba(80, 255, 170, 0.45), 1px 1px 0 rgba(0, 0, 0, 0.9);
+}
+.missionFpvOverlay.hidden { display: none !important; }
+.mfStatic { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; opacity: 0; image-rendering: pixelated; image-rendering: crisp-edges; mix-blend-mode: screen; }
+.mfScan {
+  position: absolute; inset: 0; z-index: 2;
+  background:
+    repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.13) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 46%, rgba(0, 8, 8, 0.58) 100%);
+}
+.mfOsd { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; }
+.mfTop {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 4;
+  display: flex; align-items: center; justify-content: center; gap: 14px; white-space: nowrap;
+}
+.mfArm { font-size: 12px; font-weight: 700; letter-spacing: 0.16em; color: #5dff98; border: 1px solid #5dff98; padding: 3px 8px 2px; background: rgba(0, 22, 12, 0.6); box-shadow: 0 0 12px rgba(93, 255, 152, 0.25); }
+.mfArm.mfArmLost { color: #ff5b4b; border-color: #ff5b4b; animation: mfFlash 0.45s steps(2, start) infinite; }
+.mfTitle { font-size: 12.5px; font-weight: 700; letter-spacing: 0.16em; color: #a8dcff; text-transform: uppercase; }
+.mfTimer { font-family: var(--g3-display); font-size: 35px; line-height: 1; letter-spacing: 0.05em; color: #ffd166; -webkit-text-stroke: 1.5px #000; paint-order: stroke fill; text-shadow: 2px 2px 0 #000; font-variant-numeric: tabular-nums; }
+.mfHidden { display: none !important; }
+.mfLeft {
+  position: absolute; top: 86px; left: 24px; z-index: 4;
+  display: flex; flex-direction: column; gap: 7px;
+  min-width: 174px; padding: 8px 11px 8px 10px;
+  border-left: 3px solid rgba(93, 255, 152, 0.72);
+  background: linear-gradient(90deg, rgba(2, 14, 14, 0.66), rgba(2, 14, 14, 0.18));
+}
+.mfStat { display: flex; align-items: center; gap: 7px; font-size: 11px; letter-spacing: 0.09em; }
+.mfStat span { width: 58px; flex: none; color: #8fd2b6; font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; }
+.mfStat b { color: #eafff4; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mfBars { display: inline-flex; align-items: flex-end; gap: 2px; height: 15px; margin-left: 2px; }
+.mfBars em { display: block; width: 4px; background: rgba(150, 200, 180, 0.26); }
+.mfBars em:nth-child(1) { height: 4px; }
+.mfBars em:nth-child(2) { height: 7px; }
+.mfBars em:nth-child(3) { height: 10px; }
+.mfBars em:nth-child(4) { height: 12px; }
+.mfBars em:nth-child(5) { height: 15px; }
+.mfBars em.on { background: #5dff98; box-shadow: 0 0 6px rgba(93, 255, 152, 0.8); }
+.mfBars.low em.on { background: #ff5446; box-shadow: 0 0 6px rgba(255, 84, 70, 0.85); }
+.mfLost {
+  position: absolute; top: 27%; left: 50%; transform: translate(-50%, -50%); z-index: 5;
+  display: none; white-space: nowrap;
+  font-family: var(--g3-display); font-weight: 400;
+  font-size: clamp(26px, 4.5vw, 62px); line-height: 1;
+  letter-spacing: 0.06em; color: #ff3b30;
+  -webkit-text-stroke: 2.5px #000; paint-order: stroke fill;
+  text-shadow: 0 0 26px rgba(255, 50, 40, 0.85), 3px 3px 0 #000;
+}
+.mfLost.show { display: block; animation: mfFlash 0.42s steps(2, start) infinite; }
+@keyframes mfFlash { 0% { opacity: 1; } 100% { opacity: 0.5; } }
+.mfSub {
+  position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%); z-index: 4;
+  padding: 4px 12px 3px; border: 1px solid rgba(255, 209, 102, 0.38);
+  background: rgba(2, 12, 12, 0.56);
+  font-size: 12px; font-weight: 700; letter-spacing: 0.15em; color: #ffe08a;
+  text-transform: uppercase; white-space: nowrap;
+}
+.mfBottom {
+  position: absolute; bottom: 14px; left: 0; right: 0; z-index: 4;
+  display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 18px;
+  font-size: 10px; font-weight: 600; letter-spacing: 0.14em; color: #b8e7d4; opacity: 0.88;
+}
+.mfBottom .mfWarn { color: #ff8a70; }

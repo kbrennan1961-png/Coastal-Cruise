@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=7" />
-  <link rel="stylesheet" href="gta3-ui.css?v=5" />
+  <link rel="stylesheet" href="gta3-ui.css?v=6" />
 </head>
 <body>
   <!-- Shared paint servers for the stacked GTA III-style title emblem (splash + pause menu) -->
@@ -271,7 +271,8 @@
         <span>V</span><span>Change weather</span>
         <span>K / Shift+F8</span><span>Debug storm cycle — clear → breezy → squall → nor'easter → severe</span>
         <span>Shift+F2 / Shift+F3 / Shift+F4</span><span>PS2 480p / PS1 240p / Native HD · RGB565 dither pass · dynamic day/night / sunset haze / clear day atmosphere (Shift avoids macOS media keys)</span>
-        <span>M / G</span><span>Travel-up round minimap / full map; G spawns you on foot at the chosen waypoint</span>
+        <span>M / Start / Y</span><span>Mission Menu — start or abort jobs; G spawns on foot at the waypoint; Back / minimap opens the full map</span>
+        <span>Mission FPV</span><span>W/S throttle · A/D yaw · Arrows pitch/roll · Space or RT detonates; release Space/X over the beach drop zone in the bush pilot run</span>
         <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
         <span>Left stick</span><span>Steer / walk; aircraft yaw + lift or plane throttle</span>
         <span>Right stick</span><span>Look around on land; aircraft roll / pitch</span>
@@ -310,7 +311,7 @@
           <span>X</span><span>Horn / pickups / beat up pedestrian</span>
           <span>1–9, U, 0, J</span><span>Vehicles, bus, FPV quad, jetpack</span>
           <span>N / B</span><span>Radio on/off / next station (Radio Off is the last choice)</span>
-          <span>P / M / G / V</span><span>Settings / map / waypoint spawn / weather</span>
+          <span>P / M / G / V</span><span>Settings / Mission Menu / waypoint spawn / weather</span>
           <span>Tab / F / H</span><span>Mode toggle / full controls help</span>
           <span>Q / Esc</span><span>Return to main menu</span>
           <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
@@ -455,7 +456,7 @@
   <script src="js/CrimeSystem.js?v=6"></script>
   <script src="js/DeliverySystem.js?v=4"></script>
   <script src="js/radiodata.js"></script>
-  <script src="js/gamepad.js"></script>
+  <script src="js/gamepad.js?v=2"></script>
   <script src="js/weather.js?v=7"></script>
   <script src="js/PSXDetailPass.js?v=7"></script>
   <script src="js/ShellBeachBillboardTextures.js?v=1"></script>
@@ -465,7 +466,10 @@
   <script src="createLighthouseComplex.js?v=2"></script>
   <script src="js/PS2Pipeline.js?v=4"></script>
   <script src="js/GTA3UI.js?v=5"></script>
-  <script src="js/game.js?v=27"></script>
+  <script src="src/ui/MissionMenu.js?v=1"></script>
+  <script src="src/vehicles/FPVDroneController.js?v=1"></script>
+  <script src="src/missions/MissionManager.js?v=1"></script>
+  <script src="js/game.js?v=28"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>
