@@ -11,6 +11,13 @@ Baked for offline use in `js/AircraftAssets.js`. CC BY 4.0 models are credited h
 - **Sukhoi Su-27P1M — 58 blue** — [mgg8](https://sketchfab.com/mgg8), [Sketchfab model](https://sketchfab.com/3d-models/sukhoi-su-27p1m-58-blue-50ced2045d794dd394f7982983ffdb73), licensed [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/).
 - **Westland WAH-64D Apache AH Mk.1** — [mgg8](https://sketchfab.com/mgg8), [Sketchfab model](https://sketchfab.com/3d-models/westland-wah-64d-apache-ah-mk1-d52dfce9eed74c14b602fca5869fea56), licensed [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/).
 
+## Airport buildings
+
+Baked for offline use in `js/AirportAssets.js` with `tools/prep-airport-glbs.py` and `tools/import-aircraft-assets.js`. CC BY 4.0 models are credited here as required by their licences.
+
+- **AirCraft Hanger** — [Victor Rodríguez](https://sketchfab.com/Victor.Rodriguez3D), [Sketchfab model](https://sketchfab.com/3d-models/aircraft-hanger-0bb811830a1b4b9a89c27f83fe7f1128), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used for the two hangars flanking the airport control tower.
+- **Airport Tower** — [hosein hajipour](https://sketchfab.com/hoseinhajipour), [Sketchfab model](https://sketchfab.com/3d-models/airport-tower-c5fa752238a54a2dbe8ac6f768a785e5), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used for the airport control tower; the high-poly interior furniture was stripped and the exterior normalized to game scale locally.
+
 ## Animated characters
 
 - **Major Sergey Nechaev (P-3) Demake** — [Jim Wing](https://sketchfab.com/JimWing), [Sketchfab model](https://sketchfab.com/3d-models/major-sergey-nechaev-p-3-demake-e3c35f9bc4db4841a8199f5642f257d9), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used as the player's on-foot pedestrian character. The supplied static T-pose model was rigged and given Idle/Walk/Run/Attack/Hit/Death clips locally with `tools/author-nechaev-rig.py`; the baked GLB is embedded in `js/NechaevAssets.js` so it loads from `file://` without network access.

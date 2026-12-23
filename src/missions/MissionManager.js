@@ -1,7 +1,7 @@
 /* Coastal Cruise - modular Mission Manager.
  *
  * Nine jobs across five categories:
- *   0. NWO Airbase — Opening Gambit (in-engine intro cutscene via CutsceneManager)
+ *   0. NWO Airbase — First Shipment (intro cutscene, then Me-163 air drop; unlocks job 1)
  *   1. Food & Fuel Deliveries (Harbor Grill Hot Dash, Refinery Tanker Run)
  *   2. Smuggling & Police Evasion (Trailer Park Contraband Run, Drawbridge Getaway)
  *   3. Water & Air Runs (Marina Buoy Channel Run, Airport Bush Pilot Drop)
@@ -553,16 +553,17 @@
   const MISSIONS = [
     {
       id: 'nwo-airbase-intro',
-      title: 'NWO Airbase: Opening Gambit',
+      title: 'NWO Airbase: First Shipment',
       category: 'NWO Airbase',
-      tag: 'INTRO CUTSCENE',
+      tag: 'AIR DROP',
       startLocation: 'NWO Airbase',
-      objective: 'Watch the NWO Airbase intro cutscene, then take command of the drug operation on foot. Press SPACE / ENTER / ESC to skip.',
-      payout: 0,
+      objective: 'Watch the NWO Airbase briefing (SPACE / ENTER / ESC to skip), then board the Me-163 Komet on the far apron and fly the first shipment to Beakon Seafood. Press SPACE / X inside the yellow drop cone to release the crate. Pays $3,500 and unlocks Harbor Grill Hot Dash.',
+      payout: 3500,
       timeLimit: 0,
       type: 'nwo-intro',
-      cinematic: true,
-      startPed: { x: 0.5, z: -292.5, h: 0 }
+      startPed: { x: 23.5, z: -340.5, h: -2.36 },
+      dropZone: { x: -281, z: 184, radius: 28, label: 'BEAKON SEAFOOD DROP ZONE' },
+      menuNote: 'Begins with the NWO Airbase intro briefing (skippable). Complete this first shipment to unlock Harbor Grill Hot Dash.'
     },
     {
       id: 'harbor-grill-hot-dash',
@@ -570,6 +571,7 @@
       category: 'Food & Fuel Deliveries',
       tag: 'FOOD RUN',
       startLocation: 'Harbor Grill',
+      requires: 'nwo-airbase-intro',
       objective: 'Pick up the hot seafood order at Harbor Grill, then deliver it to 3 sequential yellow cones in the mobile-home trailer park within 90 seconds.',
       payout: 250,
       timeLimit: 90,
@@ -741,6 +743,7 @@
     harborCooldown: 0,
     markers: [],
     fx: [],
+    completed: {},
     stats: { passed: 0, failed: 0, aborted: 0 },
     hud: null,
     _origBusted: null,
@@ -1036,6 +1039,11 @@
       const i = clamp(Math.floor(Number(index) || 0), 0, list.length - 1);
       const cfg = list[i];
       if (!cfg) return false;
+      const lock = this.lockRequirement(cfg);
+      if (lock) {
+        if (G.showMessage) G.showMessage('LOCKED — complete ' + lock.titles.join(', ') + ' first', 3.0);
+        return false;
+      }
       if (CC.MissionMenu && CC.MissionMenu.isOpen()) CC.MissionMenu.close(true);
       if (G.mapOpen) G.toggleFullMap(false);
       if (this.active) this.finish(this.active, 'aborted', { silent: true });
@@ -1050,7 +1058,7 @@
         hint: '', sub: '', objectiveText: cfg.objective, meter: null,
         vehicle: null, appliedWanted: false,
         completionPending: false, pendingFail: null,
-        fpv: null, tanker: null, drawbridge: null, airport: null, buoy: null
+        fpv: null, tanker: null, drawbridge: null, airport: null, buoy: null, nwo: null
       };
       this.active = rt;
       this.activeMission = cfg;
@@ -1179,20 +1187,32 @@
       // 8. Outcome banner + reward/cleanup rules.
       if (outcome === 'passed') {
         this.stats.passed++;
+        if (rt.cfg && rt.cfg.id) this.completed[rt.cfg.id] = true;
         if (N && N.clearWanted) N.clearWanted();
         if (G && G.clearWaypoint) G.clearWaypoint(true);
         try {
           if (CC.GTA3UI && CC.GTA3UI.playChime) CC.GTA3UI.playChime();
         } catch (e) {}
-        if (rt.cfg && rt.cfg.cinematic) {
+        const payout = Math.max(0, Math.round(Number(info.payout) || 0));
+        if (CC.CrimeSystem && CC.CrimeSystem.addMoney && payout > 0) CC.CrimeSystem.addMoney(payout);
+        if (rt.cfg && rt.cfg.cinematic && payout <= 0) {
           const sub = info.detail || 'NEW WORLD ORDER OPERATION — FREE ROAM';
           if (CC.showGTA3Banner) CC.showGTA3Banner('NWO AIRBASE ONLINE', sub, { kind: 'passed', duration: 4.2 });
           else if (G && G.bigMessage) G.bigMessage('NWO AIRBASE ONLINE', 'safe', 4.2);
         } else {
-          if (CC.CrimeSystem && CC.CrimeSystem.addMoney) CC.CrimeSystem.addMoney(info.payout);
-          const sub = '+$' + info.payout + (info.detail ? ' — ' + info.detail : '');
-          if (CC.showGTA3Banner) CC.showGTA3Banner('MISSION PASSED!', sub, { kind: 'passed', duration: 4.4 });
-          else if (G && G.bigMessage) G.bigMessage('MISSION PASSED! +$' + info.payout, 'safe', 4.2);
+          const title = (rt.cfg && rt.cfg.passTitle) || 'MISSION PASSED!';
+          const sub = '+$' + payout + (info.detail ? ' — ' + info.detail : '');
+          if (CC.showGTA3Banner) CC.showGTA3Banner(title, sub, { kind: 'passed', duration: 4.4 });
+          else if (G && G.bigMessage) G.bigMessage(title + ' +$' + payout, 'safe', 4.2);
+        }
+        // Announce any jobs that just became playable.
+        const unlocked = this.missions.filter((m) => {
+          if (!m || !m.requires) return false;
+          const reqs = Array.isArray(m.requires) ? m.requires : [m.requires];
+          return reqs.indexOf(rt.cfg.id) >= 0;
+        });
+        if (unlocked.length && G && G.showMessage) {
+          G.showMessage('NEW JOB UNLOCKED: ' + unlocked.map((m) => m.title.toUpperCase()).join(', '), 4.0);
         }
       } else if (outcome === 'failed') {
         this.stats.failed++;
@@ -1375,6 +1395,26 @@
     },
 
     hasActive() { return !!(this.active && this.active.phase === 'active'); },
+
+    missionTitle(id) {
+      const m = this.missions.find(function (x) { return x && x.id === id; });
+      return m ? m.title : id;
+    },
+
+    // A job with `requires` stays locked until every listed mission id has
+    // been completed (passed). Returns null when the job is playable.
+    lockRequirement(cfg) {
+      if (!cfg || !cfg.requires) return null;
+      const reqs = Array.isArray(cfg.requires) ? cfg.requires : [cfg.requires];
+      const missing = reqs.filter((id) => !this.completed[id]);
+      if (!missing.length) return null;
+      return {
+        ids: missing,
+        titles: missing.map((id) => this.missionTitle(id))
+      };
+    },
+
+    isLocked(cfg) { return !!this.lockRequirement(cfg); },
 
     isFpvControlActive() {
       return !!(this.active && this.active.phase === 'active' && this.active.cfg.fpv);
@@ -1588,35 +1628,248 @@
   /* ------------------------------------------------------------------ */
   const Handlers = {};
 
-  // 0. NWO Airbase intro cutscene ------------------------------------
+  // 0. NWO Airbase: First Shipment -----------------------------------
+  // Plays the intro briefing, then hands the player the first shipment:
+  // board the Me-163 Komet on the far apron, fly to Beakon Seafood and press
+  // SPACE / X inside the yellow cone to drop the crate. Pays $3,500 and
+  // unlocks Harbor Grill Hot Dash.
   Handlers['nwo-intro'] = {
     setup(rt, cfg) {
       const G = CC.Game;
-      const pose = cfg.startPed || { x: 0.5, z: -292.5, h: 0 };
+      const pose = cfg.startPed || { x: 23.5, z: -340.5, h: -2.36 };
       G.selectVehicle('pedestrian', { x: pose.x, z: pose.z, h: pose.h, s: 0 });
       rt.hint = '';
       rt.sub = '';
       rt.nav = null;
       rt.blips = [];
-      rt.objectiveText = cfg.objective;
+      rt.objectiveText = 'Watch the NWO Airbase briefing — SPACE / ENTER / ESC to skip.';
+      rt.nwo = {
+        phase: 'briefing', crate: null, dropMarker: null, dropRing: null,
+        prevSpace: false, prevPadX: false, landDwell: 0,
+        spawn: { x: 20, z: -344 }
+      };
+      const me163 = (CC.aircraftSpawns || []).find(function (s) {
+        return s && s.key === 'plane' && s.assetModel === 'me163_komet';
+      });
+      if (me163) { rt.nwo.spawn.x = me163.x; rt.nwo.spawn.z = me163.z; }
+      const begin = () => {
+        if (M.active !== rt || rt.phase !== 'active' || rt.nwo.phase !== 'briefing') return;
+        rt.nwo.phase = 'board';
+        rt.objectiveText = 'Board the Me-163 Komet on the far apron and fly the first shipment to Beakon Seafood.';
+        rt.hint = 'E / R3 • BOARD THE ME-163 KOMET';
+        rt.nav = { x: rt.nwo.spawn.x, z: rt.nwo.spawn.z, label: 'ME-163 KOMET' };
+        rt.blips = [{ x: rt.nwo.spawn.x, z: rt.nwo.spawn.z, color: '#58b4e8', size: 8 }];
+        this.addDropMarker(rt, cfg);
+      };
+      let played = false;
       if (CC.CutsceneManager && CC.CutsceneManager.play) {
-        CC.CutsceneManager.play('nwo-airbase-intro', {
-          onComplete: function () {
-            if (M.active === rt && rt.phase === 'active') {
-              M.complete(0, 'NEW WORLD ORDER OPERATION — FREE ROAM');
-            }
-          }
-        });
-      } else {
-        M.complete(0, 'NEW WORLD ORDER OPERATION — FREE ROAM');
+        played = CC.CutsceneManager.play('nwo-airbase-intro', { onComplete: begin });
+      }
+      if (!played) begin();
+    },
+
+    addDropMarker(rt, cfg) {
+      const dz = cfg.dropZone;
+      if (!dz || !M.scene) return;
+      const ground = groundOrWaterY(dz.x, dz.z);
+      rt.nwo.dropMarker = M.createMarker({
+        x: dz.x, z: dz.z, y: ground,
+        coneRadius: 3.6, coneHeight: 7.2, ringInner: 5.6, ringOuter: 7.4,
+        beamHeight: 72, opacity: 0.62, name: 'BeakonSeafoodDropCone'
+      }, rt);
+      // Ground ring shows the full release radius around the drop cone. Lift
+      // it above the highest terrain sample so it never sinks into a slope.
+      let ringY = ground;
+      for (let i = 0; i < 20; i++) {
+        const a = i / 20 * Math.PI * 2;
+        ringY = Math.max(ringY, groundOrWaterY(dz.x + Math.cos(a) * dz.radius,
+          dz.z + Math.sin(a) * dz.radius));
+      }
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(Math.max(1, dz.radius - 2.4), dz.radius, 64),
+        new THREE.MeshBasicMaterial({
+          color: 0xffd500, transparent: true, opacity: 0.34,
+          side: THREE.DoubleSide, depthWrite: false
+        })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(dz.x, ringY + 0.3, dz.z);
+      ring.renderOrder = 2;
+      M.scene.add(ring);
+      rt.objects.push(ring);
+      rt.nwo.dropRing = ring;
+    },
+
+    clearDropMarker(rt) {
+      const nwo = rt.nwo;
+      if (!nwo) return;
+      if (nwo.dropMarker) { M.removeRtMarker(rt, nwo.dropMarker); nwo.dropMarker = null; }
+      if (nwo.dropRing) {
+        disposeNode(nwo.dropRing);
+        const i = rt.objects.indexOf(nwo.dropRing);
+        if (i >= 0) rt.objects.splice(i, 1);
+        nwo.dropRing = null;
       }
     },
-    update(rt, dt, v) { void rt; void dt; void v; },
+
+    releaseShipment(rt, plane, dz) {
+      const nwo = rt.nwo;
+      this.clearDropMarker(rt);
+      // Aim for the open parking stall nearest the release point so the crate
+      // lands in the Beakon Seafood lot instead of on a roof or parked car.
+      const spots = CC.Details && CC.Details.beaconLotParkSpots;
+      let tx = clamp(plane.pos.x, dz.x - dz.radius * 0.42, dz.x + dz.radius * 0.42);
+      let tz = clamp(plane.pos.z, dz.z - dz.radius * 0.42, dz.z + dz.radius * 0.42);
+      if (spots && spots.length) {
+        let best = spots[0], bestD = Infinity;
+        for (let i = 0; i < spots.length; i++) {
+          const s = spots[i];
+          const d = distPts(plane.pos.x, plane.pos.z, s.x, s.z);
+          if (d < bestD) { bestD = d; best = s; }
+        }
+        tx = best.x;
+        tz = best.z;
+      }
+      const group = new THREE.Group();
+      const crate = createCrateMesh();
+      crate.scale.setScalar(1.35);
+      group.add(crate);
+      const chute = createParachuteMesh();
+      group.add(chute);
+      group.position.set(plane.pos.x, Math.max(plane.pos.y - 1.6,
+        groundOrWaterY(plane.pos.x, plane.pos.z) + 2.2), plane.pos.z);
+      M.scene.add(group);
+      rt.objects.push(group);
+      nwo.crate = {
+        group: group, chute: chute,
+        x: group.position.x, y: group.position.y, z: group.position.z,
+        tx: tx, tz: tz, vy: 2.8, landed: false
+      };
+      nwo.phase = 'delivering';
+      nwo.landDwell = 0;
+      rt.objectiveText = 'First shipment released — stand by for touchdown at Beakon Seafood.';
+      rt.sub = 'SHIPMENT INBOUND TO BEAKON SEAFOOD';
+      rt.hint = 'PARACHUTE DEPLOYED';
+      if (CC.Game && CC.Game.showMessage) {
+        CC.Game.showMessage('First shipment released — watch it land at Beakon Seafood!', 2.8);
+      }
+    },
+
+    updateShipment(rt, dt) {
+      const nwo = rt.nwo;
+      const cr = nwo && nwo.crate;
+      if (!cr) return;
+      const G = CC.Game;
+      if (!cr.landed) {
+        const dx = cr.tx - cr.x, dz = cr.tz - cr.z;
+        const dist = Math.hypot(dx, dz) || 1;
+        const drift = Math.min(dist, 9 * dt);
+        cr.x += dx / dist * drift;
+        cr.z += dz / dist * drift;
+        cr.y -= cr.vy * dt;
+        cr.vy = Math.min(16, cr.vy + 1.8 * dt);
+        const ground = groundOrWaterY(cr.x, cr.z) + 0.08;
+        if (cr.y <= ground) {
+          cr.y = ground;
+          cr.landed = true;
+          cr.chute.visible = false;
+          if (CC.World && CC.World.particles) {
+            CC.World.particles.spawn(cr.x, ground, cr.z, 18, 0xe8d4a2, 1.1);
+          }
+          if (G && G.showMessage) G.showMessage('First shipment delivered to Beakon Seafood!', 2.6);
+        }
+        cr.group.position.set(cr.x, cr.y, cr.z);
+        cr.group.rotation.y += dt * 0.4;
+        cr.group.rotation.z = Math.sin(((G && G.time) || 0) * 2.2) * 0.06;
+        return;
+      }
+      nwo.landDwell += dt;
+      if (nwo.landDwell >= 0.45) {
+        M.complete(rt.cfg.payout, 'BEAKON SEAFOOD SHIPMENT DELIVERED');
+      }
+    },
+
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const nwo = rt.nwo;
+      const G = CC.Game;
+      if (!nwo || nwo.phase === 'briefing') return;
+      const dz = cfg.dropZone;
+      if (!dz) return;
+
+      if (nwo.phase === 'delivering') {
+        const cr = nwo.crate;
+        rt.nav = { x: cr ? cr.tx : dz.x, z: cr ? cr.tz : dz.z, label: 'BEAKON SEAFOOD' };
+        rt.blips = [{ x: dz.x, z: dz.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'First shipment released — stand by for touchdown at Beakon Seafood.';
+        rt.sub = 'SHIPMENT INBOUND TO BEAKON SEAFOOD';
+        rt.hint = cr && !cr.landed
+          ? 'PARACHUTE DEPLOYED · ' + Math.round(Math.max(0, cr.y - groundOrWaterY(cr.x, cr.z))) + 'm TO TOUCHDOWN'
+          : 'SHIPMENT LANDING';
+        this.updateShipment(rt, dt);
+        return;
+      }
+
+      const plane = G.vehicles.plane;
+      const inPlane = G.activeKey === 'plane' && !!plane;
+      if (!inPlane) {
+        nwo.phase = 'board';
+        nwo.prevSpace = !!(G.keys && (G.keys[' '] || G.keys['space']));
+        nwo.prevPadX = false;
+        M.consumeSpaceEdge();
+        const sp = nwo.spawn;
+        const d = distPts(v && v.pos ? v.pos.x : sp.x, v && v.pos ? v.pos.z : sp.z, sp.x, sp.z);
+        rt.objectiveText = 'Board the Me-163 Komet on the far apron and fly the first shipment to Beakon Seafood.';
+        rt.nav = { x: sp.x, z: sp.z, label: 'ME-163 KOMET' };
+        rt.blips = [{ x: sp.x, z: sp.z, color: '#58b4e8', size: 8 }];
+        rt.sub = '';
+        rt.hint = d < 14 ? 'E / R3 • BOARD THE ME-163 KOMET'
+          : 'GET TO THE ME-163 KOMET ON THE FAR APRON · ' + Math.round(d) + 'm';
+        return;
+      }
+      if (nwo.phase === 'board') {
+        nwo.phase = 'enroute';
+        nwo.prevSpace = !!(G.keys && (G.keys[' '] || G.keys['space']));
+        nwo.prevPadX = false;
+        if (G.showMessage) {
+          G.showMessage('First shipment loaded — fly the Me-163 to Beakon Seafood and drop it in the yellow cone!', 3.4);
+        }
+      }
+
+      const dd = dist2D(plane.pos, dz);
+      const pad = rawPads()[0] || null;
+      const spaceNow = !!(G.keys && (G.keys[' '] || G.keys['space']));
+      const padX = padBtn(pad, 2);
+      const spaceEdge = M.consumeSpaceEdge();
+      const pressed = (spaceNow && !nwo.prevSpace) || spaceEdge || (padX && !nwo.prevPadX);
+      nwo.prevSpace = spaceNow;
+      nwo.prevPadX = padX;
+
+      rt.nav = { x: dz.x, z: dz.z, label: 'BEAKON SEAFOOD DROP ZONE' };
+      rt.blips = [{ x: dz.x, z: dz.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Fly the Me-163 to Beakon Seafood and press SPACE / X inside the yellow drop cone to release the first shipment.';
+      if (dd <= dz.radius) {
+        rt.sub = 'OVER BEAKON SEAFOOD — PRESS SPACE / X TO RELEASE THE SHIPMENT';
+        rt.hint = 'PRESS SPACE / X TO DROP THE FIRST SHIPMENT';
+        if (pressed) {
+          this.releaseShipment(rt, plane, dz);
+        }
+      } else {
+        rt.sub = 'BEAKON SEAFOOD DROP ZONE · ' + Math.round(dd) + 'm';
+        rt.hint = 'FLY TO THE YELLOW BEACON AT BEAKON SEAFOOD · ' + Math.round(dd) + 'm';
+        if (pressed && G.showMessage) G.showMessage('Not over the Beakon Seafood drop zone yet', 1.5);
+      }
+    },
+
     cleanup(rt) {
       if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
         CC.CutsceneManager.stop();
       }
-      void rt;
+      if (rt && rt.nwo) {
+        rt.nwo.crate = null;
+        rt.nwo.dropMarker = null;
+        rt.nwo.dropRing = null;
+      }
     }
   };
 

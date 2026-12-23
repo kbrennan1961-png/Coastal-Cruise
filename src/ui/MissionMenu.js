@@ -115,9 +115,12 @@
     items() {
       const mgr = this.manager || CC.MissionManager;
       const list = (mgr && mgr.missions) || [];
-      const out = list.map((m, i) => ({ index: i, mission: m, abort: false }));
+      const out = list.map((m, i) => {
+        const lock = mgr && mgr.lockRequirement ? mgr.lockRequirement(m) : null;
+        return { index: i, mission: m, abort: false, locked: !!lock, lock: lock };
+      });
       if (mgr && mgr.active && mgr.active.cfg) {
-        out.push({ index: list.length, abort: true, mission: mgr.active.cfg });
+        out.push({ index: list.length, abort: true, mission: mgr.active.cfg, locked: false, lock: null });
       }
       return out;
     }
@@ -202,6 +205,13 @@
       if (item.abort) {
         this.close(true);
         this.manager.abort('ABORTED');
+        return;
+      }
+      if (item.locked) {
+        const names = item.lock && item.lock.titles && item.lock.titles.length
+          ? item.lock.titles.join(', ') : 'the previous mission';
+        if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('LOCKED — complete ' + names + ' first', 2.6);
+        if (CC.Audio && CC.Audio.uiClick) { try { CC.Audio.uiClick(); } catch (e) {} }
         return;
       }
       // Close first so the manager starts from a clean unpaused state.
@@ -300,11 +310,15 @@
             '<span class="mmItemPay mmNoPay">NO PAYOUT</span></button>';
         } else {
           const active = mgr && mgr.active && mgr.active.cfg === m;
-          html += '<button class="mmRow' + (sel ? ' selected' : '') + (active ? ' activeJob' : '') + '" data-index="' + i + '" type="button">' +
+          const locked = !!item.locked;
+          const payText = locked ? 'LOCKED' : (m.cinematic ? 'INTRO' : '+$' + escHtml(m.payout));
+          html += '<button class="mmRow' + (sel ? ' selected' : '') + (active ? ' activeJob' : '') +
+            (locked ? ' mmLocked' : '') + '" data-index="' + i + '" type="button">' +
             '<span class="mmIndex">' + String(i + 1).padStart(2, '0') + '</span>' +
             '<span class="mmItemMain"><b class="mmItemTitle">' + escHtml(m.title) + (active ? ' <em>ACTIVE</em>' : '') + '</b>' +
-            '<span class="mmItemTag">' + escHtml(m.category) + ' &nbsp;·&nbsp; ' + escHtml(m.tag || m.location || '') + '</span></span>' +
-            '<span class="mmItemPay">' + (m.cinematic ? 'INTRO' : '+$' + escHtml(m.payout)) + '</span></button>';
+            '<span class="mmItemTag">' + escHtml(m.category) + ' &nbsp;·&nbsp; ' +
+              escHtml(m.tag || m.location || '') + (locked ? ' &nbsp;·&nbsp; LOCKED' : '') + '</span></span>' +
+            '<span class="mmItemPay' + (locked ? ' mmNoPay' : '') + '">' + payText + '</span></button>';
         }
       });
       this.dom.list.innerHTML = html;
@@ -329,6 +343,7 @@
           '<div class="mmDetailWarn">Press <b>ENTER / SPACE / A</b> to abort the active job.</div>' +
           '<div class="mmDetailCloseRow"><button id="missionMenuCloseBtn" class="mmCloseBtn" type="button">CLOSE MENU</button></div>';
       } else {
+        const locked = !!item.locked;
         const timed = m.timeLimit ? fmtTime(m.timeLimit) + ' TIME LIMIT' : 'NO TIME LIMIT';
         const payRow = m.cinematic
           ? '<div class="mmDetailPayout">BRIEFING <b>INTRO CUTSCENE</b></div>'
@@ -336,8 +351,17 @@
         const typeLine = m.cinematic
           ? escHtml(m.tag || m.category) + ' &nbsp;·&nbsp; SKIPPABLE'
           : escHtml(m.tag || m.category) + ' &nbsp;·&nbsp; ' + escHtml(timed);
+        const reqTitles = locked && item.lock && item.lock.titles ? item.lock.titles : [];
+        const lockWarn = locked
+          ? '<div class="mmDetailWarn">LOCKED — complete <b>' + escHtml(reqTitles.join(', ')) +
+            '</b> first to unlock this job.</div>'
+          : '';
+        const note = m.menuNote
+          ? '<div class="mmDetailNote">' + escHtml(m.menuNote) + '</div>'
+          : (m.cinematic ? '<div class="mmDetailNote">In-engine cinematic — staged at the NWO Airbase with full camera, dialogue and aircraft flyby.</div>' : '');
         this.dom.detail.innerHTML =
-          '<div class="mmDetailTag">' + escHtml(m.category) + '</div>' +
+          '<div class="mmDetailTag' + (locked ? ' mmDanger' : '') + '">' +
+            (locked ? 'LOCKED · ' : '') + escHtml(m.category) + '</div>' +
           '<h2 class="mmDetailTitle">' + escHtml(m.title) + '</h2>' +
           payRow +
           '<div class="mmDetailGrid">' +
@@ -345,8 +369,9 @@
             '<span class="mmK">JOB TYPE</span><span class="mmV">' + typeLine + '</span>' +
           '</div>' +
           '<p class="mmDetailObjective">' + escHtml(m.objective) + '</p>' +
+          lockWarn +
+          note +
           (m.fpv ? '<div class="mmDetailNote">FPV mission — launches directly from your current position. No teleport.</div>' : '') +
-          (m.cinematic ? '<div class="mmDetailNote">In-engine cinematic — staged at the NWO Airbase with full camera, dialogue and aircraft flyby.</div>' : '') +
           '<div class="mmDetailCloseRow"><button id="missionMenuCloseBtn" class="mmCloseBtn" type="button">CLOSE MENU</button></div>';
       }
     }

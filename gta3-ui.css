@@ -1201,6 +1201,12 @@
 .mmAbort .mmItemTitle { color: #ff8f84; }
 .mmAbort.selected .mmItemTitle { color: #ffb3ab; }
 .mmNoPay { color: #ff8f84; font-size: 10px; letter-spacing: 0.1em; }
+.mmRow.mmLocked .mmItemTitle,
+.mmRow.mmLocked .mmItemTag,
+.mmRow.mmLocked .mmIndex { color: #7d8d99; }
+.mmRow.mmLocked.selected { background: linear-gradient(90deg, rgba(255, 143, 132, 0.18), rgba(88, 180, 232, 0.12)); border-left-color: #ff8f84; }
+.mmRow.mmLocked.selected .mmItemTitle { color: #ffd2cd; }
+.mmRow.mmLocked .mmItemPay.mmNoPay { color: #ff8f84; }
 .missionMenuDetail {
   padding: 18px 22px 16px;
   overflow-y: auto;

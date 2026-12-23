@@ -5060,6 +5060,23 @@
     });
   }
 
+  // Place one of the baked airport buildings (hangar / control tower) at a
+  // local site coordinate. Returns null if the offline model pack is missing
+  // so buildAirport can fall back to the old procedural boxes.
+  function airportBuildingModel(site, modelKey, x, z, yaw, scale) {
+    const loader = CC.AssetLoader;
+    if (!loader || !loader.buildModel || !loader.models || !loader.models[modelKey]) return null;
+    const model = loader.buildModel(modelKey, { scale: scale || 1 });
+    if (!model) return null;
+    const holder = new THREE.Group();
+    holder.name = modelKey === 'airport_tower' ? 'Airport control tower' : 'Airport hangar';
+    holder.position.set(x, airportGroundOffset(site, x, z) + 0.02, z);
+    holder.rotation.y = yaw || 0;
+    holder.add(model);
+    site.g.add(holder);
+    return holder;
+  }
+
   function airportPlane(site, x, z, yaw, modelKey) {
     const loader = CC.AssetLoader;
     const baked = modelKey && loader && loader.available && loader.models &&
@@ -5407,37 +5424,50 @@
     });
     buildRunwayLights(g);
     buildAirportRadar(g);
-    // Terminal, hangar and control tower sit beside, never on, the runway.
-    g.add(box(27, 6, 12, getMat('terminal', 0xd9dedb), -58, 3, 19));
-    g.add(box(28, 0.6, 13, getMat('terminalRoof', 0x4d6f88), -58, 6.3, 19));
-    addShopSign(g, 'COASTAL AIR', 20, 3, 0x22577a, 0xffffff, -58, 7.4, 25.2, 0);
-    g.add(box(31, 8, 15, getMat('hangar', 0xb9bec0), 48, 4, 18));
-    g.add(box(32, 0.5, 16, getMat('hangarRoof', 0x6f777b), 48, 8.3, 18));
-    // A full-height control tower with a glass cab and a rooftop beacon.
-    const towerWall = getMat('towerShaft', 0xc6c9c6);
-    const towerGlass = getMat('towerCab', 0x3f6d8b, { emissive: 0x18384b });
-    const towerTrim = getMat('towerTrim', 0xe3e5df);
-    g.add(box(8, 18, 8, towerWall, -4, 9, 20));
-    g.add(box(9, 0.5, 9, towerTrim, -4, 18.2, 20));
-    g.add(box(12, 3.8, 12, towerGlass, -4, 20.2, 20));
-    g.add(box(13, 0.6, 13, towerTrim, -4, 22.4, 20));
-    [14.1, 25.9].forEach(function (tz) {
-      g.add(box(10.5, 2.4, 0.16, towerGlass, -4, 20.2, tz));
-    });
-    [-9.9, 1.9].forEach(function (tx) {
-      g.add(box(0.16, 2.4, 10.5, towerGlass, tx, 20.2, 20));
-    });
-    const rail = getMat('towerRail', 0xb9c0c0);
-    [-5.5, 5.5].forEach(function (dz) {
-      beamBetween(g, -9.5, 22.9, 20 + dz, 1.5, 22.9, 20 + dz, 0.07, rail);
-    });
-    [-9.5, 1.5].forEach(function (dx) {
-      beamBetween(g, dx, 22.9, 14.5, dx, 22.9, 25.5, 0.07, rail);
-    });
-    g.add(cylinder(0.12, 0.12, 6, 6, getMat('towerMast', 0x9aa0a2), -4, 25.7, 20));
+    // Two supplied AirCraft Hanger models flank the control tower; the tower
+    // itself is the supplied Airport Tower asset. Both are baked offline into
+    // js/AirportAssets.js (open hangar bays and tower entrance face the runway).
+    const hangarWest = airportBuildingModel(site, 'aircraft_hangar', -58, 19, 0, 1.2);
+    const hangarEast = airportBuildingModel(site, 'aircraft_hangar', 48, 18, 0, 1.2);
+    if (!hangarWest) {
+      g.add(box(27, 6, 12, getMat('terminal', 0xd9dedb), -58, 3, 19));
+      g.add(box(28, 0.6, 13, getMat('terminalRoof', 0x4d6f88), -58, 6.3, 19));
+      addShopSign(g, 'COASTAL AIR', 20, 3, 0x22577a, 0xffffff, -58, 7.4, 25.2, 0);
+    }
+    if (!hangarEast) {
+      g.add(box(31, 8, 15, getMat('hangar', 0xb9bec0), 48, 4, 18));
+      g.add(box(32, 0.5, 16, getMat('hangarRoof', 0x6f777b), 48, 8.3, 18));
+    }
+    const towerModel = airportBuildingModel(site, 'airport_tower', -4, 20, 0, 1.0);
+    if (!towerModel) {
+      // Fallback full-height control tower if the baked pack fails to load.
+      const towerWall = getMat('towerShaft', 0xc6c9c6);
+      const towerGlass = getMat('towerCab', 0x3f6d8b, { emissive: 0x18384b });
+      const towerTrim = getMat('towerTrim', 0xe3e5df);
+      g.add(box(8, 18, 8, towerWall, -4, 9, 20));
+      g.add(box(9, 0.5, 9, towerTrim, -4, 18.2, 20));
+      g.add(box(12, 3.8, 12, towerGlass, -4, 20.2, 20));
+      g.add(box(13, 0.6, 13, towerTrim, -4, 22.4, 20));
+      [14.1, 25.9].forEach(function (tz) {
+        g.add(box(10.5, 2.4, 0.16, towerGlass, -4, 20.2, tz));
+      });
+      [-9.9, 1.9].forEach(function (tx) {
+        g.add(box(0.16, 2.4, 10.5, towerGlass, tx, 20.2, 20));
+      });
+      const rail = getMat('towerRail', 0xb9c0c0);
+      [-5.5, 5.5].forEach(function (dz) {
+        beamBetween(g, -9.5, 22.9, 20 + dz, 1.5, 22.9, 20 + dz, 0.07, rail);
+      });
+      [-9.5, 1.5].forEach(function (dx) {
+        beamBetween(g, dx, 22.9, 14.5, dx, 22.9, 25.5, 0.07, rail);
+      });
+      g.add(cylinder(0.12, 0.12, 6, 6, getMat('towerMast', 0x9aa0a2), -4, 25.7, 20));
+    }
+    Details.airportHangars = (hangarWest ? 1 : 0) + (hangarEast ? 1 : 0);
+    Details.airportTowerModel = !!towerModel;
     const towerLight = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6),
       new THREE.MeshStandardMaterial({ color: 0xc6281c, emissive: 0xff2a14, emissiveIntensity: 0.5 }));
-    towerLight.position.set(-4, 28.9, 20);
+    towerLight.position.set(-4, towerModel ? 29.25 : 28.9, 20);
     g.add(towerLight);
     Details.controlTowerBeacon = towerLight;
     Details.controlTower = true;
@@ -5462,8 +5492,9 @@
     // compound that occupies the north-west apron.
     buildNWOAirbaseSign(g);
     serviceObstacle(site, -58, 19, 16);
-    serviceObstacle(site, 48, 18, 18);
+    serviceObstacle(site, 48, 18, 16);
     serviceObstacle(site, -4, 20, 6);
+    serviceObstacle(site, -8, 15.2, 4.2);
     serviceObstacle(site, 82, -27, 6);
     Details.airport = true;
     serviceDone(site);
