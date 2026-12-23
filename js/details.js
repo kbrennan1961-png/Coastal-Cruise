@@ -5486,12 +5486,21 @@
     g.add(towerLight);
     Details.controlTowerBeacon = towerLight;
     Details.controlTower = true;
-    // South apron: player-flyable jets.
+    // South apron: player-flyable jets (two F-16s and three Su-27s, parked
+    // clear of the control tower and flanking hangars).
+    airportPlane(site, -32, 18, 0.15, 'ps1_f16');
     airportPlane(site, -20, 18, 0.15, 'ps1_f16');
+    airportPlane(site, 7.5, 18, 0, 'su27_flanker');
     airportPlane(site, 18, 18, -0.1, 'su27_flanker');
-    // North apron: all three jets are real boardable/flyable spawns too.
+    airportPlane(site, 28.8, 18, 0, 'su27_flanker');
+    // North apron: all jets are real boardable/flyable spawns too. Three
+    // F-15Is sit on the west side, three Me-163s in the centre, Su-25 east.
+    airportPlane(site, -63, -24, 0, 'f15i_raam');
+    airportPlane(site, -49, -24, 0, 'f15i_raam');
     airportPlane(site, -35, -24, 0, 'f15i_raam');
+    airportPlane(site, -13, -24, 0, 'me163_komet');
     airportPlane(site, 0, -24, 0, 'me163_komet');
+    airportPlane(site, 13, -24, 0, 'me163_komet');
     airportPlane(site, 35, -24, 0, 'su25_frogfoot');
     // Two Apaches: southeast corner and northwest corner of the runway. Both
     // fly the independent smuggling cycles; their spawns hide while airborne.
