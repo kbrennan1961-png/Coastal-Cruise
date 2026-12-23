@@ -1,5 +1,16 @@
 # Asset attributions
 
+## Airport aircraft
+
+Baked for offline use in `js/AircraftAssets.js`. CC BY 4.0 models are credited here as required by their licences.
+
+- **Israeli F-15I Ra'am** — [42manako](https://sketchfab.com/42manako), [Sketchfab model](https://sketchfab.com/3d-models/israeli-f-15i-raam-a2822730dd31496187d87f76e9fac9e7), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+- **Messerschmitt Me 163B Komet** — [mgg8](https://sketchfab.com/mgg8), [Sketchfab model](https://sketchfab.com/3d-models/messerschmitt-me-163b-komet-317309ba0cff42508f15d6ab51624109), licensed [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/).
+- **Russian Su-25** — [42manako](https://sketchfab.com/42manako), [Sketchfab model](https://sketchfab.com/3d-models/russian-su-25-947ef770b49742c3aa439177daabcf51), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+- **PS1/Low Poly F-16 Fighter Jet (w/ animations)** — [Jellypack](https://sketchfab.com/jellypack), [Sketchfab model](https://sketchfab.com/3d-models/ps1low-poly-f-16-fighter-jet-w-animations-7c53d284e1c34329bb75d0f20ef52bea), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+- **Sukhoi Su-27P1M — 58 blue** — [mgg8](https://sketchfab.com/mgg8), [Sketchfab model](https://sketchfab.com/3d-models/sukhoi-su-27p1m-58-blue-50ced2045d794dd394f7982983ffdb73), licensed [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/).
+- **Westland WAH-64D Apache AH Mk.1** — [mgg8](https://sketchfab.com/mgg8), [Sketchfab model](https://sketchfab.com/3d-models/westland-wah-64d-apache-ah-mk1-d52dfce9eed74c14b602fca5869fea56), licensed [CC0 1.0](http://creativecommons.org/publicdomain/zero/1.0/).
+
 ## Animated characters
 
 - **Redneck Character PSX Style** — [vinrax](https://sketchfab.com/vinrax), [Sketchfab model](https://sketchfab.com/3d-models/redneck-character-psx-style-7b02de568d7c491b8be7bc50246789ad), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). The supplied GLB had no clips; `tools/author-redneck-animations.py` adds locally authored Idle, Walk, Run, Attack, Hit and Death actions in Blender 3.6 and keeps the original 26-joint skin.

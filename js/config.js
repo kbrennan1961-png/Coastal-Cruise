@@ -1572,11 +1572,11 @@
       color: 0xe9edf0, desc: 'Fly the coast — left stick throttle, right stick pitch/roll'
     },
     helicopter: {
-      key: '9', label: 'Harbor Helicopter', flying: true, hover: true, maxSpeed: 34, accel: 16,
+      key: '9', label: 'Apache AH Mk.1', flying: true, hover: true, maxSpeed: 34, accel: 16,
       brake: 20, turn: 2.6, climb: 18, minAltitude: 1.6, defaultAltitude: 2.4, ceiling: 620,
       radius: 4.4, wheelRadius: 0, lean: 0,
       audio: { wave: 'square', base: 42, mult: 3.1, gain: 0.075, filter: 700 },
-      color: 0xd94f42, desc: 'Hover over town — centred stick holds altitude'
+      color: 0x4a523f, desc: 'Westland WAH-64D Apache — hover over town, centred stick holds altitude'
     },
     fpv: {
       key: '0', label: 'FPV Kamikaze Quad', flying: true, hover: true, fpv: true,

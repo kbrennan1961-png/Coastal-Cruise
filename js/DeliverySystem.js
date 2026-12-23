@@ -89,54 +89,37 @@
     buildMarker: function () {
       if (!this.scene || this.marker) return;
       const group = new THREE.Group();
-      const deliveryMap = markerTexture('DELIVER', '#ffd166');
-      const delivery = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: deliveryMap, transparent: true, depthTest: false, depthWrite: false
-      }));
-      delivery.scale.set(10, 5, 1);
-      delivery.position.y = 6.2;
-      delivery.visible = false;
-      const beam = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.1, 0.1, 5.4, 6),
-        new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.5, depthWrite: false })
-      );
-      beam.position.y = 2.7;
-      beam.visible = false;
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(1.5, 2.1, 24),
-        new THREE.MeshBasicMaterial({
-          color: 0xffd166, transparent: true, opacity: 0.55,
-          side: THREE.DoubleSide, depthWrite: false
-        })
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.12;
-      ring.visible = false;
-      // GTA-style inverted translucent yellow pickup cone. Rotate the geometry
-      // so the apex points straight down; the mesh local origin is centered on
-      // the cone's height, so baseY puts the tip 1.0 m above the ground.
-      const coneHeight = 3.2, coneRadius = 1.15;
-      const coneGeo = new THREE.ConeGeometry(coneRadius, coneHeight, 10, 1, false);
-      coneGeo.rotateX(Math.PI);
-      const coneMat = new THREE.MeshBasicMaterial({
-        color: 0xffd500, transparent: true, opacity: 0.55,
-        depthWrite: false, side: THREE.DoubleSide
-      });
-      const cone = new THREE.Mesh(coneGeo, coneMat);
-      cone.name = 'DeliveryPickupCone';
-      cone.position.y = coneHeight * 0.5 + 1.0;
-      cone.renderOrder = 4;
-      cone.visible = false;
-      group.add(delivery, beam, ring, cone);
+      // GTA-style inverted translucent yellow cones. Rotate the geometry so
+      // the apex points straight down; the mesh local origin is centered on
+      // the cone's height, so the base Y positions set the tip height.
+      function makeCone(name, height, radius, opacity, tipHeight) {
+        const geo = new THREE.ConeGeometry(radius, height, 10, 1, false);
+        geo.rotateX(Math.PI);
+        const mat = new THREE.MeshBasicMaterial({
+          color: 0xffd500, transparent: true, opacity: opacity,
+          depthWrite: false, side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = name;
+        mesh.position.y = height * 0.5 + tipHeight;
+        mesh.renderOrder = 4;
+        mesh.visible = false;
+        return mesh;
+      }
+      const pickupCone = makeCone('DeliveryPickupCone', 3.2, 1.15, 0.55, 1.0);
+      const deliveryCone = makeCone('DeliveryDestinationCone', 4.8, 1.7, 0.62, 1.1);
+      group.add(pickupCone, deliveryCone);
       group.visible = false;
       this.scene.add(group);
       this.marker = group;
       this.pickupSprite = null;
-      this.deliverySprite = delivery;
-      this.markerBeam = beam;
-      this.markerRing = ring;
-      this.pickupCone = cone;
-      this.pickupConeBaseY = cone.position.y;
+      this.deliverySprite = null;
+      this.markerBeam = null;
+      this.markerRing = null;
+      this.pickupCone = pickupCone;
+      this.pickupConeBaseY = pickupCone.position.y;
+      this.deliveryCone = deliveryCone;
+      this.deliveryConeBaseY = deliveryCone.position.y;
     },
 
     canUse: function (v) {
@@ -233,6 +216,10 @@
       this.removeResident();
       this.active = null;
       this.deliveryDwell = 0;
+      // Remove the delivery beacon immediately on hand-off.
+      if (this.deliveryCone) this.deliveryCone.visible = false;
+      if (this.pickupCone) this.pickupCone.visible = false;
+      if (this.marker) this.marker.visible = false;
       if (CC.Game && CC.Game.clearWaypoint) CC.Game.clearWaypoint(true);
       // Classic GTA III "mission passed" banner + chime, payout stacked below.
       const showBanner = CC.showGTA3Banner || (CC.Game && CC.Game.showGTA3Banner);
@@ -252,21 +239,17 @@
         : (CC.heightAt ? CC.heightAt(x, z) : 0);
       this.marker.position.set(x, ground, z);
       const pickup = kind === 'pickup';
-      if (this.pickupCone) this.pickupCone.visible = pickup;
-      if (this.deliverySprite) this.deliverySprite.visible = !pickup;
-      if (this.markerBeam) this.markerBeam.visible = !pickup;
-      if (this.markerRing) this.markerRing.visible = !pickup;
       if (this.pickupCone) {
-        this.pickupCone.position.y = this.pickupConeBaseY + Math.sin(time * 3) * 0.25;
+        this.pickupCone.visible = pickup;
+        if (pickup) this.pickupCone.position.y = this.pickupConeBaseY + Math.sin(time * 3) * 0.25;
       }
-      if (!pickup) {
-        if (this.markerBeam) this.markerBeam.material.color.setHex(0xffd166);
-        if (this.markerRing) this.markerRing.material.color.setHex(0xffd166);
+      if (this.deliveryCone) {
+        this.deliveryCone.visible = !pickup;
+        if (!pickup) {
+          this.deliveryCone.position.y = this.deliveryConeBaseY + Math.sin(time * 3) * 0.32;
+          this.deliveryCone.rotation.y += 0.08;
+        }
       }
-      const bob = Math.sin(time * 3.2) * 0.28;
-      if (this.deliverySprite) this.deliverySprite.position.y = 6.2 + bob;
-      const pulse = 1 + Math.sin(time * 4.4) * 0.12;
-      if (this.markerRing) this.markerRing.scale.set(pulse, pulse, 1);
     },
 
     update: function (dt, v) {
@@ -274,10 +257,14 @@
       const Game = CC.Game;
       const time = (Game && Game.time) || 0;
       const delta = Number(dt) || 0;
-      // GTA-style pickup cone animation runs every frame in the main loop.
+      // GTA-style beacon cones animate every frame in the main loop.
       if (this.pickupCone) {
         this.pickupCone.position.y = this.pickupConeBaseY + Math.sin(time * 3) * 0.25;
         this.pickupCone.rotation.y += delta * 1.5;
+      }
+      if (this.deliveryCone && this.deliveryCone.visible) {
+        this.deliveryCone.position.y = this.deliveryConeBaseY + Math.sin(time * 3) * 0.32;
+        this.deliveryCone.rotation.y += delta * 1.1;
       }
       const pos = v.pos;
       const speed = Math.abs(v.speed || 0);

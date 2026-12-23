@@ -889,6 +889,18 @@
         spin.prop.add(box(0.16, 3.1, 0.1, trimMat, 0, 0, 0));
         spin.prop.add(box(3.1, 0.16, 0.1, trimMat, 0, 0, 0));
         spin.prop.position.set(0, 0.25, 6.05); tilt.add(spin.prop);
+      } else if (key === 'helicopter' && CC.AssetLoader && CC.AssetLoader.models &&
+                 CC.AssetLoader.models.apache &&
+                 typeof CC.AssetLoader.buildModel === 'function') {
+        // Westland WAH-64D Apache AH Mk.1 baked from the supplied Sketchfab
+        // model. Its rotor meshes carry their own hub pivots, so the stock
+        // spin.rotor / spin.tailRotor animation hooks drive them directly.
+        const apache = CC.AssetLoader.buildModel('apache', { scale: 1 });
+        apache.position.y = -1.4;
+        tilt.add(apache);
+        const rotors = apache.userData.rotors || {};
+        spin.rotor = rotors.main || null;
+        spin.tailRotor = rotors.tail || null;
       } else if (key === 'helicopter') {
         const body = new THREE.Mesh(new THREE.SphereGeometry(1.25, 12, 8), bodyMat);
         body.scale.set(1.05, 0.86, 1.9); body.position.y = 0.3; body.castShadow = true;

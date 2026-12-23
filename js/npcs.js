@@ -3028,6 +3028,142 @@
     }
   }
 
+  /* ---------- armed airport patrol guards ---------- */
+  function makeGuardLoop(points, reverse) {
+    const pts = points.map(function (p) { return { x: p.x, z: p.z }; });
+    if (reverse) pts.reverse();
+    if (pts.length) pts.push({ x: pts[0].x, z: pts[0].z });
+    return makeMarchPath(pts);
+  }
+
+  function buildAirportGuardRoutes() {
+    const zones = CC.ImageMap && CC.ImageMap.zones;
+    const a = (zones && zones.airport) ||
+      (CC.serviceZones && CC.serviceZones().airport) ||
+      { x: 20, z: -320, w: 200, h: 70 };
+    function L(pts) {
+      return pts.map(function (p) { return { x: a.x + p[0], z: a.z + p[1] }; });
+    }
+    // Local airport offsets: +z is the main south gate. Routes keep clear of
+    // the terminal, hangar, tower, parked jets, Apache pads and runway.
+    const gateLoop = L([[-4.5, 29.3], [4.5, 29.3], [4.5, 36.5], [-4.5, 36.5]]);
+    return [
+      { name: 'main gate', points: gateLoop, speed: 1.3, offset: 0.0 },
+      { name: 'main gate', points: gateLoop, speed: 1.15, offset: 0.5 },
+      { name: 'terminal apron', points: L([[-70, 27.4], [-42, 27.4], [-42, 29.6], [-70, 29.6]]), speed: 1.35, offset: 0.25 },
+      { name: 'apron patrol', points: L([[-36, 5.5], [26, 5.5], [26, 8.8], [-36, 8.8]]), speed: 1.5, offset: 0.45 },
+      { name: 'east apron', points: L([[-12, 29], [30, 29], [30, 5.5], [66, 5.5], [90, 9], [90, 28.5], [66, 30.2]]), speed: 1.4, offset: 0.15 },
+      { name: 'runway patrol', points: L([[-66, -2.5], [66, -2.5], [66, -13], [-66, -13]]), speed: 1.45, offset: 0.6 }
+    ];
+  }
+
+  class AirportGuard {
+    constructor(scene, route, index) {
+      const a = soldierAssets();
+      const o = route || {};
+      this.index = index || 0;
+      this.role = 'guard';
+      this.footOffset = a.footOffset || 0;
+      this.group = a.template.group.clone(true);
+      this.group.name = 'AirportGuard' + this.index;
+      this.legL = this.group.getObjectByName('soldierLegL');
+      this.legR = this.group.getObjectByName('soldierLegR');
+      this.armL = this.group.getObjectByName('soldierArmL');
+      this.armR = this.group.getObjectByName('soldierArmR');
+      // Rifle held across the chest at port arms.
+      this.rifle = new THREE.Group();
+      const stock = new THREE.Mesh(a.geo.stock, a.mats.rifleDark);
+      stock.position.y = -0.36;
+      this.rifle.add(stock);
+      const barrel = new THREE.Mesh(a.geo.barrel, a.mats.rifleMetal);
+      barrel.position.y = 0.48;
+      this.rifle.add(barrel);
+      const magazine = new THREE.Mesh(a.geo.magazine, a.mats.rifleDark);
+      magazine.position.set(0.11, -0.42, 0);
+      this.rifle.add(magazine);
+      this.rifle.position.set(0.12, 1.38, 0.36);
+      this.rifle.rotation.set(-0.18, 0.32, 0.95);
+      this.rifle.traverse(function (m) { m.castShadow = true; });
+      this.group.add(this.rifle);
+      // Pale MP armband so guards read as armed security from a distance.
+      const armband = box(0.1, 0.2, 0.34, mat(0xe7e1c8), -0.35, 1.43, 0.0);
+      this.group.add(armband);
+      this.group.traverse(function (m) {
+        m.userData = m.userData || {};
+        m.userData.dynamic = true;
+      });
+      this.path = makeGuardLoop(o.points || [], o.reverse);
+      this.total = this.path.total || 0;
+      this.s = (o.offset || 0) * this.total;
+      this.speed = o.speed || 1.4;
+      this.walkPhase = this.index * 1.3;
+      this.aimTimer = 0;
+      this.fireCooldown = 0.6 + this.index * 0.25;
+      this._smp = { x: 0, z: 0, dx: 0, dz: 1 };
+      const p0 = sampleMarchPath(this.path, this.s, this._smp);
+      this.x = p0.x; this.z = p0.z; this.y = 0;
+      this.heading = Math.atan2(p0.dx, p0.dz);
+      scene.add(this.group);
+      this.update(0, null);
+    }
+
+    update(dt, player) {
+      const sys = CC.NPCSystem;
+      this.aimTimer = Math.max(0, this.aimTimer - dt);
+      let aiming = false;
+      if (player && player.pos && sys && sys.wanted) {
+        const pdx = player.pos.x - this.x;
+        const pdz = player.pos.z - this.z;
+        const pdist = Math.hypot(pdx, pdz);
+        if (pdist < 68) {
+          if (sys.policeSeen) sys.policeSeen();
+          if (pdist < 58 && sys.policeFire) {
+            aiming = true;
+            this.aimTimer = 0.35;
+            this.heading = Math.atan2(pdx, pdz);
+            this.fireCooldown -= dt;
+            if (this.fireCooldown <= 0) {
+              this.fireCooldown = 1.1 + Math.random() * 1.0;
+              sys.policeFire(this.x, this.y + 1.45, this.z,
+                player.pos.x, player.pos.y + 0.9, player.pos.z,
+                U.clamp(0.32 - pdist / 220, 0.08, 0.32));
+            }
+          }
+        }
+      }
+      if (!aiming) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+      let moving = false;
+      let x = this.x, z = this.z, heading = this.heading;
+      if (!aiming && this.total > 0.01) {
+        this.s += this.speed * dt;
+        while (this.s >= this.total) this.s -= this.total;
+        const p = sampleMarchPath(this.path, this.s, this._smp);
+        x = p.x; z = p.z;
+        const want = Math.atan2(p.dx, p.dz);
+        heading = U.angleLerp(this.heading, want, dt > 0 ? 1 - Math.exp(-8 * dt) : 1);
+        if (dt > 0) moving = true;
+      }
+      this.x = x; this.z = z; this.heading = heading;
+      const ground = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
+        : (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : (CC.heightAt ? CC.heightAt(x, z) : 0));
+      this.y = ground;
+      const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
+      this.group.position.set(x, ground + this.footOffset + bob, z);
+      this.group.rotation.y = heading;
+      const swing = moving ? Math.sin(this.walkPhase) * 0.42 : 0;
+      if (this.legL) this.legL.rotation.x = swing;
+      if (this.legR) this.legR.rotation.x = -swing;
+      if (this.armL) this.armL.rotation.x = -0.72 + swing * 0.06;
+      if (this.armR) this.armR.rotation.x = -0.95 - swing * 0.06;
+      if (this.rifle) {
+        this.rifle.rotation.x = aiming ? -0.32 : -0.18;
+        this.rifle.position.x = aiming ? -0.06 : 0.12;
+      }
+      if (moving) this.walkPhase += dt * 7.2;
+    }
+  }
+
   // Low, random Shahed-style delta drones. Most of the time they simply cross
   // the map; when the timer runs out one picks a building, landmark or car and
   // dives into it. The resulting blast uses the shared world explosion/fire.
@@ -3250,7 +3386,7 @@
   // Runway definition for conventional takeoff
   function shahedRunway() {
     const A = (CC.PortalIsland && CC.PortalIsland.AIRSTRIP) ||
-      { x0: 75, z0: -1861, x1: -53, z1: -1856, width: 16, rise: 5, lowY: 76.15 };
+      { x0: 75, z0: -1861, x1: -64, z1: -1856, width: 16, rise: 5, lowY: 76.15 };
     // Runway runs from x1,z1 (high end, ring road) to x0,z0 (low end, portal)
     // Drones start at high end, accelerate down runway, lift off at low end
     return {
@@ -3267,6 +3403,18 @@
     // Holding area near SHAHED_ORIGIN on the island
     const origin = (CC.PortalIsland && CC.PortalIsland.SHAHED_ORIGIN) || { x: 153, z: -1901 };
     return { x: origin.x, z: origin.z };
+  }
+
+  // Drones roll along the raised airstrip deck, which sits above the ring road
+  // underpass; CC.heightAt is the ground-level island surface, so query the
+  // deck explicitly for takeoff.
+  function shahedDeckY(x, z) {
+    const P = CC.PortalIsland;
+    if (P && typeof P.airstripTopAt === 'function') {
+      const y = P.airstripTopAt(x, z);
+      if (y != null) return y;
+    }
+    return CC.heightAt ? CC.heightAt(x, z) : 76.15;
   }
 
   class ShahedDrone {
@@ -3503,8 +3651,8 @@
       this.takeoffHeading = runway.heading;
       this.takeoffStartX = runway.startX;
       this.takeoffStartZ = runway.startZ;
-      // Position at runway threshold
-      this.pos.set(runway.startX, (CC.heightAt ? CC.heightAt(runway.startX, runway.startZ) : 0) + 1.5, runway.startZ);
+      // Position at runway threshold on top of the raised deck.
+      this.pos.set(runway.startX, shahedDeckY(runway.startX, runway.startZ) + 1.5, runway.startZ);
     }
 
     updateTakeoffRunway(dt) {
@@ -3523,10 +3671,10 @@
         return;
       }
       
-      // Roll down runway
+      // Roll down runway on the raised deck
       this.pos.x = runway.startX + Math.sin(runway.heading) * this.takeoffDistance;
       this.pos.z = runway.startZ + Math.cos(runway.heading) * this.takeoffDistance;
-      this.pos.y = (CC.heightAt ? CC.heightAt(this.pos.x, this.pos.z) : 0) + 1.5;
+      this.pos.y = shahedDeckY(this.pos.x, this.pos.z) + 1.5;
       this.heading = runway.heading;
       this.sync(dt, 0);
     }
@@ -4620,6 +4768,7 @@
     alligators: [],
     platoons: [],
     soldiers: [],
+    airportGuards: [],
     platoonDepartures: 0,
     platoonReturns: 0,
     recklessEvents: 0,
@@ -5462,6 +5611,7 @@
       this.alligators.length = 0;
       this.platoons.length = 0;
       this.soldiers.length = 0;
+      this.airportGuards.length = 0;
       this.platoonDepartures = 0;
       this.platoonReturns = 0;
       this.recklessEvents = 0;
@@ -5870,6 +6020,15 @@
         NPCSystem.platoons.push(islandPlatoon);
         NPCSystem.soldiers.push.apply(NPCSystem.soldiers, islandPlatoon.members);
       }
+      // Armed security guards patrol the airport apron and main entrance gate.
+      if (CC.Details && CC.Details.airport) {
+        const guardRoutes = buildAirportGuardRoutes();
+        for (let gi = 0; gi < guardRoutes.length; gi++) {
+          const guard = new AirportGuard(scene, guardRoutes[gi], gi);
+          NPCSystem.airportGuards.push(guard);
+          NPCSystem.soldiers.push(guard);
+        }
+      }
       // Aircraft circling overhead and boats plying the bay.
       for (let i = 0; i < 4; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'plane'));
       for (let i = 0; i < 3; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'helicopter'));
@@ -6090,6 +6249,11 @@
         const lead = pl.members[0];
         const sdt = simDtFor(pl, i, lead ? lead.x : pl.home.x, lead ? lead.z : pl.home.z);
         if (sdt > 0) pl.update(sdt, player, world);
+      }
+      for (let i = 0; i < this.airportGuards.length; i++) {
+        const guard = this.airportGuards[i];
+        const sdt = simDtFor(guard, i, guard.x, guard.z);
+        if (sdt > 0) guard.update(sdt, player);
       }
       const trafficCtx = this._trafficCtx;
       trafficCtx.drivers.length = 0;

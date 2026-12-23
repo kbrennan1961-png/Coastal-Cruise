@@ -159,18 +159,6 @@
       g.stroke();
     }
 
-    // Old patched repair squares (slightly lighter with a dark outline).
-    for (let i = 0; i < 5; i++) {
-      const w = 46 + random() * 84, h = 36 + random() * 64;
-      const x = random() * (n - w), y = random() * (n - h);
-      const v = 98 + Math.floor(random() * 26);
-      g.fillStyle = 'rgba(' + v + ',' + (v + 3) + ',' + (v + 6) + ',0.5)';
-      g.fillRect(x, y, w, h);
-      g.strokeStyle = 'rgba(34,37,40,0.6)';
-      g.lineWidth = 2;
-      g.strokeRect(x, y, w, h);
-    }
-
     // Faded dashed yellow centre line (v runs along the road at 8 m/tile).
     g.save();
     g.globalAlpha = 0.78;

@@ -44,7 +44,12 @@
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(decode(part, 'position', Float32Array), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(decode(part, 'normal', Float32Array), 3));
-    g.setAttribute('uv', new THREE.BufferAttribute(decode(part, 'uv', Float32Array), 2));
+    if (part.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(decode(part, 'uv', Float32Array), 2));
+    }
+    if (part.colors) {
+      g.setAttribute('color', new THREE.BufferAttribute(decode(part, 'colors', Float32Array), 3));
+    }
     const idx = decode(part, 'index', part.indexType === 5125 ? Uint32Array : Uint16Array);
     g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeBoundingSphere();
@@ -89,6 +94,44 @@
       side: THREE.DoubleSide, flatShading: true
     });
     texturedMaterials[key] = mat;
+    return mat;
+  }
+
+  // Baked aircraft parts can carry per-part material flags (alpha glass, nav
+  // light emissive) and/or vertex colours from the source glTF materials.
+  // Cache by every flag so each permutation keeps one shared material.
+  const aircraftMaterials = {};
+  function aircraftMaterialKey(part, textureKey) {
+    return [
+      textureKey || 'vc',
+      part.transparent ? 't' : 'o',
+      part.opacity == null ? '' : part.opacity,
+      part.alphaTest || '',
+      part.emissive == null ? '' : part.emissive,
+      part.emissiveIntensity == null ? '' : part.emissiveIntensity,
+      part.tint == null ? '' : part.tint
+    ].join('|');
+  }
+  function aircraftMaterial(part, textureKey) {
+    const key = aircraftMaterialKey(part, textureKey);
+    if (aircraftMaterials[key]) return aircraftMaterials[key];
+    const opts = {
+      color: part.tint != null ? Number(part.tint) >>> 0 : 0xffffff,
+      side: THREE.DoubleSide,
+      flatShading: true,
+      transparent: !!part.transparent,
+      opacity: part.opacity != null ? Number(part.opacity) : 1,
+      depthWrite: !part.transparent
+    };
+    if (textureKey) opts.map = textureFor(texturedMaterials, 'tex_' + textureKey, assets.textures[textureKey], false);
+    if (part.alphaTest) opts.alphaTest = Number(part.alphaTest);
+    if (!textureKey) opts.vertexColors = true;
+    const mat = new THREE.MeshLambertMaterial(opts);
+    if (part.emissive != null) {
+      mat.emissive.setHex(Number(part.emissive) >>> 0);
+      mat.emissiveIntensity = part.emissiveIntensity != null ? Number(part.emissiveIntensity) : 1;
+    }
+    aircraftMaterials[key] = mat;
     return mat;
   }
 
@@ -174,7 +217,14 @@
 
   function staticPartMaterial(model, part, color, textureOverride) {
     if (textureOverride) return texturedMaterial(textureOverride);
-    if (part.texture) return texturedMaterial(part.texture);
+    if (part.texture) {
+      if (part.transparent || part.opacity != null || part.alphaTest ||
+          part.emissive != null || part.tint != null) {
+        return aircraftMaterial(part, part.texture);
+      }
+      return texturedMaterial(part.texture);
+    }
+    if (part.vertexColors) return aircraftMaterial(part, null);
     // Baked props can carry their own material colour (e.g. the F-16's desert
     // camo) instead of sharing the generic map-edit body colour.
     if (part.color != null) return bodyMaterial(Number(part.color) >>> 0);
@@ -376,8 +426,23 @@
         const mesh = new THREE.Mesh(geometry(part), mat);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
+        mesh.userData.partRole = part.role || '';
+        if (part.pivot) mesh.position.set(part.pivot[0], part.pivot[1], part.pivot[2]);
+        if (part.role === 'rotor') {
+          mesh.userData.spinAxis = 'y';
+          group.userData.rotorMain = mesh;
+        } else if (part.role === 'tailRotor') {
+          mesh.userData.spinAxis = 'x';
+          group.userData.rotorTail = mesh;
+        }
         group.add(mesh);
       });
+      if (group.userData.rotorMain || group.userData.rotorTail) {
+        group.userData.rotors = {
+          main: group.userData.rotorMain || null,
+          tail: group.userData.rotorTail || null
+        };
+      }
 
       group.scale.setScalar(scale);
       const wheels = model.wheels && opts.wheels !== false ? model.wheels : null;

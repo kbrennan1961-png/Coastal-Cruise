@@ -1979,6 +1979,58 @@
       [x1 - nx, y, z1 - nz], [x0 - nx, y, z0 - nz]);
     commitBuffer(scene, b, color);
   }
+  // Terrain-conforming painted pavement/line helpers. These follow CC.heightAt
+  // at every vertex so roadside lots stay visible on gently sloping ground.
+  function paintGroundRect(scene, x0, z0, x1, z1, color, lift) {
+    const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
+    const minZ = Math.min(z0, z1), maxZ = Math.max(z0, z1);
+    const yLift = lift == null ? 0.09 : lift;
+    const nx = Math.max(1, Math.ceil((maxX - minX) / 4));
+    const nz = Math.max(1, Math.ceil((maxZ - minZ) / 4));
+    const xs = [], zs = [];
+    for (let i = 0; i <= nx; i++) xs.push(U.lerp(minX, maxX, i / nx));
+    for (let j = 0; j <= nz; j++) zs.push(U.lerp(minZ, maxZ, j / nz));
+    const b = buffer();
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
+        quad(b,
+          [xa, CC.heightAt(xa, za) + yLift, za],
+          [xb, CC.heightAt(xb, za) + yLift, za],
+          [xb, CC.heightAt(xb, zb) + yLift, zb],
+          [xa, CC.heightAt(xa, zb) + yLift, zb]);
+      }
+    }
+    commitBuffer(scene, b, color);
+    (CC._pavedRects = CC._pavedRects || []).push({ x0: minX, z0: minZ, x1: maxX, z1: maxZ });
+  }
+  function paintGroundLine(scene, x0, z0, x1, z1, color, thick, lift) {
+    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
+    const yLift = lift == null ? 0.15 : lift;
+    const nx = -dz / len * thick * 0.5, nz = dx / len * thick * 0.5;
+    const segs = Math.max(1, Math.ceil(len / 3));
+    const b = buffer();
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 1) / segs;
+      const ax = U.lerp(x0, x1, t0), az = U.lerp(z0, z1, t0);
+      const bx = U.lerp(x0, x1, t1), bz = U.lerp(z0, z1, t1);
+      const ay = CC.heightAt(ax, az) + yLift, by = CC.heightAt(bx, bz) + yLift;
+      quad(b, [ax + nx, ay, az + nz], [bx + nx, by, bz + nz],
+        [bx - nx, by, bz - nz], [ax - nx, ay, az - nz]);
+    }
+    commitBuffer(scene, b, color);
+  }
+  function paintGroundDashes(scene, x0, z0, x1, z1, color, thick, lift, dash, gap) {
+    const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const d = dash || 2.0, g = gap || 2.0;
+    for (let s = 0; s + d <= len; s += d + g) {
+      paintGroundLine(scene,
+        x0 + ux * s, z0 + uz * s,
+        x0 + ux * (s + d), z0 + uz * (s + d),
+        color, thick, lift);
+    }
+  }
   function paintCircle(scene, cx, cz, r, y, color, segments) {
     const b = buffer(), n = segments || 32;
     for (let i = 0; i < n; i++) {
@@ -3382,6 +3434,13 @@
       });
       addRideBulb(car, 0, 1.2, 1.2, bulbColors[i % bulbColors.length], i * 0.8, 0.16);
       car.userData.offset = i * 0.035;
+      // Place the cars on the track immediately so they do not sit in a stack
+      // at the world origin until the player first approaches the park.
+      const t0 = car.userData.offset % 1;
+      const p0 = curve.getPointAt(t0), tan0 = curve.getTangentAt(t0);
+      car.position.copy(p0);
+      car.rotation.y = Math.atan2(tan0.x, tan0.z);
+      car.rotation.x = -Math.asin(U.clamp(tan0.y, -1, 1)) * 0.45;
       g.add(car); Details.coasterCars.push(car);
     }
     Details.rideStations.push({
@@ -3613,6 +3672,16 @@
       d.userData.speed = 0.28 + (i % 3) * 0.06;
       d.userData.rx = 24 + (i % 3) * 9;
       d.userData.rz = 12 + (i % 4) * 4;
+      // Seed each dolphin on its sea orbit so none ever sit at (0, 0, 0)
+      // before the first update tick near the pier.
+      const a = d.userData.phase;
+      const x = -382 + Math.cos(a) * d.userData.rx;
+      const z = -250 + Math.sin(a) * d.userData.rz;
+      const wy = CC.RetroWater
+        ? CC.RetroWater.waterYFor(x, z, 0, -0.4)
+        : C.SEA_LEVEL - 0.4;
+      d.position.set(x, wy, z);
+      d.rotation.y = Math.atan2(-Math.sin(a) * d.userData.rx, Math.cos(a) * d.userData.rz);
       scene.add(d);
       Details.dolphins.push(d);
     }
@@ -3710,17 +3779,37 @@
   function buildFastFood(scene) {
     const q = CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.fastfood;
     if (!q) return;
-    const y = CC.heightAt(q.x, q.z);
-    const asphalt = 0x5a5d60;
-    // Entry, around-the-building lane and exit, connected to the main road.
-    paintRect(scene, q.x + 12, q.z - 14, q.x + 20, q.z + 22, y + 0.07, asphalt);
-    paintRect(scene, q.x - 16, q.z - 18, q.x + 20, q.z - 10, y + 0.07, asphalt);
-    paintRect(scene, q.x - 20, q.z - 14, q.x - 12, q.z + 22, y + 0.07, asphalt);
-    paintRect(scene, q.x - 20, q.z + 20, q.x + 20, q.z + 42, y + 0.07, asphalt);
-    for (let i = 0; i < 7; i++) {
-      paintLine(scene, q.x + 16, q.z - 8 + i * 4, q.x + 16, q.z - 6 + i * 4,
-        y + 0.1, 0xe8e3cf, 0.22);
+    const asphalt = 0x4f5254;
+    const lineWhite = 0xece8d8;
+    const lineYellow = 0xf0c64d;
+    // Complete drive-thru loop: west, north and east lanes wrap the Burger Bay
+    // building and connect to the front parking lot and Main Street. Terrain-
+    // conforming quads keep the east lane visible on the gentle ground slope.
+    paintGroundRect(scene, q.x - 25, q.z - 21, q.x - 16, q.z + 7, asphalt, 0.09);    // west lane
+    paintGroundRect(scene, q.x - 25, q.z - 21, q.x + 21, q.z - 11, asphalt, 0.09);   // north lane
+    paintGroundRect(scene, q.x + 12, q.z - 21, q.x + 21, q.z + 7, asphalt, 0.09);    // east lane
+    paintGroundRect(scene, q.x - 25, q.z + 6, q.x + 21, q.z + 43, asphalt, 0.09);    // front lot + entry/exit
+    // Dashed yellow drive-thru lane centreline around the building.
+    paintGroundDashes(scene, q.x + 16.5, q.z - 19, q.x + 16.5, q.z + 3, lineYellow, 0.2, 0.16, 2.0, 2.0);
+    paintGroundDashes(scene, q.x + 14, q.z - 16, q.x - 18, q.z - 16, lineYellow, 0.2, 0.16, 2.0, 2.0);
+    paintGroundDashes(scene, q.x - 20.5, q.z + 3, q.x - 20.5, q.z - 19, lineYellow, 0.2, 0.16, 2.0, 2.0);
+    // Painted parking bays in the front lot, facing the restaurant.
+    const stallX0 = q.x - 15, stallX1 = q.x + 9;
+    const stallZ0 = q.z + 7.5, stallZ1 = q.z + 12.9;
+    const stallCount = 7;
+    for (let i = 0; i <= stallCount; i++) {
+      const sx = U.lerp(stallX0, stallX1, i / stallCount);
+      paintGroundLine(scene, sx, stallZ0, sx, stallZ1, lineWhite, 0.16, 0.17);
     }
+    paintGroundLine(scene, stallX0, stallZ0, stallX1, stallZ0, lineWhite, 0.16, 0.17);
+    paintGroundLine(scene, stallX0, stallZ1 - 0.08, stallX1, stallZ1 - 0.08, lineWhite, 0.16, 0.17);
+    const stallW = (stallX1 - stallX0) / stallCount;
+    Details.fastFoodParkingSpots = [
+      { x: stallX0 + stallW * 0.5, z: (stallZ0 + stallZ1) * 0.5, h: Math.PI, kind: 'compact', color: 0x7d9ab5 },
+      { x: stallX0 + stallW * 2.5, z: (stallZ0 + stallZ1) * 0.5, h: Math.PI, kind: 'car', color: 0xd9d6c9 },
+      { x: stallX0 + stallW * 4.5, z: (stallZ0 + stallZ1) * 0.5, h: Math.PI, kind: 'coupe', color: 0xc67d6a },
+      { x: stallX0 + stallW * 6.5, z: (stallZ0 + stallZ1) * 0.5, h: Math.PI, kind: 'car', color: 0x9fb08b }
+    ];
 
     const g = new THREE.Group();
     const bx = q.x - 2, bz = q.z - 2;
@@ -3754,7 +3843,8 @@
     menu.add(cylinder(0.1, 0.12, 3.1, 6, dark, 0, 1.55, 0));
     menu.add(box(3.2, 2.1, 0.25, dark, 0, 3.25, 0));
     addShopSign(menu, 'MENU', 2.8, 1.7, 0x26343a, 0xffe9b0, 0, 3.3, 0.14, 0);
-    menu.position.set(q.x + 17.5, CC.heightAt(q.x + 17.5, q.z + 2), q.z + 2);
+    // Keep the order board outside the drive-thru lane, facing approaching cars.
+    menu.position.set(q.x + 23.4, CC.heightAt(q.x + 23.4, q.z + 2), q.z + 2);
     menu.rotation.y = -Math.PI / 2;
     g.add(menu);
 
@@ -4943,8 +5033,38 @@
     serviceDone(site);
   }
 
-  function airportPlane(site, x, z, yaw) {
+  function airportGroundOffset(site, x, z) {
+    if (!CC.heightAt) return 0;
+    const gy = CC.heightAt(site.q.x + x, site.q.z + z);
+    return isFinite(gy) ? gy - site.g.position.y : 0;
+  }
+
+  function markAircraftDynamic(group) {
+    group.traverse(function (o) {
+      o.userData = o.userData || {};
+      o.userData.dynamic = true;
+    });
+  }
+
+  function airportPlane(site, x, z, yaw, modelKey) {
     const p = new THREE.Group();
+    const loader = CC.AssetLoader;
+    const baked = modelKey && loader && loader.available && loader.models &&
+      loader.models[modelKey]
+      ? loader.buildModel(modelKey, { scale: 1 }) : null;
+    if (baked) {
+      p.add(baked);
+      p.position.set(x, airportGroundOffset(site, x, z) + 0.03, z);
+      p.rotation.y = yaw;
+      markAircraftDynamic(p);
+      site.g.add(p);
+      const spawn = registerAircraftSpawn('plane', site, x, z, yaw);
+      spawn.model = p;
+      spawn.assetModel = modelKey;
+      Details.airportPlanes = Details.airportPlanes || [];
+      Details.airportPlanes.push(modelKey);
+      return p;
+    }
     const body = getMat('planeBody', 0xe9eae5);
     const trim = getMat('planeTrim', 0x3f6f96);
     const fus = cylinder(0.95, 0.95, 8.5, 12, body, 0, 0, 0);
@@ -4973,6 +5093,27 @@
 
   function airportHelicopter(site, x, z, yaw) {
     const h = new THREE.Group();
+    const loader = CC.AssetLoader;
+    const baked = loader && loader.available && loader.models && loader.models.apache
+      ? loader.buildModel('apache', { scale: 1 }) : null;
+    let rotor = null, tailRotor = null;
+    if (baked) {
+      h.add(baked);
+      const rotors = baked.userData.rotors || {};
+      rotor = rotors.main || null;
+      tailRotor = rotors.tail || null;
+      h.position.set(x, airportGroundOffset(site, x, z) + 0.03, z);
+      h.rotation.y = yaw;
+      h.userData.apacheModel = baked;
+      markAircraftDynamic(h);
+      site.g.add(h);
+      const spawn = registerAircraftSpawn('helicopter', site, x, z, yaw, rotor, tailRotor);
+      spawn.model = h;
+      spawn.assetModel = 'apache';
+      spawn.apacheModel = baked;
+      Details.airportHelis = (Details.airportHelis || 0) + 1;
+      return h;
+    }
     const body = getMat('heliBody', 0xd94f42);
     const glass = getMat('heliGlass', 0x9fc4d4, { emissive: 0x183440 });
     const trim = getMat('heliTrim', 0x3b4145);
@@ -4988,11 +5129,11 @@
         h.add(box(0.12, 1.0, 0.12, trim, s * 1.1, -0.85, zz));
       }
     }
-    const rotor = new THREE.Group();
+    rotor = new THREE.Group();
     rotor.add(box(10.8, 0.12, 0.32, trim, 0, 0, 0));
     rotor.add(box(0.32, 0.12, 10.8, trim, 0, 0, 0));
     rotor.position.y = 1.9; h.add(rotor);
-    const tailRotor = new THREE.Group();
+    tailRotor = new THREE.Group();
     tailRotor.add(box(0.1, 1.9, 0.12, trim, 0, 0, 0));
     tailRotor.add(box(0.1, 0.12, 1.9, trim, 0, 0, 0));
     tailRotor.position.set(0.32, 1.05, -5.6); h.add(tailRotor);
@@ -5304,8 +5445,8 @@
     g.add(towerLight);
     Details.controlTowerBeacon = towerLight;
     Details.controlTower = true;
-    airportPlane(site, -20, 18, 0.15);
-    airportPlane(site, 18, 18, -0.1);
+    airportPlane(site, -20, 18, 0.15, 'ps1_f16');
+    airportPlane(site, 18, 18, -0.1, 'su27_flanker');
     airportHelicopter(site, 72, 21, -0.35);
     airportHelicopter(site, -86, -24, 0.4);
     airportFpv(site, -68, 2, 0);
@@ -8942,6 +9083,11 @@
     const colors = [0xd9d6c9, 0x7d9ab5, 0xc67d6a, 0x9fb08b, 0xd6b45f, 0xe8e5dc];
     const kinds = ['car', 'car', 'truck', 'coupe', 'muscleCar', 'taxi', 'limo', 'offroad', 'compact'];
     const spots = (CC.drivewayCarSpots = []);
+    // Fast-food parking bays get real stealable ParkedCar instances too.
+    (Details.fastFoodParkingSpots || []).forEach(function (spot) {
+      spots.push({ x: spot.x, z: spot.z, h: spot.h, kind: spot.kind, color: spot.color });
+      Details.parkedVehicles++;
+    });
     buildings.forEach(function (b) {
       if (rng() > 0.48) return;
       const nr = CC.nearestRoad(b.x, b.z, 'paved');

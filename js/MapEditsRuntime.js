@@ -1206,6 +1206,15 @@
       groundY(Number(a.x) || 0, Number(a.z) || 0) + (Number(a.y) || 0),
       Number(a.z) || 0);
     obj.rotation.y = Number(a.rot) || 0;
+    // Baked aircraft carry vertex colours / multiple textured materials; keep
+    // their meshes out of the static batcher (which drops vertex colours and
+    // merges same-material parts across unrelated models).
+    if (record && record.kind === 'aircraft') {
+      obj.traverse(function (o) {
+        o.userData = o.userData || {};
+        o.userData.dynamic = true;
+      });
+    }
     group.add(obj);
 
     const fp = loader.footprint(key);
