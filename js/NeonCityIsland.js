@@ -72,9 +72,13 @@
     scale: 1,
     yOffset: -0.08,
     apronHeight: 0.44,
-    // Parked on the apron. The three Me-163s fill the three open marked bays
-    // between/beside the baked jets; the three F-15Is form a flightline on the
-    // open east end of the apron. Heading 0 faces south toward the runway.
+    // Runway edge-light pairs extend slightly past both runway ends as
+    // lead-in lights, mirroring the mainland airport. Offsets are relative to
+    // AERODROME.z; the 0.5x baked runway is local z -39.5..-23.4, so the two
+    // rows sit 2 m outside its north and south edges.
+    runwayLights: { halfLength: 124, step: 8, zNorth: 21.4, zSouth: 41.5 },
+    // Parked on the apron. Every aircraft is registered as a stealable,
+    // flyable CC.aircraftSpawns entry. Heading 0 faces south toward the runway.
     planes: [
       { key: 'me163_komet', x: 0.75, z: -1694.2, heading: 0 },
       { key: 'me163_komet', x: 25.75, z: -1694.2, heading: 0 },
@@ -83,6 +87,10 @@
       { key: 'f15i_raam', x: 74.5, z: -1694.2, heading: 0 },
       { key: 'f15i_raam', x: 85.5, z: -1694.2, heading: 0 }
     ]
+  };
+  var AERODROME_AIRCRAFT_LABELS = {
+    f15i_raam: "F-15I Ra'am",
+    me163_komet: 'Me 163B Komet'
   };
   var ABDUCTION_ZONE = { x: ISLAND.x + 80, z: ISLAND.z, radius: 20 };
   var SHAHED_ORIGIN = { x: ISLAND.x + 80, z: ISLAND.z - 45 };
@@ -567,6 +575,70 @@
     return 0;
   }
 
+  // Paired runway edge lights matching the mainland airport: white lamps in
+  // two rows flanking the runway, continuing past both ends as lead-in lights.
+  // The animation sweeps blue from west to east (see updateAerodromeRunwayLights).
+  function buildAerodromeRunwayLights(scene, gy) {
+    var cfg = AERODROME.runwayLights || {};
+    var half = cfg.halfLength != null ? cfg.halfLength : 124;
+    var step = cfg.step || 8;
+    var zNorth = AERODROME.z + (cfg.zNorth != null ? cfg.zNorth : 21.4);
+    var zSouth = AERODROME.z + (cfg.zSouth != null ? cfg.zSouth : 41.5);
+    var group = new THREE.Group();
+    group.name = 'AERODROME_RUNWAY_LIGHTS';
+    group.position.set(0, gy, 0);
+    scene.add(group);
+    var postMat = new THREE.MeshStandardMaterial({
+      color: 0x70787b, roughness: 0.75, metalness: 0.2
+    });
+    var white = 0xf6f3e4, blue = 0x3da9ff;
+    var lights = [];
+    var station = 0;
+    for (var x = AERODROME.x - half; x <= AERODROME.x + half + 0.01; x += step) {
+      [zNorth, zSouth].forEach(function (z) {
+        var post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.09, 0.12, 0.75, 6), postMat);
+        post.position.set(x, 0.38, z);
+        post.castShadow = true;
+        group.add(post);
+        var bulbMat = new THREE.MeshStandardMaterial({
+          color: white, emissive: white, emissiveIntensity: 0.9, roughness: 0.25
+        });
+        var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), bulbMat);
+        bulb.position.set(x, 0.9, z);
+        group.add(bulb);
+        lights.push({
+          mat: bulbMat, order: station, blue: false,
+          white: white, blueColor: blue
+        });
+      });
+      station++;
+    }
+    return { group: group, lights: lights, stations: station };
+  }
+
+  function updateAerodromeRunwayLights(time) {
+    var a = CC.World && CC.World.aerodrome;
+    if (!a || !a.runwayLights || !a.runwayLights.length) return;
+    var cycle = 8;
+    var phase = (time % cycle) / cycle;
+    var sweep = Math.max(0, Math.min(1, (phase - 0.08) / 0.62));
+    var reset = phase > 0.86;
+    var last = Math.max(1, (a.runwayLightStations || 1) - 1);
+    var litThrough = phase <= 0.08 ? -1 : Math.floor(sweep * last);
+    for (var i = 0; i < a.runwayLights.length; i++) {
+      var light = a.runwayLights[i];
+      var blue = !reset && light.order <= litThrough;
+      if (light.blue !== blue) {
+        var color = blue ? light.blueColor : light.white;
+        light.mat.color.setHex(color);
+        light.mat.emissive.setHex(color);
+        light.mat.emissiveIntensity = blue ? 2.8 : 0.9;
+        light.blue = blue;
+      }
+    }
+  }
+
   function buildAerodrome(scene) {
     var loader = CC.AssetLoader;
     if (!loader || typeof loader.buildModel !== 'function') return null;
@@ -586,9 +658,11 @@
     });
     scene.add(g);
     var apronY = gy + AERODROME.yOffset + AERODROME.apronHeight;
+    var runwayLights = buildAerodromeRunwayLights(scene, gy);
     var planesGroup = new THREE.Group();
     planesGroup.name = 'NEON_CITY_AERODROME_AIRCRAFT';
     var planes = [];
+    CC.aircraftSpawns = CC.aircraftSpawns || [];
     (AERODROME.planes || []).forEach(function (spec, i) {
       if (!spec || !spec.key) return;
       var built = loader.buildModel(spec.key, { scale: 1 });
@@ -603,10 +677,23 @@
         o.userData.dynamic = true;
       });
       planesGroup.add(plane);
+      var spawn = {
+        key: 'plane',
+        x: spec.x, z: spec.z,
+        heading: spec.heading || 0,
+        altitude: 1.3,
+        label: AERODROME_AIRCRAFT_LABELS[spec.key] || 'Aircraft',
+        model: plane,
+        assetModel: spec.key,
+        aerodrome: true
+      };
+      spawn.index = CC.aircraftSpawns.length;
+      CC.aircraftSpawns.push(spawn);
       planes.push({
         key: spec.key, modelKey: spec.key,
         x: spec.x, y: apronY + 0.02, z: spec.z,
-        heading: spec.heading || 0, group: plane
+        heading: spec.heading || 0, group: plane, spawn: spawn,
+        label: spawn.label
       });
     });
     scene.add(planesGroup);
@@ -617,7 +704,10 @@
         group: g, rotationY: AERODROME.rotationY,
         modelKey: AERODROME.modelKey, scale: AERODROME.scale,
         bounds: loader.footprint ? loader.footprint(AERODROME.modelKey) : null,
-        aircraftGroup: planesGroup, planes: planes
+        aircraftGroup: planesGroup, planes: planes,
+        runwayLights: runwayLights.lights,
+        runwayLightStations: runwayLights.stations,
+        runwayLightGroup: runwayLights.group
       };
     }
     addLandmark('Neon City Aerodrome', AERODROME.x, AERODROME.z, 'AERODROME', 'aerodrome');
@@ -822,6 +912,7 @@
     updateSearchlights(time);
     updateMissileCity(time);
     updateDeepWaterPort(time);
+    updateAerodromeRunwayLights(time);
     updateSmugglingRun(time);
     // Waving flags: a travelling wave across each flag's vertices.
     for (var fi = 0; fi < DC_FLAGS.length; fi++) {

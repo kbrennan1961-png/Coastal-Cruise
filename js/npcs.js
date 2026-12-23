@@ -5539,7 +5539,7 @@
     // Any drivable vehicle can be stolen on foot: parked and moving road
     // traffic, buses, cruisers, gang cars, NPC boats and parked aircraft.
     nearestStealableCar(pos, radius) {
-      let best = null, bestD = radius == null ? 6.4 : radius;
+      let best = null, bestD = Infinity;
       const self = this;
       function consider(source, type, key, label, crime, range, extraPose) {
         if (!source || source.disabled || source.stolen || source.abducted) return;
@@ -5554,7 +5554,7 @@
         if (!p || !isFinite(p.x) || !isFinite(p.z)) return;
         const limit = radius == null ? (range || 6.4) : radius;
         const d = U.distance2D(pos.x, pos.z, p.x, p.z);
-        if (d >= limit) return;
+        if (d >= limit || d >= bestD) return;
         bestD = d;
         const heading = source.heading == null ? group.rotation.y : source.heading;
         const pose = { x: p.x, z: p.z, h: heading, s: 0 };

@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Prepare the supplied Sketchfab AERODROME model for Coastal Cruise.
 
-The archive is a native-metre airfield layout (~460 m runway, two parked jets,
-one animated landing/flying plane, and an oversized ground backdrop slab).
+The archive is a native-metre airfield layout (~460 m runway, two baked parked
+showcase jets, one animated landing/flying plane, and an oversized ground
+backdrop slab).
 This script:
   * strips the animated flying plane (its landing animation cannot play in the
     baked static airport pack and its frame-0 node floats 50 m above ground);
+  * strips the baked green and dark-navy showcase jets so every aircraft on the
+    apron is a real, stealable/flyable game aircraft;
   * strips the 726 x 389 m flat grey backdrop plane so the airfield sits on the
     game's terrain;
-  * joins the remaining runway, taxiway, apron, markings and parked jets;
+  * joins the remaining runway, taxiway, apron and markings;
   * centers the airfield on the origin, drops the ground to y=0 and scales it
-    to 0.5x (runway ~230 m, parked jets ~10 m, matching the game's aircraft).
+    to 0.5x (runway ~230 m, matching the game's aircraft).
 
 Usage:
   blender --background --factory-startup --python tools/prep-aerodrome-glb.py -- \
@@ -49,6 +52,12 @@ for obj in list(scene.objects):
     # Animated flying plane: parked at frame 0 far east and 50 m up.
     if max_x > 300.0 or min_z > 10.0:
         remove.append((obj, 'flying plane'))
+        continue
+    # Baked showcase jets: Material.004 (green) and Material.002 (dark navy).
+    # The game parks its own flyable/stealable aircraft on the apron instead.
+    mat_names = [ms.material.name for ms in obj.material_slots if ms.material]
+    if any(name in ('Material.004', 'Material.002') for name in mat_names):
+        remove.append((obj, 'baked parking jet'))
         continue
     # Giant flat ground backdrop slab.
     if (max_x - min_x) > 600.0 and (max_y - min_y) > 350.0 and tris <= 8:
