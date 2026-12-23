@@ -153,19 +153,24 @@
     ped.syncMesh(dt || 0, false);
   }
 
+  function guardUsesRig(guard) {
+    return !!(guard && (guard.rig || guard.useWehrmacht));
+  }
   function stageGuardSaved(guard) {
     if (!guard || !guard.group) return null;
     const g = guard.group;
+    const rigged = guardUsesRig(guard);
     return {
       guard: guard,
+      rigged: rigged,
       px: g.position.x, py: g.position.y, pz: g.position.z,
       ry: g.rotation.y,
-      legL: guard.legL ? guard.legL.rotation.x : 0,
-      legR: guard.legR ? guard.legR.rotation.x : 0,
-      armL: guard.armL ? guard.armL.rotation.x : 0,
-      armR: guard.armR ? guard.armR.rotation.x : 0,
-      rifleRx: guard.rifle ? guard.rifle.rotation.x : 0,
-      riflePx: guard.rifle ? guard.rifle.position.x : 0
+      legL: !rigged && guard.legL ? guard.legL.rotation.x : 0,
+      legR: !rigged && guard.legR ? guard.legR.rotation.x : 0,
+      armL: !rigged && guard.armL ? guard.armL.rotation.x : 0,
+      armR: !rigged && guard.armR ? guard.armR.rotation.x : 0,
+      rifleRx: !rigged && guard.rifle ? guard.rifle.rotation.x : 0,
+      riflePx: !rigged && guard.rifle ? guard.rifle.position.x : 0
     };
   }
   function restoreGuard(saved) {
@@ -173,19 +178,24 @@
     const g = saved.guard.group;
     g.position.set(saved.px, saved.py, saved.pz);
     g.rotation.y = saved.ry;
-    if (saved.guard.legL) saved.guard.legL.rotation.x = saved.legL;
-    if (saved.guard.legR) saved.guard.legR.rotation.x = saved.legR;
-    if (saved.guard.armL) saved.guard.armL.rotation.x = saved.armL;
-    if (saved.guard.armR) saved.guard.armR.rotation.x = saved.armR;
-    if (saved.guard.rifle) {
-      saved.guard.rifle.rotation.x = saved.rifleRx;
-      saved.guard.rifle.position.x = saved.riflePx;
+    if (!saved.rigged) {
+      if (saved.guard.legL) saved.guard.legL.rotation.x = saved.legL;
+      if (saved.guard.legR) saved.guard.legR.rotation.x = saved.legR;
+      if (saved.guard.armL) saved.guard.armL.rotation.x = saved.armL;
+      if (saved.guard.armR) saved.guard.armR.rotation.x = saved.armR;
+      if (saved.guard.rifle) {
+        saved.guard.rifle.rotation.x = saved.rifleRx;
+        saved.guard.rifle.position.x = saved.riflePx;
+      }
     }
+    if (saved.guard.setStaged) saved.guard.setStaged(false);
   }
   function stageGuard(guard, x, z, heading) {
     if (!guard || !guard.group) return;
     guard.group.position.set(x, groundAt(x, z) + (guard.footOffset || 0), z);
     guard.group.rotation.y = heading;
+    if (guard.setStaged) guard.setStaged(true);
+    if (guardUsesRig(guard)) return;
     if (guard.legL) guard.legL.rotation.x = 0;
     if (guard.legR) guard.legR.rotation.x = 0;
     if (guard.armL) guard.armL.rotation.x = -0.72;

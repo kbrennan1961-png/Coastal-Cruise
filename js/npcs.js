@@ -167,6 +167,129 @@
     return soldierAssetsCache;
   }
 
+  // WW2 German Wehrmacht soldier rig (tools/author-wehrmacht-rig.py ->
+  // js/WehrmachtAssets.js). Airport guards and marching platoons use the
+  // animated 1.6k-triangle GLB; the box template above stays for the Iranian
+  // island platoon and as an automatic fallback if the rig cannot load.
+  const WEHRMACHT_KEY = 'wehrmacht';
+  let wehrmachtRifleCache = null;
+  function wehrmachtAvailable() {
+    const DL = CC.DownloadedCharacterLoader;
+    return !!(DL && DL.build && CC.DownloadedAssets &&
+      CC.DownloadedAssets.creatures && CC.DownloadedAssets.creatures[WEHRMACHT_KEY]);
+  }
+  function wehrmachtRifleMesh() {
+    if (!wehrmachtRifleCache) {
+      const wood = 0x7a5232, woodDark = 0x4e321c, steel = 0x3c4146;
+      const parts = [
+        [new THREE.BoxGeometry(0.052, 0.44, 0.10), 0, -0.12, 0.015, wood],
+        [new THREE.BoxGeometry(0.058, 0.14, 0.125), 0, -0.31, 0.02, woodDark],
+        [new THREE.BoxGeometry(0.05, 0.16, 0.075), 0, -0.01, 0.01, woodDark],
+        [new THREE.BoxGeometry(0.046, 0.36, 0.075), 0, 0.25, 0, wood],
+        // Cylinder default axis is +Y, matching the rifle's barrel direction.
+        [new THREE.CylinderGeometry(0.014, 0.014, 0.46, 6), 0, 0.56, 0, steel],
+        [new THREE.BoxGeometry(0.02, 0.03, 0.035), 0, 0.75, 0.026, steel],
+        [new THREE.BoxGeometry(0.10, 0.026, 0.026), 0.055, 0.025, 0.05, steel],
+        [new THREE.SphereGeometry(0.022, 6, 5), 0.105, 0.025, 0.05, steel]
+      ];
+      // Merge the whole rifle into one vertex-colored mesh so each of the
+      // 21 airport soldiers only pays one draw call for its weapon.
+      const pos = [], norm = [], col = [];
+      const v = new THREE.Vector3();
+      const c = new THREE.Color();
+      parts.forEach(function (p) {
+        const g = p[0].index ? p[0].toNonIndexed() : p[0];
+        const gp = g.attributes.position, gn = g.attributes.normal;
+        c.setHex(p[4]);
+        for (let i = 0; i < gp.count; i++) {
+          v.fromBufferAttribute(gp, i);
+          pos.push(v.x + p[1], v.y + p[2], v.z + p[3]);
+          norm.push(gn.getX(i), gn.getY(i), gn.getZ(i));
+          col.push(c.r, c.g, c.b);
+        }
+        g.dispose();
+        p[0].dispose();
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.computeBoundingSphere();
+      wehrmachtRifleCache = {
+        geo: geo,
+        mat: new THREE.MeshLambertMaterial({ vertexColors: true })
+      };
+    }
+    const mesh = new THREE.Mesh(wehrmachtRifleCache.geo, wehrmachtRifleCache.mat);
+    mesh.name = 'Kar98k';
+    mesh.castShadow = true;
+    return mesh;
+  }
+  function addSlungWehrmachtRifle(unit) {
+    const rifle = wehrmachtRifleMesh();
+    // Slung diagonally across the back (front is +Z in Three.js).
+    rifle.position.set(0.06, 1.16, -0.215);
+    rifle.rotation.set(0.12, 0, 2.52);
+    unit.group.add(rifle);
+    unit.slungRifle = rifle;
+    unit.rifle = rifle;
+    return rifle;
+  }
+  function addAimWehrmachtRifle(unit) {
+    const rifle = wehrmachtRifleMesh();
+    rifle.visible = false;
+    const hand = unit.rig && unit.rig.group.getObjectByName('hand_R');
+    if (hand) {
+      rifle.position.set(0, 0.12, 0);
+      hand.add(rifle);
+    } else {
+      rifle.position.set(0.2, 1.35, 0.3);
+      unit.group.add(rifle);
+    }
+    unit.aimRifle = rifle;
+    return rifle;
+  }
+  function setWehrmachtClip(unit, name) {
+    if (!unit.rig || unit.rigClip === name) return;
+    unit.rigClip = name;
+    unit.rig.setClip(name, true);
+  }
+  function addWehrmachtBlobShadow(unit) {
+    if (unit.blobShadow || !CC.EnvironmentManager || !CC.EnvironmentManager.attachBlobShadow) return;
+    try {
+      unit.blobShadow = CC.EnvironmentManager.attachBlobShadow(unit.group, 1.15, 0.028, 1.05);
+    } catch (e) {}
+  }
+  function loadWehrmachtRig(unit) {
+    const DL = CC.DownloadedCharacterLoader;
+    if (!unit || !DL || !DL.build) return Promise.resolve(null);
+    unit.rigPending = true;
+    let task;
+    try { task = DL.build(WEHRMACHT_KEY, { clip: 'Idle' }); }
+    catch (e) { task = Promise.resolve(null); }
+    return Promise.resolve(task).then(function (rig) {
+      unit.rigPending = false;
+      if (!rig || !unit.group || !unit.group.parent) return null;
+      unit.rig = rig;
+      unit.rigClip = 'Idle';
+      rig.group.name = 'WehrmachtRig';
+      rig.group.traverse(function (o) {
+        o.userData = o.userData || {};
+        o.userData.dynamic = true;
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      });
+      unit.group.add(rig.group);
+      if (unit.fallbackGroup) unit.fallbackGroup.visible = false;
+      if (unit.onWehrmachtRigReady) unit.onWehrmachtRigReady(rig);
+      addWehrmachtBlobShadow(unit);
+      return rig;
+    }).catch(function () {
+      unit.rigPending = false;
+      if (unit.onWehrmachtRigFailed) unit.onWehrmachtRigFailed();
+      return null;
+    });
+  }
+
   /* ---------- traffic ---------- */
   const trafficKinds = ['car', 'car', 'truck', 'car', 'cart'];
   const trafficColors = [0xd9d6c9, 0x7d9ab5, 0xc67d6a, 0x9fb08b, 0xd6b45f, 0x6f7f8c, 0xe0e3e6];
@@ -2738,77 +2861,112 @@
   /* ---------- military platoons ---------- */
   class Soldier {
     constructor(scene, slot, lead, opts) {
-      const a = soldierAssets();
       const o = opts || {};
       this.slot = slot;
       this.lead = lead;
-      this.footOffset = a.footOffset || 0;
-      this.group = a.template.group.clone(true);
-      this.legL = this.group.getObjectByName('soldierLegL');
-      this.legR = this.group.getObjectByName('soldierLegR');
-      this.armL = this.group.getObjectByName('soldierArmL');
-      this.armR = this.group.getObjectByName('soldierArmR');
+      this.group = new THREE.Group();
+      this.group.name = lead ? 'PlatoonLeader' : 'Soldier';
+      this.footOffset = 0;
+      this.legL = this.legR = this.armL = this.armR = null;
+      this.fallbackGroup = null;
+      this.rig = null;
+      this.rigClip = '';
+      this.rigPending = false;
+      this.rigFailed = false;
+      this.useWehrmacht = !o.procedural && wehrmachtAvailable();
       this.heading = 0;
       this.walkPhase = slot * 1.7;
       this.x = 0; this.z = 0;
-      if (lead) {
-        const pole = new THREE.Mesh(a.geo.pole, a.mats.rifleMetal);
-        pole.position.set(-0.62, 2.55, 0.18);
-        pole.castShadow = true;
-        this.group.add(pole);
-        const finial = new THREE.Mesh(a.geo.finial, a.mats.rifleMetal);
-        finial.position.set(-0.62, 4.28, 0.18);
-        this.group.add(finial);
-        this.flag = new THREE.Mesh(a.geo.flag, o.flagMat || a.flagMat);
-        this.flag.position.set(0.23, 3.78, 0.18);
-        this.flag.castShadow = true;
-        this.group.add(this.flag);
-      } else {
-        const rifle = new THREE.Group();
-        const stock = new THREE.Mesh(a.geo.stock, a.mats.rifleDark);
-        stock.position.y = -0.36;
-        rifle.add(stock);
-        const barrel = new THREE.Mesh(a.geo.barrel, a.mats.rifleMetal);
-        barrel.position.y = 0.48;
-        rifle.add(barrel);
-        const magazine = new THREE.Mesh(a.geo.magazine, a.mats.rifleDark);
-        magazine.position.set(0.11, -0.42, 0);
-        rifle.add(magazine);
-        rifle.position.set(0.22, 1.46, -0.28);
-        rifle.rotation.set(-0.14, 0, -0.74);
-        if (o.shoulderRifle) {
-          // Rifle slung over the shoulder, barrel up behind the head.
-          rifle.position.set(0.34, 1.52, 0.02);
-          rifle.rotation.set(-0.5, 0.12, -0.28);
-        }
-        rifle.castShadow = true;
-        this.group.add(rifle);
-      }
+      this.onWehrmachtRigReady = function () {
+        if (!this.lead) addSlungWehrmachtRifle(this);
+      }.bind(this);
+      this.onWehrmachtRigFailed = function () {
+        this.rigFailed = true;
+        this.buildFallback(o);
+      }.bind(this);
+      if (this.useWehrmacht) loadWehrmachtRig(this);
+      else this.buildFallback(o);
+      if (lead) this.addFlag(o);
       scene.add(this.group);
+    }
+
+    buildFallback(o) {
+      if (this.fallbackGroup) return;
+      const a = soldierAssets();
+      const fg = a.template.group.clone(true);
+      this.footOffset = a.footOffset || 0;
+      this.legL = fg.getObjectByName('soldierLegL');
+      this.legR = fg.getObjectByName('soldierLegR');
+      this.armL = fg.getObjectByName('soldierArmL');
+      this.armR = fg.getObjectByName('soldierArmR');
+      if (!this.lead) this.buildLegacyRifle(fg, a, !!(o && o.shoulderRifle));
+      this.fallbackGroup = fg;
+      this.group.add(fg);
+    }
+
+    buildLegacyRifle(parent, a, shoulderRifle) {
+      const rifle = new THREE.Group();
+      const stock = new THREE.Mesh(a.geo.stock, a.mats.rifleDark);
+      stock.position.y = -0.36;
+      rifle.add(stock);
+      const barrel = new THREE.Mesh(a.geo.barrel, a.mats.rifleMetal);
+      barrel.position.y = 0.48;
+      rifle.add(barrel);
+      const magazine = new THREE.Mesh(a.geo.magazine, a.mats.rifleDark);
+      magazine.position.set(0.11, -0.42, 0);
+      rifle.add(magazine);
+      rifle.position.set(0.22, 1.46, -0.28);
+      rifle.rotation.set(-0.14, 0, -0.74);
+      if (shoulderRifle) {
+        rifle.position.set(0.34, 1.52, 0.02);
+        rifle.rotation.set(-0.5, 0.12, -0.28);
+      }
+      rifle.castShadow = true;
+      parent.add(rifle);
+    }
+
+    addFlag(o) {
+      const a = soldierAssets();
+      const pole = new THREE.Mesh(a.geo.pole, a.mats.rifleMetal);
+      pole.position.set(-0.5, 2.55, 0.18);
+      pole.castShadow = true;
+      this.group.add(pole);
+      const finial = new THREE.Mesh(a.geo.finial, a.mats.rifleMetal);
+      finial.position.set(-0.5, 4.28, 0.18);
+      this.group.add(finial);
+      this.flag = new THREE.Mesh(a.geo.flag, (o && o.flagMat) || a.flagMat);
+      this.flag.position.set(0.35, 3.78, 0.18);
+      this.flag.castShadow = true;
+      this.group.add(this.flag);
     }
 
     update(dt, x, z, yaw, moving, time) {
       this.x = x; this.z = z;
-      const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
+      const bob = moving && !this.rig ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
       const soldierGround = CC.getSurfaceHeight
         ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
         : (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : CC.heightAt(x, z));
       this.group.position.set(x, soldierGround + this.footOffset + bob, z);
       this.heading = U.angleLerp(this.heading, yaw, dt > 0 ? 1 - Math.exp(-7 * dt) : 1);
       this.group.rotation.y = this.heading;
-      const swing = moving ? Math.sin(this.walkPhase) * 0.44 : 0;
-      if (this.legL) this.legL.rotation.x = swing;
-      if (this.legR) this.legR.rotation.x = -swing;
-      if (this.lead) {
-        if (this.armL) this.armL.rotation.x = -2.24;
-        if (this.armR) this.armR.rotation.x = 0.12 + swing * 0.16;
-        if (this.flag) {
-          this.flag.rotation.y = Math.sin(time * 3.1 + this.slot) * 0.18;
-          this.flag.rotation.z = Math.sin(time * 2.3 + this.slot) * 0.035;
-        }
+      if (this.rig) {
+        setWehrmachtClip(this, moving ? 'Walk' : 'Idle');
+        this.rig.update(dt);
       } else {
-        if (this.armL) this.armL.rotation.x = -swing * 0.32;
-        if (this.armR) this.armR.rotation.x = swing * 0.32;
+        const swing = moving ? Math.sin(this.walkPhase) * 0.44 : 0;
+        if (this.legL) this.legL.rotation.x = swing;
+        if (this.legR) this.legR.rotation.x = -swing;
+        if (this.lead) {
+          if (this.armL) this.armL.rotation.x = -2.24;
+          if (this.armR) this.armR.rotation.x = 0.12 + swing * 0.16;
+        } else {
+          if (this.armL) this.armL.rotation.x = -swing * 0.32;
+          if (this.armR) this.armR.rotation.x = swing * 0.32;
+        }
+      }
+      if (this.lead && this.flag) {
+        this.flag.rotation.y = Math.sin(time * 3.1 + this.slot) * 0.18;
+        this.flag.rotation.z = Math.sin(time * 2.3 + this.slot) * 0.035;
       }
       if (moving) this.walkPhase += dt * 8.5;
     }
@@ -2971,6 +3129,7 @@
       const flagMat = iranianFlagMat();
       this.members = formation.map(function (slot, i) {
         const soldier = new Soldier(scene, i, slot.lead, {
+          procedural: true,
           flagMat: slot.lead ? flagMat : null,
           shoulderRifle: !slot.lead
         });
@@ -3059,39 +3218,31 @@
 
   class AirportGuard {
     constructor(scene, route, index) {
-      const a = soldierAssets();
       const o = route || {};
       this.index = index || 0;
       this.role = 'guard';
-      this.footOffset = a.footOffset || 0;
-      this.group = a.template.group.clone(true);
+      this.group = new THREE.Group();
       this.group.name = 'AirportGuard' + this.index;
-      this.legL = this.group.getObjectByName('soldierLegL');
-      this.legR = this.group.getObjectByName('soldierLegR');
-      this.armL = this.group.getObjectByName('soldierArmL');
-      this.armR = this.group.getObjectByName('soldierArmR');
-      // Rifle held across the chest at port arms.
-      this.rifle = new THREE.Group();
-      const stock = new THREE.Mesh(a.geo.stock, a.mats.rifleDark);
-      stock.position.y = -0.36;
-      this.rifle.add(stock);
-      const barrel = new THREE.Mesh(a.geo.barrel, a.mats.rifleMetal);
-      barrel.position.y = 0.48;
-      this.rifle.add(barrel);
-      const magazine = new THREE.Mesh(a.geo.magazine, a.mats.rifleDark);
-      magazine.position.set(0.11, -0.42, 0);
-      this.rifle.add(magazine);
-      this.rifle.position.set(0.12, 1.38, 0.36);
-      this.rifle.rotation.set(-0.18, 0.32, 0.95);
-      this.rifle.traverse(function (m) { m.castShadow = true; });
-      this.group.add(this.rifle);
-      // Pale MP armband so guards read as armed security from a distance.
-      const armband = box(0.1, 0.2, 0.34, mat(0xe7e1c8), -0.35, 1.43, 0.0);
-      this.group.add(armband);
-      this.group.traverse(function (m) {
-        m.userData = m.userData || {};
-        m.userData.dynamic = true;
-      });
+      this.footOffset = 0;
+      this.legL = this.legR = this.armL = this.armR = null;
+      this.fallbackGroup = null;
+      this.rig = null;
+      this.rigClip = '';
+      this.rigPending = false;
+      this.staged = false;
+      this.aimRifle = null;
+      this.slungRifle = null;
+      this.useWehrmacht = wehrmachtAvailable();
+      this.onWehrmachtRigReady = function () {
+        addSlungWehrmachtRifle(this);
+        addAimWehrmachtRifle(this);
+        this.syncGuardRifles(false);
+      }.bind(this);
+      this.onWehrmachtRigFailed = function () {
+        this.buildFallback();
+      }.bind(this);
+      if (this.useWehrmacht) loadWehrmachtRig(this);
+      else this.buildFallback();
       this.path = makeGuardLoop(o.points || [], o.reverse);
       this.total = this.path.total || 0;
       this.s = (o.offset || 0) * this.total;
@@ -3107,9 +3258,67 @@
       this.update(0, null);
     }
 
+    // Box-template fallback used only if the baked Wehrmacht rig is unavailable.
+    buildFallback() {
+      if (this.fallbackGroup) return;
+      const a = soldierAssets();
+      const fg = a.template.group.clone(true);
+      this.footOffset = a.footOffset || 0;
+      this.legL = fg.getObjectByName('soldierLegL');
+      this.legR = fg.getObjectByName('soldierLegR');
+      this.armL = fg.getObjectByName('soldierArmL');
+      this.armR = fg.getObjectByName('soldierArmR');
+      // Rifle held across the chest at port arms.
+      this.rifle = new THREE.Group();
+      const stock = new THREE.Mesh(a.geo.stock, a.mats.rifleDark);
+      stock.position.y = -0.36;
+      this.rifle.add(stock);
+      const barrel = new THREE.Mesh(a.geo.barrel, a.mats.rifleMetal);
+      barrel.position.y = 0.48;
+      this.rifle.add(barrel);
+      const magazine = new THREE.Mesh(a.geo.magazine, a.mats.rifleDark);
+      magazine.position.set(0.11, -0.42, 0);
+      this.rifle.add(magazine);
+      this.rifle.position.set(0.12, 1.38, 0.36);
+      this.rifle.rotation.set(-0.18, 0.32, 0.95);
+      this.rifle.traverse(function (m) { m.castShadow = true; });
+      fg.add(this.rifle);
+      // Pale MP armband so guards read as armed security from a distance.
+      const armband = box(0.1, 0.2, 0.34, mat(0xe7e1c8), -0.35, 1.43, 0.0);
+      fg.add(armband);
+      fg.traverse(function (m) {
+        m.userData = m.userData || {};
+        m.userData.dynamic = true;
+      });
+      this.fallbackGroup = fg;
+      this.group.add(fg);
+    }
+
+    syncGuardRifles(aiming) {
+      if (this.slungRifle) this.slungRifle.visible = !aiming;
+      if (this.aimRifle) this.aimRifle.visible = !!aiming;
+    }
+
+    // Cutscene staging freezes the patrol and holds a standing Idle pose.
+    setStaged(on) {
+      this.staged = !!on;
+      if (!this.staged) return;
+      if (this.rig) {
+        setWehrmachtClip(this, 'Idle');
+        this.syncGuardRifles(false);
+      }
+    }
+
     update(dt, player) {
       const sys = CC.NPCSystem;
       this.aimTimer = Math.max(0, this.aimTimer - dt);
+      if (this.staged) {
+        if (this.rig) {
+          setWehrmachtClip(this, 'Idle');
+          this.rig.update(dt);
+        }
+        return;
+      }
       let aiming = false;
       if (player && player.pos && sys && sys.wanted) {
         const pdx = player.pos.x - this.x;
@@ -3148,17 +3357,23 @@
         ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
         : (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : (CC.heightAt ? CC.heightAt(x, z) : 0));
       this.y = ground;
-      const bob = moving ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
+      const bob = moving && !this.rig ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
       this.group.position.set(x, ground + this.footOffset + bob, z);
       this.group.rotation.y = heading;
-      const swing = moving ? Math.sin(this.walkPhase) * 0.42 : 0;
-      if (this.legL) this.legL.rotation.x = swing;
-      if (this.legR) this.legR.rotation.x = -swing;
-      if (this.armL) this.armL.rotation.x = -0.72 + swing * 0.06;
-      if (this.armR) this.armR.rotation.x = -0.95 - swing * 0.06;
-      if (this.rifle) {
-        this.rifle.rotation.x = aiming ? -0.32 : -0.18;
-        this.rifle.position.x = aiming ? -0.06 : 0.12;
+      if (this.rig) {
+        this.syncGuardRifles(aiming);
+        setWehrmachtClip(this, aiming ? 'Aim' : (moving ? 'Walk' : 'Idle'));
+        this.rig.update(dt);
+      } else {
+        const swing = moving ? Math.sin(this.walkPhase) * 0.42 : 0;
+        if (this.legL) this.legL.rotation.x = swing;
+        if (this.legR) this.legR.rotation.x = -swing;
+        if (this.armL) this.armL.rotation.x = -0.72 + swing * 0.06;
+        if (this.armR) this.armR.rotation.x = -0.95 - swing * 0.06;
+        if (this.rifle) {
+          this.rifle.rotation.x = aiming ? -0.32 : -0.18;
+          this.rifle.position.x = aiming ? -0.06 : 0.12;
+        }
       }
       if (moving) this.walkPhase += dt * 7.2;
     }
