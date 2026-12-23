@@ -70,7 +70,19 @@
     x: 25, z: -1669,
     rotationY: Math.PI,
     scale: 1,
-    yOffset: -0.08
+    yOffset: -0.08,
+    apronHeight: 0.44,
+    // Parked on the apron. The three Me-163s fill the three open marked bays
+    // between/beside the baked jets; the three F-15Is form a flightline on the
+    // open east end of the apron. Heading 0 faces south toward the runway.
+    planes: [
+      { key: 'me163_komet', x: 0.75, z: -1694.2, heading: 0 },
+      { key: 'me163_komet', x: 25.75, z: -1694.2, heading: 0 },
+      { key: 'me163_komet', x: 50.8, z: -1694.2, heading: 0 },
+      { key: 'f15i_raam', x: 63.5, z: -1694.2, heading: 0 },
+      { key: 'f15i_raam', x: 74.5, z: -1694.2, heading: 0 },
+      { key: 'f15i_raam', x: 85.5, z: -1694.2, heading: 0 }
+    ]
   };
   var ABDUCTION_ZONE = { x: ISLAND.x + 80, z: ISLAND.z, radius: 20 };
   var SHAHED_ORIGIN = { x: ISLAND.x + 80, z: ISLAND.z - 45 };
@@ -573,12 +585,39 @@
       if (o.isMesh) { o.receiveShadow = true; }
     });
     scene.add(g);
+    var apronY = gy + AERODROME.yOffset + AERODROME.apronHeight;
+    var planesGroup = new THREE.Group();
+    planesGroup.name = 'NEON_CITY_AERODROME_AIRCRAFT';
+    var planes = [];
+    (AERODROME.planes || []).forEach(function (spec, i) {
+      if (!spec || !spec.key) return;
+      var built = loader.buildModel(spec.key, { scale: 1 });
+      if (!built) return;
+      var plane = new THREE.Group();
+      plane.name = 'AERODROME_PLANE_' + spec.key + '_' + i;
+      plane.add(built);
+      plane.position.set(spec.x, apronY + 0.02, spec.z);
+      plane.rotation.y = spec.heading || 0;
+      plane.traverse(function (o) {
+        o.userData = o.userData || {};
+        o.userData.dynamic = true;
+      });
+      planesGroup.add(plane);
+      planes.push({
+        key: spec.key, modelKey: spec.key,
+        x: spec.x, y: apronY + 0.02, z: spec.z,
+        heading: spec.heading || 0, group: plane
+      });
+    });
+    scene.add(planesGroup);
     if (CC.World) {
       CC.World.aerodrome = {
         x: AERODROME.x, z: AERODROME.z, y: gy,
+        apronY: apronY,
         group: g, rotationY: AERODROME.rotationY,
         modelKey: AERODROME.modelKey, scale: AERODROME.scale,
-        bounds: loader.footprint ? loader.footprint(AERODROME.modelKey) : null
+        bounds: loader.footprint ? loader.footprint(AERODROME.modelKey) : null,
+        aircraftGroup: planesGroup, planes: planes
       };
     }
     addLandmark('Neon City Aerodrome', AERODROME.x, AERODROME.z, 'AERODROME', 'aerodrome');

@@ -3489,6 +3489,55 @@
     ];
   }
 
+  // Wehrmacht platoon guarding the downloaded aerodrome south of Neon City
+  // Island: two fixed sentries plus perimeter and flightline patrols. All
+  // posts stand on the raised apron pavement; routes stay clear of the parked
+  // aircraft and the baked jets.
+  function buildAerodromeGuardRoutes() {
+    const a = CC.World && CC.World.aerodrome;
+    if (!a) return [];
+    const apronY = (typeof a.apronY === 'number') ? a.apronY
+      : ((typeof a.y === 'number') ? a.y + 0.36 : 2.96);
+    const rigKey = SOLDIER_RIG_KEYS.wehrmacht;
+    function faceTo(from, to) {
+      return Math.atan2(to.x - from.x, to.z - from.z);
+    }
+    const westSentry = { x: -35.5, z: -1682.6 };
+    const eastSentry = { x: 89.2, z: -1682.6 };
+    const perimeter = [
+      { x: -38.2, z: -1703.6 },
+      { x: 91.0, z: -1703.6 },
+      { x: 91.0, z: -1681.2 },
+      { x: -38.2, z: -1681.2 }
+    ];
+    const flightline = [
+      { x: -32.0, z: -1684.8 },
+      { x: 55.0, z: -1684.8 },
+      { x: 55.0, z: -1683.4 },
+      { x: -32.0, z: -1683.4 }
+    ];
+    const base = {
+      groupName: 'AerodromeGuard', rigKey: rigKey, weapon: 'kar98k',
+      height: 1.9, groundY: apronY
+    };
+    return [
+      Object.assign({ name: 'west approach sentry', fixed: true,
+        points: [westSentry], heading: faceTo(westSentry, { x: 4, z: -1694.2 }),
+        speed: 0 }, base),
+      Object.assign({ name: 'east flightline sentry', fixed: true,
+        points: [eastSentry], heading: faceTo(eastSentry, { x: 66, z: -1694.2 }),
+        speed: 0 }, base),
+      Object.assign({ name: 'apron perimeter patrol', points: perimeter,
+        speed: 1.15, offset: 0.0 }, base),
+      Object.assign({ name: 'apron perimeter patrol', points: perimeter,
+        speed: 1.05, offset: 0.5 }, base),
+      Object.assign({ name: 'flightline patrol', points: flightline,
+        speed: 1.25, offset: 0.1 }, base),
+      Object.assign({ name: 'flightline patrol', points: flightline,
+        speed: 1.1, offset: 0.58 }, base)
+    ];
+  }
+
   class AirportGuard {
     constructor(scene, route, index) {
       const o = route || {};
@@ -5282,6 +5331,7 @@
     platoons: [],
     soldiers: [],
     airportGuards: [],
+    aerodromeGuards: [],
     refineryGuards: [],
     platoonDepartures: 0,
     platoonReturns: 0,
@@ -6134,6 +6184,7 @@
       this.platoons.length = 0;
       this.soldiers.length = 0;
       this.airportGuards.length = 0;
+      this.aerodromeGuards.length = 0;
       this.refineryGuards.length = 0;
       this.platoonDepartures = 0;
       this.platoonReturns = 0;
@@ -6552,6 +6603,21 @@
           NPCSystem.soldiers.push(guard);
         }
       }
+      // Wehrmacht platoon guards the downloaded aerodrome south of Neon City
+      // Island: two sentries, an apron perimeter patrol and a flightline patrol.
+      if (CC.World && CC.World.aerodrome) {
+        const aerodromeRoutes = buildAerodromeGuardRoutes();
+        for (let gi = 0; gi < aerodromeRoutes.length; gi++) {
+          const guard = new AirportGuard(scene, aerodromeRoutes[gi], gi);
+          NPCSystem.aerodromeGuards.push(guard);
+          NPCSystem.soldiers.push(guard);
+        }
+        CC.World.aerodrome.guards = NPCSystem.aerodromeGuards;
+        CC.World.aerodrome.guardPlatoon = {
+          rigKey: SOLDIER_RIG_KEYS.wehrmacht,
+          count: NPCSystem.aerodromeGuards.length
+        };
+      }
       // Rus soldiers guard the oil refinery gate/dock and patrol the yard.
       if (CC.OilRefinery && CC.OilRefinerySite) {
         const refineryRoutes = buildRefineryGuardRoutes();
@@ -6774,6 +6840,11 @@
       }
       for (let i = 0; i < this.airportGuards.length; i++) {
         const guard = this.airportGuards[i];
+        const sdt = simDtFor(guard, i, guard.x, guard.z);
+        if (sdt > 0) guard.update(sdt, player);
+      }
+      for (let i = 0; i < this.aerodromeGuards.length; i++) {
+        const guard = this.aerodromeGuards[i];
         const sdt = simDtFor(guard, i, guard.x, guard.z);
         if (sdt > 0) guard.update(sdt, player);
       }
