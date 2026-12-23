@@ -17,6 +17,7 @@ Baked for offline use in `js/AirportAssets.js` with `tools/prep-airport-glbs.py`
 
 - **AirCraft Hanger** — [Victor Rodríguez](https://sketchfab.com/Victor.Rodriguez3D), [Sketchfab model](https://sketchfab.com/3d-models/aircraft-hanger-0bb811830a1b4b9a89c27f83fe7f1128), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used for the two hangars flanking the airport control tower.
 - **Airport Tower** — [hosein hajipour](https://sketchfab.com/hoseinhajipour), [Sketchfab model](https://sketchfab.com/3d-models/airport-tower-c5fa752238a54a2dbe8ac6f768a785e5), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used for the airport control tower; the high-poly interior furniture was stripped and the exterior normalized to game scale locally.
+- **AERODROME** — [ririnhasra88](https://sketchfab.com/ririnhasra88), [Sketchfab model](https://sketchfab.com/3d-models/aerodrome-ec5a7b76380448f38a39e45f2e848d16), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Processed with `tools/prep-aerodrome-glb.py` (animated airborne plane and backdrop slab stripped, centered and scaled to game proportions) and baked into `js/AirportAssets.js` as `neon_aerodrome`; placed on the flat shelf south of Neon City Island at `(25, -1669)` with the apron facing the island and the runway toward the ocean.
 
 ## Animated characters
 

@@ -62,6 +62,16 @@
   var MILITARY_ONLY = true;
 
   var PORTAL = { x: ISLAND.x, z: ISLAND.z, radius: 24 };
+  // Downloaded AERODROME model on the flat land shelf south of the island.
+  // Baked into js/AirportAssets.js at 0.5x (runway ~230 m); rotation PI puts
+  // the apron on the north/Neon City side and the runway on the south/ocean side.
+  var AERODROME = {
+    modelKey: 'neon_aerodrome',
+    x: 25, z: -1669,
+    rotationY: Math.PI,
+    scale: 1,
+    yOffset: -0.08
+  };
   var ABDUCTION_ZONE = { x: ISLAND.x + 80, z: ISLAND.z, radius: 20 };
   var SHAHED_ORIGIN = { x: ISLAND.x + 80, z: ISLAND.z - 45 };
   var UFO_ORIGIN = { x: ISLAND.x + 35, z: ISLAND.z - 25 };
@@ -543,6 +553,36 @@
     if (originalGroundHeightAt) return originalGroundHeightAt(x, z);
     if (originalHeightAt) return originalHeightAt(x, z);
     return 0;
+  }
+
+  function buildAerodrome(scene) {
+    var loader = CC.AssetLoader;
+    if (!loader || typeof loader.buildModel !== 'function') return null;
+    var model = loader.buildModel(AERODROME.modelKey, { scale: AERODROME.scale });
+    if (!model) return null;
+    var gy = CC.heightAt ? CC.heightAt(AERODROME.x, AERODROME.z) : 0;
+    if (!isFinite(gy)) gy = 0;
+    var g = new THREE.Group();
+    g.name = 'NEON_CITY_AERODROME';
+    g.position.set(AERODROME.x, gy + AERODROME.yOffset, AERODROME.z);
+    g.rotation.y = AERODROME.rotationY;
+    g.add(model);
+    g.traverse(function (o) {
+      o.userData = o.userData || {};
+      o.userData.dynamic = true;
+      if (o.isMesh) { o.receiveShadow = true; }
+    });
+    scene.add(g);
+    if (CC.World) {
+      CC.World.aerodrome = {
+        x: AERODROME.x, z: AERODROME.z, y: gy,
+        group: g, rotationY: AERODROME.rotationY,
+        modelKey: AERODROME.modelKey, scale: AERODROME.scale,
+        bounds: loader.footprint ? loader.footprint(AERODROME.modelKey) : null
+      };
+    }
+    addLandmark('Neon City Aerodrome', AERODROME.x, AERODROME.z, 'AERODROME', 'aerodrome');
+    return g;
   }
 
   // Sloped drone landing strip with solid sides, sequenced blue edge lights,
@@ -3128,6 +3168,8 @@
     buildDeepWaterPort(scene);
     // Scripted Apache drug transport (airport <-> island <-> Beacon drop).
     buildSmugglingRun(scene);
+    // Downloaded Sketchfab aerodrome on the south land shelf.
+    buildAerodrome(scene);
 
     // Russian jets on the runway.
     addJet(scene, 'RUSSIAN_JET_A', cx - 45, cz - 12, 0.04);
@@ -3339,6 +3381,7 @@
     SHAHED_ORIGIN: SHAHED_ORIGIN,
     UFO_ORIGIN: UFO_ORIGIN,
     RUNWAY: RUNWAY,
+    AERODROME: AERODROME,
     roads: ISLAND_ROADS,
     militaryVehicles: MILITARY_VEHICLES,
     dataCenters: DATA_CENTERS,
