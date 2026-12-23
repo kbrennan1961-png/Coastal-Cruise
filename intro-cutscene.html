@@ -268,14 +268,14 @@ var windowTex = canvasTexture(32, 32, function (g, w, h) {
   }
 });
 
-// TheBeacon Seafood sign — text baked to a pixel-art canvas.
+// The Beakon Seafood sign — text baked to a pixel-art canvas.
 var signTex = canvasTexture(256, 64, function (g, w, h) {
   g.fillStyle = '#4a3a26'; g.fillRect(0, 0, w, h);
   g.strokeStyle = '#2a1f14'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
   g.fillStyle = '#f4d38a';
   g.font = 'bold 30px "Courier New", monospace';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText('BEACON SEAFOOD', w / 2, h / 2 + 2);
+  g.fillText('BEAKON SEAFOOD', w / 2, h / 2 + 2);
   // Chip a few pixels for that weathered look.
   var rand = seededRandom(41);
   for (var i = 0; i < 40; i++) {
@@ -394,7 +394,7 @@ waterGlints.position.y = 0.08;
 scene.add(waterGlints);
 
 /* =========================================================================
-   6. LAND BANK + BEACON SEAFOOD FISH HOUSE
+   6. LAND BANK + BEAKON SEAFOOD FISH HOUSE
    -------------------------------------------------------------------------
    Water fills the channel toward -Z. A raised shore sits on the +Z side of
    the dock, with the fish house and parking lot on it.

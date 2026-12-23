@@ -2214,15 +2214,26 @@
       };
     } else if (next.isAircraft) {
       const matches = (CC.aircraftSpawns || []).filter(function (s) { return s.key === key; });
-      usedSpawn = aircraftSpawn || (matches.length
-        ? matches[next.spawnIndex % matches.length]
-        : CC.aircraftSpawn(key, 0));
+      if (key === 'plane' && !aircraftSpawn) {
+        // Choosing "Plane" as a vehicle always boards the Me-163 Komet.
+        usedSpawn = matches.find(function (s) { return s.assetModel === 'me163_komet'; }) ||
+          (matches.length ? matches[next.spawnIndex % matches.length] : CC.aircraftSpawn(key, 0));
+      } else {
+        usedSpawn = aircraftSpawn || (matches.length
+          ? matches[next.spawnIndex % matches.length]
+          : CC.aircraftSpawn(key, 0));
+      }
       const idx = (CC.aircraftSpawns || []).indexOf(usedSpawn);
       if (idx >= 0) next.spawnIndex = idx;
       pose = {
         x: usedSpawn.x, z: usedSpawn.z, h: usedSpawn.heading, s: 0,
         altitude: usedSpawn.altitude
       };
+    }
+    // Swap the player plane's baked model to match the boarded jet (F-16,
+    // Su-27, F-15I, Me-163, Su-25). Selecting "Plane" defaults to the Me-163.
+    if (key === 'plane' && next.setPlaneModel) {
+      next.setPlaneModel((usedSpawn && usedSpawn.assetModel) || 'me163_komet');
     }
     // A stolen car stays where the player abandons it instead of vanishing.
     if (Game.activeStolenCar && old === Game.vehicles[Game.activeStolenCar.kind] &&

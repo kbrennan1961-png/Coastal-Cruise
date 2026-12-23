@@ -407,13 +407,14 @@
         if (ctx.balesGroup) ctx.balesGroup.visible = false;
       },
       update: function (t, dt, ctx) {
-        const x = -9.0 + t * 1.62;
+        // Walk the south apron right past the Ukrainian Su-27 (world 38, -302).
+        const x = 30.2 + t * 1.62;
         posePed(ctx.ped, x, -294.2, Math.PI / 2, 1.62, dt);
         applyApache(ctx, dt, ctx.time, 0, 0, 0, 0);
       },
       camera: function (t, shot) {
         const ctx = CURRENT_CTX;
-        const x = -9.0 + t * 1.62;
+        const x = 30.2 + t * 1.62;
         const gy = groundAt(x, -294.2);
         return {
           x: x + 3.1,
@@ -564,7 +565,7 @@
         { start: 5.55, end: 10.55, speaker: 'Major Nechaev', text: 'The airbase is mine. From here, we move product across the whole coast.' },
         { start: 11.55, end: 16.15, speaker: 'Major Nechaev', text: 'The cargo moves by air. My guards answer to me.' },
         { start: 17.35, end: 23.95, speaker: 'Major Nechaev', text: 'Load the Apaches. The island airstrip is waiting.' },
-        { start: 25.10, end: 29.55, speaker: 'Major Nechaev', text: 'Beacon Seafood pays upfront. No names, no questions.' },
+        { start: 25.10, end: 29.55, speaker: 'Major Nechaev', text: 'Beakon Seafood pays upfront. No names, no questions.' },
         { start: 30.65, end: 33.25, speaker: 'Major Nechaev', text: 'Every shipment funds the operation. Every mission starts here.' }
       ],
       titleCardAt: true

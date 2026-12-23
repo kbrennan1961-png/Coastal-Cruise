@@ -1653,7 +1653,7 @@
   // Set by CC.Details when the marina is built; used by the boat's spawn/reset.
   CC.marinaSpawn = { x: -318, z: 103, heading: -Math.PI / 2 };
   CC.launchSpawn = { x: -286, z: 95, heading: Math.PI / 2 };
-  // Mid-river boarding point used when the Beacon Seafood dock is nearest.
+  // Mid-river boarding point used when the Beakon Seafood dock is nearest.
   CC.riverBoatSpawn = { x: -275, z: 278, heading: Math.PI / 2 };
   // Set by CC.Details when the airport is built. Each parked craft doubles as a
   // boarding point for pedestrians and as that vehicle's reset position.

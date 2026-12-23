@@ -1788,7 +1788,53 @@
       this.dustTimer = 0;
       this.exhaustTimer = Math.random() * 0.2;
       this.heavySmoker = false;
+      if (key === 'plane') this.setupPlaneVisual();
       this.setVisible(false);
+    }
+
+    /**
+     * Replaces the old procedural prop plane with the baked low-poly jet that
+     * the player actually boarded. The default plane is the Me-163 Komet.
+     */
+    setupPlaneVisual() {
+      const tilt = this.tilt;
+      while (tilt.children.length) tilt.remove(tilt.children[0]);
+      if (this.visual) { this.visual.spin = {}; this.visual.beams = []; }
+      this.spin = {};
+      this._planeModelHolder = new THREE.Group();
+      this._planeModelHolder.name = 'PlayerPlaneModel';
+      tilt.add(this._planeModelHolder);
+      this._planeModels = {};
+      this._planeModel = null;
+      this._planeModelKey = null;
+      this.setPlaneModel('me163_komet');
+    }
+
+    setPlaneModel(assetKey) {
+      if (this.key !== 'plane' || !this._planeModelHolder) return false;
+      const loader = CC.AssetLoader;
+      if (!assetKey || !loader || !loader.models || !loader.models[assetKey]) return false;
+      if (this._planeModelKey === assetKey && this._planeModel) return true;
+      if (this._planeModel) this._planeModel.visible = false;
+      let model = this._planeModels[assetKey];
+      if (!model) {
+        model = loader.buildModel(assetKey, { scale: 1 });
+        if (!model) return false;
+        // Airport spawn models sit at ground + 0.03; the flying vehicle origin
+        // uses spawn altitude 1.3, so shift the baked model down to match.
+        model.position.y -= 1.3;
+        model.traverse(function (o) {
+          o.userData = o.userData || {};
+          o.userData.dynamic = true;
+        });
+        this._planeModels[assetKey] = model;
+      }
+      if (model.parent !== this._planeModelHolder) this._planeModelHolder.add(model);
+      model.visible = true;
+      this._planeModel = model;
+      this._planeModelKey = assetKey;
+      this.assetModel = assetKey;
+      return true;
     }
 
     /**

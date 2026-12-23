@@ -5061,52 +5061,23 @@
   }
 
   function airportPlane(site, x, z, yaw, modelKey) {
-    const p = new THREE.Group();
     const loader = CC.AssetLoader;
     const baked = modelKey && loader && loader.available && loader.models &&
       loader.models[modelKey]
       ? loader.buildModel(modelKey, { scale: 1 }) : null;
-    if (baked) {
-      p.add(baked);
-      p.position.set(x, airportGroundOffset(site, x, z) + 0.03, z);
-      p.rotation.y = yaw;
-      markAircraftDynamic(p);
-      site.g.add(p);
-      const spawn = registerAircraftSpawn('plane', site, x, z, yaw);
-      spawn.model = p;
-      spawn.assetModel = modelKey;
-      spawn.label = aircraftLabel(modelKey, 'Coastal Plane');
-      Details.airportPlanes = Details.airportPlanes || [];
-      Details.airportPlanes.push(modelKey);
-      return p;
-    }
-    const body = getMat('planeBody', 0xe9eae5);
-    const trim = getMat('planeTrim', 0x3f6f96);
-    const fus = cylinder(0.95, 0.95, 8.5, 12, body, 0, 0, 0);
-    fus.rotation.x = Math.PI / 2; p.add(fus);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.95, 12, 8), body);
-    nose.position.z = 4.25; p.add(nose);
-    p.add(box(14, 0.28, 2.1, body, 0, 0.2, 0.4));
-    p.add(box(5, 0.24, 1.5, body, 0, 1.1, -3.5));
-    p.add(box(0.24, 2.6, 2.0, trim, 0, 1.8, -4.0));
-    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.72, 10, 7),
-      getMat('planeGlass', 0x9fc4d4, { emissive: 0x183440 }));
-    canopy.scale.set(0.85, 0.62, 1.6); canopy.position.set(0, 0.85, 1.45); p.add(canopy);
-    const prop = new THREE.Group();
-    prop.add(box(0.16, 3.1, 0.1, trim, 0, 0, 0));
-    prop.add(box(3.1, 0.16, 0.1, trim, 0, 0, 0));
-    prop.position.set(0, 0, 4.9); p.add(prop);
-    [-3.6, 3.6].forEach(function (wx) {
-      const wheel = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), getMat('planeWheel', 0x2d3133));
-      wheel.position.set(wx, -0.85, 0.6); p.add(wheel);
-    });
-    p.position.set(x, 1.3, z); p.rotation.y = yaw;
+    if (!baked) return null;
+    const p = new THREE.Group();
+    p.add(baked);
+    p.position.set(x, airportGroundOffset(site, x, z) + 0.03, z);
+    p.rotation.y = yaw;
+    markAircraftDynamic(p);
     site.g.add(p);
-    const spawn = registerAircraftSpawn('plane', site, x, z, yaw, prop);
+    const spawn = registerAircraftSpawn('plane', site, x, z, yaw);
     spawn.model = p;
+    spawn.assetModel = modelKey;
     spawn.label = aircraftLabel(modelKey, 'Coastal Plane');
     Details.airportPlanes = Details.airportPlanes || [];
-    Details.airportPlanes.push(modelKey || 'plane');
+    Details.airportPlanes.push(modelKey);
     return p;
   }
 
@@ -5477,11 +5448,10 @@
     airportPlane(site, -35, -24, 0, 'f15i_raam');
     airportPlane(site, 0, -24, 0, 'me163_komet');
     airportPlane(site, 35, -24, 0, 'su25_frogfoot');
-    // First two Apaches run the independent smuggling cycles; the third stays
-    // parked on the north apron as a permanently boardable player helicopter.
+    // Two Apaches: southeast corner and northwest corner of the runway. Both
+    // fly the independent smuggling cycles; their spawns hide while airborne.
     airportHelicopter(site, 72, 21, -0.35);
     airportHelicopter(site, -86, -24, 0.4);
-    airportHelicopter(site, 68, -24, 0.25);
     airportFpv(site, -68, 2, 0);
     const windX = 88, windZ = 21;
     beamBetween(g, windX, 0, windZ, windX, 7, windZ, 0.1, getMat('windPole', 0xc7cac6));
@@ -6765,7 +6735,7 @@
     serviceDone(site);
   }
 
-  // Pixel-art materials shared by the PSX-style Beacon Seafood rebuild. The
+  // Pixel-art materials shared by the PSX-style Beakon Seafood rebuild. The
   // textures themselves come from the harbor-wide cache above so every dock in
   // the game uses the same cutscene wood, tin and warm window palette.
   function beaconTexture(key, w, h, paint) {
@@ -6791,7 +6761,7 @@
     const waterY = C.SEA_LEVEL - groundY;
     const deckY = waterY + 1.05;
     const deckTopLocal = deckY + 0.2;   // top face of the 0.4 m-thick dock planks
-    g.name = 'Beacon Seafood PSX fish house';
+    g.name = 'Beakon Seafood PSX fish house';
 
     /* ---------- cutscene pixel textures ---------- */
     const woodTex = harborWoodTexture();
@@ -6838,7 +6808,7 @@
 
     /* ---------- fish house, mirrored so the water is on +Z ---------- */
     const house = new THREE.Group();
-    house.name = 'Beacon Seafood fish house';
+    house.name = 'Beakon Seafood fish house';
     g.add(house);
     const houseZ = -7, houseW = 30, houseD = 13;
     // The fish house's lowest wall course used to sit at water level; lift the
@@ -6871,11 +6841,11 @@
     });
 
     const frontSign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.8), signMat);
-    frontSign.name = 'Beacon Seafood sign';
+    frontSign.name = 'Beakon Seafood sign';
     frontSign.position.set(0, 7.4, houseZ + houseD / 2 + 0.12);
     house.add(frontSign);
     const backSign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.8), signMat);
-    backSign.name = 'Beacon Seafood sign';
+    backSign.name = 'Beakon Seafood sign';
     backSign.position.set(0, 7.4, houseZ - houseD / 2 - 0.12);
     backSign.rotation.y = Math.PI;
     house.add(backSign);
@@ -6898,7 +6868,7 @@
 
     /* ---------- U-shaped commercial dock wrapped around the water side ---------- */
     const dock = new THREE.Group();
-    dock.name = 'Beacon Seafood U-shaped dock';
+    dock.name = 'Beakon Seafood U-shaped dock';
     g.add(dock);
     // Broad plank platform under the whole fish house and wrapping around
     // both sides and the land-facing back wall, flush with the wharf.
@@ -7001,7 +6971,7 @@
       { x: 19, z: 16, yaw: Math.PI - 0.03, color: 0xc0a45c, label: 'starboard workboat' }
     ].forEach(function (spec) {
       const boat = makeTrawler(spec.color);
-      boat.name = 'Beacon Seafood ' + spec.label;
+      boat.name = 'Beakon Seafood ' + spec.label;
       boat.position.set(spec.x, waterY + 0.4, spec.z);
       boat.rotation.y = spec.yaw;
       g.add(boat);
@@ -7019,7 +6989,7 @@
 
     /* ---------- game-style parking lot with parked cars ---------- */
     const lot = new THREE.Group();
-    lot.name = 'Beacon Seafood parking lot';
+    lot.name = 'Beakon Seafood parking lot';
     g.add(lot);
     // Keep the lot on the open grass immediately north of the fish-house pad.
     // The old roadside lot straddled Dune Road A/B and reached across the
@@ -7092,9 +7062,9 @@
     // Keep NPC boats clear of the new moorings.
     CC.World = CC.World || {};
     CC.World.noBoatZones = (CC.World.noBoatZones || []).filter(function (z) {
-      return z.label !== 'Beacon Seafood Docks';
+      return z.label !== 'Beakon Seafood Docks';
     });
-    CC.World.noBoatZones.push({ x: bx, z: bz + 22, hw: 42, hz: 44, label: 'Beacon Seafood Docks' });
+    CC.World.noBoatZones.push({ x: bx, z: bz + 22, hw: 42, hz: 44, label: 'Beakon Seafood Docks' });
 
     /* ---------- worker spots on the new deck ---------- */
     Details.beaconDockSpots = Details.beaconDockSpots || [];
@@ -7116,10 +7086,10 @@
       });
     });
     Details.businessCrowdSpots = (Details.businessCrowdSpots || []).filter(function (s) {
-      return s.name !== 'BEACON SEAFOOD DOCK';
+      return s.name !== 'BEAKON SEAFOOD DOCK';
     });
     Details.businessCrowdSpots.push({
-      name: 'BEACON SEAFOOD DOCK', x: bx, z: bz - 16, spread: 16
+      name: 'BEAKON SEAFOOD DOCK', x: bx, z: bz - 16, spread: 16
     });
 
     const openSpot = parkSpots[2];
@@ -7833,7 +7803,7 @@
       if (isRoad(x, z)) continue;
       if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 1.5)) continue;
       // Keep the whole west-side beach free of sand dunes: the working
-      // waterfront between the boatyard and Beacon Seafood plus the beach
+      // waterfront between the boatyard and Beakon Seafood plus the beach
       // north of the boatyard.
       if (x < -225 && z < 248) continue;
       // No sand dunes on inland pond rims (e.g. the Heron Pond field near

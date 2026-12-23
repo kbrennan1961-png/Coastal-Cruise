@@ -5792,7 +5792,7 @@
         const anchor = { x: p.x, z: p.z, spread: 2.5, yaw: Math.PI };
         makePedAt(p.x, p.z, 'escort', anchor);
       });
-      // Beacon Seafood dock workers/loiterers.
+      // Beakon Seafood dock workers/loiterers.
       ((CC.Details && CC.Details.beaconDockSpots) || []).forEach(function (p, i) {
         const anchor = { x: p.x, z: p.z, spread: 2.8, yaw: Math.PI };
         const ped = makePedAt(p.x, p.z, 'worker', anchor);
