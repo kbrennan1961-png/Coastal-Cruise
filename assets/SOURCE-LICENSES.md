@@ -73,6 +73,14 @@ was imported to replace simple procedural placeholders while keeping the
 PSX/PS2 low-poly look. Each asset's author, pack, license and source are
 recorded in `assets/models/manifest.json` and `assets/models/ATTRIBUTION.md`.
 
+- **Major Sergey Nechaev (P-3) Demake** by **Jim Wing**
+  (<https://sketchfab.com/JimWing>) — CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>), supplied in
+  `major_sergey_nechaev_p-3_demake.zip`. Rigged and animated locally with
+  `tools/author-nechaev-rig.py`, then embedded in `js/NechaevAssets.js` as the
+  player's on-foot pedestrian character. Source model:
+  <https://sketchfab.com/3d-models/major-sergey-nechaev-p-3-demake-e3c35f9bc4db4841a8199f5642f257d9>.
+
 - **Cars** by **Elbolilloduro** (<https://elbolilloduro.itch.io/cars>) — CC0
   1.0. `Cars.zip` exterior `Models/Car_01..05.glb` (with their embedded 512 px
   textures) are used as `cars/itch_elbo_car_01..05.glb`; interior models are

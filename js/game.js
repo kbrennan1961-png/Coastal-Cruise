@@ -707,9 +707,9 @@
     vehicles: {},
     activeKey: 'coupe',
     lastVehicle: 'pedestrian',
-    // The playable on-foot body is the supplied animated Redneck character;
-    // PlayerPed falls back to the Sketchfab/procedural rigs if it fails.
-    pedSkin: 'redneck',
+    // The playable on-foot body is the supplied Major Sergey Nechaev (P-3)
+    // demake character; PlayerPed falls back to the procedural rig if it fails.
+    pedSkin: 'nechaev',
     started: false,
     bootMessage: '',
     freeRoam: false,

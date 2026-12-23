@@ -1,0 +1,11 @@
+Model Information:
+* title:	Major Sergey Nechaev (P-3) Demake
+* source:	https://sketchfab.com/3d-models/major-sergey-nechaev-p-3-demake-e3c35f9bc4db4841a8199f5642f257d9
+* author:	Jim Wing (https://sketchfab.com/JimWing)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Major Sergey Nechaev (P-3) Demake" (https://sketchfab.com/3d-models/major-sergey-nechaev-p-3-demake-e3c35f9bc4db4841a8199f5642f257d9) by Jim Wing (https://sketchfab.com/JimWing) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -2528,9 +2528,9 @@
       this.isSwimming = false;
       this.swimDepth = 0;
       this.setVisible(false);
-      // The supplied animated Redneck GLB is the on-foot pedestrian body.
+      // The rigged Major Sergey Nechaev (P-3) GLB is the on-foot body.
       // setSkin keeps the Sketchfab/procedural rigs as automatic fallbacks.
-      this.setSkin('redneck');
+      this.setSkin((CC.Game && CC.Game.pedSkin) || 'nechaev');
     }
 
     /**

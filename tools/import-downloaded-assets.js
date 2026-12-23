@@ -423,7 +423,8 @@ function main() {
   const creatureDir = path.join(repo, 'assets/downloaded_src');
   const creatureSpecs = [
     ['redneck', 'redneck_animated.glb', 'Redneck', 'redneck', 0.9, 0.7],
-    ['roach', 'giant_cockroach.glb', 'Giant cockroach', 'creature', 1.3, 1.4]
+    ['roach', 'giant_cockroach.glb', 'Giant cockroach', 'creature', 1.3, 1.4],
+    ['nechaev', 'nechaev_animated.glb', 'Major Sergey Nechaev', 'player', 0.7, 0.5]
   ];
   const creatureAssets = {};
   creatureSpecs.forEach(([key, file, label, kind, width, depth]) => {

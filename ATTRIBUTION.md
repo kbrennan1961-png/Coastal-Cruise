@@ -13,6 +13,7 @@ Baked for offline use in `js/AircraftAssets.js`. CC BY 4.0 models are credited h
 
 ## Animated characters
 
+- **Major Sergey Nechaev (P-3) Demake** — [Jim Wing](https://sketchfab.com/JimWing), [Sketchfab model](https://sketchfab.com/3d-models/major-sergey-nechaev-p-3-demake-e3c35f9bc4db4841a8199f5642f257d9), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used as the player's on-foot pedestrian character. The supplied static T-pose model was rigged and given Idle/Walk/Run/Attack/Hit/Death clips locally with `tools/author-nechaev-rig.py`; the baked GLB is embedded in `js/NechaevAssets.js` so it loads from `file://` without network access.
 - **Redneck Character PSX Style** — [vinrax](https://sketchfab.com/vinrax), [Sketchfab model](https://sketchfab.com/3d-models/redneck-character-psx-style-7b02de568d7c491b8be7bc50246789ad), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). The supplied GLB had no clips; `tools/author-redneck-animations.py` adds locally authored Idle, Walk, Run, Attack, Hit and Death actions in Blender 3.6 and keeps the original 26-joint skin.
 - **Giant cockroach** — [Drillimpact](https://sketchfab.com/Drillimpact), [Sketchfab model](https://sketchfab.com/3d-models/giant-cockroach-4b19ed8851f74c278eef835250a82896), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Its six supplied clips (`idle`, `Attack`, `death_start`, `flying_kidnapping`, `flying_straight`, `walking`) are preserved in the baked asset.
 
