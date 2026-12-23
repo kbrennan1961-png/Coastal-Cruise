@@ -114,18 +114,30 @@
       this.group.add(visual.group);
       this.wheels = visual.wheels || [];
 
-      const rider = CC.CharacterFactory.build({
-        skin: U.pick(rng, [0xe8bd96, 0xc98d68, 0x9b6a4a, 0xf0c8a4]),
-        shirt: jacketColors[index % jacketColors.length],
-        pants: 0x222731,
-        shoes: 0x15171b,
-        hair: U.pick(rng, [0x2b211c, 0x4a3325, 0x16181c]),
-        hat: helmetColors[index % helmetColors.length]
-      });
-      rider.group.scale.setScalar(0.78);
-      rider.group.position.set(0, 0.42, -0.08);
-      this.group.add(rider.group);
-      this.rider = rider;
+      // Preserve the original rng draws before swapping the procedural biker
+      // for a downloaded human model.
+      const skin = U.pick(rng, [0xe8bd96, 0xc98d68, 0x9b6a4a, 0xf0c8a4]);
+      const hair = U.pick(rng, [0x2b211c, 0x4a3325, 0x16181c]);
+      let rider = null;
+      if (CC.NpcCasting && typeof CC.NpcCasting.makeFigure === 'function') {
+        rider = { group: CC.NpcCasting.makeFigure({
+          x: 0, y: 0.42, z: -0.08, rotationY: 0, scale: 0.78,
+          worldX: pose.x, worldZ: pose.z, role: 'gang', adultOnly: true,
+          name: 'Biker'
+        }) };
+      } else if (CC.CharacterFactory) {
+        rider = CC.CharacterFactory.build({
+          skin: skin, shirt: jacketColors[index % jacketColors.length],
+          pants: 0x222731, shoes: 0x15171b, hair: hair,
+          hat: helmetColors[index % helmetColors.length]
+        });
+        rider.group.scale.setScalar(0.78);
+        rider.group.position.set(0, 0.42, -0.08);
+      }
+      if (rider && rider.group) {
+        this.group.add(rider.group);
+        this.rider = rider;
+      }
 
       this.group.position.copy(this.pos);
       this.group.rotation.y = this.heading;

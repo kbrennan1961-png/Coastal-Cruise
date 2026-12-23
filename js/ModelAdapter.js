@@ -236,14 +236,16 @@
     let trackPlan = [];
     if (rig === 'mixamo') {
       const matches = {
-        leftArm: /mixamorigLeftArm/i,
-        rightArm: /mixamorigRightArm/i,
-        leftForeArm: /mixamorigLeftForeArm/i,
-        rightForeArm: /mixamorigRightForeArm/i,
-        leftUpLeg: /mixamorigLeftUpLeg/i,
-        rightUpLeg: /mixamorigRightUpLeg/i,
-        leftLeg: /mixamorigLeftLeg/i,
-        rightLeg: /mixamorigRightLeg/i
+        leftArm: /mixamorig[:_-]?LeftArm/i,
+        rightArm: /mixamorig[:_-]?RightArm/i,
+        leftForeArm: /mixamorig[:_-]?LeftForeArm/i,
+        rightForeArm: /mixamorig[:_-]?RightForeArm/i,
+        leftHand: /mixamorig[:_-]?LeftHand\b/i,
+        rightHand: /mixamorig[:_-]?RightHand\b/i,
+        leftUpLeg: /mixamorig[:_-]?LeftUpLeg/i,
+        rightUpLeg: /mixamorig[:_-]?RightUpLeg/i,
+        leftLeg: /mixamorig[:_-]?LeftLeg/i,
+        rightLeg: /mixamorig[:_-]?RightLeg/i
       };
       const keys = Object.keys(matches);
       const found = {};
@@ -253,14 +255,54 @@
       }
       if (!found.leftArm || !found.rightArm || !found.leftUpLeg || !found.rightUpLeg) return [];
       trackPlan = [];
-      for (let i = 0; i < keys.length; i++) {
-        const k = keys[i];
+      const tracked = ['leftArm', 'rightArm', 'leftForeArm', 'rightForeArm',
+        'leftUpLeg', 'rightUpLeg', 'leftLeg', 'rightLeg'];
+      for (let i = 0; i < tracked.length; i++) {
+        const k = tracked[i];
         if (found[k]) trackPlan.push({ key: k, bone: found[k], rest: found[k].quaternion.clone() });
       }
+      // Solve arm-down/swing rotations in world space from each rig's actual
+      // rest-pose bone orientations. A fixed local-axis rotation works for
+      // some Mixamo exports but leaves T-pose PSX characters (citizenA etc.)
+      // stuck with their arms out sideways.
+      scene.updateMatrixWorld(true);
+      function armRestInfo(bone, child) {
+        if (!bone || !child) return null;
+        const wp = new THREE.Vector3(), cp = new THREE.Vector3();
+        bone.getWorldPosition(wp); child.getWorldPosition(cp);
+        const restDir = cp.sub(wp);
+        if (restDir.lengthSq() < 1e-8) return null;
+        restDir.normalize();
+        const W = new THREE.Quaternion();
+        bone.getWorldQuaternion(W);
+        return { restDir: restDir, W: W, Winv: W.clone().invert() };
+      }
+      function armBaseFor(info) {
+        const side = info && info.restDir.x < 0 ? -1 : 1;
+        return new THREE.Vector3(side * 0.16, -1.0, 0.04).normalize();
+      }
+      function rotateAroundX(v, a) {
+        const c = Math.cos(a), s = Math.sin(a);
+        return new THREE.Vector3(v.x, v.y * c - v.z * s, v.y * s + v.z * c);
+      }
+      function offsetForDir(info, target) {
+        const qRot = new THREE.Quaternion().setFromUnitVectors(info.restDir, target.clone().normalize());
+        return info.Winv.clone().multiply(qRot).multiply(info.W);
+      }
+      const armInfos = {
+        leftArm: armRestInfo(found.leftArm, found.leftForeArm || (found.leftArm.children || []).find(function (c) { return c.isBone; })),
+        rightArm: armRestInfo(found.rightArm, found.rightForeArm || (found.rightArm.children || []).find(function (c) { return c.isBone; })),
+        leftForeArm: armRestInfo(found.leftForeArm, found.leftHand || (found.leftForeArm && (found.leftForeArm.children || []).find(function (c) { return c.isBone; }))),
+        rightForeArm: armRestInfo(found.rightForeArm, found.rightHand || (found.rightForeArm && (found.rightForeArm.children || []).find(function (c) { return c.isBone; })))
+      };
+      const armBases = {
+        left: armBaseFor(armInfos.leftArm),
+        right: armBaseFor(armInfos.rightArm)
+      };
       const MODES = {
-        Idle: { dur: 2.4, frames: 8, armDown: 1.42, armSwing: 0.03, armLift: 0.02, elbow: 0.28, stride: 0.02, knee: 0.0 },
-        Walk: { dur: 1.05, frames: 12, armDown: 1.42, armSwing: 0.44, armLift: 0.0, elbow: 0.3, stride: 0.44, knee: 0.62 },
-        Run: { dur: 0.64, frames: 10, armDown: 1.42, armSwing: 0.72, armLift: 0.04, elbow: 0.62, stride: 0.76, knee: 1.0 }
+        Idle: { dur: 2.4, frames: 8, armSwing: 0.03, armLift: 0.02, elbow: 0.24, stride: 0.02, knee: 0.0 },
+        Walk: { dur: 1.05, frames: 12, armSwing: 0.44, armLift: 0.0, elbow: 0.30, stride: 0.44, knee: 0.62 },
+        Run: { dur: 0.64, frames: 10, armSwing: 0.72, armLift: 0.04, elbow: 0.62, stride: 0.76, knee: 1.0 }
       };
       function makePose(m) {
         return function (phase) {
@@ -269,10 +311,22 @@
           const idle = m.stride < 0.1;
           const out = {};
           const armBase = idle ? m.armLift * breath : 0;
-          out.leftArm = qXZ(m.armDown, -m.armSwing * s + armBase);
-          out.rightArm = qXZ(m.armDown, m.armSwing * s - armBase);
-          out.leftForeArm = qZ(m.elbow + (idle ? 0.03 * breath : 0.16 * Math.max(0, -s)));
-          out.rightForeArm = qZ(m.elbow + (idle ? 0.03 * breath : 0.16 * Math.max(0, s)));
+          const aL = -m.armSwing * s + armBase;
+          const aR = m.armSwing * s - armBase;
+          if (armInfos.leftArm && armInfos.leftForeArm) {
+            out.leftArm = offsetForDir(armInfos.leftArm, rotateAroundX(armBases.left, aL));
+            out.leftForeArm = offsetForDir(armInfos.leftForeArm,
+              rotateAroundX(armBases.left, aL - m.elbow - (idle ? 0.03 * breath : 0.16 * Math.max(0, -s))));
+            out.rightArm = offsetForDir(armInfos.rightArm, rotateAroundX(armBases.right, aR));
+            out.rightForeArm = offsetForDir(armInfos.rightForeArm,
+              rotateAroundX(armBases.right, aR - m.elbow - (idle ? 0.03 * breath : 0.16 * Math.max(0, s))));
+          } else {
+            const armDown = 1.42;
+            out.leftArm = qXZ(armDown, aL);
+            out.rightArm = qXZ(armDown, aR);
+            out.leftForeArm = qZ(m.elbow + (idle ? 0.03 * breath : 0.16 * Math.max(0, -s)));
+            out.rightForeArm = qZ(m.elbow + (idle ? 0.03 * breath : 0.16 * Math.max(0, s)));
+          }
           out.leftUpLeg = qX(m.stride * s);
           out.rightUpLeg = qX(-m.stride * s);
           out.leftLeg = qX(-m.knee * Math.max(0, -s));
@@ -467,12 +521,21 @@
     return template;
   }
 
+  function decodePackDataUri(uri) {
+    const comma = uri.indexOf(',');
+    if (comma < 0) throw new Error('ModelAdapter: invalid pack data URI');
+    const raw = atob(uri.slice(comma + 1));
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes.buffer;
+  }
+
   function loadEntry(entry) {
     return new Promise(function (resolve) {
       let loader;
       try { loader = makeLoader(); }
       catch (err) { recordError(err); resolve(null); return; }
-      loader.load(entry.path, function (gltf) {
+      function onGltf(gltf) {
         try {
           const template = prepareTemplate(entry, gltf);
           state.templates[entry.id] = template;
@@ -481,31 +544,59 @@
           recordError(err);
           resolve(null);
         }
-      }, undefined, function (err) {
+      }
+      function onError(err) {
         recordError(err || new Error('ModelAdapter: failed to load ' + entry.path));
         resolve(null);
-      });
+      }
+      // Offline pack (js/NpcModelAssets.js): NPC GLBs are embedded as data
+      // URIs so they load from file:// without fetch/CORS. Online we still use
+      // the same local bytes for NPCs and fetch only cars/props from the manifest.
+      const packUri = CC.NpcModelPack && CC.NpcModelPack.models &&
+        CC.NpcModelPack.models[entry.id];
+      if (packUri) {
+        try {
+          loader.parse(decodePackDataUri(packUri), '', onGltf, onError);
+        } catch (err) {
+          onError(err);
+        }
+        return;
+      }
+      loader.load(entry.path, onGltf, undefined, onError);
     });
   }
 
   function preload() {
     if (state.preloadPromise) return state.preloadPromise;
     state.preloadPromise = (async function () {
-      let manifest = [];
-      if (window.location && window.location.protocol === 'file:') {
-        // Browsers block fetch() on file://. Keep the original procedural
-        // visuals instead of emitting a console/CORS error; serve over HTTP
-        // to load the optional Sketchfab GLB pack.
-        manifest = [];
-      } else {
+      let fetched = [];
+      if (window.location && window.location.protocol !== 'file:') {
         try {
           const res = await fetch(MANIFEST_URL, { cache: 'no-store' });
           if (!res.ok) throw new Error('ModelAdapter: manifest HTTP ' + res.status);
-          manifest = normalizeManifest(await res.json());
+          fetched = normalizeManifest(await res.json());
         } catch (err) {
           recordError(err);
-          manifest = [];
+          fetched = [];
         }
+      }
+      // Embedded NPC pack: works from file:// and keeps NPC loading offline.
+      // Online, use its embedded NPC bytes alongside the fetched manifest's
+      // cars/props so both paths exercise the same models.
+      let pack = [];
+      const rawPack = CC.NpcModelPack;
+      if (rawPack && Array.isArray(rawPack.entries)) {
+        pack = normalizeManifest(rawPack.entries.map(function (e) {
+          return Object.assign({}, e);
+        }));
+      }
+      let manifest = fetched;
+      if (pack.length) {
+        const packIds = Object.create(null);
+        for (let i = 0; i < pack.length; i++) packIds[pack[i].id] = true;
+        manifest = fetched.filter(function (e) {
+          return e.type !== 'npc' || !packIds[e.id];
+        }).concat(pack);
       }
       state.manifest = manifest;
       const Adapter = CC.ModelAdapter;
@@ -1528,6 +1619,7 @@
     recordError: recordError,
     entriesFor: entriesFor,
     pickEntry: pickEntry,
+    buildSyntheticClips: buildSyntheticClips,
     instances: state.instances
   };
   // Also expose the requested named function directly for other modules/tests.

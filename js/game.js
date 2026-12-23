@@ -1323,15 +1323,24 @@
       return false;
     }
     const slot = seats[Game.rideStats[station.key] % seats.length];
-    let rider = new THREE.Group();
-    if (CC.CharacterFactory) {
+    let rider = null;
+    const rideScale = station.key === 'coaster' ? 0.42 : 0.52;
+    if (CC.NpcCasting && typeof CC.NpcCasting.makeFigure === 'function') {
+      rider = CC.NpcCasting.makeFigure({
+        parent: slot.host, x: slot.offset.x, y: slot.offset.y, z: slot.offset.z,
+        worldX: ped.pos.x, worldZ: ped.pos.z,
+        rotationY: 0, scale: rideScale, role: 'patron', adultOnly: true,
+        name: 'RideRider'
+      });
+    } else if (CC.CharacterFactory) {
       rider = CC.CharacterFactory.build({
         skin: 0xe8bd96, shirt: 0xf2b84b, pants: 0x405466,
         hair: 0x35291f, hat: 0x2f7d88, bag: 0x8f5b45
       }).group;
+      rider.scale.setScalar(rideScale);
+      rider.position.set(slot.offset.x, slot.offset.y, slot.offset.z);
     }
-    rider.scale.setScalar(station.key === 'coaster' ? 0.42 : 0.52);
-    rider.position.set(slot.offset.x, slot.offset.y, slot.offset.z);
+    if (!rider) rider = new THREE.Group();
     slot.host.add(rider);
 
     Game.ride = {
@@ -4815,6 +4824,7 @@
       if (CC.updateMapEditAnimations) CC.updateMapEditAnimations(dt);
       CC.NPCSystem.update(dt, v, CC.World, Audio);
       if (CC.ModelAdapter && CC.ModelAdapter.update) CC.ModelAdapter.update(dt);
+      if (CC.NpcCasting && CC.NpcCasting.update) CC.NpcCasting.update(dt);
       if (CC.AnimalSystem) CC.AnimalSystem.update(dt, v.pos);
       if (CC.FishSystem) CC.FishSystem.update(dt, v.pos, CC.NPCSystem);
       if (CC.UFOSystem) CC.UFOSystem.update(dt, Game.time);

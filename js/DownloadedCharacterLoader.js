@@ -139,6 +139,19 @@
       const bounds = boundsOf(source);
       const scale = 1.9 / bounds.h;
       const clips = collectClips(gltf);
+      // The PSX Characters pack ships a single 1-keyframe mixamo.com clip, so
+      // those rigs would freeze in a T-pose. Reuse the ModelAdapter's synthetic
+      // Mixamo Idle/Walk/Run generator to give them living poses.
+      if (asset.kind === 'citizen' && CC.ModelAdapter &&
+          typeof CC.ModelAdapter.buildSyntheticClips === 'function' &&
+          (!clips.Walk || clips.Walk.duration < 0.05)) {
+        const synth = CC.ModelAdapter.buildSyntheticClips(source, { rig: { type: 'mixamo' } });
+        synth.forEach(function (clip) {
+          clips[clip.name] = clip;
+          const alias = canonicalClip(clip.name);
+          if (alias) clips[alias] = clip;
+        });
+      }
       patchPlaceholderTextures(source, asset.texture, !!asset.pixelTextures);
       const names = Object.keys(clips);
       const first = names[0];

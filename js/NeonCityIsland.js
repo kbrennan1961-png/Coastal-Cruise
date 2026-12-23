@@ -1277,7 +1277,30 @@
 
   function makeParadeSoldier(flag) {
     var A = paradeAssets();
-    var g = paradeSoldierTemplate().clone(true);
+    var rigApi = CC.SoldierRigs;
+    var roboKey = rigApi && rigApi.keys ? rigApi.keys.robo : 'robo_soldier';
+    var g = new THREE.Group();
+    var out = {
+      group: g, legL: null, legR: null, armL: null, armR: null,
+      rig: null, rigClip: '', rigPending: false, rigHeight: 2.1
+    };
+    function useLegacyTemplate() {
+      var clone = paradeSoldierTemplate().clone(true);
+      g.add(clone);
+      out.legL = clone.getObjectByName('pLegL');
+      out.legR = clone.getObjectByName('pLegR');
+      out.armL = clone.getObjectByName('pArmL');
+      out.armR = clone.getObjectByName('pArmR');
+    }
+    if (rigApi && rigApi.available(roboKey)) {
+      out.onSoldierRigReady = function () {
+        if (!flag) rigApi.addSlungRifle(out, 'tactical', 2.1);
+      };
+      out.onSoldierRigFailed = function () { useLegacyTemplate(); };
+      rigApi.load(out, roboKey, { height: 2.1, scale: 1.105, clip: 'Idle' });
+    } else {
+      useLegacyTemplate();
+    }
     if (flag) {
       var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 3.2, 6), A.gun);
       pole.position.set(0.34, 1.8, 0.1);
@@ -1287,11 +1310,24 @@
       flagMesh.position.set(0.34, 3.0, 0.8);
       g.add(flagMesh);
     }
-    return {
-      group: g,
-      legL: g.getObjectByName('pLegL'), legR: g.getObjectByName('pLegR'),
-      armL: g.getObjectByName('pArmL'), armR: g.getObjectByName('pArmR')
-    };
+    return out;
+  }
+
+  // Shared per-frame delta for the animated island soldier rigs; the parade,
+  // missile-city and deep-port updates all run from updateAirstrip(time).
+  var islandRigFrameTime = -1;
+  var islandRigFrameDt = 0;
+  function islandRigDt(time) {
+    if (time !== islandRigFrameTime) {
+      islandRigFrameDt = islandRigFrameTime < 0 ? 0.016
+        : Math.max(0, Math.min(0.1, time - islandRigFrameTime));
+      islandRigFrameTime = time;
+    }
+    return islandRigFrameDt;
+  }
+  function updateIslandSoldierRig(soldier, clip, dt) {
+    if (!soldier || !soldier.rig || !CC.SoldierRigs) return false;
+    return CC.SoldierRigs.update(soldier, dt, clip);
   }
 
   function makeParadeShahed() {
@@ -1433,6 +1469,7 @@
     if (!PARADE.table || !PARADE.units.length) return;
     var s = (time * PARADE.speed) % PARADE.table.total;
     var march = time * 5.2;
+    var rigDt = islandRigDt(time);
     for (var i = 0; i < PARADE.units.length; i++) {
       var un = PARADE.units[i];
       var p = paradePoint(s - un.offset);
@@ -1444,10 +1481,14 @@
       if (un.kind === 'soldier') {
         var sw = Math.sin(march), cw = Math.cos(march);
         var sd = un.soldier;
-        if (sd.legL) sd.legL.rotation.x = sw * 0.55;
-        if (sd.legR) sd.legR.rotation.x = -sw * 0.55;
-        if (sd.armL) sd.armL.rotation.x = -sw * 0.4;
-        if (sd.armR) sd.armR.rotation.x = sw * 0.4;
+        if (sd.rig) {
+          updateIslandSoldierRig(sd, 'Walk', rigDt);
+        } else {
+          if (sd.legL) sd.legL.rotation.x = sw * 0.55;
+          if (sd.legR) sd.legR.rotation.x = -sw * 0.55;
+          if (sd.armL) sd.armL.rotation.x = -sw * 0.4;
+          if (sd.armR) sd.armR.rotation.x = sw * 0.4;
+        }
       } else {
         var roll = s / 0.55;
         for (var w = 0; w < un.truck.wheels.length; w++) {
@@ -1802,6 +1843,7 @@
     // Patrol soldiers.
     var ringA = ISLAND.rx * 0.84, ringB = ISLAND.rz * 0.84;
     var march = time * 5.2;
+    var rigDt = islandRigDt(time);
     for (var i = 0; i < MISSILE_SOLDIERS.length; i++) {
       var rec = MISSILE_SOLDIERS[i];
       var sd = rec.soldier;
@@ -1810,11 +1852,17 @@
         var px = ISLAND.x + Math.cos(ang) * (ringA - 4), pz = ISLAND.z + Math.sin(ang) * (ringB - 4);
         sd.group.position.set(px, MISSILE_FLOOR, pz);
         sd.group.rotation.y = Math.atan2(-Math.sin(ang) * ringA, Math.cos(ang) * ringB);
-        var sw = Math.sin(march);
-        if (sd.legL) sd.legL.rotation.x = sw * 0.5;
-        if (sd.legR) sd.legR.rotation.x = -sw * 0.5;
-        if (sd.armL) sd.armL.rotation.x = -sw * 0.35;
-        if (sd.armR) sd.armR.rotation.x = sw * 0.35;
+        if (sd.rig) {
+          updateIslandSoldierRig(sd, 'Walk', rigDt);
+        } else {
+          var sw = Math.sin(march);
+          if (sd.legL) sd.legL.rotation.x = sw * 0.5;
+          if (sd.legR) sd.legR.rotation.x = -sw * 0.5;
+          if (sd.armL) sd.armL.rotation.x = -sw * 0.35;
+          if (sd.armR) sd.armR.rotation.x = sw * 0.35;
+        }
+      } else if (sd.rig) {
+        updateIslandSoldierRig(sd, 'Idle', rigDt);
       }
     }
     // Elevator launch cycle (24 s).
@@ -2414,6 +2462,7 @@
     }
     // Marching squads.
     var march = time * 5.2;
+    var rigDt = islandRigDt(time);
     for (var p = 0; p < anim.platoons.length; p++) {
       var pl = anim.platoons[p];
       var base = time * 2.2 + pl.offset;
@@ -2423,11 +2472,15 @@
         var nx2 = -lp2.dz, nz2 = lp2.dx;
         mm.soldier.group.position.set(lp2.x + nx2 * mm.lane, gy, lp2.z + nz2 * mm.lane);
         mm.soldier.group.rotation.y = Math.atan2(lp2.dx, lp2.dz) + Math.PI;
-        var sw = Math.sin(march);
-        if (mm.soldier.legL) mm.soldier.legL.rotation.x = sw * 0.5;
-        if (mm.soldier.legR) mm.soldier.legR.rotation.x = -sw * 0.5;
-        if (mm.soldier.armL) mm.soldier.armL.rotation.x = -sw * 0.35;
-        if (mm.soldier.armR) mm.soldier.armR.rotation.x = sw * 0.35;
+        if (mm.soldier.rig) {
+          updateIslandSoldierRig(mm.soldier, 'Walk', rigDt);
+        } else {
+          var sw = Math.sin(march);
+          if (mm.soldier.legL) mm.soldier.legL.rotation.x = sw * 0.5;
+          if (mm.soldier.legR) mm.soldier.legR.rotation.x = -sw * 0.5;
+          if (mm.soldier.armL) mm.soldier.armL.rotation.x = -sw * 0.35;
+          if (mm.soldier.armR) mm.soldier.armR.rotation.x = sw * 0.35;
+        }
       }
     }
     // Workers circling their posts.

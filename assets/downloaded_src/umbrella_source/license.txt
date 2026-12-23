@@ -1,0 +1,11 @@
+Model Information:
+* title:	RE7 Umbrella Soldier SFM
+* source:	https://sketchfab.com/3d-models/re7-umbrella-soldier-sfm-3434b1bf35d549058475cb7499d67c3a
+* author:	Someone (https://sketchfab.com/phamnguyenduyhieu9680)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "RE7 Umbrella Soldier SFM" (https://sketchfab.com/3d-models/re7-umbrella-soldier-sfm-3434b1bf35d549058475cb7499d67c3a) by Someone (https://sketchfab.com/phamnguyenduyhieu9680) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

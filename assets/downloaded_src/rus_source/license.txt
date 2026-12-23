@@ -1,0 +1,11 @@
+Model Information:
+* title:	Rus soldier
+* source:	https://sketchfab.com/3d-models/rus-soldier-141a9aabccff45a7b4caf5031effa3ac
+* author:	Chernov-Egor (https://sketchfab.com/Chernov-Egor)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Rus soldier" (https://sketchfab.com/3d-models/rus-soldier-141a9aabccff45a7b4caf5031effa3ac) by Chernov-Egor (https://sketchfab.com/Chernov-Egor) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

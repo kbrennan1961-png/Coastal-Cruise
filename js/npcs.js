@@ -167,33 +167,71 @@
     return soldierAssetsCache;
   }
 
-  // WW2 German Wehrmacht soldier rig (tools/author-wehrmacht-rig.py ->
-  // js/WehrmachtAssets.js). Airport guards and marching platoons use the
-  // animated 1.6k-triangle GLB; the box template above stays for the Iranian
-  // island platoon and as an automatic fallback if the rig cannot load.
-  const WEHRMACHT_KEY = 'wehrmacht';
-  let wehrmachtRifleCache = null;
-  function wehrmachtAvailable() {
+  // Shared animated soldier rigs baked offline into js/*Assets.js:
+  //   wehrmacht        - WW2 German Wehrmacht Soldier (airport guards)
+  //   umbrella_soldier - RE7 Umbrella Soldier (marching platoons)
+  //   robo_soldier     - Robo-soldier (Neon City Island patrols)
+  //   rus_soldier      - Rus soldier (refinery guards)
+  //   police_officer   - PoliceMan (beat cops)
+  // The box template above stays as an automatic fallback if a rig cannot load.
+  const SOLDIER_RIG_KEYS = {
+    wehrmacht: 'wehrmacht',
+    umbrella: 'umbrella_soldier',
+    robo: 'robo_soldier',
+    rus: 'rus_soldier',
+    police: 'police_officer'
+  };
+  const rigRifleCache = {};
+  function soldierRigAvailable(key) {
     const DL = CC.DownloadedCharacterLoader;
-    return !!(DL && DL.build && CC.DownloadedAssets &&
-      CC.DownloadedAssets.creatures && CC.DownloadedAssets.creatures[WEHRMACHT_KEY]);
+    return !!(key && DL && DL.build && CC.DownloadedAssets &&
+      CC.DownloadedAssets.creatures && CC.DownloadedAssets.creatures[key]);
   }
-  function wehrmachtRifleMesh() {
-    if (!wehrmachtRifleCache) {
+  function rigRifleMesh(style) {
+    const key = style || 'kar98k';
+    if (!rigRifleCache[key]) {
       const wood = 0x7a5232, woodDark = 0x4e321c, steel = 0x3c4146;
-      const parts = [
-        [new THREE.BoxGeometry(0.052, 0.44, 0.10), 0, -0.12, 0.015, wood],
-        [new THREE.BoxGeometry(0.058, 0.14, 0.125), 0, -0.31, 0.02, woodDark],
-        [new THREE.BoxGeometry(0.05, 0.16, 0.075), 0, -0.01, 0.01, woodDark],
-        [new THREE.BoxGeometry(0.046, 0.36, 0.075), 0, 0.25, 0, wood],
-        // Cylinder default axis is +Y, matching the rifle's barrel direction.
-        [new THREE.CylinderGeometry(0.014, 0.014, 0.46, 6), 0, 0.56, 0, steel],
-        [new THREE.BoxGeometry(0.02, 0.03, 0.035), 0, 0.75, 0.026, steel],
-        [new THREE.BoxGeometry(0.10, 0.026, 0.026), 0.055, 0.025, 0.05, steel],
-        [new THREE.SphereGeometry(0.022, 6, 5), 0.105, 0.025, 0.05, steel]
-      ];
-      // Merge the whole rifle into one vertex-colored mesh so each of the
-      // 21 airport soldiers only pays one draw call for its weapon.
+      const polymer = 0x2f3438, darkSteel = 0x24282b;
+      let parts;
+      if (key === 'ak') {
+        parts = [
+          [new THREE.BoxGeometry(0.046, 0.40, 0.085), 0, -0.16, 0.01, wood],
+          [new THREE.BoxGeometry(0.052, 0.12, 0.10), 0, -0.33, 0.018, woodDark],
+          [new THREE.BoxGeometry(0.044, 0.15, 0.07), 0, -0.02, 0.015, woodDark],
+          [new THREE.BoxGeometry(0.052, 0.30, 0.095), 0, 0.12, 0, steel],
+          [new THREE.BoxGeometry(0.044, 0.24, 0.075), 0, 0.36, 0.005, wood],
+          [new THREE.CylinderGeometry(0.013, 0.013, 0.42, 6), 0, 0.66, 0, darkSteel],
+          [new THREE.BoxGeometry(0.018, 0.04, 0.03), 0, 0.83, 0.02, darkSteel],
+          [new THREE.BoxGeometry(0.04, 0.22, 0.07), 0.015, 0.08, 0.085, darkSteel],
+          [new THREE.BoxGeometry(0.038, 0.12, 0.065), 0.03, -0.02, 0.10, darkSteel]
+        ];
+      } else if (key === 'tactical') {
+        parts = [
+          [new THREE.BoxGeometry(0.05, 0.36, 0.085), 0, -0.14, 0.01, polymer],
+          [new THREE.BoxGeometry(0.056, 0.12, 0.10), 0, -0.30, 0.015, polymer],
+          [new THREE.BoxGeometry(0.048, 0.14, 0.075), 0, -0.02, 0.02, polymer],
+          [new THREE.BoxGeometry(0.055, 0.34, 0.10), 0, 0.16, 0, darkSteel],
+          [new THREE.BoxGeometry(0.046, 0.22, 0.075), 0, 0.42, 0, polymer],
+          [new THREE.CylinderGeometry(0.013, 0.013, 0.36, 6), 0, 0.67, 0, darkSteel],
+          [new THREE.BoxGeometry(0.02, 0.05, 0.035), 0, 0.82, 0.024, darkSteel],
+          [new THREE.BoxGeometry(0.042, 0.20, 0.07), 0.006, 0.13, 0.085, darkSteel],
+          [new THREE.CylinderGeometry(0.018, 0.018, 0.22, 6), 0, 0.20, -0.085, darkSteel]
+        ];
+      } else {
+        parts = [
+          [new THREE.BoxGeometry(0.052, 0.44, 0.10), 0, -0.12, 0.015, wood],
+          [new THREE.BoxGeometry(0.058, 0.14, 0.125), 0, -0.31, 0.02, woodDark],
+          [new THREE.BoxGeometry(0.05, 0.16, 0.075), 0, -0.01, 0.01, woodDark],
+          [new THREE.BoxGeometry(0.046, 0.36, 0.075), 0, 0.25, 0, wood],
+          // Cylinder default axis is +Y, matching the rifle's barrel direction.
+          [new THREE.CylinderGeometry(0.014, 0.014, 0.46, 6), 0, 0.56, 0, steel],
+          [new THREE.BoxGeometry(0.02, 0.03, 0.035), 0, 0.75, 0.026, steel],
+          [new THREE.BoxGeometry(0.10, 0.026, 0.026), 0.055, 0.025, 0.05, steel],
+          [new THREE.SphereGeometry(0.022, 6, 5), 0.105, 0.025, 0.05, steel]
+        ];
+      }
+      // Merge the whole weapon into one vertex-colored mesh so each soldier
+      // only pays one draw call for its gun.
       const pos = [], norm = [], col = [];
       const v = new THREE.Vector3();
       const c = new THREE.Color();
@@ -215,33 +253,36 @@
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
       geo.computeBoundingSphere();
-      wehrmachtRifleCache = {
+      rigRifleCache[key] = {
         geo: geo,
         mat: new THREE.MeshLambertMaterial({ vertexColors: true })
       };
     }
-    const mesh = new THREE.Mesh(wehrmachtRifleCache.geo, wehrmachtRifleCache.mat);
-    mesh.name = 'Kar98k';
+    const mesh = new THREE.Mesh(rigRifleCache[key].geo, rigRifleCache[key].mat);
+    mesh.name = key === 'ak' ? 'AKRifle' : (key === 'tactical' ? 'TacticalRifle' : 'Kar98k');
     mesh.castShadow = true;
     return mesh;
   }
-  function addSlungWehrmachtRifle(unit) {
-    const rifle = wehrmachtRifleMesh();
+  function addSlungRifle(unit, style, height) {
+    const fit = (height || 1.9) / 1.9;
+    const rifle = rigRifleMesh(style || 'kar98k');
+    rifle.scale.setScalar(fit);
     // Slung diagonally across the back (front is +Z in Three.js).
-    rifle.position.set(0.06, 1.16, -0.215);
+    rifle.position.set(0.06 * fit, 1.16 * fit, -0.215 * fit);
     rifle.rotation.set(0.12, 0, 2.52);
     unit.group.add(rifle);
     unit.slungRifle = rifle;
     unit.rifle = rifle;
     return rifle;
   }
-  function addAimWehrmachtRifle(unit) {
-    const rifle = wehrmachtRifleMesh();
+  function addAimRifle(unit, style) {
+    const rifle = rigRifleMesh(style || 'kar98k');
     rifle.visible = false;
-    const hand = unit.rig && unit.rig.group.getObjectByName('hand_R');
-    if (hand) {
-      rifle.position.set(0, 0.12, 0);
-      hand.add(rifle);
+    const rig = unit.rig;
+    const grip = rig && (rig.group.getObjectByName('grip_R') || rig.group.getObjectByName('hand_R'));
+    if (grip) {
+      rifle.position.set(0, grip.name === 'grip_R' ? 0 : 0.12, 0);
+      grip.add(rifle);
     } else {
       rifle.position.set(0.2, 1.35, 0.3);
       unit.group.add(rifle);
@@ -249,30 +290,38 @@
     unit.aimRifle = rifle;
     return rifle;
   }
-  function setWehrmachtClip(unit, name) {
+  function setRigClip(unit, name) {
     if (!unit.rig || unit.rigClip === name) return;
     unit.rigClip = name;
     unit.rig.setClip(name, true);
   }
-  function addWehrmachtBlobShadow(unit) {
+  function addRigBlobShadow(unit, height) {
     if (unit.blobShadow || !CC.EnvironmentManager || !CC.EnvironmentManager.attachBlobShadow) return;
     try {
-      unit.blobShadow = CC.EnvironmentManager.attachBlobShadow(unit.group, 1.15, 0.028, 1.05);
+      const fit = (height || 1.9) / 1.9;
+      unit.blobShadow = CC.EnvironmentManager.attachBlobShadow(
+        unit.group, 1.15 * fit, 0.028, 1.05 * fit);
     } catch (e) {}
   }
-  function loadWehrmachtRig(unit) {
+  function loadSoldierRig(unit, key, opts) {
+    opts = opts || {};
     const DL = CC.DownloadedCharacterLoader;
     if (!unit || !DL || !DL.build) return Promise.resolve(null);
     unit.rigPending = true;
+    unit.rigKey = key;
+    unit.rigHeight = opts.height || 1.9;
     let task;
-    try { task = DL.build(WEHRMACHT_KEY, { clip: 'Idle' }); }
-    catch (e) { task = Promise.resolve(null); }
+    try {
+      task = DL.build(key, { clip: opts.clip || 'Idle', scale: opts.scale || 1 });
+    } catch (e) {
+      task = Promise.resolve(null);
+    }
     return Promise.resolve(task).then(function (rig) {
       unit.rigPending = false;
       if (!rig || !unit.group || !unit.group.parent) return null;
       unit.rig = rig;
       unit.rigClip = 'Idle';
-      rig.group.name = 'WehrmachtRig';
+      rig.group.name = 'SoldierRig:' + key;
       rig.group.traverse(function (o) {
         o.userData = o.userData || {};
         o.userData.dynamic = true;
@@ -280,15 +329,45 @@
       });
       unit.group.add(rig.group);
       if (unit.fallbackGroup) unit.fallbackGroup.visible = false;
-      if (unit.onWehrmachtRigReady) unit.onWehrmachtRigReady(rig);
-      addWehrmachtBlobShadow(unit);
+      if (unit.onSoldierRigReady) unit.onSoldierRigReady(rig);
+      else if (unit.onWehrmachtRigReady) unit.onWehrmachtRigReady(rig);
+      addRigBlobShadow(unit, unit.rigHeight);
       return rig;
     }).catch(function () {
       unit.rigPending = false;
-      if (unit.onWehrmachtRigFailed) unit.onWehrmachtRigFailed();
+      if (unit.onSoldierRigFailed) unit.onSoldierRigFailed();
+      else if (unit.onWehrmachtRigFailed) unit.onWehrmachtRigFailed();
       return null;
     });
   }
+  function wehrmachtAvailable() { return soldierRigAvailable(SOLDIER_RIG_KEYS.wehrmacht); }
+  function setWehrmachtClip(unit, name) { setRigClip(unit, name); }
+  function addSlungWehrmachtRifle(unit) {
+    return addSlungRifle(unit, 'kar98k', unit.rigHeight || 1.9);
+  }
+  function addAimWehrmachtRifle(unit) { return addAimRifle(unit, 'kar98k'); }
+  function loadWehrmachtRig(unit) {
+    return loadSoldierRig(unit, SOLDIER_RIG_KEYS.wehrmacht, { height: 1.9 });
+  }
+
+  // Public hooks used by NeonCityIsland.js (loaded before this file, but its
+  // build() runs after all scripts are loaded).
+  CC.SoldierRigs = {
+    keys: SOLDIER_RIG_KEYS,
+    available: soldierRigAvailable,
+    load: loadSoldierRig,
+    setClip: setRigClip,
+    update: function (unit, dt, clip) {
+      if (!unit || !unit.rig) return false;
+      if (clip) setRigClip(unit, clip);
+      unit.rig.update(dt);
+      return true;
+    },
+    makeRifle: rigRifleMesh,
+    addSlungRifle: addSlungRifle,
+    addAimRifle: addAimRifle,
+    addBlobShadow: addRigBlobShadow
+  };
 
   /* ---------- traffic ---------- */
   const trafficKinds = ['car', 'car', 'truck', 'car', 'cart'];
@@ -1403,6 +1482,20 @@
     return null;
   }
 
+  // Minimal placeholder used while a downloaded human rig loads (and for the
+  // police wrapper). It keeps the animation handles the pedestrian update
+  // expects without building any procedural body geometry.
+  function makeStubCharacter() {
+    const group = new THREE.Group();
+    const mk = function () { return new THREE.Group(); };
+    return {
+      group: group, head: null,
+      legL: mk(), legR: mk(), armL: mk(), armR: mk(),
+      legLKnee: null, legRKnee: null, armLElbow: null, armRElbow: null,
+      footOffset: 0, blob: null
+    };
+  }
+
   class Pedestrian {
     constructor(scene, x, z, role, owner) {
       this.role = role || 'walk';
@@ -1482,7 +1575,9 @@
       const gang = this.isGang;
       const shopColor = owner && owner.color ? owner.color : 0x2f95ad;
       const escortColor = U.pick(rng, [0xc04478, 0x7c4bb0, 0xd07c3a, 0x2f8f99, 0x9b3b4c]);
-      const character = CC.CharacterFactory.build({
+      // Keep the original rng draw order for every role so spawn positions
+      // stay identical when the police procedural body is skipped.
+      const characterOpts = {
         skin: U.pick(rng, skinColors),
         shirt: cop ? 0x254f86 : gang ? U.pick(rng, [0x23262d, 0x33262e, 0x28342f]) :
           escort ? escortColor : worker ? shopColor : U.pick(rng, shirtColors),
@@ -1495,8 +1590,34 @@
           worker ? U.pick(rng, [0xf0e8d5, 0x2f7d88, shopColor]) :
             (rng() < 0.28 ? U.pick(rng, [0x2f7d88, 0x9a4c3f, 0xd7c9a3]) : 0),
         bag: cop ? 0x2b3138 : gang ? 0 : escort ? 0x2b2429 : worker ? 0xf2ead8 : (rng() < 0.2 ? 0x8f5b45 : 0)
-      });
+      };
+      const useCopRig = cop && soldierRigAvailable(SOLDIER_RIG_KEYS.police);
+      const isDogPed = this.role === 'dog';
+      // Public humans/dogs use downloaded models (DownloadedCharacterLoader +
+      // ModelAdapter NPC pack) instead of the procedural body. The picker
+      // mixes all available models and keeps identical models apart locally.
+      let publicDesc = null;
+      if (!useCopRig && !this.isRoach && CC.NpcCasting) {
+        publicDesc = isDogPed
+          ? CC.NpcCasting.pickDog(x, z)
+          : CC.NpcCasting.pickHuman(this.role, x, z);
+      }
+      const usePublicRig = !!publicDesc;
+      this.useCopRig = useCopRig;
+      this.usePublicRig = usePublicRig;
+      this.publicModel = publicDesc || null;
+      this.publicModelId = publicDesc ? publicDesc.id : null;
+      this._proceduralOpts = characterOpts;
+      const useStub = useCopRig || usePublicRig || this.isRoach;
+      const character = useStub ? makeStubCharacter() : CC.CharacterFactory.build(characterOpts);
       this.group = character.group;
+      if (useCopRig) {
+        this.rigKey = SOLDIER_RIG_KEYS.police;
+        this.rigHeight = 1.9;
+        this.onSoldierRigFailed = function () {
+          this._buildProceduralFallback();
+        }.bind(this);
+      }
       this.footOffset = character.footOffset || 0;
       this.position.y = startSurface + this.footOffset;
       this.head = character.head;
@@ -1505,24 +1626,10 @@
       this.legLKnee = character.legLKnee; this.legRKnee = character.legRKnee;
       this.armLElbow = character.armLElbow; this.armRElbow = character.armRElbow;
 
-      // Optional Sketchfab PSX character swap (procedural rig is only hidden,
-      // never removed, and all movement/collision code below is unchanged).
+      // Downloaded-character attachment happens after the group enters the
+      // scene (see below). modelAdapter is used by ModelAdapter-backed models.
       this.modelAdapter = null;
       this.disposed = false;
-      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function' &&
-          this.role !== 'dog' && !this.isRoach) {
-        try {
-          const modelHandle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
-            role: this.modelRole || this.role,
-            modelRole: this.modelRole || undefined,
-            entity: this,
-            bottomY: -this.footOffset
-          });
-          if (modelHandle && modelHandle.attached) this.modelAdapter = modelHandle;
-        } catch (err) {
-          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
-        }
-      }
 
       // Procedural role accessories only exist to dress the fallback body.
       // Once a GLB (or Sketchfab) model owns the character visual these boxes
@@ -1530,7 +1637,7 @@
       // trailing the NPC; keep them hidden (and out of static batching) then.
       const addAccessory = function (object) {
         if (!object) return object;
-        if (this.modelAdapter) {
+        if (this.modelAdapter || this.usePublicRig || this.useCopRig || this.isRoach) {
           object.visible = false;
           object.traverse(function (o) {
             o.userData = o.userData || {};
@@ -1540,7 +1647,7 @@
         this.group.add(object);
         return object;
       }.bind(this);
-      if (cop) {
+      if (cop && !useCopRig) {
         const badge = new THREE.Mesh(new THREE.CircleGeometry(0.11, 6), mat(0xe7c76a));
         badge.position.set(-0.22, 1.42, 0.28);
         addAccessory(badge);
@@ -1569,20 +1676,67 @@
         addAccessory(box(0.28, 0.2, 0.16, mat(0x30353a), 0.36, 1.28, 0.3));
       }
       if (this.role === 'dog') {
-        this.dog = new THREE.Group();
-        const dogMat = mat(U.pick(rng, [0x9a744d, 0x5d5147, 0xd2c0a0]));
-        this.dog.add(box(0.42, 0.35, 0.8, dogMat, 0, 0.38, 0));
-        const dh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 5), dogMat);
-        dh.position.set(0, 0.48, 0.48);
-        this.dog.add(dh);
-        for (const x of [-0.16, 0.16]) for (const z of [-0.28, 0.28]) {
-          this.dog.add(box(0.09, 0.32, 0.09, dogMat, x, 0.16, z));
+        // Keep the original rng draw so free-roaming spawns after the dog
+        // walkers stay laid out identically.
+        const dogFur = U.pick(rng, [0x9a744d, 0x5d5147, 0xd2c0a0]);
+        if (!usePublicRig) {
+          this.dog = new THREE.Group();
+          const dogMat = mat(dogFur);
+          this.dog.add(box(0.42, 0.35, 0.8, dogMat, 0, 0.38, 0));
+          const dh = new THREE.Mesh(new THREE.SphereGeometry(0.2, 6, 5), dogMat);
+          dh.position.set(0, 0.48, 0.48);
+          this.dog.add(dh);
+          for (const x of [-0.16, 0.16]) for (const z of [-0.28, 0.28]) {
+            this.dog.add(box(0.09, 0.32, 0.09, dogMat, x, 0.16, z));
+          }
+          this.dog.position.set(0.9, 0, -0.3);
+          this.group.add(this.dog);
         }
-        this.dog.position.set(0.9, 0, -0.3);
-        this.group.add(this.dog);
       }
       this.group.position.copy(this.position);
       scene.add(this.group);
+      if (useCopRig) {
+        loadSoldierRig(this, SOLDIER_RIG_KEYS.police, { height: 1.9, clip: 'Idle' });
+      }
+      if (usePublicRig) {
+        this.group.userData.publicModelId = publicDesc.id;
+        if (publicDesc.source === 'dl') {
+          this.attachDownloaded(publicDesc.key, {
+            moving: false, clip: 'Idle',
+            scale: publicDesc.scale || 1,
+            modelId: publicDesc.id
+          });
+        } else if (publicDesc.source === 'ma') {
+          try {
+            const modelHandle = CC.NpcCasting.attachModelAdapterHuman(this.group, publicDesc, {
+              role: this.role,
+              modelRole: publicDesc.modelRole || (isDogPed ? 'dog' : undefined),
+              entity: this, bottomY: 0, speed: 0
+            });
+            if (modelHandle) this.modelAdapter = modelHandle;
+            else if (!isDogPed) this._buildProceduralFallback();
+          } catch (err) {
+            if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+            if (!isDogPed) this._buildProceduralFallback();
+          }
+        }
+      }
+    }
+
+    // Rebuild the old procedural body only if a downloaded model fails to load.
+    _buildProceduralFallback() {
+      if (this.fallbackGroup || this.downloaded || !this._proceduralOpts) return;
+      if (!CC.CharacterFactory) return;
+      const ch = CC.CharacterFactory.build(this._proceduralOpts);
+      this.fallbackGroup = ch.group;
+      this.group.add(ch.group);
+      this.footOffset = ch.footOffset || 0;
+      this.position.y += this.footOffset;
+      this.head = ch.head;
+      this.legL = ch.legL; this.legR = ch.legR;
+      this.armL = ch.armL; this.armR = ch.armR;
+      this.legLKnee = ch.legLKnee; this.legRKnee = ch.legRKnee;
+      this.armLElbow = ch.armLElbow; this.armRElbow = ch.armRElbow;
     }
 
     // Swap the procedural body for one of the downloaded animated characters.
@@ -1611,13 +1765,15 @@
         ped.group.add(rig.group);
         ped.downloaded = rig;
         ped.downloadedKey = key;
+        if (opts && opts.modelId) ped.publicModelId = opts.modelId;
         if (opts && opts.radius != null) ped.radius = opts.radius;
         else if (rig.radius) ped.radius = rig.radius;
       }).catch(function (e) {
-        // Keep the procedural pedestrian if the optional GLB loader is unavailable.
+        // Restore the procedural fallback only if the embedded rig fails.
         if (CC.DownloadedCharacterLoader) {
           CC.DownloadedCharacterLoader.lastError = String((e && (e.stack || e)) || e);
         }
+        if (!ped.isRoach && ped._buildProceduralFallback) ped._buildProceduralFallback();
       });
     }
 
@@ -2222,6 +2378,11 @@
         this.downloaded.setMoving(moving);
         this.downloaded.update(dt);
       }
+      if (this.rig) {
+        const rigClip = moving ? (this.fleeTimer > 0 ? 'Run' : 'Walk') : 'Idle';
+        if (this.rigClip !== rigClip) setRigClip(this, rigClip);
+        this.rig.update(dt);
+      }
       if (this.modelAdapter) {
         const moveSpeed = moving
           ? (this.fleeTimer > 0 ? Math.hypot(this.fleeX, this.fleeZ) : this.speed)
@@ -2248,6 +2409,15 @@
           }
         } catch (e) {}
         this.downloaded = null;
+      }
+      if (this.rig) {
+        try {
+          if (this.rig.mixer) {
+            this.rig.mixer.stopAllAction();
+            this.rig.mixer.uncacheRoot(this.rig.group);
+          }
+        } catch (e) {}
+        this.rig = null;
       }
       if (this.group && this.group.parent) this.group.parent.remove(this.group);
     }
@@ -2366,35 +2536,29 @@
       this.vy = 0;
 
       this.group = new THREE.Group();
-      const fur = mat(U.pick(rng, dogFurs));
-      this.group.add(box(0.48, 0.4, 0.88, fur, 0, 0.44, 0));
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 7, 5), fur);
-      head.position.set(0, 0.6, 0.52); head.castShadow = true;
-      this.group.add(head);
-      this.group.add(box(0.16, 0.12, 0.2, mat(0x3a312a), 0, 0.55, 0.7));
-      for (const s of [-1, 1]) {
-        const ear = box(0.09, 0.19, 0.08, fur, s * 0.14, 0.79, 0.5);
-        ear.rotation.z = s * 0.25;
-        this.group.add(ear);
-      }
-      this.tail = box(0.09, 0.09, 0.42, fur, 0, 0.62, -0.5);
-      this.tail.rotation.x = -0.6;
-      this.group.add(this.tail);
+      // Preserve the original rng draw; the downloaded dog model owns visuals.
+      U.pick(rng, dogFurs);
       this.legs = [];
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const leg = box(0.12, 0.36, 0.12, fur, sx * 0.17, 0.18, sz * 0.28);
-        this.group.add(leg);
-        this.legs.push(leg);
-      }
+      this.tail = null;
       this.modelAdapter = null;
-      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+      this.publicModelId = null;
+      if (CC.NpcCasting && CC.ModelAdapter &&
+          typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
         try {
-          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
-            modelRole: 'dog', role: 'dog', entity: this, bottomY: 0
-          });
-          if (handle && handle.attached) this.modelAdapter = handle;
+          const desc = CC.NpcCasting.pickDog(x, z);
+          if (desc) {
+            const handle = CC.NpcCasting.attachModelAdapterHuman(this.group, desc, {
+              role: 'dog', modelRole: desc.modelRole || 'dog',
+              entity: this, bottomY: 0, speed: 0
+            });
+            if (handle) {
+              this.modelAdapter = handle;
+              this.publicModelId = desc.id;
+              this.group.userData.publicModelId = desc.id;
+            }
+          }
         } catch (err) {
-          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+          if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
         }
       }
       this.group.position.copy(this.position);
@@ -2473,7 +2637,7 @@
       for (let i = 0; i < this.legs.length; i++) {
         this.legs[i].rotation.x = Math.sin(this.phase + (i % 2 ? Math.PI : 0)) * (sprint ? 0.9 : 0.42) * (moving ? 1 : 0.1);
       }
-      this.tail.rotation.y = Math.sin(this.phase * 1.7) * 0.55;
+      if (this.tail) this.tail.rotation.y = Math.sin(this.phase * 1.7) * 0.55;
       if (this.modelAdapter) {
         this.modelAdapter.setSpeed(moving ? (sprint ? 5.6 : 2.1) : 0);
       }
@@ -2481,6 +2645,62 @@
   }
 
   // Rabbits and squirrels: short hopping bursts with frequent freezes.
+  // Small procedural squirrel fallback; rabbits and foxes use downloaded models.
+  function buildProceduralCritter(group, fur, kind) {
+    const rabbit = kind === 'rabbit';
+    const fox = kind === 'fox';
+    const body = new THREE.Mesh(new THREE.SphereGeometry(fox ? 0.25 : rabbit ? 0.23 : 0.19, 7, 5), fur);
+    body.scale.set(1, 0.85, fox ? 1.7 : rabbit ? 1.35 : 1.2);
+    body.position.y = fox ? 0.32 : rabbit ? 0.24 : 0.26;
+    body.castShadow = true;
+    group.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(fox ? 0.15 : 0.14, 6, 5), fur);
+    head.position.set(0, fox ? 0.46 : rabbit ? 0.38 : 0.42, fox ? 0.42 : rabbit ? 0.28 : 0.24);
+    group.add(head);
+    if (fox) {
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 5), fur);
+      snout.rotation.x = Math.PI / 2;
+      snout.position.set(0, 0.44, 0.58);
+      group.add(snout);
+    }
+    for (const side of [-1, 1]) {
+      if (rabbit) {
+        const ear = box(0.08, 0.3, 0.07, fur, side * 0.08, 0.62, 0.26);
+        ear.rotation.z = side * 0.18;
+        group.add(ear);
+      } else {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(fox ? 0.08 : 0.07, fox ? 0.2 : 0.14, 4), fur);
+        ear.position.set(side * 0.09, fox ? 0.6 : 0.53, fox ? 0.4 : 0.24);
+        group.add(ear);
+      }
+    }
+    if (rabbit) {
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.1, 5, 4), mat(0xf0ece2));
+      tail.position.set(0, 0.27, -0.3);
+      group.add(tail);
+    } else if (fox) {
+      for (let i = 0; i < 3; i++) {
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(0.12 - i * 0.02, 6, 5),
+          i === 2 ? mat(0xf0ece2) : fur);
+        seg.position.set(0, 0.36 + i * 0.05, -0.38 - i * 0.12);
+        group.add(seg);
+      }
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const t = new THREE.Mesh(new THREE.SphereGeometry(0.14 - i * 0.025, 6, 5), fur);
+        t.position.set(0, 0.42 + i * 0.13, -0.28 - i * 0.1);
+        group.add(t);
+      }
+    }
+    const legs = [];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const leg = box(0.07, 0.16, 0.07, fur, sx * 0.12, 0.08, sz * 0.14);
+      group.add(leg);
+      legs.push(leg);
+    }
+    return legs;
+  }
+
   class Critter {
     constructor(scene, x, z, kind) {
       this.kind = kind;
@@ -2497,69 +2717,31 @@
       this.group = new THREE.Group();
       const rabbit = kind === 'rabbit';
       const fox = kind === 'fox';
-      const fur = mat(U.pick(rng, fox ? foxFurs : rabbit ? rabbitFurs : squirrelFurs));
-      const body = new THREE.Mesh(new THREE.SphereGeometry(fox ? 0.25 : rabbit ? 0.23 : 0.19, 7, 5), fur);
-      body.scale.set(1, 0.85, fox ? 1.7 : rabbit ? 1.35 : 1.2);
-      body.position.y = fox ? 0.32 : rabbit ? 0.24 : 0.26;
-      body.castShadow = true;
-      this.group.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(fox ? 0.15 : 0.14, 6, 5), fur);
-      head.position.set(0, fox ? 0.46 : rabbit ? 0.38 : 0.42, fox ? 0.42 : rabbit ? 0.28 : 0.24);
-      this.group.add(head);
-      if (fox) {
-        const snout = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 5), fur);
-        snout.rotation.x = Math.PI / 2;
-        snout.position.set(0, 0.44, 0.58);
-        this.group.add(snout);
-      }
-      for (const s of [-1, 1]) {
-        if (rabbit) {
-          const ear = box(0.08, 0.3, 0.07, fur, s * 0.08, 0.62, 0.26);
-          ear.rotation.z = s * 0.18;
-          this.group.add(ear);
-        } else {
-          const ear = new THREE.Mesh(new THREE.ConeGeometry(fox ? 0.08 : 0.07, fox ? 0.2 : 0.14, 4), fur);
-          ear.position.set(s * 0.09, fox ? 0.6 : 0.53, fox ? 0.4 : 0.24);
-          this.group.add(ear);
-        }
-      }
-      if (rabbit) {
-        const tail = new THREE.Mesh(new THREE.SphereGeometry(0.1, 5, 4), mat(0xf0ece2));
-        tail.position.set(0, 0.27, -0.3);
-        this.group.add(tail);
-      } else if (fox) {
-        for (let i = 0; i < 3; i++) {
-          const seg = new THREE.Mesh(new THREE.SphereGeometry(0.12 - i * 0.02, 6, 5),
-            i === 2 ? mat(0xf0ece2) : fur);
-          seg.position.set(0, 0.36 + i * 0.05, -0.38 - i * 0.12);
-          this.group.add(seg);
-        }
-      } else {
-        for (let i = 0; i < 3; i++) {
-          const t = new THREE.Mesh(new THREE.SphereGeometry(0.14 - i * 0.025, 6, 5), fur);
-          t.position.set(0, 0.42 + i * 0.13, -0.28 - i * 0.1);
-          this.group.add(t);
-        }
-      }
+      // Preserve the original rng draw regardless of whether a downloaded
+      // model replaces the procedural body.
+      const furColor = U.pick(rng, fox ? foxFurs : rabbit ? rabbitFurs : squirrelFurs);
       this.legs = [];
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const leg = box(0.07, 0.16, 0.07, fur, sx * 0.12, 0.08, sz * 0.14);
-        this.group.add(leg);
-        this.legs.push(leg);
-      }
-      // Optional Sketchfab PSX critter models (rabbit + fox). Squirrels keep
-      // the procedural mesh; movement/grounding/collision logic is unchanged.
       this.modelAdapter = null;
-      if ((kind === 'rabbit' || kind === 'fox') && CC.ModelAdapter &&
-          typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+      this.publicModelId = null;
+      if ((rabbit || fox) && CC.NpcCasting) {
         try {
-          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
-            modelRole: kind, role: kind, entity: this, bottomY: 0
-          });
-          if (handle && handle.attached) this.modelAdapter = handle;
+          const desc = CC.NpcCasting.pickAnimal(kind, x, z);
+          if (desc) {
+            const handle = CC.NpcCasting.attachModelAdapterHuman(this.group, desc, {
+              role: kind, modelRole: kind, entity: this, bottomY: 0
+            });
+            if (handle) {
+              this.modelAdapter = handle;
+              this.publicModelId = desc.id;
+              this.group.userData.publicModelId = desc.id;
+            }
+          }
         } catch (err) {
-          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+          if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
         }
+      }
+      if (!this.modelAdapter) {
+        this.legs = buildProceduralCritter(this.group, mat(furColor), kind);
       }
       this.group.position.copy(this.position);
       scene.add(this.group);
@@ -2654,39 +2836,47 @@
 
       this.group = new THREE.Group();
       const gull = kind === 'gull';
-      const color = mat(U.pick(rng, gull ? gullColors : songColors));
-      const body = new THREE.Mesh(new THREE.SphereGeometry(gull ? 0.38 : 0.24, 7, 5), color);
-      body.scale.set(1, 0.75, gull ? 1.7 : 1.4);
-      this.group.add(body);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(gull ? 0.2 : 0.14, 6, 5), color);
-      head.position.set(0, 0.1, gull ? 0.5 : 0.32);
-      this.group.add(head);
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, gull ? 0.32 : 0.22, 4), mat(0xf0a83c));
-      beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, 0.08, gull ? 0.72 : 0.46);
-      this.group.add(beak);
-
+      // Preserve the original rng draw for every bird kind.
+      const colorHex = U.pick(rng, gull ? gullColors : songColors);
       this.wings = [];
-      const span = gull ? 1.55 : 0.95;
-      for (const s of [-1, 1]) {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(span, 0.05, gull ? 0.6 : 0.42), color);
-        wing.position.set(s * span * 0.5, 0.06, 0);
-        this.wings.push(wing);
-        this.group.add(wing);
-      }
       this.modelAdapter = null;
-      if (kind === 'gull' && CC.ModelAdapter &&
-          typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+      this.publicModelId = null;
+      if (gull && CC.NpcCasting) {
         try {
-          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
-            modelRole: 'gull', role: 'gull', entity: this, bottomY: 0
-          });
-          if (handle && handle.attached) {
-            this.modelAdapter = handle;
-            handle.setSpeed(1.5);
+          const desc = CC.NpcCasting.pickAnimal('gull', cx, cz);
+          if (desc) {
+            const handle = CC.NpcCasting.attachModelAdapterHuman(this.group, desc, {
+              role: 'gull', modelRole: 'gull', entity: this, bottomY: 0, speed: 1.5
+            });
+            if (handle) {
+              this.modelAdapter = handle;
+              this.publicModelId = desc.id;
+              this.group.userData.publicModelId = desc.id;
+              handle.setSpeed(1.5);
+            }
           }
         } catch (err) {
-          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+          if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
+      if (!this.modelAdapter) {
+        const color = mat(colorHex);
+        const body = new THREE.Mesh(new THREE.SphereGeometry(gull ? 0.38 : 0.24, 7, 5), color);
+        body.scale.set(1, 0.75, gull ? 1.7 : 1.4);
+        this.group.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(gull ? 0.2 : 0.14, 6, 5), color);
+        head.position.set(0, 0.1, gull ? 0.5 : 0.32);
+        this.group.add(head);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.07, gull ? 0.32 : 0.22, 4), mat(0xf0a83c));
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, 0.08, gull ? 0.72 : 0.46);
+        this.group.add(beak);
+        const span = gull ? 1.55 : 0.95;
+        for (const side of [-1, 1]) {
+          const wing = new THREE.Mesh(new THREE.BoxGeometry(span, 0.05, gull ? 0.6 : 0.42), color);
+          wing.position.set(side * span * 0.5, 0.06, 0);
+          this.wings.push(wing);
+          this.group.add(wing);
         }
       }
       scene.add(this.group);
@@ -2702,9 +2892,11 @@
       const dir = Math.sign(this.rate) || 1;
       this.group.rotation.y = Math.atan2(-Math.sin(this.angle) * dir, Math.cos(this.angle) * dir);
       this.flapPhase += dt * this.flapRate;
-      const flap = Math.sin(this.flapPhase) * 0.55;
-      this.wings[0].rotation.z = flap;
-      this.wings[1].rotation.z = -flap;
+      if (this.wings.length >= 2) {
+        const flap = Math.sin(this.flapPhase) * 0.55;
+        this.wings[0].rotation.z = flap;
+        this.wings[1].rotation.z = -flap;
+      }
       this.group.rotation.z = Math.sin(this.angle * 2) * 0.12;
     }
   }
@@ -2719,45 +2911,53 @@
       this.rate = U.randRange(rng, 0.12, 0.24) * (rng() < 0.5 ? -1 : 1);
       this.phase = rng() * Math.PI * 2;
       const pale = rng() < 0.28;
-      const bodyMat = pale ? pondAnimalMats.duckPale : pondAnimalMats.duckBody;
       this.group = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), bodyMat);
-      body.scale.set(1, 0.72, 1.55);
-      this.group.add(body);
-      const headMat = pale ? pondAnimalMats.duckPale : pondAnimalMats.duckHead;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 7, 6), headMat);
-      head.position.set(0, 0.34, 0.52);
-      this.group.add(head);
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 5), pondAnimalMats.beak);
-      beak.rotation.x = Math.PI / 2;
-      beak.position.set(0, 0.3, 0.78);
-      this.group.add(beak);
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.38, 5), bodyMat);
-      tail.rotation.x = -Math.PI / 2;
-      tail.position.set(0, 0.08, -0.7);
-      this.group.add(tail);
       this.wings = [];
-      for (const s of [-1, 1]) {
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.55), bodyMat);
-        wing.position.set(s * 0.34, 0.1, -0.05);
-        this.wings.push(wing);
-        this.group.add(wing);
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 5, 4), pondAnimalMats.eye);
-        eye.position.set(s * 0.16, 0.39, 0.66);
-        this.group.add(eye);
-      }
       this.modelAdapter = null;
-      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+      this.publicModelId = null;
+      if (CC.NpcCasting) {
         try {
-          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
-            modelRole: 'duck', role: 'duck', entity: this, bottomY: -0.24
-          });
-          if (handle && handle.attached) {
-            this.modelAdapter = handle;
-            handle.setSpeed(0.9);
+          const desc = CC.NpcCasting.pickAnimal('duck', pond.x, pond.z);
+          if (desc) {
+            const handle = CC.NpcCasting.attachModelAdapterHuman(this.group, desc, {
+              role: 'duck', modelRole: 'duck', entity: this, bottomY: -0.24, speed: 0.9
+            });
+            if (handle) {
+              this.modelAdapter = handle;
+              this.publicModelId = desc.id;
+              this.group.userData.publicModelId = desc.id;
+              handle.setSpeed(0.9);
+            }
           }
         } catch (err) {
-          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+          if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+        }
+      }
+      if (!this.modelAdapter) {
+        const bodyMat = pale ? pondAnimalMats.duckPale : pondAnimalMats.duckBody;
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), bodyMat);
+        body.scale.set(1, 0.72, 1.55);
+        this.group.add(body);
+        const headMat = pale ? pondAnimalMats.duckPale : pondAnimalMats.duckHead;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 7, 6), headMat);
+        head.position.set(0, 0.34, 0.52);
+        this.group.add(head);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.28, 5), pondAnimalMats.beak);
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, 0.3, 0.78);
+        this.group.add(beak);
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.38, 5), bodyMat);
+        tail.rotation.x = -Math.PI / 2;
+        tail.position.set(0, 0.08, -0.7);
+        this.group.add(tail);
+        for (const side of [-1, 1]) {
+          const wing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.55), bodyMat);
+          wing.position.set(side * 0.34, 0.1, -0.05);
+          this.wings.push(wing);
+          this.group.add(wing);
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 5, 4), pondAnimalMats.eye);
+          eye.position.set(side * 0.16, 0.39, 0.66);
+          this.group.add(eye);
         }
       }
       scene.add(this.group);
@@ -2776,9 +2976,11 @@
       this.phase += dt * 2.4;
       this.group.position.set(x, CC.heightAt(x, z) + 0.19 + Math.sin(this.phase) * 0.035, z);
       this.group.rotation.y = Math.atan2(-Math.sin(this.angle) * Math.sign(rate), Math.cos(this.angle) * Math.sign(rate));
-      const flap = Math.sin(this.phase * 0.6) * 0.12;
-      this.wings[0].rotation.z = flap;
-      this.wings[1].rotation.z = -flap;
+      if (this.wings.length >= 2) {
+        const flap = Math.sin(this.phase * 0.6) * 0.12;
+        this.wings[0].rotation.z = flap;
+        this.wings[1].rotation.z = -flap;
+      }
     }
   }
 
@@ -2793,51 +2995,62 @@
       this.z = pond.z + Math.sin(this.angle) * this.radius;
       this.phase = rng() * Math.PI * 2;
       this.group = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.42, 3.2), pondAnimalMats.gator);
-      body.position.y = 0.24;
-      this.group.add(body);
-      const belly = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.16, 2.7), pondAnimalMats.gatorBelly);
-      belly.position.set(0, 0.08, 0.1);
-      this.group.add(belly);
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.32, 1.0), pondAnimalMats.gator);
-      head.position.set(0, 0.3, 1.75);
-      this.group.add(head);
-      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.22, 1.1), pondAnimalMats.gator);
-      snout.position.set(0, 0.24, 2.62);
-      this.group.add(snout);
-      for (const s of [-1, 1]) {
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), pondAnimalMats.gatorEye);
-        eye.position.set(s * 0.32, 0.5, 1.8);
-        this.group.add(eye);
-        for (let i = 0; i < 4; i++) {
-          const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 4), pondAnimalMats.gatorTooth);
-          tooth.position.set(s * 0.3, 0.12, 2.25 + i * 0.22);
-          this.group.add(tooth);
-        }
-      }
-      for (let i = 0; i < 5; i++) {
-        const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.2), pondAnimalMats.gatorBelly);
-        ridge.position.set(0, 0.47, -1.2 + i * 0.6);
-        this.group.add(ridge);
-      }
-      this.tail = new THREE.Group();
-      this.tail.position.z = -1.6;
-      for (let i = 0; i < 4; i++) {
-        const seg = new THREE.Mesh(new THREE.BoxGeometry(0.84 - i * 0.17, 0.26 - i * 0.04, 0.85), pondAnimalMats.gator);
-        seg.position.z = -0.45 - i * 0.75;
-        this.tail.add(seg);
-      }
-      this.group.add(this.tail);
+      this.tail = null;
       this.modelAdapter = null;
-      if (CC.ModelAdapter && typeof CC.ModelAdapter.attachNormalizedModel === 'function') {
+      this.publicModelId = null;
+      if (CC.NpcCasting) {
         try {
-          const handle = CC.ModelAdapter.attachNormalizedModel(this.group, 'npc', {
-            modelRole: 'alligator', role: 'alligator', entity: this, bottomY: 0
-          });
-          if (handle && handle.attached) this.modelAdapter = handle;
+          const desc = CC.NpcCasting.pickAnimal('alligator', pond.x, pond.z);
+          if (desc) {
+            const handle = CC.NpcCasting.attachModelAdapterHuman(this.group, desc, {
+              role: 'alligator', modelRole: 'alligator', entity: this, bottomY: 0
+            });
+            if (handle) {
+              this.modelAdapter = handle;
+              this.publicModelId = desc.id;
+              this.group.userData.publicModelId = desc.id;
+            }
+          }
         } catch (err) {
-          if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+          if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
         }
+      }
+      if (!this.modelAdapter) {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.42, 3.2), pondAnimalMats.gator);
+        body.position.y = 0.24;
+        this.group.add(body);
+        const belly = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.16, 2.7), pondAnimalMats.gatorBelly);
+        belly.position.set(0, 0.08, 0.1);
+        this.group.add(belly);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.32, 1.0), pondAnimalMats.gator);
+        head.position.set(0, 0.3, 1.75);
+        this.group.add(head);
+        const snout = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.22, 1.1), pondAnimalMats.gator);
+        snout.position.set(0, 0.24, 2.62);
+        this.group.add(snout);
+        for (const side of [-1, 1]) {
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 6, 5), pondAnimalMats.gatorEye);
+          eye.position.set(side * 0.32, 0.5, 1.8);
+          this.group.add(eye);
+          for (let i = 0; i < 4; i++) {
+            const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 4), pondAnimalMats.gatorTooth);
+            tooth.position.set(side * 0.3, 0.12, 2.25 + i * 0.22);
+            this.group.add(tooth);
+          }
+        }
+        for (let i = 0; i < 5; i++) {
+          const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.2), pondAnimalMats.gatorBelly);
+          ridge.position.set(0, 0.47, -1.2 + i * 0.6);
+          this.group.add(ridge);
+        }
+        this.tail = new THREE.Group();
+        this.tail.position.z = -1.6;
+        for (let i = 0; i < 4; i++) {
+          const seg = new THREE.Mesh(new THREE.BoxGeometry(0.84 - i * 0.17, 0.26 - i * 0.04, 0.85), pondAnimalMats.gator);
+          seg.position.z = -0.45 - i * 0.75;
+          this.tail.add(seg);
+        }
+        this.group.add(this.tail);
       }
       this.group.rotation.y = this.angle + Math.PI;
       scene.add(this.group);
@@ -2846,7 +3059,7 @@
 
     update(dt, player) {
       this.phase += dt * 0.9;
-      this.tail.rotation.y = Math.sin(this.phase) * 0.26;
+      if (this.tail) this.tail.rotation.y = Math.sin(this.phase) * 0.26;
       let yaw = this.angle + Math.PI;
       if (player && player.pos) {
         const d = U.distance2D(player.pos.x, player.pos.z, this.x, this.z);
@@ -2873,19 +3086,30 @@
       this.rigClip = '';
       this.rigPending = false;
       this.rigFailed = false;
-      this.useWehrmacht = !o.procedural && wehrmachtAvailable();
+      this.rigKey = o.procedural ? null : (o.rigKey || SOLDIER_RIG_KEYS.wehrmacht);
+      this.rigHeight = o.height || (this.rigKey === SOLDIER_RIG_KEYS.robo ? 2.1 : 1.9);
+      this.useWehrmacht = !!this.rigKey && soldierRigAvailable(this.rigKey);
       this.heading = 0;
       this.walkPhase = slot * 1.7;
       this.x = 0; this.z = 0;
       this.onWehrmachtRigReady = function () {
-        if (!this.lead) addSlungWehrmachtRifle(this);
+        if (this.lead) return;
+        const style = (this.rigKey === SOLDIER_RIG_KEYS.umbrella ||
+          this.rigKey === SOLDIER_RIG_KEYS.robo) ? 'tactical' : 'kar98k';
+        addSlungRifle(this, style, this.rigHeight);
       }.bind(this);
       this.onWehrmachtRigFailed = function () {
         this.rigFailed = true;
         this.buildFallback(o);
       }.bind(this);
-      if (this.useWehrmacht) loadWehrmachtRig(this);
-      else this.buildFallback(o);
+      if (this.useWehrmacht) {
+        loadSoldierRig(this, this.rigKey, {
+          height: this.rigHeight,
+          scale: o.scale || (this.rigKey === SOLDIER_RIG_KEYS.robo ? 1.105 : 1)
+        });
+      } else {
+        this.buildFallback(o);
+      }
       if (lead) this.addFlag(o);
       scene.add(this.group);
     }
@@ -3033,7 +3257,9 @@
         { trail: 5.6, lane: -1.35, lead: false }
       ];
       this.members = formation.map(function (slot, i) {
-        const soldier = new Soldier(scene, i, slot.lead);
+        const soldier = new Soldier(scene, i, slot.lead, {
+          rigKey: SOLDIER_RIG_KEYS.umbrella, height: 1.9
+        });
         soldier.trail = slot.trail;
         soldier.lane = slot.lane;
         return soldier;
@@ -3129,7 +3355,9 @@
       const flagMat = iranianFlagMat();
       this.members = formation.map(function (slot, i) {
         const soldier = new Soldier(scene, i, slot.lead, {
-          procedural: true,
+          rigKey: SOLDIER_RIG_KEYS.robo,
+          height: 2.1,
+          scale: 1.105,
           flagMat: slot.lead ? flagMat : null,
           shoulderRifle: !slot.lead
         });
@@ -3216,13 +3444,59 @@
     ];
   }
 
+  // Refinery security: gate/dock sentries and foot patrols in the yard. All
+  // coordinates are in the refinery's local (s along shore, d inland depth)
+  // frame and converted to world space through CC.OilRefinerySite.
+  function buildRefineryGuardRoutes() {
+    const site = CC.OilRefinerySite;
+    const ref = CC.OilRefinery;
+    if (!site || !site.localToWorld || !ref || typeof ref.padY !== 'number') return [];
+    const padY = ref.padY;
+    function W(s, d) {
+      const p = site.localToWorld(s, d);
+      return { x: p.x, z: p.z };
+    }
+    function faceTo(from, to) {
+      const a = W(from[0], from[1]), b = W(to[0], to[1]);
+      return Math.atan2(b.x - a.x, b.z - a.z);
+    }
+    const gateLoop = [[-11.5, 29.5], [-2.8, 29.5], [-2.8, 45.4], [-11.5, 45.4]].map(function (p) {
+      return W(p[0], p[1]);
+    });
+    // Loop along the open service lanes between the pipe rack, processing
+    // equipment, pump houses and the truck bay.
+    const processLoop = [[3.1, 3.0], [3.1, 24.4], [12.6, 24.4], [12.6, 28.2],
+      [4.3, 28.2], [4.3, 8.0], [3.1, 8.0]].map(function (p) {
+      return W(p[0], p[1]);
+    });
+    const gatePost = W(-8.0, 47.4);
+    const dockPost = W(-3.2, 2.4);
+    return [
+      { name: 'gate sentry', groupName: 'RefineryGuard', fixed: true,
+        points: [gatePost], heading: faceTo([-8.0, 47.4], [-8.0, 55.0]),
+        groundY: padY, speed: 0 },
+      { name: 'dock sentry', groupName: 'RefineryGuard', fixed: true,
+        points: [dockPost], heading: faceTo([-3.2, 2.4], [0.0, 0.2]),
+        groundY: padY, speed: 0 },
+      { name: 'gate patrol', groupName: 'RefineryGuard', points: gateLoop,
+        groundY: padY, speed: 1.25, offset: 0.0 },
+      { name: 'gate patrol', groupName: 'RefineryGuard', points: gateLoop,
+        groundY: padY, speed: 1.1, offset: 0.5 },
+      { name: 'processing patrol', groupName: 'RefineryGuard', points: processLoop,
+        groundY: padY, speed: 1.3, offset: 0.15 },
+      { name: 'processing patrol', groupName: 'RefineryGuard', points: processLoop,
+        groundY: padY, speed: 1.15, offset: 0.62 }
+    ];
+  }
+
   class AirportGuard {
     constructor(scene, route, index) {
       const o = route || {};
       this.index = index || 0;
       this.role = 'guard';
+      this.routeName = o.name || 'guard';
       this.group = new THREE.Group();
-      this.group.name = 'AirportGuard' + this.index;
+      this.group.name = (o.groupName || 'AirportGuard') + this.index;
       this.footOffset = 0;
       this.legL = this.legR = this.armL = this.armR = null;
       this.fallbackGroup = null;
@@ -3232,30 +3506,61 @@
       this.staged = false;
       this.aimRifle = null;
       this.slungRifle = null;
-      this.useWehrmacht = wehrmachtAvailable();
-      this.onWehrmachtRigReady = function () {
-        addSlungWehrmachtRifle(this);
-        addAimWehrmachtRifle(this);
+      this.rigKey = o.rigKey || SOLDIER_RIG_KEYS.wehrmacht;
+      this.rigHeight = o.height || (this.rigKey === SOLDIER_RIG_KEYS.rus ? 1.9 : 1.9);
+      this.rigScale = o.scale || 1;
+      this.weapon = o.weapon || (this.rigKey === SOLDIER_RIG_KEYS.rus ? 'ak' : 'kar98k');
+      this.groundY = (typeof o.groundY === 'number') ? o.groundY : null;
+      this.fixed = !!o.fixed || !o.points || o.points.length < 2;
+      this.useRig = soldierRigAvailable(this.rigKey);
+      this.useWehrmacht = this.useRig;
+      this.onSoldierRigReady = function () {
+        addSlungRifle(this, this.weapon, this.rigHeight);
+        addAimRifle(this, this.weapon);
         this.syncGuardRifles(false);
       }.bind(this);
-      this.onWehrmachtRigFailed = function () {
+      this.onSoldierRigFailed = function () {
         this.buildFallback();
       }.bind(this);
-      if (this.useWehrmacht) loadWehrmachtRig(this);
-      else this.buildFallback();
-      this.path = makeGuardLoop(o.points || [], o.reverse);
-      this.total = this.path.total || 0;
-      this.s = (o.offset || 0) * this.total;
+      if (this.useRig) {
+        loadSoldierRig(this, this.rigKey, { height: this.rigHeight, scale: this.rigScale });
+      } else {
+        this.buildFallback();
+      }
+      this.s = 0;
       this.speed = o.speed || 1.4;
       this.walkPhase = this.index * 1.3;
       this.aimTimer = 0;
       this.fireCooldown = 0.6 + this.index * 0.25;
       this._smp = { x: 0, z: 0, dx: 0, dz: 1 };
-      const p0 = sampleMarchPath(this.path, this.s, this._smp);
-      this.x = p0.x; this.z = p0.z; this.y = 0;
-      this.heading = Math.atan2(p0.dx, p0.dz);
+      if (this.fixed) {
+        const p = (o.points && o.points[0]) || { x: o.x || 0, z: o.z || 0 };
+        this.path = null;
+        this.total = 0;
+        this.x = p.x; this.z = p.z;
+        this.heading = (typeof o.heading === 'number') ? o.heading : 0;
+        this.baseHeading = this.heading;
+      } else {
+        this.path = makeGuardLoop(o.points || [], o.reverse);
+        this.total = this.path.total || 0;
+        this.s = (o.offset || 0) * this.total;
+        const p0 = sampleMarchPath(this.path, this.s, this._smp);
+        this.x = p0.x; this.z = p0.z;
+        this.heading = Math.atan2(p0.dx, p0.dz);
+        this.baseHeading = this.heading;
+      }
+      this.y = 0;
+      const g0 = this.groundAt(this.x, this.z);
+      this.y = g0;
       scene.add(this.group);
       this.update(0, null);
+    }
+
+    groundAt(x, z) {
+      if (this.groundY != null) return this.groundY;
+      return CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
+        : (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : (CC.heightAt ? CC.heightAt(x, z) : 0));
     }
 
     // Box-template fallback used only if the baked Wehrmacht rig is unavailable.
@@ -3269,19 +3574,9 @@
       this.armL = fg.getObjectByName('soldierArmL');
       this.armR = fg.getObjectByName('soldierArmR');
       // Rifle held across the chest at port arms.
-      this.rifle = new THREE.Group();
-      const stock = new THREE.Mesh(a.geo.stock, a.mats.rifleDark);
-      stock.position.y = -0.36;
-      this.rifle.add(stock);
-      const barrel = new THREE.Mesh(a.geo.barrel, a.mats.rifleMetal);
-      barrel.position.y = 0.48;
-      this.rifle.add(barrel);
-      const magazine = new THREE.Mesh(a.geo.magazine, a.mats.rifleDark);
-      magazine.position.set(0.11, -0.42, 0);
-      this.rifle.add(magazine);
+      this.rifle = rigRifleMesh(this.weapon);
       this.rifle.position.set(0.12, 1.38, 0.36);
       this.rifle.rotation.set(-0.18, 0.32, 0.95);
-      this.rifle.traverse(function (m) { m.castShadow = true; });
       fg.add(this.rifle);
       // Pale MP armband so guards read as armed security from a distance.
       const armband = box(0.1, 0.2, 0.34, mat(0xe7e1c8), -0.35, 1.43, 0.0);
@@ -3304,7 +3599,7 @@
       this.staged = !!on;
       if (!this.staged) return;
       if (this.rig) {
-        setWehrmachtClip(this, 'Idle');
+        setRigClip(this, 'Idle');
         this.syncGuardRifles(false);
       }
     }
@@ -3314,12 +3609,13 @@
       this.aimTimer = Math.max(0, this.aimTimer - dt);
       if (this.staged) {
         if (this.rig) {
-          setWehrmachtClip(this, 'Idle');
+          setRigClip(this, 'Idle');
           this.rig.update(dt);
         }
         return;
       }
       let aiming = false;
+      let aimHeading = this.heading;
       if (player && player.pos && sys && sys.wanted) {
         const pdx = player.pos.x - this.x;
         const pdz = player.pos.z - this.z;
@@ -3329,7 +3625,8 @@
           if (pdist < 58 && sys.policeFire) {
             aiming = true;
             this.aimTimer = 0.35;
-            this.heading = Math.atan2(pdx, pdz);
+            aimHeading = Math.atan2(pdx, pdz);
+            this.heading = aimHeading;
             this.fireCooldown -= dt;
             if (this.fireCooldown <= 0) {
               this.fireCooldown = 1.1 + Math.random() * 1.0;
@@ -3343,7 +3640,10 @@
       if (!aiming) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
       let moving = false;
       let x = this.x, z = this.z, heading = this.heading;
-      if (!aiming && this.total > 0.01) {
+      if (this.fixed) {
+        heading = aiming ? aimHeading
+          : U.angleLerp(this.heading, this.baseHeading, dt > 0 ? 1 - Math.exp(-6 * dt) : 1);
+      } else if (!aiming && this.total > 0.01) {
         this.s += this.speed * dt;
         while (this.s >= this.total) this.s -= this.total;
         const p = sampleMarchPath(this.path, this.s, this._smp);
@@ -3353,16 +3653,14 @@
         if (dt > 0) moving = true;
       }
       this.x = x; this.z = z; this.heading = heading;
-      const ground = CC.getSurfaceHeight
-        ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
-        : (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : (CC.heightAt ? CC.heightAt(x, z) : 0));
+      const ground = this.groundAt(x, z);
       this.y = ground;
       const bob = moving && !this.rig ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
       this.group.position.set(x, ground + this.footOffset + bob, z);
       this.group.rotation.y = heading;
       if (this.rig) {
         this.syncGuardRifles(aiming);
-        setWehrmachtClip(this, aiming ? 'Aim' : (moving ? 'Walk' : 'Idle'));
+        setRigClip(this, aiming ? 'Aim' : (moving ? 'Walk' : 'Idle'));
         this.rig.update(dt);
       } else {
         const swing = moving ? Math.sin(this.walkPhase) * 0.42 : 0;
@@ -4984,6 +5282,7 @@
     platoons: [],
     soldiers: [],
     airportGuards: [],
+    refineryGuards: [],
     platoonDepartures: 0,
     platoonReturns: 0,
     recklessEvents: 0,
@@ -5835,6 +6134,7 @@
       this.platoons.length = 0;
       this.soldiers.length = 0;
       this.airportGuards.length = 0;
+      this.refineryGuards.length = 0;
       this.platoonDepartures = 0;
       this.platoonReturns = 0;
       this.recklessEvents = 0;
@@ -6252,6 +6552,19 @@
           NPCSystem.soldiers.push(guard);
         }
       }
+      // Rus soldiers guard the oil refinery gate/dock and patrol the yard.
+      if (CC.OilRefinery && CC.OilRefinerySite) {
+        const refineryRoutes = buildRefineryGuardRoutes();
+        for (let gi = 0; gi < refineryRoutes.length; gi++) {
+          const route = refineryRoutes[gi];
+          route.rigKey = SOLDIER_RIG_KEYS.rus;
+          route.weapon = 'ak';
+          route.height = 1.9;
+          const guard = new AirportGuard(scene, route, gi);
+          NPCSystem.refineryGuards.push(guard);
+          NPCSystem.soldiers.push(guard);
+        }
+      }
       // Aircraft circling overhead and boats plying the bay.
       for (let i = 0; i < 4; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'plane'));
       for (let i = 0; i < 3; i++) NPCSystem.aircraft.push(new Aircraft(scene, 'helicopter'));
@@ -6308,27 +6621,13 @@
         }
       }
 
-      // Add the downloaded animated villagers and higher-resolution PSX
-      // citizens to a spread of ordinary townsfolk already placed across the
-      // boardwalk, roads, trailer park and beaches. If the optional GLB loader
-      // cannot run, those pedestrians simply keep their procedural bodies.
+      // Every public human/dog pedestrian already received a downloaded model
+      // inside its constructor via CC.NpcCasting (mixed + locally deduplicated).
+      // Keep the legacy list populated for diagnostics and older harnesses.
       const DL = CC.DownloadedCharacterLoader;
-      NPCSystem.downloadedPedestrians = [];
-      if (DL && DL.keys && DL.keys.length) {
-        const eligible = this.pedestrians.filter(function (p) {
-          return !p.inVehicle && p.role !== 'cop' && p.role !== 'gang' && p.role !== 'dog';
-        });
-        // Each baked rig owns dozens of skinned meshes. Keep a small, varied
-        // sample instead of one per key: the procedural townsfolk still fill
-        // the world, and the renderer no longer pays thousands of skinned draws.
-        const count = Math.min(DL.keys.length, eligible.length, 4);
-        for (let i = 0; i < count; i++) {
-          const ped = eligible[Math.floor((i + 0.5) * eligible.length / count)];
-          const key = DL.keys[i % DL.keys.length];
-          ped.attachDownloaded(key, { moving: false });
-          NPCSystem.downloadedPedestrians.push(ped);
-        }
-      }
+      NPCSystem.downloadedPedestrians = this.pedestrians.filter(function (ped) {
+        return !!(ped.downloaded || ped.modelAdapter || ped.rig);
+      });
 
       // Roaming cockroaches: oversized pests that scurry around buildings and
       // roadside lots. They opt in to the baked animated "giant cockroach" GLB
@@ -6475,6 +6774,11 @@
       }
       for (let i = 0; i < this.airportGuards.length; i++) {
         const guard = this.airportGuards[i];
+        const sdt = simDtFor(guard, i, guard.x, guard.z);
+        if (sdt > 0) guard.update(sdt, player);
+      }
+      for (let i = 0; i < this.refineryGuards.length; i++) {
+        const guard = this.refineryGuards[i];
         const sdt = simDtFor(guard, i, guard.x, guard.z);
         if (sdt > 0) guard.update(sdt, player);
       }

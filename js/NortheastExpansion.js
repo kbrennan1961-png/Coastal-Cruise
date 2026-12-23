@@ -1715,17 +1715,26 @@
       cabGlass.position.y = 1.6;
       cab.add(cabGlass);
       const mkPassenger = function (lx, lz, shirtCol) {
-        const p = new THREE.Group();
-        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, 0.35), lam(shirtCol));
-        torso.position.y = 1.15;
-        p.add(torso);
-        const hd = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), lam(0xc9a184));
-        hd.position.y = 1.85;
-        p.add(hd);
-        const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.32), lam(0x3c4048));
-        legs.position.y = 0.45;
-        p.add(legs);
-        p.position.set(lx, 0.25, lz);
+        let p = null;
+        if (CC.NpcCasting && typeof CC.NpcCasting.makeFigure === 'function') {
+          p = CC.NpcCasting.makeFigure({
+            parent: cab, x: lx, y: 0.25, z: lz,
+            worldX: shaftX + lx, worldZ: shaftZ + lz,
+            role: 'patron', adultOnly: true, name: 'ElevatorPassenger'
+          });
+        } else {
+          p = new THREE.Group();
+          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.95, 0.35), lam(shirtCol));
+          torso.position.y = 1.15;
+          p.add(torso);
+          const hd = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), lam(0xc9a184));
+          hd.position.y = 1.85;
+          p.add(hd);
+          const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 0.32), lam(0x3c4048));
+          legs.position.y = 0.45;
+          p.add(legs);
+          p.position.set(lx, 0.25, lz);
+        }
         cab.add(p);
       };
       mkPassenger(-0.7, 0, 0xb75043);
@@ -2000,38 +2009,53 @@
     NE._workerLoop = loop;
     for (let i = 0; i < 8; i++) {
       const shirt = lam(WORKER_SHIRTS[i % WORKER_SHIRTS.length]);
-      const group = new THREE.Group();
-      const torso = new THREE.Mesh(workerParts.torsoGeo, shirt);
-      torso.position.y = 1.22; torso.castShadow = true;
-      group.add(torso);
-      const head = new THREE.Mesh(workerParts.headGeo, workerParts.skin);
-      head.position.y = 1.82; head.castShadow = true;
-      group.add(head);
-      const hat = new THREE.Mesh(workerParts.hatGeo, workerParts.hat);
-      hat.position.y = 2.0;
-      group.add(hat);
-      const mkLimb = function (x, y, mat) {
-        const pivot = new THREE.Group();
-        pivot.position.set(x, y, 0);
-        const m = new THREE.Mesh(workerParts.limbGeo, mat);
-        m.position.y = -0.4; m.castShadow = true;
-        pivot.add(m); group.add(pivot);
-        return pivot;
-      };
-      const armL = mkLimb(-0.38, 1.55, shirt);
-      const armR = mkLimb(0.38, 1.55, shirt);
-      const legL = mkLimb(-0.16, 0.82, workerParts.pants);
-      const legR = mkLimb(0.16, 0.82, workerParts.pants);
       const wp = i % loop.length;
       const dir = rng() < 0.5 ? 1 : -1;
       const start = loop[wp];
+      const speed = 1.1 + rng() * 0.7;
+      const phase = rng() * Math.PI * 2;
+      const timer = rng() * 3;
+      let group = null, armL = null, armR = null, legL = null, legR = null;
+      if (CC.NpcCasting && typeof CC.NpcCasting.makeFigure === 'function') {
+        const gy = groundY(start.x, start.z);
+        group = CC.NpcCasting.makeFigure({
+          worldX: start.x, worldZ: start.z,
+          x: start.x, y: gy, z: start.z, rotationY: 0,
+          role: 'worker', adultOnly: true, name: 'CompoundWorker'
+        });
+        const stub = function () { return new THREE.Group(); };
+        armL = stub(); armR = stub(); legL = stub(); legR = stub();
+      } else {
+        group = new THREE.Group();
+        const torso = new THREE.Mesh(workerParts.torsoGeo, shirt);
+        torso.position.y = 1.22; torso.castShadow = true;
+        group.add(torso);
+        const head = new THREE.Mesh(workerParts.headGeo, workerParts.skin);
+        head.position.y = 1.82; head.castShadow = true;
+        group.add(head);
+        const hat = new THREE.Mesh(workerParts.hatGeo, workerParts.hat);
+        hat.position.y = 2.0;
+        group.add(hat);
+        const mkLimb = function (x, y, mat) {
+          const pivot = new THREE.Group();
+          pivot.position.set(x, y, 0);
+          const m = new THREE.Mesh(workerParts.limbGeo, mat);
+          m.position.y = -0.4; m.castShadow = true;
+          pivot.add(m); group.add(pivot);
+          return pivot;
+        };
+        armL = mkLimb(-0.38, 1.55, shirt);
+        armR = mkLimb(0.38, 1.55, shirt);
+        legL = mkLimb(-0.16, 0.82, workerParts.pants);
+        legR = mkLimb(0.16, 0.82, workerParts.pants);
+      }
       const ent = {
         group: group, armL: armL, armR: armR, legL: legL, legR: legR,
-        x: start.x, z: start.z, heading: 0, speed: 1.1 + rng() * 0.7,
-        phase: rng() * Math.PI * 2, timer: rng() * 3, idle: 0,
+        x: start.x, z: start.z, heading: 0, speed: speed,
+        phase: phase, timer: timer, idle: 0,
         wp: wp, dir: dir
       };
-      group.traverse(function (o) { o.userData.dynamic = true; });
+      group.traverse(function (o) { o.userData = o.userData || {}; o.userData.dynamic = true; });
       group.position.set(ent.x, groundY(ent.x, ent.z), ent.z);
       scene.add(group);
       NE.workers.push(ent);
@@ -2082,6 +2106,10 @@
       w.legR.rotation.x = swing;
       const bob = moving ? Math.abs(Math.sin(w.phase)) * 0.05 : 0;
       w.group.position.set(w.x, groundY(w.x, w.z) + bob, w.z);
+      const wAdapter = w.group.userData.modelAdapter;
+      if (wAdapter) wAdapter.setSpeed(moving ? w.speed : 0);
+      const wRig = w.group.userData.downloadedRig;
+      if (wRig) wRig.setMoving(moving);
       // Face the player when they come close.
       const dPlayer = Math.hypot(dxP, dzP);
       let ry = w.heading;
@@ -2289,7 +2317,7 @@
   let neTplPromise = null;
   function loadNETemplates() {
     if (neTplPromise) return neTplPromise;
-    const wanted = ['Stag'];
+    const wanted = ['Stag', 'Wolf'];
     neTplPromise = Promise.all(wanted.map(function (key) {
       return new Promise(function (resolve) {
         const b64 = CC.AnimalAssets && CC.AnimalAssets[key];
@@ -2373,20 +2401,53 @@
       ok = true;
     }
     if (!ok) return null;
-    const glbSpec = (opts && opts.glb) ? { key: 'Stag', height: 2.2 } : null;
-    const group = glbSpec ? new THREE.Group() : buildAnimal(kind, color);
+    const glbSpec = (opts && opts.glb) ? { key: 'Stag', height: 2.2 }
+      : (kind === 'deer' ? { key: 'Stag', height: 2.2 }
+        : (kind === 'wolf' ? { key: 'Wolf', height: 1.15 }
+          : (kind === 'coyote' ? { key: 'Wolf', height: 0.85 } : null)));
+    let modelDesc = null;
+    if (!glbSpec && CC.NpcCasting && CC.ModelAdapter && CC.ModelAdapter.templates) {
+      if (kind === 'fox') modelDesc = CC.NpcCasting.pickAnimal('fox', x, z);
+      else if (kind === 'rabbit') modelDesc = CC.NpcCasting.pickAnimal('rabbit', x, z);
+      else if (kind === 'dog') modelDesc = CC.NpcCasting.pickDog(x, z);
+    }
+    const useModel = !!(glbSpec || modelDesc);
+    const group = useModel ? new THREE.Group() : buildAnimal(kind, color);
     const y = groundY(x, z);
     group.position.set(x, y, z);
     scene.add(group);
     const ent = {
       kind: kind, group: group, x: x, z: z, color: color,
-      pendingGLB: glbSpec, glb: false,
+      pendingGLB: glbSpec, glb: false, modelAdapter: null,
+      publicModelId: modelDesc ? modelDesc.id : null,
       heading: rng() * Math.PI * 2,
       speed: (SPECIES[kind] ? SPECIES[kind].speed : 2.5) * (0.8 + rng() * 0.4),
       mode: 'idle', timer: rng() * 1.5, tx: x, tz: z,
       phase: rng() * Math.PI * 2, animTime: rng() * 10, _acc: 0, _barkCd: 0, _pack: -1,
       homeR: 30 + rng() * 55, hx: x, hz: z
     };
+    if (modelDesc) {
+      let handle = null;
+      try {
+        handle = CC.NpcCasting.attachModelAdapterHuman(group, modelDesc, {
+          role: kind, modelRole: modelDesc.modelRole || (kind === 'dog' ? 'dog' : kind),
+          bottomY: 0, speed: 0
+        });
+      } catch (err) {
+        if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+      }
+      if (handle) {
+        ent.modelAdapter = handle;
+        ent.glb = true;
+        group.userData.publicModelId = modelDesc.id;
+      } else {
+        const fb = buildAnimal(kind, color);
+        group.add(fb);
+        group.userData.head = fb.userData.head;
+        group.userData.legs = fb.userData.legs;
+        group.userData.tail = fb.userData.tail;
+      }
+    }
     group.rotation.y = ent.heading;
     NE.entities.push(ent);
     return ent;
@@ -2477,10 +2538,10 @@
     }
     // Terrain following + slope alignment.
     let hop = ent.mode === 'walk' ? Math.abs(Math.sin(ent.phase)) * (SPECIES[ent.kind] ? SPECIES[ent.kind].hop : 0) : 0;
-    if (ent.glb && ent.mode === 'walk') {
+    if ((ent.glb || ent.modelAdapter) && ent.mode === 'walk') {
       // Originals' gait: stride bob while moving (excited bounce on alert).
       hop += Math.sin(ent.animTime * 8 + ent.phase) * (alert ? 0.05 : 0.03);
-    } else if (!ent.glb && ent.mode === 'walk') {
+    } else if (!ent.glb && !ent.modelAdapter && ent.mode === 'walk') {
       hop += Math.sin(ent.phase * 2) * 0.025;
     }
     const hC = groundY(ent.x, ent.z);
@@ -2521,6 +2582,7 @@
     }
     const tail = ent.group.userData.tail;
     if (tail) tail.rotation.y = Math.sin(t * (ent.kind === 'dog' ? 9 : 2) + ent.phase) * (ent.kind === 'dog' ? (alert ? 0.7 : 0.35) : 0.18);
+    if (ent.modelAdapter) ent.modelAdapter.setSpeed(ent.mode === 'walk' ? ent.speed : 0);
   }
 
   // ---------- build phase ----------
@@ -3221,25 +3283,46 @@
           vel: new THREE.Vector3((rngB() - 0.5) * 8, (rngB() - 0.5) * 1.5, (rngB() - 0.5) * 8),
           group: new THREE.Group(),
           wingAngle: rngB() * Math.PI * 2,
-          homePts: allSpaced
+          homePts: allSpaced,
+          modelAdapter: null
         };
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 6, 4), gullBody);
-        body.scale.set(1.5, 0.6, 0.6);
-        gull.group.add(body);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 5, 4), gullBody);
-        head.position.set(0.5, 0.1, 0);
-        gull.group.add(head);
-        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 4), lam(0xffcc00));
-        beak.rotation.x = -Math.PI / 2;
-        beak.position.set(0.68, 0.1, 0);
-        gull.group.add(beak);
-        gull.wingL = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), gullWingM);
-        gull.wingL.position.set(-0.1, 0.05, 0.4);
-        gull.group.add(gull.wingL);
-        gull.wingR = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), gullWingM);
-        gull.wingR.position.set(-0.1, 0.05, -0.4);
-        gull.wingR.rotation.y = Math.PI;
-        gull.group.add(gull.wingR);
+        if (CC.NpcCasting) {
+          try {
+            const gDesc = CC.NpcCasting.pickAnimal('gull', home.x, home.z);
+            if (gDesc) {
+              const gHandle = CC.NpcCasting.attachModelAdapterHuman(gull.group, gDesc, {
+                role: 'gull', modelRole: 'gull',
+                entity: { position: gull.group.position }, bottomY: 0, speed: 1.5
+              });
+              if (gHandle) {
+                gull.modelAdapter = gHandle;
+                gull.group.userData.publicModelId = gDesc.id;
+                gHandle.setSpeed(1.5);
+              }
+            }
+          } catch (err) {
+            if (CC.ModelAdapter && CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+          }
+        }
+        if (!gull.modelAdapter) {
+          const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 6, 4), gullBody);
+          body.scale.set(1.5, 0.6, 0.6);
+          gull.group.add(body);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 5, 4), gullBody);
+          head.position.set(0.5, 0.1, 0);
+          gull.group.add(head);
+          const beak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 4), lam(0xffcc00));
+          beak.rotation.x = -Math.PI / 2;
+          beak.position.set(0.68, 0.1, 0);
+          gull.group.add(beak);
+          gull.wingL = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), gullWingM);
+          gull.wingL.position.set(-0.1, 0.05, 0.4);
+          gull.group.add(gull.wingL);
+          gull.wingR = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.5), gullWingM);
+          gull.wingR.position.set(-0.1, 0.05, -0.4);
+          gull.wingR.rotation.y = Math.PI;
+          gull.group.add(gull.wingR);
+        }
         gull.group.position.copy(gull.pos);
         scene.add(gull.group);
         NE.seagulls.push(gull);

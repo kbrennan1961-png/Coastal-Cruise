@@ -84,12 +84,15 @@
   function makeCargoBales() {
     const group = new THREE.Group();
     group.name = 'CutsceneCargo';
+    // Staged on the open apron between the Su-27 and the east hangar; the
+    // old spot overlapped the hangar footprint (world x 59.1..76.9,
+    // z -314.4..-289.6 after the hangar model upgrade).
     const specs = [
-      [66.5, -293.0, 0.18, 0, 'white'],
-      [68.3, -293.2, -0.32, 0, 'green'],
-      [67.4, -291.8, 0.62, 0, 'white'],
-      [64.8, -291.6, -0.52, 0, 'green'],
-      [67.2, -292.9, 0.36, 1, 'green']
+      [50.65, -300.9, 0.18, 0, 'white'],
+      [50.5, -299.1, -0.32, 0, 'green'],
+      [49.3, -300.2, 0.62, 0, 'white'],
+      [49.6, -302.8, -0.52, 0, 'green'],
+      [50.4, -300.2, 0.36, 1, 'green']
     ];
     specs.forEach(function (s, i) {
       const bale = makeBale(i % 2 === 0 ? 'white' : 'green', 0.9);
@@ -99,7 +102,7 @@
     });
     // A couple of dark supply crates beside the stack.
     const crateMat = new THREE.MeshLambertMaterial({ color: 0x4a4133, flatShading: true });
-    [[63.4, -293.4, 0.9, 0.75, 0.75], [69.4, -292.0, 1.1, 0.6, 0.8]].forEach(function (c) {
+    [[51.7, -303.8, 0.9, 0.75, 0.75], [49.1, -298.2, 1.1, 0.6, 0.8]].forEach(function (c) {
       const box = new THREE.Mesh(new THREE.BoxGeometry(c[2], c[3], c[4]), crateMat);
       box.position.set(c[0], groundAt(c[0], c[1]) + c[3] * 0.5 + 0.02, c[1]);
       box.castShadow = true; box.receiveShadow = true;
@@ -443,23 +446,24 @@
         if (ctx.balesGroup) ctx.balesGroup.visible = true;
       },
       update: function (t, dt, ctx) {
-        // Nechaev watches the cargo detail from the edge of the apron.
-        posePed(ctx.ped, 60.8, -290.0, 1.96, 0, dt);
-        stageGuard(ctx.guards[4], 70.2, -292.8, -1.18);
-        stageGuard(ctx.guards[5], 65.0, -291.3, -0.92);
+        // Nechaev watches the cargo detail on the open apron between the
+        // Su-27 and the east hangar, clear of the hangar footprint.
+        posePed(ctx.ped, 48.9, -307.1, 1.96, 0, dt);
+        stageGuard(ctx.guards[4], 49.7, -297.3, -1.18);
+        stageGuard(ctx.guards[5], 49.3, -302.7, -0.92);
         applyApache(ctx, dt, ctx.time, 0, 0, 0, 0);
       },
       camera: function (t, shot) {
         const p = smooth(t / (shot.end - shot.start));
-        const gy = groundAt(57, -288);
-        const ty = groundAt(67.2, -292.6);
+        const gy = groundAt(47.5, -312.5);
+        const ty = groundAt(50.0, -300.2);
         return {
-          x: lerp(55.4, 58.6, p),
+          x: lerp(47.8, 47.64, p),
           y: gy + lerp(1.92, 1.76, p),
-          z: lerp(-287.8, -288.3, p),
-          lx: lerp(67.4, 67.0, p),
+          z: lerp(-312.8, -309.57, p),
+          lx: lerp(50.1, 49.7, p),
           ly: ty + 0.84,
-          lz: -292.7,
+          lz: -300.2,
           fov: lerp(46, 43, p)
         };
       }

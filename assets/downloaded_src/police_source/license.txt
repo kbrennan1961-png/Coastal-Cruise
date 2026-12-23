@@ -1,0 +1,11 @@
+Model Information:
+* title:	PoliceMan
+* source:	https://sketchfab.com/3d-models/policeman-72110130b83544b2bb60d97ca345e2bf
+* author:	klrxyz (https://sketchfab.com/klrxyz)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "PoliceMan" (https://sketchfab.com/3d-models/policeman-72110130b83544b2bb60d97ca345e2bf) by klrxyz (https://sketchfab.com/klrxyz) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

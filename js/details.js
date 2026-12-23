@@ -2942,18 +2942,27 @@
     return b;
   }
   function addRiderFigure(parent, x, y, z, yaw, scale) {
-    if (!CC.CharacterFactory) return null;
-    const figure = CC.CharacterFactory.build({
-      skin: U.pick(rng, [0xe8bd96, 0xd39b72, 0xb87a54, 0xf0c9a0]),
-      shirt: U.pick(rng, [0xe45745, 0x4e9bd0, 0xe7b84d, 0x62a878, 0xb06fc0]),
-      pants: U.pick(rng, [0x3f4a5a, 0x5b5147, 0x2e3944]),
-      hair: U.pick(rng, [0x3b2c24, 0x1f1b18, 0x7a4b2a]),
-      mergeStatic: true
-    }).group;
-    figure.scale.setScalar(scale || 0.55);
-    figure.position.set(x, y, z);
-    figure.rotation.y = yaw || 0;
-    parent.add(figure);
+    // Keep the old rng draws stable even though the procedural body is no
+    // longer built when a downloaded human model is available.
+    const skin = U.pick(rng, [0xe8bd96, 0xd39b72, 0xb87a54, 0xf0c9a0]);
+    const shirt = U.pick(rng, [0xe45745, 0x4e9bd0, 0xe7b84d, 0x62a878, 0xb06fc0]);
+    const pants = U.pick(rng, [0x3f4a5a, 0x5b5147, 0x2e3944]);
+    const hair = U.pick(rng, [0x3b2c24, 0x1f1b18, 0x7a4b2a]);
+    let figure = null;
+    if (CC.NpcCasting && typeof CC.NpcCasting.makeFigure === 'function') {
+      figure = CC.NpcCasting.makeFigure({
+        parent: parent, x: x, y: y, z: z, rotationY: yaw || 0,
+        scale: scale || 0.55, role: 'patron', adultOnly: true,
+        name: 'RideRider'
+      });
+    } else if (CC.CharacterFactory) {
+      figure = CC.CharacterFactory.build({ skin: skin, shirt: shirt, pants: pants, hair: hair, mergeStatic: true }).group;
+      figure.scale.setScalar(scale || 0.55);
+      figure.position.set(x, y, z);
+      figure.rotation.y = yaw || 0;
+    }
+    if (!figure) return null;
+    if (parent) parent.add(figure);
     return figure;
   }
   function addCarouselHorse(parent, hx, hz, localAngle, index) {
@@ -3512,7 +3521,13 @@
 
   function addAngler(group, x, z, deckY, yaw, shirt) {
     let figure;
-    if (CC.CharacterFactory) {
+    if (CC.NpcCasting && typeof CC.NpcCasting.makeFigure === 'function') {
+      figure = CC.NpcCasting.makeFigure({
+        parent: group, worldX: x, worldZ: z,
+        x: x, y: deckY, z: z, rotationY: yaw,
+        role: 'fish', adultOnly: true, name: 'PierAngler'
+      });
+    } else if (CC.CharacterFactory) {
       figure = CC.CharacterFactory.build({
         shirt: shirt, pants: 0x3f4a5a, skin: 0xdba978,
         hair: 0x3b2c24, hat: 0xd9b45c
@@ -7668,19 +7683,32 @@
     Details.beachBalls.push({ mesh: ball, base: new THREE.Vector3(x, y + 2.2, z), phase: rng() * 6.28 });
   }
   function addBeachPerson(scene, x, z, yaw, palette, wave) {
-    const person = CC.CharacterFactory && CC.CharacterFactory.build ? CC.CharacterFactory.build({
-      skin: U.pick(rng, [0xe8bd96, 0xc98f62, 0xf1c9a5, 0x9b6247]),
-      shirt: palette, pants: U.pick(rng, [0xf0e3c2, 0x6f8fa8, 0xdc8a6a]),
-      hair: U.pick(rng, [0x35291f, 0x5b3b20, 0x201a17]),
-      hat: rng() < 0.45 ? U.pick(rng, [0xf3d98a, 0xe7745e, 0x5aa7bd]) : null
-    }) : null;
+    // Preserve the old rng draws so beach/foliage placement stays identical.
+    const skin = U.pick(rng, [0xe8bd96, 0xc98f62, 0xf1c9a5, 0x9b6247]);
+    const pants = U.pick(rng, [0xf0e3c2, 0x6f8fa8, 0xdc8a6a]);
+    const hair = U.pick(rng, [0x35291f, 0x5b3b20, 0x201a17]);
+    const hat = rng() < 0.45 ? U.pick(rng, [0xf3d98a, 0xe7745e, 0x5aa7bd]) : null;
+    let person = null;
+    if (CC.NpcCasting && typeof CC.NpcCasting.makeFigure === 'function') {
+      person = { group: CC.NpcCasting.makeFigure({
+        x: x, y: CC.heightAt(x, z), z: z, rotationY: yaw || 0,
+        worldX: x, worldZ: z, role: 'patron',
+        adultOnly: !!wave, name: 'BeachGoer'
+      }) };
+    } else if (CC.CharacterFactory && CC.CharacterFactory.build) {
+      person = CC.CharacterFactory.build({
+        skin: skin, shirt: palette, pants: pants, hair: hair, hat: hat
+      });
+    }
     if (!person) return;
     person.group.position.set(x, CC.heightAt(x, z), z);
     person.group.rotation.y = yaw || 0;
     scene.add(person.group);
     if (wave) {
+      // Downloaded models play their authored Idle clip; keep a harmless
+      // placeholder so the wave loop and counts stay intact.
       Details.beachWavePeople.push({
-        armL: person.armL, armR: person.armR,
+        armL: new THREE.Group(), armR: new THREE.Group(),
         phase: rng() * 6.28, speed: U.randRange(rng, 1.6, 3.1)
       });
     }

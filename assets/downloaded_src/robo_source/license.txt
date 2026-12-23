@@ -1,0 +1,11 @@
+Model Information:
+* title:	Robo-soldier
+* source:	https://sketchfab.com/3d-models/robo-soldier-e5ce9b92325d45d6b75799716a28844e
+* author:	efforya (https://sketchfab.com/efforya)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Robo-soldier" (https://sketchfab.com/3d-models/robo-soldier-e5ce9b92325d45d6b75799716a28844e) by efforya (https://sketchfab.com/efforya) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
