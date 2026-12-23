@@ -947,6 +947,23 @@
   color: var(--g3-ice);
 }
 .iconBtn:hover, .iconBtn.active { background: rgba(88, 180, 232, 0.35); border-color: var(--g3-ice); transform: none; }
+.iconBtn.missionsBtn {
+  width: auto;
+  min-width: 86px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--g3-tech);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.missionsBtn .missionGlyph { font-size: 14px; line-height: 1; color: #ffd166; text-shadow: 1px 1px 0 #000; }
+.missionsBtn .missionBtnLabel { line-height: 1; }
 .iconBtn::after {
   border-radius: 0;
   border: 1px solid var(--g3-cyan);

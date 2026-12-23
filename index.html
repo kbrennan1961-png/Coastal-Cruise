@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=7" />
-  <link rel="stylesheet" href="gta3-ui.css?v=6" />
+  <link rel="stylesheet" href="gta3-ui.css?v=7" />
 </head>
 <body>
   <!-- Shared paint servers for the stacked GTA III-style title emblem (splash + pause menu) -->
@@ -271,7 +271,7 @@
         <span>V</span><span>Change weather</span>
         <span>K / Shift+F8</span><span>Debug storm cycle — clear → breezy → squall → nor'easter → severe</span>
         <span>Shift+F2 / Shift+F3 / Shift+F4</span><span>PS2 480p / PS1 240p / Native HD · RGB565 dither pass · dynamic day/night / sunset haze / clear day atmosphere (Shift avoids macOS media keys)</span>
-        <span>M / Start / Y</span><span>Mission Menu — start or abort jobs; G spawns on foot at the waypoint; Back / minimap opens the full map</span>
+        <span>M / Start / Y</span><span>Mission Menu — also the ★ MISSIONS button beside the radar and the MISSIONS row in the pause menu; start or abort jobs; G spawns on foot at the waypoint; Back / minimap opens the full map</span>
         <span>Mission FPV</span><span>W/S throttle · A/D yaw · Arrows pitch/roll · Space or RT detonates; release Space/X over the beach drop zone in the bush pilot run</span>
         <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
         <span>Left stick</span><span>Steer / walk; aircraft yaw + lift or plane throttle</span>
@@ -335,6 +335,7 @@
         <input id="quickMusicVol" type="range" min="0" max="100" value="70" aria-label="Music volume" orient="vertical" />
         <span id="quickMusicVal" class="volumePopupValue">70</span>
       </div>
+      <button id="missionsBtn" class="iconBtn missionsBtn" type="button" data-label="Mission Menu (M)" aria-label="Open Mission Menu"><span class="missionGlyph">★</span><span class="missionBtnLabel">Missions</span></button>
       <button id="musicBtn" class="iconBtn" type="button" data-label="Music volume" aria-label="Music volume" aria-expanded="false"><span class="musicGlyph">♪</span></button>
       <button id="radioBtn" class="iconBtn" type="button" data-label="Next radio station" aria-label="Next radio station"><img class="iconSprite" src="assets/ui/boombox.svg" alt="" /></button>
       <button id="settingsBtn" class="iconBtn" type="button" data-label="Settings" aria-label="Settings"><img class="iconSprite settingsSprite" src="assets/ui/settings.png" alt="" /></button>
@@ -416,7 +417,7 @@
   <script src="js/config.js?v=15"></script>
   <script src="js/DrawbridgeSystem.js"></script>
   <script src="js/mapdata.js"></script>
-  <script src="js/MapEdits.js?v=8"></script>
+  <script src="js/MapEdits.js?v=9"></script>
   <script src="js/MapEditsRuntime.js?v=8"></script>
   <script src="js/imagemap.js?v=3"></script>
   <script src="js/TextureGenerator.js?v=3"></script>
@@ -444,13 +445,13 @@
   <script src="js/HarborSign.js?v=2"></script>
   <script src="js/CoastalRoad.js?v=5"></script>
   <script src="js/NortheastExpansion.js?v=6"></script>
-  <script src="js/details.js?v=31"></script>
+  <script src="js/details.js?v=32"></script>
   <script src="js/OilRefinery.js?v=5"></script>
   <script src="js/StaticBatcher.js?v=3"></script>
   <script src="js/NeonCityIsland.js?v=5"></script>
   <script src="js/vehicles.js?v=21"></script>
   <script src="js/DownloadedCharacterLoader.js?v=3"></script>
-  <script src="js/npcs.js?v=22"></script>
+  <script src="js/npcs.js?v=23"></script>
   <script src="js/UfoSystem.js?v=1"></script>
   <script src="js/TeenGangSystem.js?v=1"></script>
   <script src="js/InteriorSystem.js"></script>
@@ -466,11 +467,11 @@
   <script src="js/LukoilBillboard.js?v=1"></script>
   <script src="createLighthouseComplex.js?v=2"></script>
   <script src="js/PS2Pipeline.js?v=4"></script>
-  <script src="js/GTA3UI.js?v=5"></script>
+  <script src="js/GTA3UI.js?v=6"></script>
   <script src="src/ui/MissionMenu.js?v=1"></script>
   <script src="src/vehicles/FPVDroneController.js?v=1"></script>
   <script src="src/missions/MissionManager.js?v=1"></script>
-  <script src="js/game.js?v=28"></script>
+  <script src="js/game.js?v=29"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

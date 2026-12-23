@@ -1213,8 +1213,11 @@
   }
 
   function nearestAircraftSpawn(pos) {
-    let best = null, bestD = 8;
+    let best = null, bestD = 11;
     (CC.aircraftSpawns || []).forEach(function (s) {
+      if (s.disabled || s.stolen || s.abducted) return;
+      if (Game.activeAircraftSpawn === s) return;
+      if (!s.model || !s.model.visible) return;
       const d = U.distance2D(pos.x, pos.z, s.x, s.z);
       if (d < bestD) { bestD = d; best = s; }
     });
@@ -1424,9 +1427,14 @@
             Game.activeStolenCar = stolen;
             // Aircraft keep their exact spawn so the right parked craft is
             // hidden and its altitude is applied when the player boards it.
-            if (target.type === 'aircraft') selectVehicle(stolen.key, stolen.pose, target.source);
-            else selectVehicle(stolen.key, stolen.pose, null, stolen.appearance);
-            return;
+            const entered = target.type === 'aircraft'
+              ? selectVehicle(stolen.key, stolen.pose, target.source)
+              : selectVehicle(stolen.key, stolen.pose, null, stolen.appearance);
+            if (entered) return;
+            // Roll back if the vehicle refused the switch (safe house, ride,
+            // interior) so the parked craft is not left hidden/stolen.
+            Game.activeStolenCar = null;
+            if (N.releaseStolenCar) N.releaseStolenCar(stolen.pose);
           }
         }
       }
@@ -1884,6 +1892,24 @@
       toggleSettings();
       settingsBtn.blur();
     });
+    const missionsBtn = $('missionsBtn');
+    if (missionsBtn) missionsBtn.addEventListener('click', function () {
+      Audio.init();
+      closeVolumePopup();
+      const help = $('help');
+      if (help) help.classList.add('hidden');
+      const settings = $('settings');
+      if (settings) settings.classList.add('hidden');
+      if (Game.mapOpen) toggleFullMap(false);
+      if (CC.GTA3UI && CC.GTA3UI.pause && CC.GTA3UI.pause.open) CC.GTA3UI.closePause();
+      if (CC.MissionMenu) {
+        if (CC.MissionMenu.isOpen && CC.MissionMenu.isOpen()) CC.MissionMenu.close();
+        else if (CC.MissionMenu.open && !CC.MissionMenu.open() && Game.showMessage) {
+          Game.showMessage('Mission Menu unavailable right now', 1.8);
+        }
+      }
+      missionsBtn.blur();
+    });
     const settingsClose = $('settingsClose');
     if (settingsClose) settingsClose.addEventListener('click', function () { toggleSettings(false); });
     const menuBtn = $('menuBtn');
@@ -2122,6 +2148,25 @@
       pose = { x: fpvLaunch.x, z: fpvLaunch.z, h: fpvLaunch.h, s: 0, altitude: altitude };
     } else if (poseOverride) {
       pose = poseOverride;
+      // Boarded aircraft arrive with both a pose override and their exact
+      // spawn. Keep tracking that spawn even when the override branch wins,
+      // otherwise smuggling/pausing and exit-on-foot lose the craft identity.
+      if (next.isAircraft) {
+        usedSpawn = aircraftSpawn || null;
+        if (!usedSpawn) {
+          const matches = (CC.aircraftSpawns || []).filter(function (s) { return s.key === key; });
+          for (let i = 0; i < matches.length; i++) {
+            if (Math.hypot(matches[i].x - pose.x, matches[i].z - pose.z) < 2) {
+              usedSpawn = matches[i];
+              break;
+            }
+          }
+        }
+        if (usedSpawn) {
+          const idx = (CC.aircraftSpawns || []).indexOf(usedSpawn);
+          if (idx >= 0) next.spawnIndex = idx;
+        }
+      }
     } else if (old.isAircraft && key === 'pedestrian') {
       // Stepping out of an aircraft in flight returns you to its airport spot;
       // otherwise step to one side of the landed craft, not through its mesh.
@@ -4826,7 +4871,6 @@
         } else if (v.isPedestrian) {
           const car = CC.NPCSystem && CC.NPCSystem.nearestStealableCar &&
             CC.NPCSystem.nearestStealableCar(v.pos);
-          const spawn = nearestAircraftSpawn(v.pos);
           const safe = nearestSafeHouse(v.pos);
           const door = CC.InteriorSystem && CC.InteriorSystem.nearestDoor(v.pos);
           const crime = CC.CrimeSystem && CC.CrimeSystem.currentHint(v.pos);
@@ -4835,8 +4879,10 @@
           else if (door) action = CC.InteriorSystem.currentHint(v.pos);
           else if (crime) action = crime;
           else if (safe) action = 'E / R3 &nbsp;•&nbsp; ENTER SAFE HOUSE';
-          else if (spawn) action = 'E / R3 &nbsp;•&nbsp; BOARD AIRCRAFT';
-          else if (car) action = 'E / R3 &nbsp;•&nbsp; STEAL ' + car.label.toUpperCase();
+          else if (car && car.type === 'aircraft') {
+            action = 'E / R3 &nbsp;•&nbsp; ' + (car.key === 'fpv' ? 'LAUNCH ' : 'FLY ') +
+              String(car.label || 'AIRCRAFT').toUpperCase();
+          } else if (car) action = 'E / R3 &nbsp;•&nbsp; STEAL ' + car.label.toUpperCase();
           else if (Game.lastVehicle && Game.vehicles[Game.lastVehicle]) {
             action = 'E / R3 &nbsp;•&nbsp; ENTER ' + Game.vehicles[Game.lastVehicle].spec.label.toUpperCase();
           }
@@ -4861,7 +4907,7 @@
         // The sharp-cornered top-left help box is always populated: contextual
         // actions first, otherwise a quiet GTA III key reference.
         const idleHint = !action;
-        if (!action) action = 'ESC &nbsp;•&nbsp; PAUSE MENU &nbsp;·&nbsp; H &nbsp;•&nbsp; CONTROLS';
+        if (!action) action = 'ESC &nbsp;•&nbsp; PAUSE &nbsp;·&nbsp; M &nbsp;•&nbsp; MISSIONS &nbsp;·&nbsp; H &nbsp;•&nbsp; CONTROLS';
         if (actionEl.innerHTML !== action) actionEl.innerHTML = action;
         actionEl.classList.toggle('idle', idleHint);
         actionEl.classList.add('show');

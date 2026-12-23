@@ -4979,9 +4979,14 @@
       const self = this;
       function consider(source, type, key, label, crime, range, extraPose) {
         if (!source || source.disabled || source.stolen || source.abducted) return;
+        // An aircraft spawn's model may live in a site-local group (planes,
+        // FPV pad) or in world space (smuggler Apaches), so always measure
+        // boarding distance against the spawn's world coordinates.
+        if (type === 'aircraft' && CC.Game && CC.Game.activeAircraftSpawn === source) return;
         const group = source.group || source.model;
         if (!group || !group.visible) return;
-        const p = source.pos || group.position || source;
+        const isAircraftSpawn = type === 'aircraft' && isFinite(source.x) && isFinite(source.z);
+        const p = isAircraftSpawn ? source : (source.pos || group.position || source);
         if (!p || !isFinite(p.x) || !isFinite(p.z)) return;
         const limit = radius == null ? (range || 6.4) : radius;
         const d = U.distance2D(pos.x, pos.z, p.x, p.z);
@@ -5020,7 +5025,8 @@
         const spec = CC.vehicleSpecs[spawn.key];
         const crime = spawn.key === 'fpv' ? 'Steal FPV quad'
           : spawn.key === 'helicopter' ? 'Steal helicopter' : 'Steal plane';
-        consider(spawn, 'aircraft', spawn.key, spec && spec.label, crime, 11,
+        consider(spawn, 'aircraft', spawn.key,
+          spawn.label || (spec && spec.label), crime, 11,
           { altitude: spawn.altitude });
       });
       return best;
@@ -5044,16 +5050,18 @@
       const source = target.source || target;
       const key = target.key || source.kind || (source.visual && source.visual.key) || 'car';
       if (!CC.vehicleSpecs[key] || source.disabled || source.stolen) return null;
+      const type = target.type || 'parked';
       const pose = target.pose || (function () {
         const group = source.group || source.model;
-        const p = source.pos || (group && group.position) || source;
+        const isAircraftSpawn = type === 'aircraft' && isFinite(source.x) && isFinite(source.z);
+        const p = isAircraftSpawn ? source : (source.pos || (group && group.position) || source);
         return {
           x: p.x, z: p.z,
           h: source.heading == null ? (group && group.rotation.y) : source.heading,
-          s: 0
+          s: 0,
+          altitude: isAircraftSpawn ? source.altitude : undefined
         };
       })();
-      const type = target.type || 'parked';
       if (typeof source.setStolen === 'function') source.setStolen(true);
       else {
         source.disabled = true;

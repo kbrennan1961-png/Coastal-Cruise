@@ -5033,6 +5033,20 @@
     serviceDone(site);
   }
 
+  // Human-readable aircraft names used by the boarding prompt and toasts.
+  const AIRCRAFT_LABELS = {
+    f15i_raam: "F-15I Ra'am",
+    me163_komet: 'Me 163B Komet',
+    su25_frogfoot: 'Su-25',
+    ps1_f16: 'F-16 Fighting Falcon',
+    su27_flanker: 'Su-27 Flanker',
+    apache: 'Apache AH Mk.1',
+    fpv: 'FPV Kamikaze Quad'
+  };
+  function aircraftLabel(modelKey, fallback) {
+    return AIRCRAFT_LABELS[modelKey] || fallback || 'Aircraft';
+  }
+
   function airportGroundOffset(site, x, z) {
     if (!CC.heightAt) return 0;
     const gy = CC.heightAt(site.q.x + x, site.q.z + z);
@@ -5061,6 +5075,7 @@
       const spawn = registerAircraftSpawn('plane', site, x, z, yaw);
       spawn.model = p;
       spawn.assetModel = modelKey;
+      spawn.label = aircraftLabel(modelKey, 'Coastal Plane');
       Details.airportPlanes = Details.airportPlanes || [];
       Details.airportPlanes.push(modelKey);
       return p;
@@ -5087,7 +5102,11 @@
     });
     p.position.set(x, 1.3, z); p.rotation.y = yaw;
     site.g.add(p);
-    registerAircraftSpawn('plane', site, x, z, yaw, prop).model = p;
+    const spawn = registerAircraftSpawn('plane', site, x, z, yaw, prop);
+    spawn.model = p;
+    spawn.label = aircraftLabel(modelKey, 'Coastal Plane');
+    Details.airportPlanes = Details.airportPlanes || [];
+    Details.airportPlanes.push(modelKey || 'plane');
     return p;
   }
 
@@ -5111,6 +5130,7 @@
       spawn.model = h;
       spawn.assetModel = 'apache';
       spawn.apacheModel = baked;
+      spawn.label = aircraftLabel('apache');
       Details.airportHelis = (Details.airportHelis || 0) + 1;
       return h;
     }
@@ -5139,7 +5159,9 @@
     tailRotor.position.set(0.32, 1.05, -5.6); h.add(tailRotor);
     h.position.set(x, 2.2, z); h.rotation.y = yaw;
     site.g.add(h);
-    registerAircraftSpawn('helicopter', site, x, z, yaw, rotor, tailRotor).model = h;
+    const spawn = registerAircraftSpawn('helicopter', site, x, z, yaw, rotor, tailRotor);
+    spawn.model = h;
+    spawn.label = aircraftLabel('apache');
     Details.airportHelis = (Details.airportHelis || 0) + 1;
     return h;
   }
@@ -5193,7 +5215,9 @@
     pad.position.set(x, 0, z);
     pad.rotation.y = yaw;
     site.g.add(pad);
-    registerAircraftSpawn('fpv', site, x, z, yaw).model = pad;
+    const spawn = registerAircraftSpawn('fpv', site, x, z, yaw);
+    spawn.model = pad;
+    spawn.label = aircraftLabel('fpv');
     Details.airportFpvPad = pad;
     return pad;
   }
@@ -5205,6 +5229,7 @@
       z: site.q.z + oz,
       heading: heading,
       altitude: key === 'helicopter' ? 2.2 : key === 'fpv' ? 6 : 1.3,
+      label: aircraftLabel(key),
       model: null,
       rotor: rotor || null,
       tailRotor: tailRotor || null
@@ -5445,10 +5470,18 @@
     g.add(towerLight);
     Details.controlTowerBeacon = towerLight;
     Details.controlTower = true;
+    // South apron: player-flyable jets.
     airportPlane(site, -20, 18, 0.15, 'ps1_f16');
     airportPlane(site, 18, 18, -0.1, 'su27_flanker');
+    // North apron: all three jets are real boardable/flyable spawns too.
+    airportPlane(site, -35, -24, 0, 'f15i_raam');
+    airportPlane(site, 0, -24, 0, 'me163_komet');
+    airportPlane(site, 35, -24, 0, 'su25_frogfoot');
+    // First two Apaches run the independent smuggling cycles; the third stays
+    // parked on the north apron as a permanently boardable player helicopter.
     airportHelicopter(site, 72, 21, -0.35);
     airportHelicopter(site, -86, -24, 0.4);
+    airportHelicopter(site, 68, -24, 0.25);
     airportFpv(site, -68, 2, 0);
     const windX = 88, windZ = 21;
     beamBetween(g, windX, 0, windZ, windX, 7, windZ, 0.1, getMat('windPole', 0xc7cac6));

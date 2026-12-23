@@ -46,6 +46,7 @@
 
   const PAUSE_ROWS = [
     { id: 'resume', label: 'RESUME' },
+    { id: 'missions', label: 'MISSIONS' },
     { id: 'map', label: 'MAP' },
     { id: 'controls', label: 'CONTROLS' },
     { id: 'weather', label: 'WEATHER / TIME' },
@@ -530,6 +531,7 @@
       const row = PAUSE_ROWS[this.pause.index];
       if (!row) return;
       if (row.id === 'resume') this.closePause();
+      else if (row.id === 'missions') this._paneAction('open-missions');
       else if (row.id === 'map') this._paneAction('open-map');
       else if (row.id === 'controls') this._paneAction('open-help');
       else if (row.id === 'menu') this._paneAction('main-menu');
@@ -540,6 +542,13 @@
       if (act === 'open-map') {
         this.closePause();
         if (Game && Game.toggleFullMap) Game.toggleFullMap(true);
+      } else if (act === 'open-missions') {
+        this.closePause();
+        if (CC.MissionMenu && CC.MissionMenu.open) {
+          if (!CC.MissionMenu.open() && Game && Game.showMessage) {
+            Game.showMessage('Mission Menu unavailable right now', 1.8);
+          }
+        }
       } else if (act === 'open-help') {
         // #hud is a fixed stacking context, so its help sheet cannot sit above
         // the pause overlay: leave the pause menu and open the control sheet.
@@ -619,7 +628,12 @@
       if (row.id === 'resume') {
         html = '<h3 class="paneTitle">PAUSED</h3>' +
           '<p class="paneText">The streets of Coastal Cruise are on hold. Pick a section on the left, or press <b>ESC</b> / <b>ENTER</b> to get straight back behind the wheel.</p>' +
+          '<p class="paneText"><span class="cy">MISSIONS</span> — Open the job board from the <b>MISSIONS</b> row, press <b>M</b> in free roam, or tap <b>★ MISSIONS</b> beside the radar.</p>' +
           '<p class="paneText"><span class="cy">TIP</span> — Press <b>V</b> to cycle weather, <b>K</b> to summon a nor\'easter, <b>H</b> for the full control sheet.</p>';
+      } else if (row.id === 'missions') {
+        html = '<h3 class="paneTitle">MISSIONS</h3>' +
+          '<p class="paneText">Open the Coastal Cruise job board to start a mission — or abort the active one. The same menu is always available in free roam with <b>M</b>, gamepad <b>Start / Y</b>, or the <b>★ MISSIONS</b> button beside the radar.</p>' +
+          '<div class="paneRow"><button class="paneBtn" data-act="open-missions" type="button">Open Mission Menu (M)</button></div>';
       } else if (row.id === 'map') {
         html = '<h3 class="paneTitle">MAP</h3>' +
           '<p class="paneText">Open the full-screen, north-up planner for the whole coast. Set a road or straight-line waypoint, then follow the GPS line on the radar.</p>' +
@@ -634,7 +648,7 @@
           '<span>E</span><span>Exit / enter vehicles, venues, safe houses</span>' +
           '<span>1–9 · 0 · J</span><span>Swap vehicle, boat, plane, heli, FPV quad, jetpack</span>' +
           '<span>C / R</span><span>Camera / reset vehicle</span>' +
-          '<span>H / M</span><span>Full controls / town map</span>' +
+          '<span>H / M</span><span>Full controls / Mission Menu</span>' +
           '<span>V / K</span><span>Cycle weather / storm cycle</span>' +
           '<span>Shift+F2 / F3 / F4</span><span>PS2 / PS1 / HD mode · RGB565 dither · sunset / day / original lighting</span>' +
           '<span>B / N</span><span>Next station / radio on-off</span>' +
