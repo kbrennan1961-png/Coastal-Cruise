@@ -2765,8 +2765,8 @@
     }
 
     // Oil-terminal vehicle gate at world (274,-1868) on the west fence. The
-    // new standard island road reaches this opening via the OIL TERMINAL
-    // SERVICE ROAD definition in ISLAND_ROADS.
+    // high-clearance gantry carries the second supplied Shadow Fleet Energy
+    // sign face well above large vehicles and lights it with floodlights.
     (function buildOilTerminalGate() {
       var gateG = new THREE.Group();
       gateG.name = 'OIL_TERMINAL_GATE';
@@ -2774,34 +2774,86 @@
       var gateSteel = mat(0x555d61, { metalness: 0.55, roughness: 0.5 });
       var gateDark = mat(0x242a2d, { metalness: 0.45, roughness: 0.6 });
       var gateYellow = mat(0xd8b23a, { metalness: 0.25, roughness: 0.6 });
-      [-1872.3, -1863.7].forEach(function (pz3) {
-        gateG.add(boxMesh(0.72, 0.32, 0.72, conc, gx, base + 0.16, pz3));
-        gateG.add(boxMesh(0.46, 5.4, 0.46, gateSteel, gx, base + 2.7, pz3));
-        gateG.add(boxMesh(0.62, 0.22, 0.62, gateYellow, gx, base + 4.6, pz3));
+      var postH = 13.4;
+      [-4.3, 4.3].forEach(function (dz3) {
+        var pz3 = gz + dz3;
+        gateG.add(boxMesh(1.05, 0.48, 1.05, conc, gx, base + 0.24, pz3));
+        gateG.add(boxMesh(0.64, postH, 0.64, gateSteel, gx, base + postH / 2, pz3));
+        gateG.add(boxMesh(0.84, 0.28, 0.84, gateYellow, gx, base + 1.0, pz3));
+        gateG.add(boxMesh(0.80, 0.28, 0.80, gateYellow, gx, base + 7.4, pz3));
+        gateG.add(boxMesh(0.76, 0.30, 0.76, gateYellow, gx, base + postH - 0.65, pz3));
         // Open gate leaf swung inward along the fence line.
         gateG.add(boxMesh(3.6, 2.15, 0.14, gateDark, gx + 1.95, base + 1.35, pz3));
         gateG.add(boxMesh(3.7, 0.16, 0.20, gateYellow, gx + 1.95, base + 2.45, pz3));
       });
-      gateG.add(boxMesh(0.58, 0.58, 9.9, gateSteel, gx, base + 5.35, gz));
-      gateG.add(boxMesh(0.9, 0.18, 10.6, gateYellow, gx, base + 5.74, gz));
-      // Shadow Fleet Energy sign (supplied artwork, legs cropped away) mounted
-      // where the old OIL TERMINAL gate sign was, facing the service road.
+
+      // High-mounted sign frame: bottom edge sits 7.5 m above the yard base
+      // (over 7 m clear above the road) so large tall vehicles can pass under.
+      var signW = 7.9;
+      var signH = signW * (832 / 1248); // second supplied JPG aspect (1.5)
+      var signClearance = 7.5;
+      var signBottomY = base + signClearance;
+      var signCenterY = signBottomY + signH * 0.5;
+      var signTopY = signBottomY + signH;
+      // Structural truss spanning the two tall posts.
+      gateG.add(boxMesh(0.46, 0.46, 9.3, gateSteel, gx + 0.16, signBottomY - 0.08, gz));
+      gateG.add(boxMesh(0.46, 0.46, 9.3, gateSteel, gx + 0.16, signTopY + 0.18, gz));
+      [-signW / 2 - 0.15, signW / 2 + 0.15].forEach(function (dz4) {
+        gateG.add(boxMesh(0.38, signH + 0.55, 0.38, gateSteel,
+          gx + 0.16, signCenterY, gz + dz4));
+      });
+      // Dark backing box behind the sign face.
+      gateG.add(boxMesh(0.18, signH * 0.98, signW * 0.985, gateDark,
+        gx - 0.02, signCenterY, gz));
       var signMat = CC.makeShadowFleetSignMaterial
-        ? CC.makeShadowFleetSignMaterial('board') : null;
+        ? CC.makeShadowFleetSignMaterial('terminal') : null;
       var gs = null;
       if (signMat) {
-        var signW = 6.6;
-        var signH = signW * (532 / 1024); // cropped board artwork aspect
-        gateG.add(boxMesh(0.14, signH * 0.84, signW * 0.88, gateDark,
-          gx - 0.26, base + 4.95, gz));
         gs = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), signMat);
         gs.name = 'SHADOW_FLEET_OIL_TERMINAL_SIGN';
-        gs.position.set(gx - 0.40, base + 4.95, gz);
+        gs.position.set(gx - 0.25, signCenterY, gz);
         gs.rotation.y = -Math.PI / 2;
         gateG.add(gs);
       }
+
+      // Floodlight bar above the sign: four visible lamp heads + two warm
+      // spotlights washing the face and a soft glow light around the gate.
+      var lampBarY = signTopY + 0.72;
+      gateG.add(boxMesh(0.30, 0.24, signW + 1.4, gateSteel, gx - 0.62, lampBarY, gz));
+      var lampLensMat = new THREE.MeshBasicMaterial({ color: 0xfff8e4 });
+      [-3.0, -1.0, 1.0, 3.0].forEach(function (dz5) {
+        gateG.add(boxMesh(0.74, 0.09, 0.09, gateSteel,
+          gx - 0.86, lampBarY - 0.02, gz + dz5));
+        var housing = boxMesh(0.46, 0.28, 0.68, gateDark,
+          gx - 1.18, lampBarY - 0.22, gz + dz5);
+        housing.rotation.z = 0.48;
+        gateG.add(housing);
+        var lens = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), lampLensMat);
+        lens.scale.set(1.0, 0.7, 1.35);
+        lens.position.set(gx - 1.36, lampBarY - 0.36, gz + dz5);
+        gateG.add(lens);
+      });
+      var signLights = [];
+      if (THREE.SpotLight) {
+        [-2.5, 2.5].forEach(function (dz6) {
+          var sp = new THREE.SpotLight(0xfff1cf, 5.5, 38, Math.PI / 3.1, 0.55, 1.0);
+          sp.position.set(gx - 1.45, lampBarY - 0.2, gz + dz6);
+          sp.target.position.set(gx - 0.25, signCenterY, gz + dz6 * 0.35);
+          gateG.add(sp);
+          gateG.add(sp.target);
+          signLights.push(sp);
+        });
+        var wash = new THREE.PointLight(0xfff1cf, 2.2, 30, 2.0);
+        wash.position.set(gx - 1.7, signCenterY, gz);
+        gateG.add(wash);
+        signLights.push(wash);
+      }
       roadG.add(gateG);
-      CC.World.oilTerminalGate = { x: gx, z: gz, group: gateG, sign: gs };
+      CC.World.oilTerminalGate = {
+        x: gx, z: gz, group: gateG, sign: gs,
+        signBottomY: signBottomY, signTopY: signTopY,
+        clearance: signClearance, lights: signLights
+      };
     })();
 
     // Long tanker pier (world space, extends east from the quay into open
@@ -3933,18 +3985,20 @@
     var loader = CC.AssetLoader;
     if (!loader || !loader.models) return;
     var rng = (CC.rng || (CC.util && CC.util.rng))(0x15A0D5);
+    // Five times the original tree budget (~1,340 trees) in the same six
+    // lower-level woodland areas plus scattered field trees.
     var groves = [
-      { x: -62, z: -2026, rx: 86, rz: 56, count: 58,
+      { x: -62, z: -2026, rx: 98, rz: 64, count: 290,
         mix: { pine: 0.50, oak: 0.30, birch: 0.15, deadTree: 0.05 } },
-      { x: 102, z: -2052, rx: 76, rz: 46, count: 46,
+      { x: 102, z: -2052, rx: 87, rz: 53, count: 230,
         mix: { pine: 0.42, oak: 0.34, birch: 0.19, deadTree: 0.05 } },
-      { x: -177, z: -1892, rx: 39, rz: 68, count: 42,
+      { x: -177, z: -1892, rx: 46, rz: 79, count: 210,
         mix: { pine: 0.38, oak: 0.40, birch: 0.17, deadTree: 0.05 } },
-      { x: -151, z: -1732, rx: 44, rz: 34, count: 32,
+      { x: -151, z: -1732, rx: 52, rz: 40, count: 160,
         mix: { pine: 0.46, oak: 0.34, birch: 0.15, deadTree: 0.05 } },
-      { x: 205, z: -2012, rx: 42, rz: 38, count: 32,
+      { x: 205, z: -2012, rx: 50, rz: 45, count: 160,
         mix: { pine: 0.34, oak: 0.42, birch: 0.19, deadTree: 0.05 } },
-      { x: 215, z: -1704, rx: 30, rz: 37, count: 28,
+      { x: 215, z: -1704, rx: 37, rz: 45, count: 140,
         mix: { pine: 0.40, oak: 0.35, birch: 0.20, deadTree: 0.05 } }
     ];
     var obstacles = (CC.World && CC.World.obstacles) || [];
@@ -4018,30 +4072,30 @@
       var key = obsKey(Math.floor(x / 7), Math.floor(z / 7));
       (treeGrid[key] || (treeGrid[key] = [])).push([x, z]);
     }
-    var spacing = 4.6;
+    var spacing = 3.7;
     groves.forEach(function (g) {
       var added = 0;
-      for (var attempt = 0; attempt < g.count * 14 && added < g.count; attempt++) {
+      for (var attempt = 0; attempt < g.count * 60 && added < g.count; attempt++) {
         var ang = rng() * Math.PI * 2, rr = Math.sqrt(rng());
         var x = g.x + Math.cos(ang) * g.rx * rr;
         var z = g.z + Math.sin(ang) * g.rz * rr;
         if (!validTreeSpot(x, z, spacing)) continue;
         var type = pickType(g.mix);
-        var scale = 0.82 + rng() * 0.55;
+        var scale = 0.78 + rng() * 0.55;
         addTree(x, z, type, scale);
         added++;
       }
     });
     // Scattered field trees / copses outside the main woods.
     var scatterMix = { pine: 0.28, oak: 0.42, birch: 0.24, deadTree: 0.06 };
-    var scatterTarget = 30;
-    for (var sa = 0; sa < 1600 && scatterTarget > 0; sa++) {
+    var scatterTarget = 230;
+    for (var sa = 0; sa < 18000 && scatterTarget > 0; sa++) {
       var a = rng() * Math.PI * 2;
-      var rad = 150 + Math.sqrt(rng()) * 95;
+      var rad = 145 + Math.sqrt(rng()) * 112;
       var sx = OUTER_SHELF.x + Math.cos(a) * rad;
       var sz = OUTER_SHELF.z + Math.sin(a) * rad;
-      if (!validTreeSpot(sx, sz, 11)) continue;
-      addTree(sx, sz, pickType(scatterMix), 0.8 + rng() * 0.5);
+      if (!validTreeSpot(sx, sz, 6.5)) continue;
+      addTree(sx, sz, pickType(scatterMix), 0.78 + rng() * 0.5);
       scatterTarget--;
     }
     // Build instanced meshes for each baked tree species (file:// safe).
@@ -4088,8 +4142,9 @@
     // Low woodland understory (bushes and ferns) for a fuller forest floor.
     var under = { bush: [], fern: [] };
     groves.forEach(function (g) {
-      var target = Math.round(g.count * 1.1);
-      for (var attempt = 0; attempt < target * 9 && target > 0; attempt++) {
+      var target = Math.max(28, Math.min(105, Math.round(g.count * 0.5)));
+      var attemptBudget = target * 12;
+      for (var attempt = 0; attempt < attemptBudget && target > 0; attempt++) {
         var ang = rng() * Math.PI * 2, rr = Math.sqrt(rng());
         var x = g.x + Math.cos(ang) * g.rx * rr;
         var z = g.z + Math.sin(ang) * g.rz * rr;
@@ -4179,17 +4234,19 @@
       isSandy: function () { return false; },
       isMarsh: function () { return false; },
       isSand: function () { return false; },
-      wildflowerChance: 0.64,
+      // Dense wildflower fields: most meadow chunks bloom and the field cap is
+      // raised so open ground around the island is thick with blossoms/grass.
+      wildflowerChance: 0.88,
       duneDensityScale: 0.1,
       marshRange: 0,
       coastalRange: 0,
       marshMaxHeight: 2.4,
       maxSlope: 1.05,
       scaleMin: 1.05,
-      scaleMax: 1.85,
-      heightScale: 1.32,
-      attempts: 110000,
-      maxTufts: 12500,
+      scaleMax: 1.9,
+      heightScale: 1.34,
+      attempts: 200000,
+      maxTufts: 20000,
       chunkSize: 56,
       maxRenderDistance: 185,
       psxJitter: false,
