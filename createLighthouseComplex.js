@@ -68,12 +68,16 @@
   }
 
   function getTerrainHeight(x, z) {
-    var analytic = CC.heightAt ? CC.heightAt(x, z) : 0;
-    if (typeof CC.meshAwareGround === 'function') return CC.meshAwareGround(x, z, analytic);
+    // The rendered terrain mesh is authoritative for the trail surface. Using
+    // meshAwareGround here could reject a steep dune sample (> 2 m from the
+    // analytic height) and drop one ribbon vertex metres below its neighbours,
+    // which is what opened gaps across the trail.
     if (typeof CC.meshGroundHeightAt === 'function') {
       var mg = CC.meshGroundHeightAt(x, z);
       if (mg != null && isFinite(mg)) return mg;
     }
+    var analytic = CC.heightAt ? CC.heightAt(x, z) : 0;
+    if (typeof CC.meshAwareGround === 'function') return CC.meshAwareGround(x, z, analytic);
     return analytic;
   }
 
@@ -103,7 +107,8 @@
     return out;
   }
 
-  var ROAD_POINTS = catmullRomSample(ROAD_CTRL, 2.0);
+  // Dense curve sampling (0.75 m) keeps turns smooth and avoids chord gaps.
+  var ROAD_POINTS = catmullRomSample(ROAD_CTRL, 0.75);
   var ROAD_SEGS = [];
   for (var ri = 0; ri < ROAD_POINTS.length - 1; ri++) {
     ROAD_SEGS.push([
@@ -424,8 +429,20 @@
       }
     });
     M.gravelLot = new THREE.MeshLambertMaterial({ color: 0xffffff, map: cloneTex(gravelTex, 1, 1), flatShading: true });
-    M.gravelRoad = new THREE.MeshLambertMaterial({ color: 0xffffff, map: cloneTex(gravelTex, 1, 1), vertexColors: true, flatShading: true });
-    M.gravelShoulder = new THREE.MeshLambertMaterial({ color: 0xcdc0a7, map: cloneTex(gravelTex, 1, 1), flatShading: true });
+    M.gravelRoad = new THREE.MeshLambertMaterial({
+      color: 0xffffff, map: cloneTex(gravelTex, 1, 1), vertexColors: true,
+      flatShading: false, side: THREE.DoubleSide
+    });
+    M.gravelRoad.polygonOffset = true;
+    M.gravelRoad.polygonOffsetFactor = -2;
+    M.gravelRoad.polygonOffsetUnits = -2;
+    M.gravelShoulder = new THREE.MeshLambertMaterial({
+      color: 0xcdc0a7, map: cloneTex(gravelTex, 1, 1),
+      flatShading: false, side: THREE.DoubleSide
+    });
+    M.gravelShoulder.polygonOffset = true;
+    M.gravelShoulder.polygonOffsetFactor = -1;
+    M.gravelShoulder.polygonOffsetUnits = -1;
 
     // --- painted white picket / railing ---
     M.picket = new THREE.MeshLambertMaterial({ color: 0xf0ede2, map: paintWoodTex, flatShading: true });
@@ -1343,9 +1360,13 @@
   /* ================================================================== */
   /* Curved gravel access road mesh                                      */
   /* ================================================================== */
+  var LIGHTHOUSE_ROAD_DATA = null;
+
   function buildRibbon(points, halfWidth, cols, lift, material, name, opts) {
     opts = opts || {};
     var verts = [], uvs = [], indices = [], colors = [];
+    var rows = [];
+    var C = cols.length;
     var running = 0;
     for (var i = 0; i < points.length; i++) {
       var p = points[i];
@@ -1365,22 +1386,52 @@
       var blend = opts.dirtBlend ? clamp(running / opts.dirtBlend, 0, 1) : 1;
       blend = blend * blend * (3 - 2 * blend);
       var cr = 0.72 + 0.28 * blend, cg = 0.54 + 0.46 * blend, cb = 0.34 + 0.66 * blend;
-      for (var c = 0; c < cols.length; c++) {
+      var row = { x: p.x, z: p.z, nx: nx, nz: nz, wScale: wScale, ys: [], cr: cr, cg: cg, cb: cb };
+      for (var c = 0; c < C; c++) {
         var frac = cols[c];
         var vx = p.x + nx * halfWidth * wScale * frac;
         var vz = p.z + nz * halfWidth * wScale * frac;
-        verts.push(vx, getTerrainHeight(vx, vz) + lift, vz);
+        var vy = getTerrainHeight(vx, vz) + lift;
+        row.ys.push(vy);
+        verts.push(vx, vy, vz);
         // one texture tile per ~2 m in both directions
         uvs.push(((1 - frac) / 2) * halfWidth, running / 2);
         if (opts.dirtBlend) colors.push(cr, cg, cb);
       }
+      rows.push(row);
       if (i < points.length - 1) {
-        var a = i * cols.length;
-        for (var k = 0; k < cols.length - 1; k++) {
-          indices.push(a + k, a + cols.length + k, a + k + 1,
-            a + k + 1, a + cols.length + k, a + cols.length + k + 1);
+        var a = i * C;
+        for (var k = 0; k < C - 1; k++) {
+          indices.push(a + k, a + C + k, a + k + 1,
+            a + k + 1, a + C + k, a + C + k + 1);
         }
       }
+    }
+    // Solid side skirts bury both edges below the terrain so turns and terrain
+    // creases never expose a see-through gap along the trail.
+    var skirtBase = verts.length / 3;
+    var bottomL = [], bottomR = [];
+    for (var si = 0; si < rows.length; si++) {
+      var rowS = rows[si];
+      for (var side = -1; side <= 1; side += 2) {
+        var fracS = side;
+        var sx = rowS.x + rowS.nx * halfWidth * rowS.wScale * fracS;
+        var sz = rowS.z + rowS.nz * halfWidth * rowS.wScale * fracS;
+        var sy = getTerrainHeight(sx, sz) - 0.55;
+        var bi = verts.length / 3;
+        verts.push(sx, sy, sz);
+        uvs.push((side < 0 ? 1 : 0) * halfWidth, 0);
+        if (opts.dirtBlend) colors.push(rowS.cr, rowS.cg, rowS.cb);
+        if (side < 0) bottomL.push(bi); else bottomR.push(bi);
+      }
+    }
+    for (var sj = 0; sj < rows.length - 1; sj++) {
+      var tL0 = sj * C, tL1 = (sj + 1) * C;
+      var tR0 = sj * C + C - 1, tR1 = (sj + 1) * C + C - 1;
+      // left edge skirt
+      indices.push(tL0, bottomL[sj], tL1, tL1, bottomL[sj], bottomL[sj + 1]);
+      // right edge skirt
+      indices.push(tR0, tR1, bottomR[sj], tR1, bottomR[sj + 1], bottomR[sj]);
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
@@ -1391,7 +1442,74 @@
     var mesh = new THREE.Mesh(geo, material);
     mesh.name = name;
     mesh.receiveShadow = true;
+    var minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (var ri = 0; ri < rows.length; ri++) {
+      if (rows[ri].x < minX) minX = rows[ri].x;
+      if (rows[ri].x > maxX) maxX = rows[ri].x;
+      if (rows[ri].z < minZ) minZ = rows[ri].z;
+      if (rows[ri].z > maxZ) maxZ = rows[ri].z;
+    }
+    var pad = halfWidth + 1;
+    mesh.userData.roadRibbon = {
+      rows: rows, cols: cols.slice(), halfWidth: halfWidth,
+      bounds: { minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad }
+    };
     return mesh;
+  }
+
+  function ribbonTopAt(meta, x, z) {
+    if (!meta || !meta.rows || meta.rows.length < 2) return null;
+    var b = meta.bounds;
+    if (b && (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ)) return null;
+    var rows = meta.rows;
+    var best = Infinity, bi = -1, bt = 0;
+    for (var i = 0; i < rows.length - 1; i++) {
+      var a = rows[i], b = rows[i + 1];
+      var dx = b.x - a.x, dz = b.z - a.z;
+      var l2 = dx * dx + dz * dz || 1e-6;
+      var t = clamp(((x - a.x) * dx + (z - a.z) * dz) / l2, 0, 1);
+      var qx = a.x + dx * t, qz = a.z + dz * t;
+      var d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+      if (d2 < best) { best = d2; bi = i; bt = t; }
+    }
+    if (bi < 0) return null;
+    var r0 = rows[bi], r1 = rows[bi + 1];
+    var t2 = bt;
+    var cx = r0.x + (r1.x - r0.x) * t2;
+    var cz = r0.z + (r1.z - r0.z) * t2;
+    var nX = r0.nx + (r1.nx - r0.nx) * t2;
+    var nZ = r0.nz + (r1.nz - r0.nz) * t2;
+    var nLen = Math.hypot(nX, nZ) || 1;
+    nX /= nLen; nZ /= nLen;
+    var widthScale = r0.wScale + (r1.wScale - r0.wScale) * t2;
+    var half = meta.halfWidth * widthScale;
+    var lateral = (x - cx) * nX + (z - cz) * nZ;
+    var dist = Math.hypot(x - cx, z - cz);
+    if (dist > half + 0.35) return null;
+    var frac = clamp(lateral / (half || 1), -1, 1);
+    var cols = meta.cols;
+    var ci = 0;
+    while (ci < cols.length - 2 && frac > cols[ci + 1]) ci++;
+    var c0 = cols[ci], c1 = cols[ci + 1];
+    var v = clamp((frac - c0) / ((c1 - c0) || 1), 0, 1);
+    var u = t2;
+    var h00 = r0.ys[ci], h10 = r1.ys[ci], h01 = r0.ys[ci + 1], h11 = r1.ys[ci + 1];
+    if (u + v <= 1) return h00 + u * (h10 - h00) + v * (h01 - h00);
+    return h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
+  }
+
+  function lighthouseTrailKindAt(x, z) {
+    if (!LIGHTHOUSE_ROAD_DATA) return null;
+    if (ribbonTopAt(LIGHTHOUSE_ROAD_DATA.surface, x, z) != null) return 'surface';
+    if (ribbonTopAt(LIGHTHOUSE_ROAD_DATA.shoulder, x, z) != null) return 'shoulder';
+    return null;
+  }
+
+  function lighthouseTrailHeightAt(x, z) {
+    if (!LIGHTHOUSE_ROAD_DATA) return null;
+    var h = ribbonTopAt(LIGHTHOUSE_ROAD_DATA.surface, x, z);
+    if (h != null) return h;
+    return ribbonTopAt(LIGHTHOUSE_ROAD_DATA.shoulder, x, z);
   }
 
   function buildAccessRoad(root, mats) {
@@ -1399,13 +1517,19 @@
     // The junction at (-171, 327) meets a 4.2 m dirt trail: taper from that
     // width up to the full 6.5 m gravel road and blend the tint over 12 m.
     var shoulder = buildRibbon(ROAD_POINTS, SITE.roadWidth * 0.5 + 1.8,
-      [-1, -0.5, 0, 0.5, 1], SITE.roadShoulderLift, M.gravelShoulder,
+      [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1],
+      SITE.roadShoulderLift, M.gravelShoulder,
       'LighthouseRoadShoulder', { taperStart: 12, taperFrom: 0.42 });
     root.add(shoulder);
     var surface = buildRibbon(ROAD_POINTS, SITE.roadWidth * 0.5,
-      [-1, -0.5, 0, 0.5, 1], SITE.roadSurfaceLift, M.gravelRoad,
+      [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1],
+      SITE.roadSurfaceLift, M.gravelRoad,
       'LighthouseAccessRoad', { taperStart: 10, taperFrom: 0.65, dirtBlend: 16 });
     root.add(surface);
+    LIGHTHOUSE_ROAD_DATA = {
+      surface: surface.userData.roadRibbon,
+      shoulder: shoulder.userData.roadRibbon
+    };
   }
 
   /* ================================================================== */
@@ -1529,6 +1653,24 @@
     buildParkingLot(root, mats, colliders, obstacles);
     buildAccessRoad(root, mats);
     buildJunctionSign(root, mats);
+
+    // Register the gravel trail as a solid walkable surface matching the top
+    // of the ribbon mesh, and classify its footprint as gravel. The provider is
+    // persistent so rebuildSurfacePatches does not drop it later in world boot.
+    if (CC.registerSurfaceProvider && !CC._lighthouseTrailProviderRegistered) {
+      CC._lighthouseTrailProviderRegistered = true;
+      CC.registerSurfaceProvider(lighthouseTrailHeightAt, true);
+    }
+    CC.lighthouseTrailKindAt = lighthouseTrailKindAt;
+    CC.lighthouseTrailHeightAt = lighthouseTrailHeightAt;
+    if (!CC._lighthouseTrailSurfaceWrapped) {
+      CC._lighthouseTrailSurfaceWrapped = true;
+      var prevSurfaceAt = CC.surfaceAt;
+      CC.surfaceAt = function (x, z) {
+        if (lighthouseTrailKindAt(x, z)) return 'gravel';
+        return prevSurfaceAt ? prevSurfaceAt.call(CC, x, z) : 'grass';
+      };
+    }
 
     scene.add(root);
     root.updateMatrixWorld(true);

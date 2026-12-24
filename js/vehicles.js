@@ -2535,6 +2535,9 @@
       this.proceduralChildren = this.group.children.slice();
       this.downloaded = null;
       this.downloadedKey = 'default';
+      this._swimRig = null;
+      this._swimQuat = new THREE.Quaternion();
+      this._swimAxisX = new THREE.Vector3(1, 0, 0);
       // Yaw first, then pitch: swimming must tilt along the travel direction
       // instead of rolling the character onto its side when heading east/west.
       this.group.rotation.order = 'YXZ';
@@ -2598,6 +2601,7 @@
         this.downloaded = null;
       }
       this.downloadedKey = 'default';
+      this._swimRig = null;
       this._skinRequest = wanted;
       function showAdapterModel(ped) {
         if (ped.modelAdapter) {
@@ -2630,6 +2634,8 @@
         ped.group.add(rig.group);
         ped.downloaded = rig;
         ped.downloadedKey = wanted;
+        ped._swimRig = null;
+        ped.ensureSwimRig(rig);
         return rig;
       }).catch(function (e) {
         if (DL) DL.lastError = String((e && (e.stack || e)) || e);
@@ -2779,6 +2785,59 @@
     }
 
     /**
+     * Caches the downloaded rig's arm/leg bones and neutral local rotations so
+     * the swimming stroke can drive them after the idle AnimationMixer update.
+     * The active player skin is a downloaded rig, so rotating the hidden
+     * procedural arm groups alone never moved the visible swimmer's arms.
+     */
+    ensureSwimRig(rig) {
+      if (this._swimRig && this._swimRig.rig === rig) return this._swimRig;
+      var names = ['upper_arm_L', 'upper_arm_R', 'forearm_L', 'forearm_R',
+        'thigh_L', 'thigh_R', 'calf_L', 'calf_R'];
+      var bones = {}, base = {};
+      for (var i = 0; i < names.length; i++) {
+        var b = rig.group.getObjectByName(names[i]);
+        if (!b) continue;
+        bones[names[i]] = b;
+        base[names[i]] = b.quaternion.clone();
+      }
+      if (!bones.upper_arm_L && !bones.upper_arm_R) {
+        this._swimRig = { rig: rig, bones: bones, base: base };
+        return this._swimRig;
+      }
+      this._swimRig = { rig: rig, bones: bones, base: base };
+      return this._swimRig;
+    }
+
+    applyDownloadedSwimRig(rig) {
+      var cache = this.ensureSwimRig(rig);
+      var bones = cache.bones, base = cache.base;
+      var q = this._swimQuat, xAxis = this._swimAxisX;
+      function pose(name, angle) {
+        var b = bones[name];
+        if (!b) return;
+        q.setFromAxisAngle(xAxis, angle);
+        b.quaternion.copy(base[name]).multiply(q);
+      }
+      var ph = this.walkPhase * 0.85;
+      var stroke = Math.sin(ph);
+      // Breaststroke: both arms sweep from an overhead glide down/back along
+      // the body, with the elbows folding on the recovery stroke.
+      var armPitch = -1.55 - stroke * 1.05;
+      var elbow = -0.16 - Math.max(0, Math.cos(ph + 0.35)) * 0.95;
+      pose('upper_arm_L', armPitch);
+      pose('upper_arm_R', armPitch);
+      pose('forearm_L', elbow);
+      pose('forearm_R', elbow);
+      // Alternating flutter kick to complete the swimming motion.
+      var kick = Math.sin(ph * 1.65) * 0.42;
+      pose('thigh_L', kick);
+      pose('thigh_R', -kick);
+      pose('calf_L', 0.18 + Math.max(0, kick) * 0.65);
+      pose('calf_R', 0.18 + Math.max(0, -kick) * 0.65);
+    }
+
+    /**
      * Updates the pedestrian's 3D mesh animations for walking, swimming, and sprinting.
      * Applies stride-based leg/arm swings and handles swimming-specific pose adjustments.
      * @param {number} dt - Time delta in seconds since last update.
@@ -2871,6 +2930,7 @@
           rig.setMoving(movingNow);
         }
         rig.update(dt);
+        if (this.isSwimming) this.applyDownloadedSwimRig(rig);
       }
       if (this.modelAdapter) {
         this.modelAdapter.setSpeed(this.isSwimming ? 0 : (moving > 0.05 ? Math.abs(this.speed) : 0));

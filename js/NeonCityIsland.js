@@ -609,6 +609,7 @@
       if (inOilTerminalYard(x, z)) return 'gravel';
       var bi = beachInfoAt(x, z);
       if (bi && bi.r <= OUTER_SHELF.radius + 1.5) return 'sand';
+      if (CC.lighthouseTrailKindAt && CC.lighthouseTrailKindAt(x, z)) return 'gravel';
       return originalSurfaceAt ? originalSurfaceAt(x, z) : 'grass';
     };
 

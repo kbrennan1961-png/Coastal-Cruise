@@ -356,6 +356,7 @@
      is spatially indexed so pedestrians and vehicles can call it every frame. */
   CC._surfacePatches = [];
   CC._surfaceProviders = [];
+  CC._staticSurfaceProviders = CC._staticSurfaceProviders || [];
   CC._staticSurfacePatches = [];
   let surfacePatchGrid = null;
   const SURFACE_CELL = 24;
@@ -388,8 +389,12 @@
     return CC.registerSurfacePatchOriented(cx, cz, c, -s, s, c, hw, hd, topY);
   };
 
-  CC.registerSurfaceProvider = function (fn) {
-    if (typeof fn === 'function') CC._surfaceProviders.push(fn);
+  CC.registerSurfaceProvider = function (fn, persistent) {
+    if (typeof fn !== 'function') return fn;
+    if (CC._surfaceProviders.indexOf(fn) < 0) CC._surfaceProviders.push(fn);
+    if (persistent && CC._staticSurfaceProviders.indexOf(fn) < 0) {
+      CC._staticSurfaceProviders.push(fn);
+    }
     return fn;
   };
 
@@ -443,6 +448,13 @@
   CC.rebuildSurfacePatches = function (scene) {
     CC._surfacePatches.length = 0;
     CC._surfaceProviders.length = 0;
+    // Reinstall persistent providers (e.g. the curved lighthouse gravel trail)
+    // before transient providers are rebuilt.
+    if (CC._staticSurfaceProviders) {
+      for (let i = 0; i < CC._staticSurfaceProviders.length; i++) {
+        CC._surfaceProviders.push(CC._staticSurfaceProviders[i]);
+      }
+    }
     surfacePatchGrid = { cell: SURFACE_CELL, buckets: Object.create(null) };
 
     // Persistent landmark slabs (restaurant/store floors) first.
