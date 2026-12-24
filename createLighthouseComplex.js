@@ -766,8 +766,12 @@
       rib.userData.dynamic = true;
     }
 
-    var beamLen = 62;
-    var beamGeo = new THREE.ConeGeometry(7.2, beamLen, 12, 1, true);
+    // Long lighthouse beams sweeping across the bay and shoreline. The cone
+    // was extended from 62 m to 320 m with a proportionally wider mouth so the
+    // light reads clearly from across the map.
+    var beamLen = 320;
+    var beamRadius = 26;
+    var beamGeo = new THREE.ConeGeometry(beamRadius, beamLen, 16, 1, true);
     beamGeo.rotateZ(Math.PI / 2);
     beamGeo.translate(beamLen / 2, 0, 0);
     var beamA = new THREE.Mesh(beamGeo, M.beam);
@@ -782,9 +786,9 @@
     beamB.frustumCulled = false;
     lensGroup.add(beamB);
 
-    var spot = new THREE.SpotLight(0xfff0be, 0, 120, 0.24, 0.72, 1.0);
+    var spot = new THREE.SpotLight(0xfff0be, 0, 420, 0.24, 0.72, 1.0);
     spot.position.set(0, 0.05, 0);
-    spot.target.position.set(64, -9, 0);
+    spot.target.position.set(320, -45, 0);
     spot.castShadow = false;
     lensGroup.add(spot);
     lensGroup.add(spot.target);
@@ -802,6 +806,8 @@
       group: group,
       lensGroup: lensGroup,
       beamMeshes: [beamA, beamB],
+      beamLength: beamLen,
+      beamRadius: beamRadius,
       spotLight: spot,
       lensMat: M.lens,
       lampMat: M.lampCore,
@@ -1569,6 +1575,8 @@
       lensGroup: lighthouse.lensGroup,
       spotLight: lighthouse.spotLight,
       beams: lighthouse.beamMeshes,
+      beamLength: lighthouse.beamLength,
+      beamRadius: lighthouse.beamRadius,
       get nightFactor() { return currentNight; },
       setNightMode: function (isNight, smooth) {
         if (typeof isNight === 'number' && isFinite(isNight)) targetNight = clamp(isNight, 0, 1);
