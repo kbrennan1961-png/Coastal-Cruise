@@ -64,6 +64,7 @@
     realtyPhone: '',
     realtySign: null,
     realtyVehicles: 0,
+    seawatchSigns: [],
     forSaleSigns: 0,
     motel: false,
     motelSigns: 0,
@@ -4851,6 +4852,18 @@
     serviceDone(site);
   }
 
+  function buildSeawatchSigns(scene) {
+    Details.seawatchSigns = [];
+    if (!CC.createSeaWatchAtvSign) return;
+    [
+      { x: 179.83, z: -694.16 },
+      { x: -237.69, z: -500.10 }
+    ].forEach(function (site) {
+      const sign = CC.createSeaWatchAtvSign(scene, site);
+      if (sign) Details.seawatchSigns.push(sign);
+    });
+  }
+
   function buildMotel(scene) {
     const site = serviceSite('motel');
     if (!site) return;
@@ -9537,6 +9550,7 @@
       stage('busStops', function () { buildBusStops(scene); }),
       stage('businesses', function () { buildBusinesses(scene); }),
       stage('communityServices', function () { buildCommunityServices(scene); }),
+      stage('seawatchSigns', function () { buildSeawatchSigns(scene); }),
       stage('streetLamps', function () { buildStreetLamps(scene); }),
       stage('streetFurniture', function () { buildStreetFurniture(scene); }),
       stage('telephonePoles', function () { buildTelephonePoles(scene); }),
@@ -9609,6 +9623,13 @@
     }
     if (Details.harborRealtySign && Details.harborRealtySign.setNight) {
       Details.harborRealtySign.setNight(night);
+    }
+    if (Details.seawatchSigns && Details.seawatchSigns.length) {
+      for (let i = 0; i < Details.seawatchSigns.length; i++) {
+        if (Details.seawatchSigns[i] && Details.seawatchSigns[i].setNight) {
+          Details.seawatchSigns[i].setNight(night);
+        }
+      }
     }
     // No need to reassign every Walmart light every frame once it is dark;
     // only refresh when the night level actually moves a visible amount.
