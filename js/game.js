@@ -2587,6 +2587,9 @@
     if (CC.createLukoilBillboard) {
       Game.lukoilBillboard = CC.createLukoilBillboard(scene, CC.World.obstacles);
     }
+    if (CC.createShadowFleetRefinerySign) {
+      Game.shadowFleetRefinerySign = CC.createShadowFleetRefinerySign(scene, CC.World.obstacles);
+    }
     // Safety net: if the world-stage lighthouse build was skipped (for example
     // a cached older world.js), build it here after batching so it still shows.
     if (!CC.LighthouseComplex && CC.buildLighthouseComplex) {

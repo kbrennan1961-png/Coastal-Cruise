@@ -1722,12 +1722,17 @@
   }
 
   function buildStreetLamps(scene) {
-    CC.roadDefs.filter(function (r) { return r.type === 'paved'; }).forEach(function (road, ri) {
-      // Island service roads get closely spaced lamps on both shoulders so the
-      // whole route is lit at night, matching the mainland lamp posts.
+    // Paved roads use the standard mainland lamp spacing. The island's new
+    // gravel security perimeter and tunnel service roads are flagged lighted
+    // and use the exact same main-road lamp model, spaced so every stretch is
+    // illuminated at night.
+    CC.roadDefs.filter(function (r) {
+      return r.type === 'paved' || (r.type === 'gravel' && r.lighted);
+    }).forEach(function (road, ri) {
       const isService = /service road/i.test(road.name || '');
-      const spacing = isService ? 13 : 30;
-      const start = isService ? 8 : 20;
+      const isPerimeter = !!road.perimeter || !!road.perimeterLoop || /perimeter/i.test(road.name || '');
+      const spacing = isService ? 13 : (road.perimeterLoop ? 20 : (isPerimeter ? 26 : 30));
+      const start = isService ? 8 : (road.perimeterLoop ? 8 : (isPerimeter ? 12 : 20));
       const endPad = isService ? 4 : 8;
       for (let s = start; s < road._length - endPad; s += spacing) {
         const p = CC.sampleRoad(road, s);

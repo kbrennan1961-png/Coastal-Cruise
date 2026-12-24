@@ -76,6 +76,39 @@
     return null;
   }
 
+  // Lower-level Neon City Island land spot (outer shelf outside the raised
+  // city plateau, clear of roads, the oil-terminal yard, the aerodrome
+  // footprint and scenery obstacles).
+  function findIslandSpot(rng) {
+    const P = CC.PortalIsland;
+    if (!P || typeof P.isLowerLevel !== 'function') return null;
+    const S = P.OUTER_SHELF || { x: 74, z: -1854, radius: 300 };
+    for (let i = 0; i < 260; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = 160 + Math.sqrt(rng()) * 112;
+      const x = S.x + Math.cos(a) * r;
+      const z = S.z + Math.sin(a) * r;
+      if (!P.isLowerLevel(x, z)) continue;
+      if (x >= -100 && x <= 150 && z >= -1735 && z <= -1595) continue;
+      if (P.inTunnelPortalClearZone && P.inTunnelPortalClearZone(x, z, 4)) continue;
+      if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 3) continue;
+      const nr = CC.nearestRoad(x, z);
+      if (nr && nr.dist < (nr.width || 8) * 0.5 + 3) continue;
+      let bad = false;
+      const obs = CC.World.obstacles || [];
+      for (let j = 0; j < obs.length; j++) {
+        const o = obs[j];
+        if (!o || (o.y != null && o.y > 20)) continue;
+        if (Math.hypot(x - o.x, z - o.z) < (o.r || 1) + 2.4) { bad = true; break; }
+      }
+      if (bad) continue;
+      const y = CC.heightAt(x, z);
+      if (y < -0.5) continue;
+      return { x: x, y: y, z: z };
+    }
+    return null;
+  }
+
   function cloneTemplate(tpl) {
     const root = tpl.scene.clone(true);
     // clone materials to avoid shared-state issues
@@ -104,6 +137,7 @@
       heading: group.rotation.y,
       baseSpeed: opts.baseSpeed || 1.2,
       wanderR: opts.wanderR || 18,
+      islandLower: !!opts.islandLower,
       home: new THREE.Vector3(pos.x, pos.y, pos.z),
       target: new THREE.Vector3(pos.x, pos.y, pos.z),
       timer: Math.random() * 2,
@@ -120,11 +154,14 @@
   function pickTarget(animal, rng) {
     const home = animal.pack ? animal.pack.center : animal.home;
     const r = animal.pack ? animal.pack.wanderR : animal.wanderR;
-    for (let i = 0; i < 20; i++) {
+    const lower = animal.islandLower || !!(animal.pack && animal.pack.islandLower);
+    for (let i = 0; i < 30; i++) {
       const a = rng() * Math.PI * 2;
       const d = rng() * r;
       const x = home.x + Math.cos(a) * d;
       const z = home.z + Math.sin(a) * d;
+      if (lower && (!CC.PortalIsland || !CC.PortalIsland.isLowerLevel(x, z))) continue;
+      if (lower && x >= -100 && x <= 150 && z >= -1735 && z <= -1595) continue;
       if (CC.coast.isWater(x, z)) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 2.0) continue;
@@ -162,6 +199,31 @@
             if (!pos) continue;
             const a = makeAnimal(def.key, tpl, pos, {
               height: def.height, baseSpeed: def.speed, wanderR: def.wanderR, heading: rng() * Math.PI * 2
+            });
+            scene.add(a.group);
+            self.animals.push(a);
+            pickTarget(a, rng);
+          }
+        });
+
+        // Wild animals roaming the lower level of Neon City Island (outer
+        // shelf): foxes, deer, horses, and free-running island dogs.
+        const islandDefs = [
+          { key: 'Fox', count: 9, height: 1.1, speed: 2.1, wanderR: 24 },
+          { key: 'Stag', count: 8, height: 2.2, speed: 1.8, wanderR: 26 },
+          { key: 'Horse', count: 5, height: 2.4, speed: 1.7, wanderR: 28 },
+          { key: 'ShibaInu', count: 8, height: 0.85, speed: 1.9, wanderR: 22 },
+          { key: 'Husky', count: 8, height: 1.0, speed: 2.0, wanderR: 24 }
+        ];
+        islandDefs.forEach(function (def) {
+          const tpl = templates[def.key];
+          if (!tpl) return;
+          for (let i = 0; i < def.count; i++) {
+            const pos = findIslandSpot(rng);
+            if (!pos) continue;
+            const a = makeAnimal(def.key, tpl, pos, {
+              height: def.height, baseSpeed: def.speed, wanderR: def.wanderR,
+              heading: rng() * Math.PI * 2, islandLower: true
             });
             scene.add(a.group);
             self.animals.push(a);
@@ -252,7 +314,9 @@
           const step = Math.min(dist, sp * dt);
           const nx = a.pos.x + dx / dist * step;
           const nz = a.pos.z + dz / dist * step;
-          if (!CC.coast.isWater(nx, nz)) {
+          const offLower = a.islandLower && CC.PortalIsland &&
+            !CC.PortalIsland.isLowerLevel(nx, nz);
+          if (!CC.coast.isWater(nx, nz) && !offLower) {
             // nearestRoad scans the whole baked road network, so refresh the
             // answer a few times a second rather than on every movement step.
             a.roadTimer -= dt;

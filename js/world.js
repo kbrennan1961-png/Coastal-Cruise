@@ -616,6 +616,62 @@
     return asphaltMat;
   }
 
+  let islandGravelMat = null, islandGravelShoulderMat = null, islandGravelCanvasTex = null;
+  function islandGravelTexture() {
+    if (islandGravelCanvasTex) return islandGravelCanvasTex;
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c6b696';
+    ctx.fillRect(0, 0, 256, 256);
+    // Crushed pale stone/gravel speckle with darker chips and faint tyre wear.
+    let seed = 0x5ec0a1;
+    function rnd() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+    for (let i = 0; i < 5200; i++) {
+      const x = Math.floor(rnd() * 256), y = Math.floor(rnd() * 256);
+      const v = 135 + Math.floor(rnd() * 90);
+      const warm = Math.floor(rnd() * 20);
+      ctx.fillStyle = 'rgb(' + Math.min(255, v + warm) + ',' +
+        Math.min(255, v + Math.floor(warm * 0.72)) + ',' +
+        Math.max(0, v - 12) + ')';
+      const s = rnd() < 0.25 ? 4 : (rnd() < 0.6 ? 3 : 2);
+      ctx.fillRect(x, y, s, s);
+    }
+    for (let i = 0; i < 180; i++) {
+      const x = Math.floor(rnd() * 256), y = Math.floor(rnd() * 256);
+      ctx.fillStyle = 'rgba(74,66,54,' + (0.12 + rnd() * 0.2).toFixed(2) + ')';
+      ctx.fillRect(x, y, rnd() < 0.5 ? 5 : 3, rnd() < 0.5 ? 4 : 2);
+    }
+    ctx.fillStyle = 'rgba(112,98,78,0.13)';
+    ctx.fillRect(64, 0, 30, 256);
+    ctx.fillRect(162, 0, 30, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 1);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    islandGravelCanvasTex = tex;
+    return tex;
+  }
+  function islandGravelMaterial() {
+    if (islandGravelMat) return islandGravelMat;
+    islandGravelMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff, map: islandGravelTexture(), side: THREE.DoubleSide
+    });
+    return islandGravelMat;
+  }
+  function islandGravelShoulderMaterial() {
+    if (islandGravelShoulderMat) return islandGravelShoulderMat;
+    islandGravelShoulderMat = new THREE.MeshLambertMaterial({
+      color: 0xd7c7aa, map: islandGravelTexture(), side: THREE.DoubleSide
+    });
+    return islandGravelShoulderMat;
+  }
+
   let dirtRoadMat = null;
   function dirtRoadMaterial() {
     if (dirtRoadMat) return dirtRoadMat;
@@ -661,16 +717,14 @@
     const source = road.points;
     const path = [];
     const filletR = Math.max((road.width || 10) * 0.5 * 1.6, 2.5);
-    for (let i = 0; i < source.length; i++) {
-      if (i === 0 || i === source.length - 1) { path.push(source[i]); continue; }
-      const a = source[i - 1], b = source[i], c = source[i + 1];
+    function emitCorner(a, b, c) {
       let d1x = b[0] - a[0], d1z = b[1] - a[1];
       let d2x = c[0] - b[0], d2z = c[1] - b[1];
       const l1 = Math.hypot(d1x, d1z), l2 = Math.hypot(d2x, d2z);
-      if (l1 < 1e-6 || l2 < 1e-6) { path.push(b); continue; }
+      if (l1 < 1e-6 || l2 < 1e-6) { path.push(b); return; }
       d1x /= l1; d1z /= l1; d2x /= l2; d2z /= l2;
       const turn = Math.acos(Math.max(-1, Math.min(1, d1x * d2x + d1z * d2z)));
-      if (turn < 0.12) { path.push(b); continue; }
+      if (turn < 0.12) { path.push(b); return; }
       const tanH = Math.tan(turn / 2);
       const trim = Math.min(filletR * tanH, l1 * 0.45, l2 * 0.45);
       const R = trim / tanH;
@@ -690,6 +744,20 @@
       for (let k = 0; k <= K; k++) {
         const ang = a0 + da * (k / K);
         path.push([cx + R * Math.cos(ang), cz + R * Math.sin(ang)]);
+      }
+    }
+    if (road.closed && source.length > 2) {
+      const n = source.length;
+      for (let i = 0; i < n; i++) {
+        emitCorner(source[(i + n - 1) % n], source[i], source[(i + 1) % n]);
+      }
+      // Close the ribbon back to the first sample so circular turnarounds and
+      // ring roads have no missing wedge at the seam.
+      if (path.length) path.push([path[0][0], path[0][1]]);
+    } else {
+      for (let i = 0; i < source.length; i++) {
+        if (i === 0 || i === source.length - 1) { path.push(source[i]); continue; }
+        emitCorner(source[i - 1], source[i], source[i + 1]);
       }
     }
     road._filletPath = path;
@@ -988,14 +1056,17 @@
         road._levelAcross = inExp;
       }
       if (!spanLifted) {
-        const shoulderUse = causewaySkirtMat && road.causewayTex ? causewaySkirtMat : shoulderMat;
+        const shoulderUse = road.gravelTex ? islandGravelShoulderMaterial()
+          : (causewaySkirtMat && road.causewayTex ? causewaySkirtMat : shoulderMat);
         const shoulder = new THREE.Mesh(ribbonGeometry(road, road.width * 0.5 + 1.8, 0.05), shoulderUse);
         shoulder.receiveShadow = true;
+        shoulder.name = 'road-shoulder:' + road.name;
         scene.add(shoulder);
       }
       const surfaceMat = isDirt ? dirtRoadMaterial()
-        : (causewayMat && road.causewayTex ? causewayMat
-          : (isGravel ? gravelMat : roadMat));
+        : (road.gravelTex ? islandGravelMaterial()
+          : (causewayMat && road.causewayTex ? causewayMat
+            : (isGravel ? gravelMat : roadMat)));
       // On hill roads the pavement runs almost to the guardrail line
       // (rails sit at +1.1 m), leaving only a sliver of shoulder.
       const surfHalf = road.width * 0.5 + (road._hillExpansion ? 0.9 : 0);
@@ -1004,6 +1075,7 @@
         surfaceMat
       );
       surface.receiveShadow = true;
+      surface.name = 'road-surface:' + road.name;
       scene.add(surface);
     });
     buildGuardrails(scene);

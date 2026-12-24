@@ -417,6 +417,11 @@ export class PSXGrassSystem {
     this.marshRange = options.marshRange == null ? 18 : Number(options.marshRange);
     this.marshMaxHeight = options.marshMaxHeight == null ? 2.4 : Number(options.marshMaxHeight);
     this.maxSlope = options.maxSlope == null ? 1.05 : Number(options.maxSlope);
+    // Meadow / wildflower tuft size controls (tall-grass fields use a larger
+    // scale range and vertical boost while default systems stay unchanged).
+    this.scaleMin = options.scaleMin == null ? 0.75 : Math.max(0.1, Number(options.scaleMin));
+    this.scaleMax = options.scaleMax == null ? 1.4 : Math.max(this.scaleMin, Number(options.scaleMax));
+    this.heightScale = options.heightScale == null ? 1 : Math.max(0.1, Number(options.heightScale));
     this.seed = (Number(options.seed) || 20260117) >>> 0;
     this.root = null;
 
@@ -658,7 +663,7 @@ export class PSXGrassSystem {
       let scale;
       if (sp === 'marsh') scale = 0.85 + rnd() * 0.55;
       else if (sp === 'dune') scale = 0.8 + rnd() * 0.6;
-      else scale = 0.75 + rnd() * 0.65;
+      else scale = this.scaleMin + rnd() * (this.scaleMax - this.scaleMin);
 
       // Per-instance colour patchiness from low-frequency noise: lush greens
       // vs dry coastal straw vs shaded foliage.
@@ -716,7 +721,7 @@ export class PSXGrassSystem {
           const it = list[i];
           dummy.position.set(it.x, it.y, it.z);
           dummy.rotation.set(it.tilt, it.yaw, it.tilt * 0.6);
-          dummy.scale.set(it.scale, it.scale, it.scale);
+          dummy.scale.set(it.scale, it.scale * self.heightScale, it.scale);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
           col.setRGB(it.cr, it.cg, it.cb);

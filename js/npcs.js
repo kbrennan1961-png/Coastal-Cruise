@@ -2476,6 +2476,43 @@
     return { x: 0, z: 0 };
   }
 
+  // Lower level of Neon City Island: the open outer shelf around the raised
+  // city plateau. Used for island wildlife that should stay off the upper
+  // plateau, water, roads, aerodrome structures and the oil-terminal yard.
+  function inIslandAerodromeCore(x, z) {
+    return x >= -100 && x <= 150 && z >= -1735 && z <= -1595;
+  }
+  function findIslandLowerSpot(margin, minR, maxR) {
+    const P = CC.PortalIsland;
+    if (!P || typeof P.isLowerLevel !== 'function') return null;
+    const S = P.OUTER_SHELF || { x: 74, z: -1854, radius: 300 };
+    margin = margin == null ? 3 : margin;
+    minR = minR == null ? 165 : minR;
+    maxR = maxR == null ? 272 : maxR;
+    for (let i = 0; i < 260; i++) {
+      const a = rng() * Math.PI * 2;
+      const r = minR + Math.sqrt(rng()) * (maxR - minR);
+      const x = S.x + Math.cos(a) * r;
+      const z = S.z + Math.sin(a) * r;
+      if (!P.isLowerLevel(x, z)) continue;
+      if (inIslandAerodromeCore(x, z)) continue;
+      if (P.inTunnelPortalClearZone && P.inTunnelPortalClearZone(x, z, 4)) continue;
+      if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < margin) continue;
+      const nr = CC.nearestRoad(x, z);
+      if (nr && nr.dist < (nr.width || 8) * 0.5 + margin + 1.5) continue;
+      const obstacles = CC.World && CC.World.obstacles || [];
+      let blocked = false;
+      for (let j = 0; j < obstacles.length; j++) {
+        const o = obstacles[j];
+        if (!o || o.y != null && o.y > 20) continue;
+        if (Math.hypot(x - o.x, z - o.z) < (o.r || 0.5) + 2.2) { blocked = true; break; }
+      }
+      if (blocked) continue;
+      return { x: x, z: z };
+    }
+    return null;
+  }
+
   // Pick a roadside shoulder wide enough for a car, clear of scenery and any
   // other stealable car. These are deliberately separate from the decorative
   // parked cars in business lots so the interactable ones are easy to spot.
@@ -2525,6 +2562,7 @@
       this.position = new THREE.Vector3(x, CC.heightAt(x, z), z);
       this.home = home ? new THREE.Vector2(home.x, home.z) : null;
       this.spread = home && home.spread ? home.spread : 26;
+      this.islandLower = !!(home && home.islandLower);
       this.lastSafe = this.position.clone();
       this.heading = rng() * Math.PI * 2;
       this.speed = U.randRange(rng, 2.4, 4.4);
@@ -2573,6 +2611,10 @@
         const d = U.randRange(rng, this.home ? 4 : 8, this.spread);
         const x = (this.home ? origin.x : this.position.x) + Math.cos(a) * d;
         const z = (this.home ? origin.y : this.position.z) + Math.sin(a) * d;
+        if (this.islandLower) {
+          if (!CC.PortalIsland || !CC.PortalIsland.isLowerLevel(x, z)) continue;
+          if (inIslandAerodromeCore(x, z)) continue;
+        }
         if (!CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) > 2) {
           this.target.set(x, z);
           return;
@@ -2621,7 +2663,9 @@
       }
 
       const wd = CC.coast.distanceToWater(this.position.x, this.position.z);
-      if (CC.coast.isWater(this.position.x, this.position.z) || wd < 1) {
+      const offLower = this.islandLower && CC.PortalIsland &&
+        !CC.PortalIsland.isLowerLevel(this.position.x, this.position.z);
+      if (offLower || CC.coast.isWater(this.position.x, this.position.z) || wd < 1) {
         this.position.copy(this.lastSafe);
         this.fleeTimer = 0;
         this.chooseTarget();
@@ -2989,11 +3033,27 @@
   class Alligator {
     constructor(scene, pond) {
       this.pond = pond;
-      this.angle = rng() * Math.PI * 2;
-      this.radius = pond.r * U.randRange(rng, 0.5, 0.72);
-      this.x = pond.x + Math.cos(this.angle) * this.radius;
-      this.z = pond.z + Math.sin(this.angle) * this.radius;
+      // Ponds pass {x,z,r} for circular swim patrols. Island wildlife passes
+      // {x,z,spread} (no r) to roam over the lower shelf / beach.
+      this.roam = !(pond && pond.r > 0);
+      this.home = this.roam ? { x: pond.x, z: pond.z, spread: pond.spread || 36 } : null;
+      this.speed = this.roam ? U.randRange(rng, 0.75, 1.35) : 0;
+      this.target = { x: pond.x, z: pond.z };
       this.phase = rng() * Math.PI * 2;
+      if (this.roam) {
+        this.angle = 0;
+        this.radius = 0;
+        this.x = pond.x;
+        this.z = pond.z;
+        this.heading = rng() * Math.PI * 2;
+        this.timer = U.randRange(rng, 1, 4);
+        this.chooseRoamTarget();
+      } else {
+        this.angle = rng() * Math.PI * 2;
+        this.radius = pond.r * U.randRange(rng, 0.5, 0.72);
+        this.x = pond.x + Math.cos(this.angle) * this.radius;
+        this.z = pond.z + Math.sin(this.angle) * this.radius;
+      }
       this.group = new THREE.Group();
       this.tail = null;
       this.modelAdapter = null;
@@ -3052,14 +3112,74 @@
         }
         this.group.add(this.tail);
       }
-      this.group.rotation.y = this.angle + Math.PI;
+      this.group.rotation.y = this.roam ? this.heading : (this.angle + Math.PI);
       scene.add(this.group);
       this.update(0);
+    }
+
+    chooseRoamTarget() {
+      const home = this.home;
+      for (let i = 0; i < 36; i++) {
+        const a = rng() * Math.PI * 2;
+        const d = U.randRange(rng, 4, home.spread);
+        const x = home.x + Math.cos(a) * d;
+        const z = home.z + Math.sin(a) * d;
+        if (CC.PortalIsland) {
+          if (!CC.PortalIsland.isLowerLevel(x, z)) continue;
+          if (inIslandAerodromeCore(x, z)) continue;
+        }
+        if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 2) continue;
+        const nr = CC.nearestRoad(x, z);
+        if (nr && nr.dist < (nr.width || 8) * 0.5 + 1.5) continue;
+        this.target.x = x;
+        this.target.z = z;
+        return;
+      }
+      this.target.x = home.x;
+      this.target.z = home.z;
     }
 
     update(dt, player) {
       this.phase += dt * 0.9;
       if (this.tail) this.tail.rotation.y = Math.sin(this.phase) * 0.26;
+      if (this.roam) {
+        let yaw = this.heading;
+        if (dt > 0) {
+          this.timer -= dt;
+          const dx = this.target.x - this.x, dz = this.target.z - this.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 1.4 || this.timer <= 0) {
+            this.chooseRoamTarget();
+            this.timer = 4 + rng() * 6;
+          }
+          const tx = this.target.x - this.x, tz = this.target.z - this.z;
+          const td = Math.hypot(tx, tz);
+          if (td > 0.1) {
+            const step = Math.min(td, this.speed * dt);
+            const nx = this.x + tx / td * step;
+            const nz = this.z + tz / td * step;
+            const ok = !CC.coast.isWater(nx, nz) &&
+              (!CC.PortalIsland || CC.PortalIsland.isLowerLevel(nx, nz)) &&
+              !inIslandAerodromeCore(nx, nz);
+            if (ok) {
+              this.x = nx; this.z = nz;
+              this.heading = Math.atan2(tx, tz);
+            } else {
+              this.chooseRoamTarget();
+              this.timer = 1;
+            }
+          }
+          yaw = this.heading;
+          if (player && player.pos) {
+            const pd = U.distance2D(player.pos.x, player.pos.z, this.x, this.z);
+            if (pd < 24) yaw = Math.atan2(player.pos.x - this.x, player.pos.z - this.z);
+          }
+        }
+        this.group.rotation.y += (yaw - this.group.rotation.y) * Math.min(1, dt * 1.4);
+        this.group.position.set(this.x,
+          CC.heightAt(this.x, this.z) + 0.08 + Math.sin(this.phase * 0.5) * 0.018, this.z);
+        return;
+      }
       let yaw = this.angle + Math.PI;
       if (player && player.pos) {
         const d = U.distance2D(player.pos.x, player.pos.z, this.x, this.z);
@@ -3338,12 +3458,16 @@
   // the runway and the raised airstrip. Two lead soldiers carry flags, the
   // rest carry rifles over their shoulders.
   class IslandPlatoon {
-    constructor(scene) {
+    constructor(scene, opts) {
+      const o = opts || {};
+      this.lowerLevel = !!o.lowerLevel;
+      this.route = o.route || null;
+      this.loopRoute = false;
       this.time = 0;
       this.s = 0;
-      this.speed = 2.2 * pace('walker');
+      this.speed = (o.speed || 2.2) * pace('walker');
       this.lastPoint = null;
-      const formation = [
+      const fullFormation = [
         { trail: 0, lane: -1.15, lead: true },
         { trail: 0, lane: 1.15, lead: true },
         { trail: 3.4, lane: 1.3, lead: false },
@@ -3353,6 +3477,7 @@
         { trail: 10.2, lane: 1.3, lead: false },
         { trail: 10.2, lane: -1.3, lead: false }
       ];
+      const formation = o.members ? fullFormation.slice(0, o.members) : fullFormation;
       const flagMat = iranianFlagMat();
       this.members = formation.map(function (slot, i) {
         const soldier = new Soldier(scene, i, slot.lead, {
@@ -3367,12 +3492,40 @@
         soldier.lane = slot.lane;
         return soldier;
       });
-      this.newPath();
+      if (this.route && this.route.length >= 2) {
+        const pts = this.route.map(function (p) { return { x: p.x, z: p.z }; });
+        const first = pts[0], last = pts[pts.length - 1];
+        if (Math.hypot(first.x - last.x, first.z - last.z) > 0.05) pts.push({ x: first.x, z: first.z });
+        this.path = makeMarchPath(pts);
+        this.loopRoute = true;
+        this.s = (o.offset || 0) * this.path.total;
+      } else {
+        this.newPath();
+      }
       this.placeMembers(0, false);
     }
 
     // Random point on the island, avoiding the runway and the airstrip deck.
     islandPoint() {
+      if (this.lowerLevel && CC.PortalIsland && CC.PortalIsland.isLowerLevel) {
+        const S = CC.PortalIsland.OUTER_SHELF || { x: 74, z: -1854, radius: 300 };
+        for (let i = 0; i < 240; i++) {
+          const a = rng() * Math.PI * 2;
+          const r = 165 + Math.sqrt(rng()) * 115;
+          const x = S.x + Math.cos(a) * r;
+          const z = S.z + Math.sin(a) * r;
+          if (!CC.PortalIsland.isLowerLevel(x, z)) continue;
+          if (CC.coast && CC.coast.isWater(x, z)) continue;
+          if (CC.PortalIsland.inTunnelPortalClearZone &&
+              CC.PortalIsland.inTunnelPortalClearZone(x, z, 3)) continue;
+          if (CC.nearestRoad) {
+            const nr = CC.nearestRoad(x, z);
+            if (nr && nr.dist < (nr.width || 8) * 0.5 + 2.5) continue;
+          }
+          return { x: x, z: z };
+        }
+        return { x: S.x - 175, z: S.z - 40 };
+      }
       const I = (CC.PortalIsland && CC.PortalIsland.ISLAND) || { x: 73, z: -1856, rx: 150, rz: 115 };
       const R = (CC.PortalIsland && CC.PortalIsland.RUNWAY) || { x: I.x, z: I.z, length: 150, width: 28 };
       const base = CC.PortalIsland && CC.PortalIsland.islandHeight;
@@ -3389,6 +3542,31 @@
     }
 
     newPath() {
+      if (this.lowerLevel && CC.PortalIsland && CC.PortalIsland.isLowerLevel) {
+        for (let attempt = 0; attempt < 40; attempt++) {
+          const start = this.islandPoint();
+          const pts = [{ x: start.x, z: start.z }];
+          let ok = true;
+          for (let k = 0; k < 5 && ok; k++) {
+            const p = this.islandPoint();
+            const a = pts[pts.length - 1];
+            const len = Math.hypot(p.x - a.x, p.z - a.z);
+            const steps = Math.max(2, Math.ceil(len / 8));
+            for (let s = 1; s < steps; s++) {
+              const t = s / steps;
+              const mx = a.x + (p.x - a.x) * t;
+              const mz = a.z + (p.z - a.z) * t;
+              if (!CC.PortalIsland.isLowerLevel(mx, mz)) { ok = false; break; }
+            }
+            if (ok) pts.push(p);
+          }
+          if (ok) {
+            this.path = makeMarchPath(pts);
+            this.s = 0;
+            return;
+          }
+        }
+      }
       const start = this.lastPoint || this.islandPoint();
       const pts = [{ x: start.x, z: start.z }];
       for (let i = 0; i < 6; i++) pts.push(this.islandPoint());
@@ -3399,7 +3577,9 @@
     placeMembers(dt, moving) {
       for (let i = 0; i < this.members.length; i++) {
         const m = this.members[i];
-        const p = sampleMarchPath(this.path, this.s - m.trail, _marchScratch);
+        let ms = this.s - m.trail;
+        if (this.loopRoute) ms = ((ms % this.path.total) + this.path.total) % this.path.total;
+        const p = sampleMarchPath(this.path, ms, _marchScratch);
         const nx = -p.dz, nz = p.dx;
         m.update(dt, p.x + nx * m.lane, p.z + nz * m.lane,
           Math.atan2(p.dx, p.dz), moving, this.time);
@@ -3409,7 +3589,9 @@
     update(dt) {
       this.time += dt;
       this.s += this.speed * dt;
-      if (this.s >= this.path.total) {
+      if (this.loopRoute) {
+        if (this.s >= this.path.total) this.s %= this.path.total;
+      } else if (this.s >= this.path.total) {
         this.lastPoint = sampleMarchPath(this.path, this.path.total);
         this.newPath();
       }
@@ -6610,6 +6792,24 @@
         }
         if (pond.r >= 20) NPCSystem.alligators.push(new Alligator(scene, pond));
       });
+      // Lower Neon City Island wildlife: free-roaming dogs and alligators
+      // spread around the outer shelf/beach (animal-system wildlife is added
+      // separately by AnimalSystem).
+      if (CC.PortalIsland && typeof CC.PortalIsland.isLowerLevel === 'function') {
+        for (let i = 0; i < 16; i++) {
+          const s = findIslandLowerSpot(3, 165, 272);
+          if (!s) break;
+          const home = { x: s.x, z: s.z, spread: 38 + (i % 3) * 10, islandLower: true };
+          NPCSystem.dogs.push(new Dog(scene, s.x, s.z, home));
+        }
+        for (let i = 0; i < 10; i++) {
+          const s = findIslandLowerSpot(2, 210, 282);
+          if (!s) break;
+          NPCSystem.alligators.push(new Alligator(scene, {
+            x: s.x, z: s.z, spread: 34 + (i % 2) * 12
+          }));
+        }
+      }
       // Army platoons muster at the airport compound, march a road route to a
       // community site, then turn around and come home before the next detail.
       const outpost = (CC.Details && CC.Details.outpostPos) ||
@@ -6627,6 +6827,25 @@
         const islandPlatoon = new IslandPlatoon(scene);
         NPCSystem.platoons.push(islandPlatoon);
         NPCSystem.soldiers.push.apply(NPCSystem.soldiers, islandPlatoon.members);
+        // Robo-soldier patrols roaming the entire lower level (outer shelf):
+        // north woods, west/southwest fields, east/southeast and south rim.
+        const lowerRoutes = [
+          [[-120,-2030],[-60,-2080],[20,-2100],[100,-2080],[170,-2040],[210,-1990],[160,-2020],[80,-2015],[0,-2025],[-70,-2005]],
+          [[-150,-1940],[-190,-1880],[-195,-1810],[-170,-1740],[-120,-1695],[-108,-1770],[-120,-1850],[-100,-1900]],
+          [[182,-1710],[188,-1655],[215,-1618],[248,-1665],[244,-1730],[205,-1760],[184,-1745]],
+          [[10,-1568],[60,-1566],[110,-1566],[160,-1574],[198,-1598],[214,-1650],[200,-1700],[170,-1685],[150,-1640],[120,-1598],[90,-1580],[50,-1577]]
+        ];
+        lowerRoutes.forEach(function (coords, li) {
+          const platoon = new IslandPlatoon(scene, {
+            lowerLevel: true,
+            route: coords.map(function (p) { return { x: p[0], z: p[1] }; }),
+            members: 5,
+            speed: 1.95 + li * 0.07,
+            offset: (li * 0.27) % 1
+          });
+          NPCSystem.platoons.push(platoon);
+          NPCSystem.soldiers.push.apply(NPCSystem.soldiers, platoon.members);
+        });
       }
       // Armed security guards patrol the airport apron and main entrance gate.
       if (CC.Details && CC.Details.airport) {

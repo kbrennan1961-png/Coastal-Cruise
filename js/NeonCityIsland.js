@@ -81,6 +81,29 @@
     { x: -24, z: -1978, r: 22, h: 1.0 },
     { x: 88, z: -2025, r: 24, h: 1.1 }
   ];
+  // Security gravel road around the outer island shelf, 10 m inside the
+  // shoreline. It runs from the oil-terminal/refinery side around the south,
+  // west and north coast (never across the aerodrome runway) and has a
+  // circular turnaround loop at each end.
+  var PERIMETER_ROAD = {
+    radius: OUTER_SHELF.radius - 10,
+    angleStart: 0.42,
+    angleEnd: Math.PI * 2 - 0.42,
+    width: 8,
+    loopRadius: 9.5
+  };
+  var PERIMETER_ROADS = {};
+  // Coastal missile-city tunnel portals (ground level on the lower shelf).
+  var TUNNEL_PORTALS = {
+    west: { x: ISLAND.x - ISLAND.rx - 6, z: ISLAND.z },
+    north: { x: ISLAND.x, z: ISLAND.z - ISLAND.rz - 6 },
+    east: { x: ISLAND.x + ISLAND.rx + 6, z: ISLAND.z },
+    south: { x: ISLAND.x, z: ISLAND.z + ISLAND.rz + 6 }
+  };
+  // Keep woodland and field planting clear of the aerodrome / runway / hangars
+  // / barracks apron.
+  var AERODROME_CLEAR = { minX: -120, maxX: 170, minZ: -1755, maxZ: -1550 };
+
   // Only military vehicles belong on the island road network.
   var MILITARY_ONLY = true;
 
@@ -146,6 +169,9 @@
   var MILITARY_VEHICLES = [];
   var DATA_CENTERS = [];
   var SIGNS = [];
+  var PERIMETER_ANIM = null;
+  var ISLAND_WOODS = null;
+  var ISLAND_FOLIAGE = null;
 
   var originalCoast = null;
   var originalHeightAt = null;
@@ -183,18 +209,47 @@
     return Math.hypot(px - qx, pz - qz);
   }
 
-  function onIslandRoad(x, z, pad) {
+  function islandRoadAt(x, z, pad) {
     var list = ISLAND_ROADS;
     for (var i = 0; i < list.length; i++) {
       var r = list[i];
       var pts = r.points;
       var w = (r.width || 14) / 2 + (pad == null ? 0.35 : pad);
       for (var j = 0; j < pts.length - 1; j++) {
-        if (segDist(x, z, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) <= w) return true;
+        if (segDist(x, z, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) <= w) return r;
       }
       if (r.closed && pts.length > 2) {
-        if (segDist(x, z, pts[pts.length - 1][0], pts[pts.length - 1][1], pts[0][0], pts[0][1]) <= w) return true;
+        if (segDist(x, z, pts[pts.length - 1][0], pts[pts.length - 1][1], pts[0][0], pts[0][1]) <= w) return r;
       }
+    }
+    return null;
+  }
+
+  function onIslandRoad(x, z, pad) {
+    return !!islandRoadAt(x, z, pad);
+  }
+
+  // Open lower level of Neon City Island: the outer shelf outside the raised
+  // city plateau, excluding the fenced oil-terminal yard and open water.
+  function isLowerLevel(x, z) {
+    if (onIsland(x, z)) return false;
+    if (inOilTerminalYard(x, z)) return false;
+    var dx = x - OUTER_SHELF.x, dz = z - OUTER_SHELF.z;
+    return dx * dx + dz * dz <= (OUTER_SHELF.radius - 2) * (OUTER_SHELF.radius - 2);
+  }
+
+  function inAerodromeClearZone(x, z, pad) {
+    var p = pad || 0;
+    return x >= AERODROME_CLEAR.minX - p && x <= AERODROME_CLEAR.maxX + p &&
+      z >= AERODROME_CLEAR.minZ - p && z <= AERODROME_CLEAR.maxZ + p;
+  }
+
+  function inTunnelPortalClearZone(x, z, pad) {
+    var p = pad || 0;
+    var keys = ['west', 'north', 'east', 'south'];
+    for (var i = 0; i < keys.length; i++) {
+      var t = TUNNEL_PORTALS[keys[i]];
+      if (Math.hypot(x - t.x, z - t.z) < 20 + p) return true;
     }
     return false;
   }
@@ -349,11 +404,12 @@
 
   var ISLAND_ROADS = [];
 
-  // Every island road is a defined paved street reserved for military vehicles.
-  // `noNpcCars`/`noTraffic`/`noPolice` keep civilian + police traffic off, and
-  // `noParkedCars` keeps civilian parked cars off the carriageway.
-  function islandRoadDef(name, width, closed, points) {
-    return {
+  // Every island road is reserved for military vehicles. `noNpcCars` /
+  // `noTraffic` / `noPolice` keep civilian + police traffic off, and
+  // `noParkedCars` keeps civilian parked cars off the carriageway. Optional
+  // flags allow gravel security roads and main-road-style lamp placement.
+  function islandRoadDef(name, width, closed, points, opts) {
+    var d = {
       name: name,
       type: 'paved',
       width: width,
@@ -365,6 +421,37 @@
       noParkedCars: true,
       militaryOnly: MILITARY_ONLY
     };
+    if (opts) {
+      if (opts.type) d.type = opts.type;
+      if (opts.lighted) d.lighted = true;
+      if (opts.perimeter) d.perimeter = true;
+      if (opts.perimeterLoop) d.perimeterLoop = true;
+    }
+    if (d.type === 'gravel') d.gravelTex = true;
+    return d;
+  }
+
+  function circleRoadPoints(cx, cz, radius, count) {
+    var pts = [];
+    for (var i = 0; i < count; i++) {
+      var a = i / count * Math.PI * 2;
+      pts.push([cx + Math.cos(a) * radius, cz + Math.sin(a) * radius]);
+    }
+    return pts;
+  }
+
+  function perimeterArcPoints() {
+    var pts = [];
+    var steps = 96;
+    var a0 = PERIMETER_ROAD.angleStart, a1 = PERIMETER_ROAD.angleEnd;
+    for (var i = 0; i <= steps; i++) {
+      var a = a0 + (a1 - a0) * i / steps;
+      pts.push([
+        OUTER_SHELF.x + Math.cos(a) * PERIMETER_ROAD.radius,
+        OUTER_SHELF.z + Math.sin(a) * PERIMETER_ROAD.radius
+      ]);
+    }
+    return pts;
   }
 
   function buildRoads() {
@@ -401,6 +488,55 @@
     // eastern tunnel portal / island access at (227,-1856).
     ISLAND_ROADS.push(islandRoadDef('OIL TERMINAL SERVICE ROAD', 8, false,
       [[274, -1868], [227, -1856]]));
+
+    // Security gravel road around the lower island perimeter, 10 m inside the
+    // shoreline. It starts at the refinery (south turnaround) and ends at the
+    // refinery (north turnaround), running around the south, west and north
+    // coast so it never crosses the aerodrome runway.
+    var arc = perimeterArcPoints();
+    var perimeterDef = islandRoadDef('ISLAND SECURITY PERIMETER ROAD',
+      PERIMETER_ROAD.width, false, arc, { type: 'gravel', lighted: true, perimeter: true });
+    ISLAND_ROADS.push(perimeterDef);
+    PERIMETER_ROADS.arc = perimeterDef;
+    var southEnd = arc[0], northEnd = arc[arc.length - 1];
+    // The loop centres sit one loop-radius beyond each arc endpoint along the
+    // road tangent, so the approach meets the circular ring at its edge and
+    // the centre stays a clean grass turnaround island.
+    var Rl = PERIMETER_ROAD.loopRadius;
+    var tsx = arc[1][0] - arc[0][0], tsz = arc[1][1] - arc[0][1];
+    var tsl = Math.hypot(tsx, tsz) || 1;
+    var tEx = northEnd[0] - arc[arc.length - 2][0];
+    var tEz = northEnd[1] - arc[arc.length - 2][1];
+    var tEl = Math.hypot(tEx, tEz) || 1;
+    var southLoopCenter = [southEnd[0] - tsx / tsl * Rl, southEnd[1] - tsz / tsl * Rl];
+    var northLoopCenter = [northEnd[0] + tEx / tEl * Rl, northEnd[1] + tEz / tEl * Rl];
+    var southLoop = islandRoadDef('ISLAND PERIMETER TURNAROUND SOUTH',
+      PERIMETER_ROAD.width, true,
+      circleRoadPoints(southLoopCenter[0], southLoopCenter[1], Rl, 20),
+      { type: 'gravel', lighted: true, perimeterLoop: true });
+    var northLoop = islandRoadDef('ISLAND PERIMETER TURNAROUND NORTH',
+      PERIMETER_ROAD.width, true,
+      circleRoadPoints(northLoopCenter[0], northLoopCenter[1], Rl, 20),
+      { type: 'gravel', lighted: true, perimeterLoop: true });
+    ISLAND_ROADS.push(southLoop, northLoop);
+    PERIMETER_ROADS.southLoop = southLoop;
+    PERIMETER_ROADS.northLoop = northLoop;
+    PERIMETER_ROADS.southLoopCenter = southLoopCenter;
+    PERIMETER_ROADS.northLoopCenter = northLoopCenter;
+
+    // Lit gravel service spurs perpendicular to the perimeter road leading to
+    // the ground-level west and north missile-city tunnel entrances.
+    var westStart = [OUTER_SHELF.x - PERIMETER_ROAD.radius, OUTER_SHELF.z];
+    var northStart = [OUTER_SHELF.x, OUTER_SHELF.z - PERIMETER_ROAD.radius];
+    var westService = islandRoadDef('WEST TUNNEL SERVICE ROAD', 8, false,
+      [[westStart[0], westStart[1]], [TUNNEL_PORTALS.west.x, TUNNEL_PORTALS.west.z]],
+      { type: 'gravel', lighted: true });
+    var northService = islandRoadDef('NORTH TUNNEL SERVICE ROAD', 8, false,
+      [[northStart[0], northStart[1]], [TUNNEL_PORTALS.north.x, TUNNEL_PORTALS.north.z]],
+      { type: 'gravel', lighted: true });
+    ISLAND_ROADS.push(westService, northService);
+    PERIMETER_ROADS.westService = westService;
+    PERIMETER_ROADS.northService = northService;
     }
 
   function applyPatch() {
@@ -463,7 +599,9 @@
       return outerTerrainHeightAt(x, z, base);
     };
     CC.surfaceAt = function (x, z) {
-      if (onRunway(x, z) || onIslandRoad(x, z, 0) || onLaunchPad(x, z)) return 'road';
+      var roadHit = islandRoadAt(x, z, 0);
+      if (roadHit) return roadHit.type === 'gravel' ? 'gravel' : 'road';
+      if (onRunway(x, z) || onLaunchPad(x, z)) return 'road';
       if (onIsland(x, z)) {
         if (islandN(x, z) > 0.88) return 'sand';
         return 'grass';
@@ -585,7 +723,8 @@
 
   // Parked Willys military jeep. Registers an obstacle and tracks the vehicle.
   function addMilitaryPickup(scene, name, x, z, heading) {
-    var ground = baseIslandHeight(x, z);
+    var ground = onIsland(x, z) ? baseIslandHeight(x, z)
+      : (CC.heightAt ? CC.heightAt(x, z) : 0);
     var model = buildWillysJeep(1);
     if (!model) return null;
     var g = new THREE.Group(); g.name = name;
@@ -1146,6 +1285,7 @@
     updateMissileCity(time);
     updateDeepWaterPort(time);
     updateAerodromeRunwayLights(time);
+    updatePerimeterPatrols(time);
     updateSmugglingRun(time);
     // Waving flags: a travelling wave across each flag's vertices.
     for (var fi = 0; fi < DC_FLAGS.length; fi++) {
@@ -1651,24 +1791,25 @@
     return paradeAssetsCache;
   }
 
-  // Island soldiers use the downloaded robo-soldier rigs only. If the rig is
-  // unavailable the unit is skipped rather than spawning a procedural box NPC.
-  function makeParadeSoldier(flag) {
-    var A = paradeAssets();
+  // Island soldiers use downloaded rigs only (no procedural box fallback).
+  // If a rig is unavailable the unit is skipped.
+  function makeRiggedSoldier(rigKey, flag, weaponStyle, height, scale) {
     var rigApi = CC.SoldierRigs;
-    var roboKey = rigApi && rigApi.keys ? rigApi.keys.robo : 'robo_soldier';
-    if (!rigApi || !rigApi.available(roboKey)) return null;
+    if (!rigApi || !rigApi.available(rigKey)) return null;
+    var A = paradeAssets();
     var g = new THREE.Group();
     var out = {
-      group: g, rig: null, rigClip: '', rigPending: false, rigHeight: 2.1
+      group: g, rig: null, rigClip: '', rigPending: false, rigHeight: height || 2.1
     };
     out.onSoldierRigReady = function () {
-      if (!flag) rigApi.addSlungRifle(out, 'tactical', 2.1);
+      if (!flag) rigApi.addSlungRifle(out, weaponStyle || 'tactical', out.rigHeight);
     };
     out.onSoldierRigFailed = function () {
       if (g.parent) g.parent.remove(g);
     };
-    rigApi.load(out, roboKey, { height: 2.1, scale: 1.105, clip: 'Idle' });
+    rigApi.load(out, rigKey, {
+      height: out.rigHeight, scale: scale == null ? 1 : scale, clip: 'Idle'
+    });
     if (flag) {
       var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 3.2, 6), A.gun);
       pole.position.set(0.34, 1.8, 0.1);
@@ -1679,6 +1820,12 @@
       g.add(flagMesh);
     }
     return out;
+  }
+
+  function makeParadeSoldier(flag) {
+    var rigApi = CC.SoldierRigs;
+    var roboKey = rigApi && rigApi.keys ? rigApi.keys.robo : 'robo_soldier';
+    return makeRiggedSoldier(roboKey, flag, 'tactical', 2.1, 1.105);
   }
 
   // Shared per-frame delta for the animated island soldier rigs; the parade,
@@ -2637,25 +2784,24 @@
       });
       gateG.add(boxMesh(0.58, 0.58, 9.9, gateSteel, gx, base + 5.35, gz));
       gateG.add(boxMesh(0.9, 0.18, 10.6, gateYellow, gx, base + 5.74, gz));
-      // Gate sign facing west (toward the approaching service road).
-      var gc = document.createElement('canvas');
-      gc.width = 512; gc.height = 128;
-      var gg = gc.getContext('2d');
-      gg.fillStyle = '#10151b'; gg.fillRect(0, 0, 512, 128);
-      gg.strokeStyle = '#ffd24a'; gg.lineWidth = 8; gg.strokeRect(8, 8, 496, 112);
-      gg.fillStyle = '#f5e6b0'; gg.font = '700 58px Arial, sans-serif';
-      gg.textAlign = 'center'; gg.textBaseline = 'middle';
-      gg.fillText('OIL TERMINAL', 256, 68);
-      var gateTex = new THREE.CanvasTexture(gc);
-      if (THREE.SRGBColorSpace) gateTex.colorSpace = THREE.SRGBColorSpace;
-      var gateSignMat = new THREE.MeshBasicMaterial({ map: gateTex, side: THREE.DoubleSide });
-      gateG.add(boxMesh(0.16, 1.55, 5.8, gateDark, gx - 0.30, base + 4.95, gz));
-      var gs = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 1.35), gateSignMat);
-      gs.position.set(gx - 0.40, base + 4.95, gz);
-      gs.rotation.y = -Math.PI / 2;
-      gateG.add(gs);
+      // Shadow Fleet Energy sign (supplied artwork, legs cropped away) mounted
+      // where the old OIL TERMINAL gate sign was, facing the service road.
+      var signMat = CC.makeShadowFleetSignMaterial
+        ? CC.makeShadowFleetSignMaterial('board') : null;
+      var gs = null;
+      if (signMat) {
+        var signW = 6.6;
+        var signH = signW * (532 / 1024); // cropped board artwork aspect
+        gateG.add(boxMesh(0.14, signH * 0.84, signW * 0.88, gateDark,
+          gx - 0.26, base + 4.95, gz));
+        gs = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), signMat);
+        gs.name = 'SHADOW_FLEET_OIL_TERMINAL_SIGN';
+        gs.position.set(gx - 0.40, base + 4.95, gz);
+        gs.rotation.y = -Math.PI / 2;
+        gateG.add(gs);
+      }
       roadG.add(gateG);
-      CC.World.oilTerminalGate = { x: gx, z: gz, group: gateG };
+      CC.World.oilTerminalGate = { x: gx, z: gz, group: gateG, sign: gs };
     })();
 
     // Long tanker pier (world space, extends east from the quay into open
@@ -3616,6 +3762,511 @@
     }
   }
 
+  /* ---------- perimeter security patrol route + barracks patrols ---------- */
+
+  function makeRouteData(points) {
+    var n = points.length, cum = [0], total = 0;
+    for (var i = 0; i < n; i++) {
+      var a = points[i], b = points[(i + 1) % n];
+      total += Math.hypot(b[0] - a[0], b[1] - a[1]);
+      cum.push(total);
+    }
+    return { points: points, cum: cum, total: total || 1, n: n };
+  }
+
+  function sampleRouteData(route, s, out) {
+    var total = route.total;
+    s = ((s % total) + total) % total;
+    var lo = 0, hi = route.n;
+    while (lo + 1 < hi) {
+      var mid = (lo + hi) >> 1;
+      if (route.cum[mid] <= s) lo = mid; else hi = mid;
+    }
+    var i = lo;
+    var a = route.points[i], b = route.points[(i + 1) % route.n];
+    var seg = route.cum[i + 1] - route.cum[i];
+    var t = seg > 1e-6 ? (s - route.cum[i]) / seg : 0;
+    out.x = a[0] + (b[0] - a[0]) * t;
+    out.z = a[1] + (b[1] - a[1]) * t;
+    if (seg > 1e-6) {
+      out.dx = (b[0] - a[0]) / seg;
+      out.dz = (b[1] - a[1]) / seg;
+    } else {
+      out.dx = 0; out.dz = 1;
+    }
+    return out;
+  }
+
+  function buildPerimeterPatrolPath() {
+    var arc = perimeterArcPoints();
+    var route = arc.slice();
+    var Rl = PERIMETER_ROAD.loopRadius;
+    var n = arc.length;
+    function circleFrom(center, startPoint, steps) {
+      var a0 = Math.atan2(startPoint[1] - center[1], startPoint[0] - center[0]);
+      for (var i = 1; i <= steps; i++) {
+        var a = a0 + (i / steps) * Math.PI * 2;
+        route.push([center[0] + Math.cos(a) * Rl, center[1] + Math.sin(a) * Rl]);
+      }
+    }
+    var tnx = arc[n - 1][0] - arc[n - 2][0], tnz = arc[n - 1][1] - arc[n - 2][1];
+    var tnl = Math.hypot(tnx, tnz) || 1;
+    var northCenter = PERIMETER_ROADS.northLoopCenter ||
+      [arc[n - 1][0] + tnx / tnl * Rl, arc[n - 1][1] + tnz / tnl * Rl];
+    circleFrom(northCenter, arc[n - 1], 16);
+    for (var j = n - 2; j >= 0; j--) route.push([arc[j][0], arc[j][1]]);
+    var tsx = arc[0][0] - arc[1][0], tsz = arc[0][1] - arc[1][1];
+    var tsl = Math.hypot(tsx, tsz) || 1;
+    var southCenter = PERIMETER_ROADS.southLoopCenter ||
+      [arc[0][0] + tsx / tsl * Rl, arc[0][1] + tsz / tsl * Rl];
+    circleFrom(southCenter, arc[0], 16);
+    var first = route[0], last = route[route.length - 1];
+    if (route.length > 2 && Math.hypot(first[0] - last[0], first[1] - last[1]) < 0.05) route.pop();
+    return route;
+  }
+
+  function patrolGroundY(x, z) {
+    if (CC.getSurfaceHeight) {
+      return CC.getSurfaceHeight(x, z, { surface: CC.surfaceAt ? CC.surfaceAt(x, z) : 'gravel' });
+    }
+    return CC.heightAt ? CC.heightAt(x, z) : 0;
+  }
+
+  function buildPerimeterPatrols(scene) {
+    var route = makeRouteData(buildPerimeterPatrolPath());
+    var anim = { route: route, jeeps: [], soldiers: [], nearestBarracksS: 0 };
+    var smp = {};
+    var bestD = Infinity, bestS = 0;
+    for (var s = 0; s < route.total; s += 4) {
+      sampleRouteData(route, s, smp);
+      var dd = Math.hypot(smp.x - 56, smp.z + 1572);
+      if (dd < bestD) { bestD = dd; bestS = s; }
+    }
+    anim.nearestBarracksS = bestS;
+    var jeepCount = 4;
+    for (var ji = 0; ji < jeepCount; ji++) {
+      var jeep = buildWillysJeep(1);
+      if (!jeep) break;
+      var holder = new THREE.Group();
+      holder.name = 'PERIMETER_PATROL_JEEP_' + (ji + 1);
+      holder.add(jeep);
+      scene.add(holder);
+      anim.jeeps.push({
+        group: holder,
+        speed: 11.5,
+        offset: bestS + ji * route.total / jeepCount
+      });
+    }
+    // Two Wehrmacht squads (4 soldiers each) based at the aerodrome barracks
+    // march around the perimeter security road.
+    var squads = [
+      { offset: bestS, speed: 1.85 },
+      { offset: bestS + route.total * 0.5, speed: 2.0 }
+    ];
+    squads.forEach(function (sq) {
+      for (var m = 0; m < 4; m++) {
+        var sol = makeRiggedSoldier('wehrmacht', false, 'kar98k', 1.9, 1);
+        if (!sol) continue;
+        scene.add(sol.group);
+        anim.soldiers.push({
+          soldier: sol, speed: sq.speed,
+          offset: sq.offset - m * 2.4,
+          lane: (m % 2 ? 1 : -1) * 1.15
+        });
+      }
+    });
+    // Parked Willys jeeps at the barracks.
+    addMilitaryPickup(scene, 'BARRACKS_JEEP_A', 18, -1588, Math.PI);
+    addMilitaryPickup(scene, 'BARRACKS_JEEP_B', 42, -1588, Math.PI);
+    PERIMETER_ANIM = anim;
+    anim.jeeps.forEach(function (jp, i) {
+      var p = sampleRouteData(route, jp.offset, {});
+      var y = patrolGroundY(p.x, p.z);
+      jp.group.position.set(p.x, y + 0.04, p.z);
+      jp.group.rotation.y = Math.atan2(p.dx, p.dz);
+    });
+    anim.soldiers.forEach(function (rec) {
+      var p = sampleRouteData(route, rec.offset, {});
+      var nx = p.dz, nz = -p.dx;
+      var x = p.x + nx * rec.lane, z = p.z + nz * rec.lane;
+      rec.soldier.group.position.set(x, patrolGroundY(x, z), z);
+      rec.soldier.group.rotation.y = Math.atan2(p.dx, p.dz);
+    });
+    if (CC.World) {
+      CC.World.islandPerimeter = {
+        route: route.points,
+        totalLength: route.total,
+        jeeps: anim.jeeps,
+        soldiers: anim.soldiers,
+        roads: PERIMETER_ROADS
+      };
+    }
+  }
+
+  function updatePerimeterPatrols(time) {
+    var anim = PERIMETER_ANIM;
+    if (!anim || !anim.route) return;
+    var smp = {};
+    for (var i = 0; i < anim.jeeps.length; i++) {
+      var jp = anim.jeeps[i];
+      sampleRouteData(anim.route, time * jp.speed + jp.offset, smp);
+      var jy = patrolGroundY(smp.x, smp.z);
+      jp.group.position.set(smp.x, jy + 0.04, smp.z);
+      jp.group.rotation.y = Math.atan2(smp.dx, smp.dz);
+    }
+    var rigDt = islandRigDt(time);
+    for (var k = 0; k < anim.soldiers.length; k++) {
+      var rec = anim.soldiers[k];
+      sampleRouteData(anim.route, time * rec.speed + rec.offset, smp);
+      var nx = smp.dz, nz = -smp.dx;
+      var x = smp.x + nx * rec.lane, z = smp.z + nz * rec.lane;
+      var sf = rec.soldier;
+      sf.group.position.set(x, patrolGroundY(x, z), z);
+      sf.group.rotation.y = Math.atan2(smp.dx, smp.dz);
+      if (sf.rig) updateIslandSoldierRig(sf, 'Walk', rigDt);
+    }
+  }
+
+  /* ---------- lower-island woods, tall grass, wildflowers and beach plants ---------- */
+
+  function buildIslandWoods(scene) {
+    var loader = CC.AssetLoader;
+    if (!loader || !loader.models) return;
+    var rng = (CC.rng || (CC.util && CC.util.rng))(0x15A0D5);
+    var groves = [
+      { x: -62, z: -2026, rx: 86, rz: 56, count: 58,
+        mix: { pine: 0.50, oak: 0.30, birch: 0.15, deadTree: 0.05 } },
+      { x: 102, z: -2052, rx: 76, rz: 46, count: 46,
+        mix: { pine: 0.42, oak: 0.34, birch: 0.19, deadTree: 0.05 } },
+      { x: -177, z: -1892, rx: 39, rz: 68, count: 42,
+        mix: { pine: 0.38, oak: 0.40, birch: 0.17, deadTree: 0.05 } },
+      { x: -151, z: -1732, rx: 44, rz: 34, count: 32,
+        mix: { pine: 0.46, oak: 0.34, birch: 0.15, deadTree: 0.05 } },
+      { x: 205, z: -2012, rx: 42, rz: 38, count: 32,
+        mix: { pine: 0.34, oak: 0.42, birch: 0.19, deadTree: 0.05 } },
+      { x: 215, z: -1704, rx: 30, rz: 37, count: 28,
+        mix: { pine: 0.40, oak: 0.35, birch: 0.20, deadTree: 0.05 } }
+    ];
+    var obstacles = (CC.World && CC.World.obstacles) || [];
+    // Spatial hash of existing obstacles in the island area for fast rejection.
+    var CELL = 16;
+    var obsGrid = {};
+    function obsKey(cx, cz) { return cx + ',' + cz; }
+    obstacles.forEach(function (o) {
+      if (!o || !isFinite(o.x) || !isFinite(o.z)) return;
+      if (o.x < -260 || o.x > 440 || o.z < -2200 || o.z > -1520) return;
+      var key = obsKey(Math.floor(o.x / CELL), Math.floor(o.z / CELL));
+      (obsGrid[key] || (obsGrid[key] = [])).push(o);
+    });
+    function obstacleHit(x, z, minClear) {
+      var cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+      for (var ox = -1; ox <= 1; ox++) {
+        for (var oz = -1; oz <= 1; oz++) {
+          var list = obsGrid[obsKey(cx + ox, cz + oz)];
+          if (!list) continue;
+          for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (Math.hypot(x - o.x, z - o.z) < (o.r || 0.5) + minClear) return true;
+          }
+        }
+      }
+      return false;
+    }
+    function validTreeSpot(x, z, spacing) {
+      if (!isLowerLevel(x, z)) return false;
+      if (inAerodromeClearZone(x, z, 2)) return false;
+      if (inTunnelPortalClearZone(x, z, 4)) return false;
+      if (CC.coast && CC.coast.isWater(x, z)) return false;
+      if (CC.surfaceAt && CC.surfaceAt(x, z) !== 'grass') return false;
+      if (islandRoadAt(x, z, 4.0)) return false;
+      if (CC.nearestRoad) {
+        var nr = CC.nearestRoad(x, z);
+        if (nr && nr.dist < (nr.width || 8) * 0.5 + 4.5) return false;
+      }
+      if (CC.roadClearance && CC.roadClearance(x, z, 1.0) < 4.0) return false;
+      // Keep clear of the outer beach/dune rim.
+      var dx = x - OUTER_SHELF.x, dz = z - OUTER_SHELF.z;
+      if (Math.hypot(dx, dz) > OUTER_SHELF.radius - 42) return false;
+      if (obstacleHit(x, z, 2.2)) return false;
+      var tcx = Math.floor(x / 7), tcz = Math.floor(z / 7);
+      for (var ax = -1; ax <= 1; ax++) {
+        for (var az = -1; az <= 1; az++) {
+          var arr = treeGrid[obsKey(tcx + ax, tcz + az)];
+          if (!arr) continue;
+          for (var i = 0; i < arr.length; i++) {
+            if (Math.hypot(x - arr[i][0], z - arr[i][1]) < spacing) return false;
+          }
+        }
+      }
+      return true;
+    }
+    var treeGrid = {};
+    var treeRecords = [];
+    function pickType(mix) {
+      var r = rng();
+      if (r < mix.pine) return 'pine';
+      r -= mix.pine;
+      if (r < mix.oak) return 'oak';
+      r -= mix.oak;
+      if (r < mix.birch) return 'birch';
+      return 'deadTree';
+    }
+    function addTree(x, z, type, scale) {
+      var ground = CC.heightAt ? CC.heightAt(x, z) : 2.6;
+      var rec = { x: x, y: ground, z: z, type: type, scale: scale, rot: rng() * Math.PI * 2 };
+      treeRecords.push(rec);
+      var key = obsKey(Math.floor(x / 7), Math.floor(z / 7));
+      (treeGrid[key] || (treeGrid[key] = [])).push([x, z]);
+    }
+    var spacing = 4.6;
+    groves.forEach(function (g) {
+      var added = 0;
+      for (var attempt = 0; attempt < g.count * 14 && added < g.count; attempt++) {
+        var ang = rng() * Math.PI * 2, rr = Math.sqrt(rng());
+        var x = g.x + Math.cos(ang) * g.rx * rr;
+        var z = g.z + Math.sin(ang) * g.rz * rr;
+        if (!validTreeSpot(x, z, spacing)) continue;
+        var type = pickType(g.mix);
+        var scale = 0.82 + rng() * 0.55;
+        addTree(x, z, type, scale);
+        added++;
+      }
+    });
+    // Scattered field trees / copses outside the main woods.
+    var scatterMix = { pine: 0.28, oak: 0.42, birch: 0.24, deadTree: 0.06 };
+    var scatterTarget = 30;
+    for (var sa = 0; sa < 1600 && scatterTarget > 0; sa++) {
+      var a = rng() * Math.PI * 2;
+      var rad = 150 + Math.sqrt(rng()) * 95;
+      var sx = OUTER_SHELF.x + Math.cos(a) * rad;
+      var sz = OUTER_SHELF.z + Math.sin(a) * rad;
+      if (!validTreeSpot(sx, sz, 11)) continue;
+      addTree(sx, sz, pickType(scatterMix), 0.8 + rng() * 0.5);
+      scatterTarget--;
+    }
+    // Build instanced meshes for each baked tree species (file:// safe).
+    var dummy = new THREE.Object3D();
+    var typeCounts = {};
+    var byType = {};
+    treeRecords.forEach(function (t) {
+      (byType[t.type] || (byType[t.type] = [])).push(t);
+      typeCounts[t.type] = (typeCounts[t.type] || 0) + 1;
+    });
+    var woodGroup = new THREE.Group();
+    woodGroup.name = 'ISLAND_WOODS';
+    Object.keys(byType).forEach(function (type) {
+      var model = loader.models[type];
+      if (!model || !model.parts || !model.parts.length) return;
+      var part = model.parts[0];
+      var geo = loader.geometry(part);
+      var mat = loader.paletteMaterial(model.texture);
+      if (mat && CC.windifyMaterial) CC.windifyMaterial(mat);
+      var list = byType[type];
+      var minY = model.bounds ? model.bounds.min[1] : 0;
+      var mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      for (var i = 0; i < list.length; i++) {
+        var it = list[i];
+        dummy.position.set(it.x, it.y - minY * it.scale, it.z);
+        dummy.rotation.set(0, it.rot, 0);
+        dummy.scale.setScalar(it.scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = true;
+      if (mesh.computeBoundingSphere) mesh.computeBoundingSphere();
+      mesh.name = 'ISLAND_WOODS_' + type;
+      woodGroup.add(mesh);
+    });
+    scene.add(woodGroup);
+    // Register tree colliders.
+    treeRecords.forEach(function (t) {
+      obstacles.push({ x: t.x, z: t.z, r: 0.8 * t.scale, type: 'tree' });
+    });
+    // Low woodland understory (bushes and ferns) for a fuller forest floor.
+    var under = { bush: [], fern: [] };
+    groves.forEach(function (g) {
+      var target = Math.round(g.count * 1.1);
+      for (var attempt = 0; attempt < target * 9 && target > 0; attempt++) {
+        var ang = rng() * Math.PI * 2, rr = Math.sqrt(rng());
+        var x = g.x + Math.cos(ang) * g.rx * rr;
+        var z = g.z + Math.sin(ang) * g.rz * rr;
+        if (!isLowerLevel(x, z) || inAerodromeClearZone(x, z, 2)) continue;
+        if (CC.surfaceAt && CC.surfaceAt(x, z) !== 'grass') continue;
+        if (islandRoadAt(x, z, 2.5)) continue;
+        if (CC.nearestRoad) {
+          var nr = CC.nearestRoad(x, z);
+          if (nr && nr.dist < (nr.width || 8) * 0.5 + 2.5) continue;
+        }
+        var kind = rng() < 0.58 ? 'bush' : 'fern';
+        under[kind].push({ x: x, y: CC.heightAt ? CC.heightAt(x, z) : 2.6, z: z,
+          scale: 0.75 + rng() * 0.85, rot: rng() * Math.PI * 2 });
+        target--;
+      }
+    });
+    Object.keys(under).forEach(function (kind) {
+      var list = under[kind];
+      if (!list.length) return;
+      var model = loader.models[kind];
+      if (!model || !model.parts || !model.parts.length) return;
+      var geo = loader.geometry(model.parts[0]);
+      var mat = loader.paletteMaterial(model.texture);
+      if (mat && CC.windifyMaterial) CC.windifyMaterial(mat);
+      var minY = model.bounds ? model.bounds.min[1] : 0;
+      var mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      for (var i = 0; i < list.length; i++) {
+        var it = list[i];
+        dummy.position.set(it.x, it.y - minY * it.scale, it.z);
+        dummy.rotation.set(0, it.rot, 0);
+        dummy.scale.setScalar(it.scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = true;
+      if (mesh.computeBoundingSphere) mesh.computeBoundingSphere();
+      mesh.name = 'ISLAND_WOODS_UNDERSTORY_' + kind;
+      scene.add(mesh);
+    });
+    ISLAND_WOODS = {
+      count: treeRecords.length,
+      counts: typeCounts,
+      understory: under.bush.length + under.fern.length,
+      groves: groves.length
+    };
+    if (CC.World) CC.World.islandWoods = ISLAND_WOODS;
+  }
+
+  function buildIslandFoliage(scene) {
+    var Grass = CC.PSXGrassSystem;
+    var grassApi = CC.PSXGrass;
+    if (!Grass || !grassApi || !grassApi.systems) return;
+    var seaY = (CC.C && typeof CC.C.SEA_LEVEL === 'number') ? CC.C.SEA_LEVEL : 0;
+    var R = OUTER_SHELF.radius;
+    function addSystem(opts) {
+      var sys = new Grass(opts);
+      sys.init();
+      grassApi.systems.push(sys);
+      return sys;
+    }
+    function baseBlocked(x, z) {
+      if (!isLowerLevel(x, z)) return true;
+      if (inTunnelPortalClearZone(x, z, 2)) return true;
+      if (CC.coast && CC.coast.isWater(x, z)) return true;
+      if (islandRoadAt(x, z, 1.8)) return true;
+      if (CC.nearestRoad) {
+        var nr = CC.nearestRoad(x, z);
+        if (nr && nr.dist < (nr.width || 8) * 0.5 + 1.9) return true;
+      }
+      return false;
+    }
+    // Open-field meadow: dense wildflowers and taller grass across lower fields.
+    var fieldSys = addSystem({
+      THREE: THREE, scene: scene,
+      bounds: { minX: -232, maxX: 382, minZ: -2160, maxZ: -1550 },
+      waterLevel: seaY,
+      getHeightAt: function (x, z) { return CC.heightAt(x, z); },
+      isBlocked: function (x, z) {
+        if (baseBlocked(x, z)) return true;
+        if (inAerodromeClearZone(x, z, 0)) return true;
+        if (CC.surfaceAt && CC.surfaceAt(x, z) !== 'grass') return true;
+        return false;
+      },
+      isSandy: function () { return false; },
+      isMarsh: function () { return false; },
+      isSand: function () { return false; },
+      wildflowerChance: 0.64,
+      duneDensityScale: 0.1,
+      marshRange: 0,
+      coastalRange: 0,
+      marshMaxHeight: 2.4,
+      maxSlope: 1.05,
+      scaleMin: 1.05,
+      scaleMax: 1.85,
+      heightScale: 1.32,
+      attempts: 110000,
+      maxTufts: 12500,
+      chunkSize: 56,
+      maxRenderDistance: 185,
+      psxJitter: false,
+      windStrength: 0.5,
+      windDirection: [0.82, 0.57],
+      seed: 4111
+    });
+    // Beach sand: sea oats on the upper dunes and marsh grass on the damp sand.
+    var beachSys = addSystem({
+      THREE: THREE, scene: scene,
+      bounds: { minX: -232, maxX: 382, minZ: -2160, maxZ: -1550 },
+      waterLevel: seaY,
+      getHeightAt: function (x, z) { return CC.heightAt(x, z); },
+      isBlocked: function (x, z) {
+        if (baseBlocked(x, z)) return true;
+        var bi = beachInfoAt(x, z);
+        if (!bi || bi.r > R) return true;
+        if (CC.surfaceAt && CC.surfaceAt(x, z) !== 'sand') return true;
+        return false;
+      },
+      isSandy: function (x, z, h) {
+        var bi = beachInfoAt(x, z);
+        return !!(bi && bi.r <= R && h > seaY + 0.5);
+      },
+      isMarsh: function (x, z, h) {
+        var bi = beachInfoAt(x, z);
+        if (!bi || bi.r > R) return false;
+        var t = Math.max(0, Math.min(1, bi.t));
+        return t >= 0.70 || h <= seaY + 1.15;
+      },
+      isSand: function () { return true; },
+      wildflowerChance: 0,
+      duneDensityScale: 0.78,
+      marshRange: 26,
+      coastalRange: 40,
+      marshMaxHeight: 4.4,
+      maxSlope: 1.15,
+      scaleMin: 0.85,
+      scaleMax: 1.25,
+      heightScale: 1.05,
+      attempts: 85000,
+      maxTufts: 7800,
+      chunkSize: 56,
+      maxRenderDistance: 180,
+      psxJitter: false,
+      windStrength: 0.55,
+      windDirection: [0.82, 0.57],
+      seed: 4113
+    });
+    // Recompute aggregate stats after adding the island field/beach systems.
+    var totals = { meadow: 0, wildflower: 0, dune: 0, marsh: 0, total: 0, sandHillGrass: 0 };
+    grassApi.systems.forEach(function (sys) {
+      var pl = (sys.stats && sys.stats.placed) || {};
+      totals.meadow += pl.meadow || 0;
+      totals.wildflower += pl.wildflower || 0;
+      totals.dune += pl.dune || 0;
+      totals.marsh += pl.marsh || 0;
+      totals.total += (sys.stats && sys.stats.total) || 0;
+    });
+    totals.sandHillGrass = totals.dune;
+    grassApi.stats = totals;
+    if (CC.worldCleanupReport) {
+      var neFlowers = (CC.NortheastExpansion && CC.NortheastExpansion.northAirportWoods &&
+        CC.NortheastExpansion.northAirportWoods.flowers) || 0;
+      CC.worldCleanupReport.wildflowers = totals.wildflower + neFlowers;
+      CC.worldCleanupReport.psxWildflowerTufts = totals.wildflower;
+      CC.worldCleanupReport.sandHillGrass = totals.sandHillGrass;
+    }
+    ISLAND_FOLIAGE = {
+      field: fieldSys.stats ? fieldSys.stats.placed : null,
+      beach: beachSys.stats ? beachSys.stats.placed : null,
+      fieldTotal: fieldSys.stats ? fieldSys.stats.total : 0,
+      beachTotal: beachSys.stats ? beachSys.stats.total : 0
+    };
+    if (CC.World) CC.World.islandFoliage = ISLAND_FOLIAGE;
+  }
+
   function build(scene) {
     if (!scene || built) return;
     built = true;
@@ -3671,6 +4322,11 @@
     buildSmugglingRun(scene);
     // Downloaded Sketchfab aerodrome on the south land shelf.
     buildAerodrome(scene);
+    // Barracks-based jeep + Wehrmacht squads patrolling the perimeter road.
+    buildPerimeterPatrols(scene);
+    // Mixed woodland groves, wildflower/tall-grass fields and beach sea oats.
+    buildIslandWoods(scene);
+    buildIslandFoliage(scene);
 
     // Russian jets on the runway.
     addJet(scene, 'RUSSIAN_JET_A', cx - 45, cz - 12, 0.04);
@@ -3914,11 +4570,18 @@
     OUTER_SHELF: OUTER_SHELF,
     BULKHEAD_ARC: BULKHEAD_ARC,
     SMALL_HILLS: SMALL_HILLS,
+    PERIMETER_ROAD: PERIMETER_ROAD,
+    PERIMETER_ROADS: PERIMETER_ROADS,
+    TUNNEL_PORTALS: TUNNEL_PORTALS,
+    AERODROME_CLEAR: AERODROME_CLEAR,
     roads: ISLAND_ROADS,
     militaryVehicles: MILITARY_VEHICLES,
     dataCenters: DATA_CENTERS,
     signs: SIGNS,
     onIsland: onIsland,
+    isLowerLevel: isLowerLevel,
+    inAerodromeClearZone: inAerodromeClearZone,
+    inTunnelPortalClearZone: inTunnelPortalClearZone,
     islandHeight: baseIslandHeight,
     // Ground-level island surface. The raised drone airstrip deck is exposed
     // separately so ground traffic can pass underneath it on both roads.
