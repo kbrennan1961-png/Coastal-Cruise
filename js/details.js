@@ -1723,12 +1723,22 @@
 
   function buildStreetLamps(scene) {
     CC.roadDefs.filter(function (r) { return r.type === 'paved'; }).forEach(function (road, ri) {
-      for (let s = 20; s < road._length - 8; s += 30) {
+      // Island service roads get closely spaced lamps on both shoulders so the
+      // whole route is lit at night, matching the mainland lamp posts.
+      const isService = /service road/i.test(road.name || '');
+      const spacing = isService ? 13 : 30;
+      const start = isService ? 8 : 20;
+      const endPad = isService ? 4 : 8;
+      for (let s = start; s < road._length - endPad; s += spacing) {
         const p = CC.sampleRoad(road, s);
-        const side = ((Math.floor(s / 30) + ri) % 2) ? 1 : -1;
         const off = road.width * 0.5 + 2.9;
-        const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
-        if (dry(x, z)) addStreetLamp(scene, x, z, Math.atan2(-p.dx, -p.dz));
+        const sides = isService
+          ? [-1, 1]
+          : [((Math.floor(s / spacing) + ri) % 2) ? 1 : -1];
+        sides.forEach(function (side) {
+          const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
+          if (dry(x, z)) addStreetLamp(scene, x, z, Math.atan2(-p.dx, -p.dz));
+        });
       }
     });
   }

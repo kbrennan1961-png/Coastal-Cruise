@@ -3086,6 +3086,7 @@
       this.rigClip = '';
       this.rigPending = false;
       this.rigFailed = false;
+      this.allowFallback = !o.noFallback;
       this.rigKey = o.procedural ? null : (o.rigKey || SOLDIER_RIG_KEYS.wehrmacht);
       this.rigHeight = o.height || (this.rigKey === SOLDIER_RIG_KEYS.robo ? 2.1 : 1.9);
       this.useWehrmacht = !!this.rigKey && soldierRigAvailable(this.rigKey);
@@ -3115,7 +3116,7 @@
     }
 
     buildFallback(o) {
-      if (this.fallbackGroup) return;
+      if (this.fallbackGroup || this.allowFallback === false) return;
       const a = soldierAssets();
       const fg = a.template.group.clone(true);
       this.footOffset = a.footOffset || 0;
@@ -3359,7 +3360,8 @@
           height: 2.1,
           scale: 1.105,
           flagMat: slot.lead ? flagMat : null,
-          shoulderRifle: !slot.lead
+          shoulderRifle: !slot.lead,
+          noFallback: true
         });
         soldier.trail = slot.trail;
         soldier.lane = slot.lane;
@@ -3813,7 +3815,7 @@
     formationPos: [],     // relative positions in formation
     leader: null,         // lead drone
     launchTimer: 0,
-    launchInterval: 8,    // seconds between launches
+    launchInterval: 5,    // seconds between launches
     nextLaunchIndex: 0,
     transitTarget: null,  // destination on main map
     
@@ -3833,10 +3835,13 @@
     },
     
     register(drone) {
+      if (this.drones.indexOf(drone) >= 0) return;
       this.drones.push(drone);
       if (this.drones.length === 1) {
         this.state = 'launching';
-        this.launchTimer = 0;
+        // First aircraft rolls from the runway threshold on the next tick;
+        // the rest follow at launchInterval spacing.
+        this.launchTimer = this.launchInterval;
         this.nextLaunchIndex = 0;
       }
     },
@@ -3906,13 +3911,17 @@
       
       if (this.state === 'launching') {
         this.launchTimer += dt;
-        if (this.launchTimer >= this.launchInterval && this.nextLaunchIndex < 3) {
-          const drone = this.drones[this.nextLaunchIndex];
-          if (drone && drone.state === 'queue') {
-            drone.beginRunwayTakeoff();
-            this.nextLaunchIndex++;
+        if (this.launchTimer >= this.launchInterval && this.nextLaunchIndex < this.drones.length) {
+          let launched = false;
+          while (this.nextLaunchIndex < this.drones.length) {
+            const drone = this.drones[this.nextLaunchIndex++];
+            if (drone && drone.state === 'queue') {
+              drone.beginRunwayTakeoff();
+              launched = true;
+              break;
+            }
           }
-          this.launchTimer = 0;
+          if (launched) this.launchTimer = 0;
         }
         // Check if all 3 are circling
         if (this.allAirborne()) {
@@ -4053,13 +4062,19 @@
       this.heading = Math.atan2(73 - pad.x, -1856 - pad.z); // face toward island center/runway
       this.waypoint = null;
       this.state = 'queue';
-      this.launchOrder = -1;
+      if (initial) this.launchOrder = -1;
       this.formationIndex = -1;
       this.formationOffset = { x: 0, z: 0 };
       this.inFormation = false;
       this.circleAngle = 0;
+      this.climboutPhase = undefined;
+      this.climboutAlt = 0;
+      this.targetCruiseAlt = 0;
+      this.takeoffHeading = 0;
+      this.takeoffDistance = 0;
       this.transitTarget = null;
       this.missionTarget = null;
+      this.group.visible = true;
       this.sync(0, 0);
       
       // Register with formation manager
@@ -4207,14 +4222,19 @@
     // Conventional takeoff: accelerate down runway, rotate, lift off
     beginRunwayTakeoff() {
       this.state = 'takeoff_runway';
+      this.group.visible = true;
       this.takeoffSpeed = 0;
       this.takeoffDistance = 0;
+      this.climboutPhase = undefined;
+      this.inFormation = false;
       const runway = shahedRunway();
       this.takeoffHeading = runway.heading;
       this.takeoffStartX = runway.startX;
       this.takeoffStartZ = runway.startZ;
       // Position at runway threshold on top of the raised deck.
       this.pos.set(runway.startX, shahedDeckY(runway.startX, runway.startZ) + 1.5, runway.startZ);
+      this.heading = runway.heading;
+      this.sync(0, 0);
     }
 
     updateTakeoffRunway(dt) {
@@ -4227,9 +4247,15 @@
       
       if (progress >= 1) {
         // Lift off at runway end
+        const runwayEnd = shahedRunway();
+        this.pos.x = runwayEnd.endX;
+        this.pos.z = runwayEnd.endZ;
+        this.pos.y = shahedDeckY(runwayEnd.endX, runwayEnd.endZ) + 1.5;
         this.state = 'climbout';
+        this.climboutPhase = 'flyout';
         this.climboutAlt = this.pos.y;
         this.targetCruiseAlt = shahedFormation.circleAlt;
+        this.sync(dt, 0);
         return;
       }
       
@@ -5359,6 +5385,14 @@
       // New formation system always launches 3 drones as a squadron
       const count = 3;
       
+      // Clear any previous squadron so stale drones cannot remain parked on
+      // the island or inflate the formation roster.
+      for (let oldIdx = 0; oldIdx < this.drones.length; oldIdx++) {
+        const old = this.drones[oldIdx];
+        if (old && old.group && old.group.parent) old.group.parent.remove(old.group);
+      }
+      this.drones.length = 0;
+
       // Reset formation manager for new squadron
       if (shahedFormation) shahedFormation.reset();
       
