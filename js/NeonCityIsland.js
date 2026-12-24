@@ -54,7 +54,7 @@
     { dx: -47.03, dz: -38.72, w: 34, d: 26, h: 28 },  // northwest
     { dx: 30, dz: -50, w: 34, d: 26, h: 28 }          // northeast
   ];
-  var DATA_CENTER_NAMES = ['Goggle', 'Orakle', 'Microsalt', 'Lies Social'];
+  var DATA_CENTER_NAMES = ['Google', 'Orakle', 'Microsalt', 'Lies Social'];
   var DC_WINDOW_MATS = [];
   var DC_FLAGS = [];
   var DC_SEARCHLIGHTS = [];
@@ -77,6 +77,21 @@
     // AERODROME.z; the 0.5x baked runway is local z -39.5..-23.4, so the two
     // rows sit 2 m outside its north and south edges.
     runwayLights: { halfLength: 124, step: 8, zNorth: 21.4, zSouth: 41.5 },
+    // Two matching AirCraft Hanger models on the north/apron edge, open fronts
+    // facing south onto the apron.
+    hangars: {
+      scale: 1.2,
+      frontZ: -1706.0,
+      rotationY: Math.PI,
+      centersX: [5, 37]
+    },
+    // Paved service road from the north edge of the apron to the south missile
+    // city portal at (73, -1735), tucked under the raised Neon City rim.
+    serviceRoad: {
+      name: 'AERODROME MISSILE CITY SERVICE ROAD',
+      width: 8,
+      points: [[73, -1704.0], [73, -1735.0]]
+    },
     // Parked on the apron. Every aircraft is registered as a stealable,
     // flyable CC.aircraftSpawns entry. Heading 0 faces south toward the runway.
     planes: [
@@ -261,6 +276,14 @@
     // Paved runway parallel pavement (the runway itself) full length.
     ISLAND_ROADS.push(islandRoadDef('SHAHED-136 RUNWAY ACCESS', 22, false,
       [[cx - RUNWAY.length / 2, cz], [cx + RUNWAY.length / 2, cz]]));
+    // Service road from the aerodrome apron to the south missile-city portal
+    // under the elevated island rim.
+    var serviceRoad = AERODROME.serviceRoad;
+    if (serviceRoad && serviceRoad.points && serviceRoad.points.length > 1) {
+      ISLAND_ROADS.push(islandRoadDef(serviceRoad.name || 'AERODROME SERVICE ROAD',
+        serviceRoad.width || 8, false,
+        serviceRoad.points.map(function (p) { return [p[0], p[1]]; })));
+    }
     }
 
   function applyPatch() {
@@ -319,8 +342,8 @@
       return originalHeightAt ? originalHeightAt(x, z) : (originalGroundHeightAt ? originalGroundHeightAt(x, z) : 0);
     };
     CC.surfaceAt = function (x, z) {
+      if (onRunway(x, z) || onIslandRoad(x, z, 0) || onLaunchPad(x, z)) return 'road';
       if (onIsland(x, z)) {
-        if (onRunway(x, z) || onIslandRoad(x, z, 0) || onLaunchPad(x, z)) return 'road';
         if (islandN(x, z) > 0.88) return 'sand';
         return 'grass';
       }
@@ -659,6 +682,47 @@
     scene.add(g);
     var apronY = gy + AERODROME.yOffset + AERODROME.apronHeight;
     var runwayLights = buildAerodromeRunwayLights(scene, gy);
+    var hangars = [];
+    var hangarsGroup = new THREE.Group();
+    hangarsGroup.name = 'NEON_CITY_AERODROME_HANGARS';
+    var hangarSpec = AERODROME.hangars || {};
+    if (loader.models && loader.models.aircraft_hangar) {
+      var hangarScale = hangarSpec.scale || 1.2;
+      var hangarFoot = loader.footprint ? loader.footprint('aircraft_hangar') : null;
+      var hangarDepth = (hangarFoot ? hangarFoot.l : 20.586) * hangarScale;
+      var hangarFrontZ = hangarSpec.frontZ != null ? hangarSpec.frontZ : -1706.0;
+      var hangarCenterZ = hangarFrontZ - hangarDepth * 0.5;
+      var hangarRotY = hangarSpec.rotationY != null ? hangarSpec.rotationY : Math.PI;
+      (hangarSpec.centersX || [5, 37]).forEach(function (hx, hi) {
+        var builtHangar = loader.buildModel('aircraft_hangar', { scale: hangarScale });
+        if (!builtHangar) return;
+        var holder = new THREE.Group();
+        holder.name = 'AERODROME_HANGAR_' + (hi + 1);
+        holder.add(builtHangar);
+        var hy = CC.heightAt ? CC.heightAt(hx, hangarCenterZ) : gy;
+        if (!isFinite(hy)) hy = gy;
+        holder.position.set(hx, hy + 0.02, hangarCenterZ);
+        holder.rotation.y = hangarRotY;
+        holder.traverse(function (o) {
+          o.userData = o.userData || {};
+          o.userData.dynamic = true;
+          if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+        });
+        hangarsGroup.add(holder);
+        hangars.push({
+          modelKey: 'aircraft_hangar', x: hx, y: hy + 0.02,
+          z: hangarCenterZ, frontZ: hangarFrontZ,
+          rotationY: hangarRotY, scale: hangarScale, group: holder
+        });
+        if (CC.World && CC.World.obstacles) {
+          CC.World.obstacles.push({
+            x: hx, z: hangarCenterZ, r: hangarDepth * 0.45,
+            y: hy, type: 'aircraft hangar'
+          });
+        }
+      });
+    }
+    scene.add(hangarsGroup);
     var planesGroup = new THREE.Group();
     planesGroup.name = 'NEON_CITY_AERODROME_AIRCRAFT';
     var planes = [];
@@ -705,6 +769,7 @@
         modelKey: AERODROME.modelKey, scale: AERODROME.scale,
         bounds: loader.footprint ? loader.footprint(AERODROME.modelKey) : null,
         aircraftGroup: planesGroup, planes: planes,
+        hangarGroup: hangarsGroup, hangars: hangars,
         runwayLights: runwayLights.lights,
         runwayLightStations: runwayLights.stations,
         runwayLightGroup: runwayLights.group
@@ -964,8 +1029,8 @@
     g.strokeStyle = '#2ce8ff'; g.lineWidth = 10; g.strokeRect(10, 10, 1004, 236);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     var key = (name || '').toLowerCase();
-    if (key === 'goggle') {
-      var letters = [['G', '#4285F4'], ['o', '#EA4335'], ['g', '#FBBC05'],
+    if (key === 'google' || key === 'goggle') {
+      var letters = [['G', '#4285F4'], ['o', '#EA4335'], ['o', '#FBBC05'],
         ['g', '#4285F4'], ['l', '#34A853'], ['e', '#EA4335']];
       g.font = '700 120px Arial, sans-serif';
       g.textAlign = 'left';
@@ -3333,21 +3398,48 @@
       addBox(scene, 'DATA_CENTER_ROOF_RACK_' + (idx + 1), x, y + h + 1, z, w * 0.75, 1.5, dp * 0.55, mat(0x03080d, { metalness: 0.65 }), false);
       var ring = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.18, 8, 32), new THREE.MeshBasicMaterial({ color: 0x2ce8ff, transparent: true, opacity: 0.45 }));
       ring.name = 'DATA_CENTER_GLOW_' + (idx + 1); ring.position.set(x, y + h * 0.5, z + dp / 2 + 0.2); ring.rotation.x = Math.PI / 2; scene.add(ring);
+      var companyName = DATA_CENTER_NAMES[idx] || 'DATA CENTER';
+      var companySignMat = new THREE.MeshBasicMaterial({
+        map: companySignTexture(companyName)
+      });
       var signBack = new THREE.Mesh(new THREE.BoxGeometry(25.5, 7, 0.5), mat(0x0c0f12));
       signBack.position.set(x, y + h - 5, z + dp / 2 + 0.05);
       scene.add(signBack);
-      var sign = new THREE.Mesh(new THREE.PlaneGeometry(24, 6),
-        new THREE.MeshBasicMaterial({ map: companySignTexture(DATA_CENTER_NAMES[idx] || 'DATA CENTER') }));
+      var sign = new THREE.Mesh(new THREE.PlaneGeometry(24, 6), companySignMat);
       sign.position.set(x, y + h - 5, z + dp / 2 + 0.32);
       scene.add(sign);
-      if (DATA_CENTER_NAMES[idx] === 'Lies Social') {
+      // Remaining sides carry the same company signs for Google, Microsalt
+      // and Lies Social. Orakle keeps its Unit 8200 signage below.
+      if (companyName === 'Google' || companyName === 'Microsalt' ||
+          companyName === 'Lies Social') {
+        [
+          { side: 'north', ry: Math.PI,
+            px: x, pz: z - dp / 2 - 0.32, bx: x, bz: z - dp / 2 - 0.05 },
+          { side: 'east', ry: Math.PI / 2,
+            px: x + w / 2 + 0.32, pz: z, bx: x + w / 2 + 0.05, bz: z },
+          { side: 'west', ry: -Math.PI / 2,
+            px: x - w / 2 - 0.32, pz: z, bx: x - w / 2 - 0.05, bz: z }
+        ].forEach(function (q) {
+          var sw = q.side === 'north' ? 24 : 22;
+          var sh = q.side === 'north' ? 6 : 5.5;
+          var back = new THREE.Mesh(new THREE.BoxGeometry(sw + 1.5, sh + 1, 0.5), mat(0x0c0f12));
+          back.position.set(q.bx, y + h - 5, q.bz);
+          if (q.ry !== 0 && q.ry !== Math.PI) back.rotation.y = Math.PI / 2;
+          scene.add(back);
+          var face = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), companySignMat);
+          face.position.set(q.px, y + h - 5, q.pz);
+          face.rotation.y = q.ry;
+          scene.add(face);
+        });
+      }
+      if (companyName === 'Lies Social') {
         // Ayatollah banner with Arabic writing, right below the company sign.
         var banner = new THREE.Mesh(new THREE.PlaneGeometry(10, 15),
           new THREE.MeshBasicMaterial({ map: makeAyatollahBannerTexture() }));
         banner.position.set(x, y + h - 5 - 3 - 7.5, z + dp / 2 + 0.32);
         scene.add(banner);
       }
-      if (DATA_CENTER_NAMES[idx] === 'Orakle') {
+      if (companyName === 'Orakle') {
         // Neon UNIT 8200 signs with a Star of David on the other three sides.
         var u8200Mat = new THREE.MeshBasicMaterial({ map: makeUnit8200Texture() });
         [
@@ -3373,7 +3465,7 @@
       flagMesh.position.set(poleX + 3.05, y + h + poleH - 1.9, poleZ);
       scene.add(flagMesh);
       DC_FLAGS.push(flagMesh);
-      DATA_CENTERS.push({ id: 'DATA_CENTER_' + (idx + 1), name: 'MASSIVE DATA CENTER', x: x, z: z, w: w, d: dp, h: h });
+      DATA_CENTERS.push({ id: 'DATA_CENTER_' + (idx + 1), name: 'MASSIVE DATA CENTER', company: companyName, x: x, z: z, w: w, d: dp, h: h });
       addLandmark('Massive Data Center ' + (idx + 1), x, z, 'DATA CENTER', 'dataCenter');
     });
     buildDataCenterTech(scene);
