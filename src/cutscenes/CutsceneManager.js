@@ -58,11 +58,11 @@
     const key = kind === 'white' ? 'white' : 'green';
     if (!P.baleMats[key]) {
       P.baleMats[key] = new THREE.MeshLambertMaterial({
-        color: key === 'white' ? 0xe7e1d2 : 0x51683c,
+        color: key === 'white' ? 0xf1ead8 : 0x789657,
         flatShading: true
       });
       P.strapMats[key] = new THREE.MeshLambertMaterial({
-        color: key === 'white' ? 0x8d7c5e : 0x33402a,
+        color: key === 'white' ? 0x9b8b6d : 0x4f6139,
         flatShading: true
       });
     }
@@ -84,15 +84,14 @@
   function makeCargoBales() {
     const group = new THREE.Group();
     group.name = 'CutsceneCargo';
-    // Staged on the open apron between the Su-27 and the east hangar; the
-    // old spot overlapped the hangar footprint (world x 59.1..76.9,
-    // z -314.4..-289.6 after the hangar model upgrade).
+    // Staged on the open apron in front of the Su-27 line / east hangar,
+    // clear of the jet noses (which reach z -295.4) and the perimeter fence.
     const specs = [
-      [50.65, -300.9, 0.18, 0, 'white'],
-      [50.5, -299.1, -0.32, 0, 'green'],
-      [49.3, -300.2, 0.62, 0, 'white'],
-      [49.6, -302.8, -0.52, 0, 'green'],
-      [50.4, -300.2, 0.36, 1, 'green']
+      [39.55, -291.0, 0.18, 0, 'white'],
+      [39.0, -292.0, -0.32, 0, 'green'],
+      [40.25, -291.5, 0.62, 0, 'white'],
+      [38.3, -290.75, -0.52, 0, 'green'],
+      [39.3, -291.0, 0.36, 1, 'green']
     ];
     specs.forEach(function (s, i) {
       const bale = makeBale(i % 2 === 0 ? 'white' : 'green', 0.9);
@@ -101,8 +100,8 @@
       group.add(bale);
     });
     // A couple of dark supply crates beside the stack.
-    const crateMat = new THREE.MeshLambertMaterial({ color: 0x4a4133, flatShading: true });
-    [[51.7, -303.8, 0.9, 0.75, 0.75], [49.1, -298.2, 1.1, 0.6, 0.8]].forEach(function (c) {
+    const crateMat = new THREE.MeshLambertMaterial({ color: 0x6b5a45, flatShading: true });
+    [[40.9, -292.25, 0.95, 0.72, 0.8], [37.75, -292.2, 1.05, 0.6, 0.72]].forEach(function (c) {
       const box = new THREE.Mesh(new THREE.BoxGeometry(c[2], c[3], c[4]), crateMat);
       box.position.set(c[0], groundAt(c[0], c[1]) + c[3] * 0.5 + 0.02, c[1]);
       box.castShadow = true; box.receiveShadow = true;
@@ -168,6 +167,7 @@
       rigged: rigged,
       px: g.position.x, py: g.position.y, pz: g.position.z,
       ry: g.rotation.y,
+      visible: g.visible,
       legL: !rigged && guard.legL ? guard.legL.rotation.x : 0,
       legR: !rigged && guard.legR ? guard.legR.rotation.x : 0,
       armL: !rigged && guard.armL ? guard.armL.rotation.x : 0,
@@ -181,6 +181,7 @@
     const g = saved.guard.group;
     g.position.set(saved.px, saved.py, saved.pz);
     g.rotation.y = saved.ry;
+    g.visible = saved.visible !== false;
     if (!saved.rigged) {
       if (saved.guard.legL) saved.guard.legL.rotation.x = saved.legL;
       if (saved.guard.legR) saved.guard.legR.rotation.x = saved.legR;
@@ -195,6 +196,7 @@
   }
   function stageGuard(guard, x, z, heading) {
     if (!guard || !guard.group) return;
+    guard.group.visible = true;
     guard.group.position.set(x, groundAt(x, z) + (guard.footOffset || 0), z);
     guard.group.rotation.y = heading;
     if (guard.setStaged) guard.setStaged(true);
@@ -335,37 +337,38 @@
   /* ------------------------------------------------------------------ */
   /* Shot helpers                                                        */
   /* ------------------------------------------------------------------ */
-  function applyApache(ctx, dt, t, p4, t4, p5, t5) {
+  function applyApache(ctx, dt, t) {
     const A = ctx.apache;
     if (!A || !A.group) return;
-    let x, z, alt, heading, pitch, bank, spinRate;
-    if (t < ctx.shots.s4.start) {
-      x = 92; z = -299; alt = 0.03;
-      heading = -0.35; pitch = 0; bank = 0;
-      spinRate = 2.0;
-    } else if (t <= ctx.shots.s4.end) {
-      const p = clamp((t - ctx.shots.s4.start) / (ctx.shots.s4.end - ctx.shots.s4.start), 0, 1);
-      const liftP = smooth(clamp((p - 0.14) / 0.50, 0, 1));
-      const driftP = smooth(clamp((p - 0.25) / 0.75, 0, 1));
-      const yawP = smooth(clamp((p - 0.10) / 0.76, 0, 1));
-      x = lerp(92, 97, driftP);
-      z = lerp(-299, -308, driftP);
-      alt = 0.03 + liftP * 10.5;
-      heading = lerp(-0.35, -2.55, yawP);
-      pitch = 0.05 * driftP;
-      bank = -0.10 * driftP + Math.sin(p * Math.PI) * 0.04;
-      spinRate = lerp(2.0, 30.0, smooth(clamp(p / 0.28, 0, 1)));
+    const launch = ctx.shots.apacheLaunch;
+    const flight = ctx.shots.apacheFlight;
+    let x = 92, z = -299, alt = 0.03, heading = -0.35, pitch = 0, bank = 0, spinRate = 2.0;
+    if (launch && t >= launch.start && t < launch.end) {
+      const p = clamp((t - launch.start) / (launch.end - launch.start), 0, 1);
+      const spool = smooth(clamp(p / 0.28, 0, 1));
+      const lift = smooth(clamp((p - 0.18) / 0.55, 0, 1));
+      const drift = smooth(clamp((p - 0.25) / 0.75, 0, 1));
+      const yaw = smooth(clamp((p - 0.22) / 0.68, 0, 1));
+      x = lerp(92, 90.5, drift);
+      z = lerp(-299, -305, drift);
+      alt = 0.03 + lift * 11.2;
+      heading = lerp(-0.35, -2.05, yaw);
+      pitch = 0.04 * drift;
+      bank = -0.08 * drift + Math.sin(p * Math.PI) * 0.03;
+      spinRate = lerp(2.0, 30.0, spool);
       A.spin += spinRate * dt;
-    } else {
-      const p = clamp((t - ctx.shots.s5.start) / (ctx.shots.s5.end - ctx.shots.s5.start), 0, 1);
+    } else if (flight && t >= flight.start) {
+      const p = clamp((t - flight.start) / (flight.end - flight.start), 0, 1);
       const e = smooth(p);
-      x = lerp(97, 42, e);
-      z = lerp(-308, -390, e);
-      alt = lerp(10.53, 28.0, e);
-      heading = lerp(-2.55, -2.72, e);
-      pitch = lerp(0.05, 0.10, p);
+      x = lerp(90.5, 24, e);
+      z = lerp(-305, -336, e);
+      alt = lerp(11.23, 26.5, e);
+      heading = lerp(-2.05, -2.18, e);
+      pitch = lerp(0.04, 0.10, p);
       bank = Math.sin(p * Math.PI) * -0.10;
       spinRate = 30.0;
+      A.spin += spinRate * dt;
+    } else {
       A.spin += spinRate * dt;
     }
     const y = groundAt(x, z) + alt;
@@ -377,180 +380,234 @@
     A.x = x; A.y = y; A.z = z; A.heading = heading || 0;
   }
 
+  function stageGuardSet(ctx, placements) {
+    const guards = (ctx && ctx.guards) || [];
+    for (let i = 0; i < guards.length; i++) {
+      const g = guards[i];
+      if (!g || !g.group) continue;
+      const p = placements && placements[i];
+      if (p) {
+        stageGuard(g, p[0], p[1], p[2]);
+      } else {
+        g.group.visible = false;
+        if (g.setStaged) g.setStaged(true);
+      }
+    }
+  }
+  function hidePed(ctx) {
+    if (!ctx || !ctx.ped) return;
+    if (ctx.ped.setVisible) ctx.ped.setVisible(false);
+    else if (ctx.ped.group) ctx.ped.group.visible = false;
+  }
+
   function cameraAt(shot, t) {
     return shot.camera(clamp(t, 0, shot.end - shot.start), shot);
   }
 
   /* ------------------------------------------------------------------ */
   /* NWO Airbase intro cutscene definition                               */
+  /* Remade around the upgraded airbase kit: supplied curved hangars,    */
+  /* control tower, F-16/Su-27/F-15I/Me-163/Su-25 flight lines, Apaches,*/
+  /* radar dish, runway lights, rigged Wehrmacht guards and NWO sign.    */
   /* ------------------------------------------------------------------ */
   const NWO_SHOTS = [
     {
-      id: 'establishing', start: 0.0, end: 5.0,
+      id: 'gateSign', start: 0.0, end: 3.4,
       enter: function (ctx) {
-        // Hidden player body out of this aerial frame.
-        if (ctx.airportY == null) ctx.airportY = groundAt(12, -312);
+        hidePed(ctx);
+        if (ctx.balesGroup) ctx.balesGroup.visible = false;
+        if (ctx.apache) ctx.apache.group.visible = false;
+        stageGuardSet(ctx, null);
       },
       update: function (t, dt, ctx) {
-        if (ctx.balesGroup) ctx.balesGroup.visible = true;
-        const A = ctx.apache;
-        if (A) A.group.visible = true;
-        // Keep Nechaev staged for the next shot out of frame.
-        posePed(ctx.ped, -45, -340, Math.PI / 2, 0, dt);
-        applyApache(ctx, dt, ctx.time, 0, 0, 0, 0);
+        if (ctx.balesGroup) ctx.balesGroup.visible = false;
       },
       camera: function (t, shot) {
         const ctx = CURRENT_CTX;
         const p = smooth(t / (shot.end - shot.start));
         const ay = ctx.airportY == null ? 1.3 : ctx.airportY;
         return {
-          x: lerp(66, 30, p),
-          y: ay + lerp(34, 18, p),
-          z: lerp(-238, -262, p),
-          lx: lerp(-24, -2, p),
-          ly: ay + lerp(5.6, 4.2, p),
-          lz: -313,
-          fov: lerp(58, 48, p)
+          x: lerp(-22, -34, p),
+          y: ay + lerp(7.35, 6.95, p),
+          z: lerp(-243, -252.5, p),
+          lx: lerp(-58, -60, p),
+          ly: ay + lerp(7.75, 7.45, p),
+          lz: -289,
+          fov: lerp(47, 43.5, p)
         };
       }
     },
     {
-      id: 'nechaev-walk', start: 5.0, end: 11.0,
+      id: 'baseReveal', start: 3.4, end: 8.2,
       enter: function (ctx) {
+        hidePed(ctx);
         if (ctx.balesGroup) ctx.balesGroup.visible = false;
+        if (ctx.apache) ctx.apache.group.visible = true;
+        stageGuardSet(ctx, null);
       },
       update: function (t, dt, ctx) {
-        // Walk the south apron right past the Ukrainian Su-27 (world 38, -302).
-        const x = 30.2 + t * 1.62;
-        posePed(ctx.ped, x, -294.2, Math.PI / 2, 1.62, dt);
-        applyApache(ctx, dt, ctx.time, 0, 0, 0, 0);
+        applyApache(ctx, dt, ctx.time);
       },
       camera: function (t, shot) {
         const ctx = CURRENT_CTX;
-        const x = 30.2 + t * 1.62;
-        const gy = groundAt(x, -294.2);
+        const p = smooth(t / (shot.end - shot.start));
+        const ay = ctx.airportY == null ? 1.3 : ctx.airportY;
         return {
-          x: x + 3.1,
-          y: gy + 1.72,
-          z: -288.2,
-          lx: x + 0.15,
-          ly: gy + 1.28,
-          lz: -294.6,
-          fov: 46
+          x: lerp(-30, 66, p),
+          y: ay + lerp(35, 25.5, p),
+          z: lerp(-240, -246, p),
+          lx: lerp(-2, 20, p),
+          ly: ay + 5.0,
+          lz: lerp(-318, -316, p),
+          fov: lerp(54, 50, p)
         };
       }
     },
     {
-      id: 'cargo-guards', start: 11.0, end: 16.5,
+      id: 'nechaevWalk', start: 8.2, end: 13.6,
       enter: function (ctx) {
-        if (ctx.balesGroup) ctx.balesGroup.visible = true;
+        if (ctx.balesGroup) ctx.balesGroup.visible = false;
+        if (ctx.apache) ctx.apache.group.visible = true;
+        stageGuardSet(ctx, null);
       },
       update: function (t, dt, ctx) {
-        // Nechaev watches the cargo detail on the open apron between the
-        // Su-27 and the east hangar, clear of the hangar footprint.
-        posePed(ctx.ped, 48.9, -307.1, 1.96, 0, dt);
-        stageGuard(ctx.guards[4], 49.7, -297.3, -1.18);
-        stageGuard(ctx.guards[5], 49.3, -302.7, -0.92);
-        applyApache(ctx, dt, ctx.time, 0, 0, 0, 0);
+        const x = 22.4 + t * 1.55;
+        posePed(ctx.ped, x, -292.8, Math.PI / 2, 1.55, dt);
+        applyApache(ctx, dt, ctx.time);
+      },
+      camera: function (t, shot) {
+        const x = 22.4 + t * 1.55;
+        const gy = groundAt(x, -292.8);
+        const p = smooth(t / (shot.end - shot.start));
+        return {
+          x: x + 3.55,
+          y: gy + 1.70,
+          z: -288.25,
+          lx: x + 0.12,
+          ly: gy + 1.28,
+          lz: -293.15,
+          fov: lerp(45, 42, p)
+        };
+      }
+    },
+    {
+      id: 'cargoGuards', start: 13.6, end: 19.0,
+      enter: function (ctx) {
+        if (ctx.apache) ctx.apache.group.visible = false;
+        if (ctx.balesGroup) ctx.balesGroup.visible = true;
+        ctx.ped.setVisible(true);
+        stageGuardSet(ctx, [
+          [40.8, -290.2, 2.6],
+          [38.25, -293.15, 0.55]
+        ]);
+      },
+      update: function (t, dt, ctx) {
+        posePed(ctx.ped, 37.0, -290.25, 1.05, 0, dt);
       },
       camera: function (t, shot) {
         const p = smooth(t / (shot.end - shot.start));
-        const gy = groundAt(47.5, -312.5);
-        const ty = groundAt(50.0, -300.2);
+        const gy = groundAt(39.0, -292.0);
         return {
-          x: lerp(47.8, 47.64, p),
-          y: gy + lerp(1.92, 1.76, p),
-          z: lerp(-312.8, -309.57, p),
-          lx: lerp(50.1, 49.7, p),
-          ly: ty + 0.84,
-          lz: -300.2,
+          x: lerp(32.2, 33.4, p),
+          y: gy + lerp(2.08, 2.0, p),
+          z: lerp(-288.3, -288.9, p),
+          lx: lerp(39.1, 39.6, p),
+          ly: gy + 1.12,
+          lz: lerp(-291.8, -291.7, p),
           fov: lerp(46, 43, p)
         };
       }
     },
     {
-      id: 'apache-liftoff', start: 16.5, end: 24.5,
+      id: 'apacheLaunch', start: 19.0, end: 25.2,
       enter: function (ctx) {
         if (ctx.balesGroup) ctx.balesGroup.visible = false;
+        if (ctx.apache) ctx.apache.group.visible = true;
+        ctx.ped.setVisible(true);
+        stageGuardSet(ctx, null);
       },
       update: function (t, dt, ctx) {
-        posePed(ctx.ped, 88.2, -295.6, 2.30, 0, dt);
-        stageGuard(ctx.guards[4], 87.0, -302.4, 0.96);
-        applyApache(ctx, dt, ctx.time, 0, 0, 0, 0);
+        posePed(ctx.ped, 86.8, -294.0, 2.35, 0, dt);
+        applyApache(ctx, dt, ctx.time);
       },
       camera: function (t, shot) {
         const ctx = CURRENT_CTX;
         const p = smooth(t / (shot.end - shot.start));
         const A = ctx.apache;
-        const gy = groundAt(100.2, -289.4);
+        const gy = groundAt(100.4, -289.4);
         const tx = A ? A.x : 92;
         const ty = A ? A.y : groundAt(92, -299) + 0.8;
         const tz = A ? A.z : -299;
         return {
-          x: lerp(100.2, 101.3, p),
-          y: gy + lerp(2.45, 4.65, p),
-          z: lerp(-289.4, -287.3, p),
+          x: lerp(100.4, 101.8, p),
+          y: gy + lerp(2.35, 4.15, p),
+          z: lerp(-289.4, -288.4, p),
           lx: tx - 0.2,
-          ly: ty + lerp(1.2, 1.0, p),
-          lz: tz + 0.3,
-          fov: lerp(50, 42, p)
+          ly: ty + lerp(1.2, 0.9, p),
+          lz: tz + 0.2,
+          fov: lerp(50, 43, p)
         };
       }
     },
     {
-      id: 'apache-flight', start: 24.5, end: 30.0,
+      id: 'apacheFlight', start: 25.2, end: 30.8,
       enter: function (ctx) {
+        hidePed(ctx);
         if (ctx.balesGroup) ctx.balesGroup.visible = false;
+        if (ctx.apache) ctx.apache.group.visible = true;
+        stageGuardSet(ctx, null);
       },
       update: function (t, dt, ctx) {
-        posePed(ctx.ped, 88.0, -295.6, 2.30, 0, dt);
-        applyApache(ctx, dt, ctx.time, 0, 0, 0, 0);
+        applyApache(ctx, dt, ctx.time);
       },
       camera: function (t, shot) {
         const ctx = CURRENT_CTX;
         const p = clamp(t / (shot.end - shot.start), 0, 1);
         const e = smooth(p);
         const A = ctx.apache;
-        const ax = A ? A.x : lerp(97, 42, e);
-        const az = A ? A.z : lerp(-308, -390, e);
-        const ay = A ? A.y : groundAt(ax, az) + lerp(10.53, 28, e);
-        const h = A ? A.heading : lerp(-2.55, -2.72, e);
+        const ax = A ? A.x : lerp(90.5, 24, e);
+        const az = A ? A.z : lerp(-305, -336, e);
+        const ay = A ? A.y : groundAt(ax, az) + lerp(11.23, 26.5, e);
+        const h = A ? A.heading : lerp(-2.05, -2.18, e);
         const fwd = { x: Math.sin(h), z: Math.cos(h) };
         const right = { x: Math.cos(h), z: -Math.sin(h) };
         return {
-          x: ax + fwd.x * 23 + right.x * 9.0,
-          y: ay + 8.0,
-          z: az + fwd.z * 23 + right.z * 9.0,
-          lx: ax - fwd.x * 2.0,
-          ly: ay + 1.2,
-          lz: az - fwd.z * 2.0,
+          x: ax - fwd.x * 18 + right.x * 7.5,
+          y: ay + 6.4,
+          z: az - fwd.z * 18 + right.z * 7.5,
+          lx: ax + fwd.x * 18,
+          ly: ay + 0.2,
+          lz: az + fwd.z * 18,
           fov: 55,
-          roll: -0.03
+          roll: 0.02
         };
       }
     },
     {
-      id: 'final-hero', start: 30.0, end: 35.5,
+      id: 'finalHero', start: 30.8, end: 36.6,
       enter: function (ctx) {
         if (ctx.balesGroup) ctx.balesGroup.visible = false;
-        const A = ctx.apache;
-        if (A) A.group.visible = false;
+        if (ctx.apache) ctx.apache.group.visible = false;
+        ctx.ped.setVisible(true);
+        stageGuardSet(ctx, [
+          [40.4, -293.7, 0],
+          [45.4, -293.7, 0]
+        ]);
       },
       update: function (t, dt, ctx) {
-        posePed(ctx.ped, 0.5, -292.5, 0, 0, dt);
-        stageGuard(ctx.guards[0], 5.2, -291.5, 0.26);
+        posePed(ctx.ped, 42.9, -293.7, 0, 0, dt);
       },
       camera: function (t, shot) {
         const p = smooth(t / (shot.end - shot.start));
-        const gy = groundAt(0.6, -290);
+        const gy = groundAt(42.9, -293.7);
         return {
-          x: lerp(-0.8, 0.4, p),
-          y: gy + lerp(2.25, 1.58, p),
-          z: lerp(-288.0, -289.6, p),
-          lx: 0.5,
-          ly: gy + 1.28,
-          lz: -292.5,
-          fov: lerp(47, 43, p)
+          x: 42.9,
+          y: gy + lerp(2.34, 2.24, p),
+          z: lerp(-288.0, -288.75, p),
+          lx: 42.9,
+          ly: gy + 1.5,
+          lz: -295.8,
+          fov: lerp(49, 47, p)
         };
       }
     }
@@ -558,29 +615,30 @@
 
   const DEFS = {
     'nwo-airbase-intro': {
-      duration: 35.5,
+      duration: 36.6,
       shots: NWO_SHOTS,
       titleCards: [
         {
-          start: 0.65, end: 4.65,
+          start: 3.5, end: 7.9,
           kicker: 'COASTAL CRUISE · NWO OPERATION',
           title: 'NEW WORLD ORDER AIRBASE',
           sub: 'CHAPTER 01 — FIRST SHIPMENT'
         },
         {
-          start: 33.35, end: 35.15,
+          start: 34.35, end: 36.05,
           kicker: 'NWO AIRBASE',
           title: 'OPERATION ONLINE',
           sub: 'NEW MISSIONS AVAILABLE — PRESS M'
         }
       ],
       captions: [
-        { start: 2.35, end: 4.85, speaker: 'Narrator', text: 'The old coastal airfield now belongs to the New World Order.' },
-        { start: 5.55, end: 10.55, speaker: 'Major Nechaev', text: 'The airbase is mine. From here, we move product across the whole coast.' },
-        { start: 11.55, end: 16.15, speaker: 'Major Nechaev', text: 'The cargo moves by air. My guards answer to me.' },
-        { start: 17.35, end: 23.95, speaker: 'Major Nechaev', text: 'Load the Apaches. The island airstrip is waiting.' },
-        { start: 25.10, end: 29.55, speaker: 'Major Nechaev', text: 'Beakon Seafood pays upfront. No names, no questions.' },
-        { start: 30.65, end: 33.25, speaker: 'Major Nechaev', text: 'Every shipment funds the operation. Every mission starts here.' }
+        { start: 0.8, end: 3.35, speaker: 'Narrator', text: 'The old coastal airfield now belongs to the New World Order.' },
+        { start: 4.35, end: 7.75, speaker: 'Narrator', text: 'New hangars. A new tower. A flight line ready for war.' },
+        { start: 9.1, end: 13.3, speaker: 'Major Nechaev', text: 'The airbase is mine. From here, we move product across the whole coast.' },
+        { start: 14.65, end: 18.7, speaker: 'Major Nechaev', text: 'The cargo moves by air. My guards answer to me.' },
+        { start: 20.15, end: 24.9, speaker: 'Major Nechaev', text: 'Load the Apaches. The island airstrip is waiting.' },
+        { start: 26.1, end: 30.5, speaker: 'Major Nechaev', text: 'Beakon Seafood pays upfront. No names, no questions.' },
+        { start: 31.7, end: 35.7, speaker: 'Major Nechaev', text: 'Every shipment funds the operation. Every mission starts here.' }
       ],
       titleCardAt: true
     }
@@ -628,12 +686,12 @@
     const balesGroup = makeCargoBales();
     const guards = (CC.NPCSystem && CC.NPCSystem.airportGuards) || [];
     const savedGuards = [];
-    [0, 4, 5].forEach(function (i) {
-      if (guards[i]) {
-        const rec = stageGuardSaved(guards[i]);
+    for (let gi = 0; gi < guards.length; gi++) {
+      if (guards[gi]) {
+        const rec = stageGuardSaved(guards[gi]);
         if (rec) savedGuards.push(rec);
       }
-    });
+    }
     const ctx = {
       G: G,
       ped: ped,
@@ -645,9 +703,6 @@
       shots: {}
     };
     def.shots.forEach(function (sh) { ctx.shots[sh.id] = sh; });
-    // Short aliases used by applyApache.
-    ctx.shots.s4 = def.shots[3];
-    ctx.shots.s5 = def.shots[4];
     CURRENT_CTX = ctx;
 
     // Hide the live smuggler Apache parked at the same pad while the hero
@@ -673,11 +728,14 @@
     S.ctx = ctx;
     S.savedGuards = savedGuards;
     S.savedSpawn = savedSpawn;
+    // Chain the newly created cutscene prop materials into the PS2 tone-map
+    // encode pass immediately (otherwise they can render dark for a beat).
+    if (CC.PS2Pipeline && CC.PS2Pipeline.applyTextures) CC.PS2Pipeline.applyTextures();
 
     G.camera.up.set(0, 1, 0);
     S.saved.camFov = G.camera.fov;
-    G.camera.position.set(66, ctx.airportY + 34, -238);
-    G.camera.fov = 58;
+    G.camera.position.set(-22, ctx.airportY + 7.35, -243);
+    G.camera.fov = 47;
     G.camera.updateProjectionMatrix();
 
     document.body.classList.add('cutsceneActive');
