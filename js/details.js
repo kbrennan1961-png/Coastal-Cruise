@@ -1757,6 +1757,21 @@
     const onIsland = function (x, z) {
       return !!(CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z));
     };
+    // Roadside barriers must never be dropped into a shop frontage, motel or
+    // the Harbor Realty driveway where they read as random concrete blocks.
+    const serviceZones = CC.serviceZones ? CC.serviceZones() : {};
+    const serviceLotNames = ['nightclub', 'pawn', 'liquor', 'postOffice',
+      'massage', 'gunStore', 'chinese', 'motel', 'realty'];
+    const insideServiceLot = function (x, z, margin) {
+      const m = margin == null ? 2.4 : margin;
+      for (let i = 0; i < serviceLotNames.length; i++) {
+        const q = serviceZones[serviceLotNames[i]];
+        if (!q) continue;
+        if (x >= q.x - q.w * 0.5 - m && x <= q.x + q.w * 0.5 + m &&
+            z >= q.z - q.h * 0.5 - m && z <= q.z + q.h * 0.5 + m) return true;
+      }
+      return false;
+    };
     CC.roadDefs.filter(function (r) { return r.type === 'paved'; }).forEach(function (road, ri) {
       for (let s = 26; s < road._length - 10; s += 52) {
         const p = CC.sampleRoad(road, s);
@@ -1790,7 +1805,7 @@
         } else if (roll === 2 || roll === 3) {
           // Jersey barrier, offset a bit further out.
           const bx = p.x + p.dz * side * (off + 1.6), bz = p.z - p.dx * side * (off + 1.6);
-          if (!dry(bx, bz)) continue;
+          if (!dry(bx, bz) || insideServiceLot(bx, bz)) continue;
           const bar = box(3.0, 0.45, 0.7, concreteMat, 0, 0.22, 0);
           const barTop = box(2.4, 0.55, 0.42, concreteMat, 0, 0.7, 0);
           const grp = new THREE.Group();
@@ -2799,55 +2814,47 @@
     return sign;
   }
 
-  // Harber Realty branding: black panel, white lettering. The office board and
-  // every little FOR SALE placard share these two textures so the small signs
-  // read as the same design at a fraction of the size.
-  const harberTexCache = {};
-  const HARBER_NAME = 'Harber Realty';
-  const HARBER_PHONE = '910-253-6788';
-  function harberSignTexture(kind) {
-    if (harberTexCache[kind]) return harberTexCache[kind];
+  // Harbor Realty branding: every little FOR SALE placard reuses this compact
+  // black-and-copper card so roadside listings match the office sign.
+  const harborTexCache = {};
+  const HARBOR_NAME = 'Harbor Realty';
+  const HARBOR_PHONE = '910-755-5444';
+  function harborSignTexture(kind) {
+    if (harborTexCache[kind]) return harborTexCache[kind];
     const c = document.createElement('canvas');
     c.width = 512; c.height = 192;
     const g = c.getContext('2d');
-    g.fillStyle = '#050505';
+    g.fillStyle = '#151515';
     g.fillRect(0, 0, c.width, c.height);
-    g.strokeStyle = '#ffffff';
+    g.strokeStyle = '#d9a06a';
     g.lineWidth = 8;
     g.strokeRect(8, 8, c.width - 16, c.height - 16);
-    g.fillStyle = '#ffffff';
+    g.fillStyle = '#e4b27b';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     if (kind === 'sale') {
       fitText(g, 'FOR SALE', 256, 56, 460, 54);
-      fitText(g, HARBER_NAME, 256, 112, 460, 40);
-      fitText(g, HARBER_PHONE, 256, 156, 460, 30);
+      fitText(g, HARBOR_NAME, 256, 112, 460, 40);
+      fitText(g, HARBOR_PHONE, 256, 156, 460, 30);
     } else {
-      fitText(g, HARBER_NAME, 256, 78, 460, 62);
-      fitText(g, HARBER_PHONE, 256, 138, 460, 42);
+      fitText(g, HARBOR_NAME, 256, 78, 460, 62);
+      fitText(g, HARBOR_PHONE, 256, 138, 460, 42);
     }
     const tex = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-    harberTexCache[kind] = tex;
+    harborTexCache[kind] = tex;
     return tex;
   }
-  function harberSignMaterial(kind) {
-    const key = 'harberSign' + kind;
+  function harborSignMaterial(kind) {
+    const key = 'harborSign' + kind;
     if (!tmpMat[key]) {
       tmpMat[key] = new THREE.MeshBasicMaterial({
-        map: harberSignTexture(kind)
+        map: harborSignTexture(kind)
       });
       if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(tmpMat[key]);
       tmpMat[key].name = key;
     }
     return tmpMat[key];
-  }
-  function addHarberSign(group, kind, w, h, x, y, z, yaw) {
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(w, h), harberSignMaterial(kind));
-    sign.position.set(x, y, z);
-    sign.rotation.y = yaw || 0;
-    group.add(sign);
-    return sign;
   }
   function beamBetween(group, ax, ay, az, bx, by, bz, r, material) {
     const a = new THREE.Vector3(ax, ay, az), b = new THREE.Vector3(bx, by, bz);
@@ -4799,10 +4806,6 @@
         P.addWallPool(g, x, 3.2, front + 0.24, 3.2, 2.5, 0, i ? 'warm' : 'cool');
         P.addGroundPool(g, x, 0.115, front + 1.3, 4.2, 2.3, i ? 'warm' : 'cool');
       });
-      // Support posts for the Harber Realty fascia board.
-      [-4.8, 4.8].forEach(function (x) {
-        P.addBox(g, P.trimMaterial(0x1f262a), 0.16, 2.64, 0.14, x, 6.6, front + 0.04);
-      });
     } else {
       [-w * 0.5 + 0.6, w * 0.5 - 0.6].forEach(function (x) {
         g.add(box(0.8, wallH + 0.45, 0.8, roof, x, (wallH + 0.45) * 0.5, front - 0.3));
@@ -4813,17 +4816,20 @@
       });
       g.add(box(w + 0.6, 0.18, 1.8, trim, 0, 3.95, front + 0.85));
     }
-    addHarberSign(g, 'office', 16, 2.5, 0, wallH + 1.8, front + 0.12, 0);
-
     // Asphalt drive runs from the office to the Main Street shoulder.
     const driveLen = q.h * 0.5 - front + 3;
     servicePad(g, 7.2, driveLen, 0x5a5d60, 0.08).position.z = front + driveLen * 0.5 - 1;
 
-    // Freestanding street sign, same black-and-white branding as the office.
-    const signZ = q.h * 0.5 - 2.8;
-    beamBetween(g, 0, 0, signZ, 0, 4.4, signZ, 0.18,
-      getMat('realtySignPost', 0x33383b));
-    Details.realtySign = addHarberSign(g, 'office', 9.5, 3.1, 0, 4.0, signZ, 0);
+    // Portrait Harbor Realty sign in front of the office, parallel to Main
+    // Street and facing the road, supported by two poles and flood lamps.
+    const realtySign = CC.createHarborRealtySign
+      ? CC.createHarborRealtySign(scene, { x: -98.45, z: -30.39 })
+      : null;
+    if (realtySign) {
+      Details.realtySign = realtySign.face;
+      Details.realtySignGroup = realtySign.group;
+      Details.harborRealtySign = realtySign;
+    }
 
     // Large black SUV and a small golf cart parked side by side in the drive.
     const suv = CC.VehicleFactory.build('truck', 0x08090c);
@@ -4840,8 +4846,8 @@
 
     CC.World.obstacles.push({ x: q.x, z: q.z - bz, r: Math.max(w, l) * 0.5, type: 'landmark' });
     Details.realty = true;
-    Details.realtyName = HARBER_NAME;
-    Details.realtyPhone = HARBER_PHONE;
+    Details.realtyName = HARBOR_NAME;
+    Details.realtyPhone = HARBOR_PHONE;
     serviceDone(site);
   }
 
@@ -8748,7 +8754,7 @@
     place(salePostXf, new THREE.BoxGeometry(0.1, 1.7, 0.1),
       getMat('saleSignPost', 0x2a2d2f));
     place(saleBoardXf, new THREE.PlaneGeometry(1.7, 0.95),
-      harberSignMaterial('sale'));
+      harborSignMaterial('sale'));
     Details.forSaleSigns = saleBoardXf.length;
 
     place(postXf, new THREE.BoxGeometry(0.14, 1.4, 0.14), getMat('homeFence', 0xd8d5c8));
@@ -9600,6 +9606,9 @@
     const night = CC.Weather ? U.clamp(CC.Weather.night || 0, 0, 1) : 0;
     if (CC.PSXBuildings) {
       CC.PSXBuildings.updateLighting(CC.Weather ? CC.Weather.timeOfDay : null, night);
+    }
+    if (Details.harborRealtySign && Details.harborRealtySign.setNight) {
+      Details.harborRealtySign.setNight(night);
     }
     // No need to reassign every Walmart light every frame once it is dark;
     // only refresh when the night level actually moves a visible amount.

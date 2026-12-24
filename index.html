@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=7" />
-  <link rel="stylesheet" href="gta3-ui.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="gta3-ui.css?v=10" />
 </head>
 <body>
   <!-- Shared paint servers for the stacked GTA III-style title emblem (splash + pause menu) -->
@@ -397,7 +397,9 @@
         <div><b>COASTAL CRUISE MAP</b><span class="dim">North-up live playable map · whole town · D-pad/arrows move crosshairs</span></div>
         <button id="mapCloseBtn" class="mapBtn">✕ CLOSE (M)</button>
       </div>
-      <canvas id="fullMap" width="1200" height="1033"></canvas>
+      <div class="mapStage">
+        <canvas id="fullMap" width="1200" height="1033"></canvas>
+      </div>
       <div class="mapFoot">
         <span id="mapHint" class="dim">D-pad/arrows move crosshairs · right stick selects buttons · A/Enter activates</span>
         <div class="mapFootBtns">
@@ -452,7 +454,8 @@
   <script src="js/HarborSign.js?v=2"></script>
   <script src="js/CoastalRoad.js?v=5"></script>
   <script src="js/NortheastExpansion.js?v=7"></script>
-  <script src="js/details.js?v=39"></script>
+  <script src="js/HarborRealtySign.js?v=1"></script>
+  <script src="js/details.js?v=40"></script>
   <script src="js/OilRefinery.js?v=5"></script>
   <script src="js/StaticBatcher.js?v=3"></script>
   <script src="js/ShadowFleetEnergySign.js?v=2"></script>
@@ -480,7 +483,7 @@
   <script src="src/vehicles/FPVDroneController.js?v=1"></script>
   <script src="src/cutscenes/CutsceneManager.js?v=4"></script>
   <script src="src/missions/MissionManager.js?v=3"></script>
-  <script src="js/game.js?v=34"></script>
+  <script src="js/game.js?v=35"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

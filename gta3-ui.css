@@ -992,10 +992,13 @@
   font-family: var(--g3-tech);
 }
 .mapHead {
-  background: linear-gradient(180deg, rgba(2, 7, 12, 0.94), rgba(2, 7, 12, 0.58) 72%, rgba(2, 7, 12, 0));
+  background: #040b12;
+  border-bottom-color: rgba(88, 180, 232, 0.35);
 }
+.mapStage { background: #06121e; }
 .mapFoot {
-  background: linear-gradient(0deg, rgba(2, 7, 12, 0.95), rgba(2, 7, 12, 0.64) 72%, rgba(2, 7, 12, 0));
+  background: #040b12;
+  border-top-color: rgba(88, 180, 232, 0.35);
 }
 .mapHead b { font-family: var(--g3-tech); color: var(--g3-cyan); letter-spacing: 0.18em; }
 .mapHead span, .mapFoot span { color: var(--g3-ice); text-transform: uppercase; letter-spacing: 0.06em; }

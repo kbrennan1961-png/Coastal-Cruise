@@ -3887,7 +3887,7 @@
     airDefense: 'Air Defense', walmart: 'Wallmart', nuclear: 'Nuclear Plant',
     walkingStream: 'Walking Stream', beaconSeafood: 'Beakon Seafood',
     port: 'River Container Port',
-    motel: 'No Tell Motel', park: 'Park', farm: 'Farm', boardwalk: 'Boardwalk',
+    motel: 'No Tell Motel', realty: 'Harbor Realty', park: 'Park', farm: 'Farm', boardwalk: 'Boardwalk',
     amusement: 'Harbor Amusement Park', pier: 'Fishing Pier',
     gas: 'Coastal Fuel', fastfood: 'Seaside Diner', trailhead: 'Trailhead',
     marina: 'Marina', beach: 'Beach', 'boat launch': 'Boat Launch'
@@ -4137,7 +4137,8 @@
         .concat(['park', 'farm', 'boardwalk', 'amusement', 'pier', 'gas', 'fastfood', 'trailhead']);
       civics.forEach(function (name) {
         const q = zones[name];
-        if (q) addPoi(name, q.x, q.z, '#ffe0a0', 100);
+        // Keep the renamed Harbor Realty label visible at default zoom.
+        if (q) addPoi(name, q.x, q.z, '#ffe0a0', name === 'realty' ? 103 : 100);
       });
       (CC.Details && CC.Details.businessSites || []).forEach(function (b) {
         addPoi(b.name, b.x, b.z, '#ffc47d', 96);
@@ -4396,8 +4397,8 @@
     const rect = c.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    // The planner canvas fills the whole viewport, so its backing store
-    // follows the viewport's actual width/height (no square letterboxing).
+    // The planner canvas fills the map stage between the header and footer, so
+    // its backing store follows the stage's actual width/height (no letterboxing).
     const w = Math.max(1, Math.round(rect.width * dpr));
     const h = Math.max(1, Math.round(rect.height * dpr));
     if (c.width !== w || c.height !== h) {
@@ -4508,11 +4509,13 @@
     const overlay = $('mapOverlay');
     if (overlay) overlay.classList.toggle('hidden', !show);
     if (show) {
+      // Update the footer hint before measuring the canvas so the map stage
+      // settles at its final height on the very first draw.
+      const hint = $('mapHint');
+      if (hint) hint.textContent = 'D-pad/arrows move crosshairs · right stick selects button · A/Enter activate · wheel/+/- zoom · drag pan';
       setMapCursor((Game.waypoint || mapCursor()).x, (Game.waypoint || mapCursor()).z);
       clampMapPan();
       drawFullMap(Game.vehicles[Game.activeKey]);
-      const hint = $('mapHint');
-      if (hint) hint.textContent = 'D-pad/arrows move crosshairs · right stick selects button · A/Enter activate · wheel/+/- zoom · drag pan';
     } else if (Game.waypoint) {
       rebuildRoute();
       toast('Route active — follow the blue line on the minimap', 2.6);

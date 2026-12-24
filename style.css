@@ -233,14 +233,16 @@ html, body {
   pointer-events: auto;
 }
 .mapDialog {
-  /* The enlarged planner fills the whole viewport; the map canvas is the
-     screen-sized rectangle and the header/footer float over its edges. */
+  /* Header, playable map canvas and footer stack vertically so the bottom of
+     the map is never hidden behind the menu buttons. */
   position: relative;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   max-width: none;
   max-height: none;
-  display: block;
+  display: flex;
+  flex-direction: column;
   gap: 0;
   padding: 0;
   border: 0;
@@ -250,10 +252,8 @@ html, body {
   box-shadow: none;
 }
 .mapHead {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  position: relative;
+  flex: 0 0 auto;
   z-index: 3;
   display: flex;
   align-items: center;
@@ -262,31 +262,39 @@ html, body {
   padding: 10px 14px;
   font-size: 12px;
   flex-wrap: wrap;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(3, 12, 18, 0.92), rgba(3, 12, 18, 0.55) 70%, rgba(3, 12, 18, 0));
+  pointer-events: auto;
+  background: #071018;
+  border-bottom: 1px solid rgba(159, 230, 255, 0.16);
 }
-.mapHead .mapBtn { pointer-events: auto; }
+.mapStage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: #101a20;
+}
 .mapFoot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  position: relative;
+  flex: 0 0 auto;
   z-index: 3;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 980px);
   align-items: center;
   gap: 10px 12px;
-  padding: 14px 14px 10px;
+  padding: 10px 14px;
   font-size: 12px;
-  pointer-events: none;
-  background: linear-gradient(0deg, rgba(3, 12, 18, 0.94), rgba(3, 12, 18, 0.62) 70%, rgba(3, 12, 18, 0));
+  pointer-events: auto;
+  background: #071018;
+  border-top: 1px solid rgba(159, 230, 255, 0.16);
 }
 .mapFootBtns {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
-  pointer-events: none;
+  pointer-events: auto;
 }
 .mapFootBtns .mapBtn { width: 100%; min-height: 38px; pointer-events: auto; }
 .mapBtn.focused, .mapBtn:focus-visible { outline: 2px solid #62e0ff; outline-offset: 2px; background: rgba(98, 224, 255, 0.22); }
