@@ -65,6 +65,8 @@
         var nl = Math.hypot(nx, nz);
         if (nl > 0.001) yaw = Math.atan2(nx / nl, nz / nl);
       }
+      // Quarter turn counter-clockwise from the road-facing orientation.
+      yaw += Math.PI / 2;
     }
     var cs = Math.cos(yaw), sn = Math.sin(yaw);
     function localToWorld(lx, lz) {
