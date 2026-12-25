@@ -196,6 +196,18 @@
     return group;
   }
 
+  function attachStaticCarModel(group, modelId, target) {
+    if (!CC.ModelAdapter || !CC.ModelAdapter.attachNormalizedModel) return null;
+    try {
+      return CC.ModelAdapter.attachNormalizedModel(group, 'car', {
+        modelId: modelId, target: target, fit: 'stretch'
+      });
+    } catch (err) {
+      if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+      return null;
+    }
+  }
+
   /* Shared pixel textures for the approved Beacon harbor look. They are drawn
      once from the same recipes as intro-cutscene.html, so the fish house, every
      pier/jetty and the tin roofs use the exact chunky wood/tin/window palette
@@ -1419,7 +1431,7 @@
 
   function buildBillboards(scene) {
     const ads = [
-      ['COASTAL CRUISE', 'SEE THE WHOLE BAY', '#1d5f8a'],
+      null, // "COASTAL CRUISE / SEE THE WHOLE BAY" billboard removed.
       ['PINE MARKET', 'FRESH SUPPLIES', '#2c6b3f'],
       ['HARBOR GRILL', 'SEAFOOD & SUNSETS', '#8a3d2c'],
       ['MARINA', 'SLIPS & BOAT RENTAL', '#185a6b'],
@@ -1444,6 +1456,8 @@
           if (o.type === 'home' && U.distance2D(x, z, o.x, o.z) < o.r + 5) { nearJunction = true; break; }
         }
         if (nearJunction) continue;
+        // Keep the RNG draws above so the remaining billboards stay put.
+        if (!ads[i]) continue adLoop;
         const g = new THREE.Group();
         const postMat = getMat('billboardPost', 0x6f7376);
         g.add(cylinder(0.16, 0.2, 7.4, 6, postMat, -3.5, 3.7, 0));
@@ -1465,44 +1479,77 @@
     }
   }
 
-  function welcomeTexture() {
-    const c = document.createElement('canvas');
-    c.width = 1024; c.height = 384;
-    const g = c.getContext('2d');
-    g.fillStyle = '#12496b'; g.fillRect(0, 0, 1024, 384);
-    g.strokeStyle = '#e8d8a8'; g.lineWidth = 12; g.strokeRect(14, 14, 996, 356);
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#f6ead0';
-    fitText(g, 'WELCOME TO THE HARBOR', 512, 132, 940, 96, 'Georgia');
-    fitText(g, 'COASTAL CRUISE', 512, 248, 900, 52);
-    fitText(g, 'Slow down and enjoy the view', 512, 322, 900, 30, 'Arial', 'normal');
-    const tex = new THREE.CanvasTexture(c);
-    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
+  // Supplied Welcome to the Harbor artwork (trimmed to 808 x 989). It replaces
+  // the old "COASTAL CRUISE / SEE THE WHOLE BAY" welcome billboard and stands
+  // beside Harbor Avenue, facing the road.
   function buildWelcomeBillboard(scene) {
-    const road = CC.roadDefs[0];
-    if (!road) return;
-    const p = CC.sampleRoad(road, Math.min(110, road._length * 0.3));
-    const off = road.width * 0.5 + 13;
-    let x = p.x + p.dz * off, z = p.z - p.dx * off;
-    if (!dry(x, z) || isRoad(x, z)) { x = p.x - p.dz * off; z = p.z + p.dx * off; }
-    if (!dry(x, z)) return;
+    const x = -149.2, z = -135.8;
+    const texW = 808, texH = 989;
+    const width = 7.2;
+    const height = width * (texH / texW);
+    let yaw = -Math.PI / 2;
+    const road = CC.nearestRoad && CC.nearestRoad(x, z, 'paved');
+    if (road && isFinite(road.x) && isFinite(road.z)) {
+      yaw = Math.atan2(road.x - x, road.z - z);
+    }
+    const half = width * 0.5;
+    const cs = Math.cos(yaw), sn = Math.sin(yaw);
+    const cornerAX = x + half * cs, cornerAZ = z - half * sn;
+    const cornerBX = x - half * cs, cornerBZ = z + half * sn;
+    const baseY = Math.max(
+      CC.heightAt(x, z),
+      CC.heightAt(cornerAX, cornerAZ),
+      CC.heightAt(cornerBX, cornerBZ)
+    ) + 0.02;
+
+    const tex = new THREE.TextureLoader().load(CC.WelcomeHarborSignTexture);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+
     const g = new THREE.Group();
-    const postMat = getMat('billboardPost', 0x6f7376);
-    g.add(cylinder(0.28, 0.34, 10, 6, postMat, -7, 5, 0));
-    g.add(cylinder(0.28, 0.34, 10, 6, postMat, 7, 5, 0));
-    const welcomeMat = new THREE.MeshLambertMaterial({ map: welcomeTexture() });
-    if (CC.blankBackSignMaterial) CC.blankBackSignMaterial(welcomeMat);
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(20, 7.5), welcomeMat);
-    panel.position.y = 10.5;
-    panel.castShadow = true;
+    g.name = 'WelcomeHarborSign';
+    // Lambert front face keeps the artwork reactive to scene light instead of
+    // glowing from both sides. The shared blank-back shader renders the reverse
+    // of the cut-out as solid white and kills any back-side emissive, so there
+    // is no mirrored lettering and the back never looks illuminated.
+    const signMat = new THREE.MeshLambertMaterial({
+      map: tex, transparent: true, alphaTest: 0.08, depthWrite: false
+    });
+    if (CC.blankBackSignMaterial) {
+      CC.blankBackSignMaterial(signMat, [1, 1, 1]);
+    } else {
+      signMat.side = THREE.DoubleSide;
+    }
+    signMat.name = 'welcomeHarborSignFace';
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), signMat);
+    panel.name = 'WelcomeHarborSignFace';
+    panel.position.y = height * 0.5;
+    panel.renderOrder = 3;
     g.add(panel);
-    g.add(box(20.4, 0.35, 0.4, postMat, 0, 14.5, 0));
-    g.position.set(x, CC.heightAt(x, z), z);
-    g.rotation.y = Math.atan2(p.x - x, p.z - z);
+
+    // Front-only floodlights matching the two painted lamps at the bottom of
+    // the board. They sit in front of the plane and aim at the artwork, so the
+    // white back receives none of their light.
+    const frontLights = [];
+    const lampY = height * 0.545;
+    const aimY = height * 0.68;
+    [-1, 1].forEach(function (side) {
+      const spot = new THREE.SpotLight(0xffe8c0, 40.0, 18, Math.PI / 4.2, 0.7, 1.25);
+      spot.position.set(side * width * 0.41, lampY, 0.35);
+      spot.target.position.set(side * width * 0.10, aimY, 0);
+      g.add(spot);
+      g.add(spot.target);
+      frontLights.push(spot);
+    });
+
+    g.position.set(x, baseY, z);
+    g.rotation.y = yaw;
     scene.add(g);
+    Details.welcomeHarborSign = g;
+    Details.welcomeHarborSignFace = panel;
+    Details.welcomeHarborSignLights = frontLights;
+    Details.welcomeHarborSignBaseY = baseY;
     Details.billboards++;
   }
 
@@ -4247,6 +4294,33 @@
     g.add(m);
     return m;
   }
+  let satelliteGravelMat = null;
+  function satelliteGravelMaterial() {
+    if (satelliteGravelMat) return satelliteGravelMat;
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#968d7b'; ctx.fillRect(0, 0, 128, 128);
+    const random = pixelRand(84371);
+    const chips = ['#b8ae99', '#aaa18e', '#837c6e', '#c8bda6', '#756f64', '#9f9684'];
+    for (let i = 0; i < 3100; i++) {
+      ctx.fillStyle = chips[Math.floor(random() * chips.length)];
+      const size = random() < 0.88 ? 1 : 2;
+      ctx.fillRect(Math.floor(random() * 128), Math.floor(random() * 128), size, size);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 10);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestMipmapNearestFilter;
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    satelliteGravelMat = new THREE.MeshLambertMaterial({
+      color: 0xe0d5c0, map: tex, side: THREE.DoubleSide, flatShading: true
+    });
+    satelliteGravelMat.name = 'SatelliteUplinkGravel';
+    return satelliteGravelMat;
+  }
+
   /* ---------- airport perimeter: PSX chain-link + razor wire ---------- */
   let airportLinkTex = null, airportSteelTex = null;
   function airportChainLinkTexture() {
@@ -4297,9 +4371,20 @@
     airportSteelTex = tex;
     return tex;
   }
-  function buildAirportChainLinkFence(g, site) {
+  function buildAirportChainLinkFence(g, site, options) {
+    const opts = options || {};
+    const fenceH = opts.height || 2.45;
+    const topRailY = opts.topRailY || 2.42;
+    const coilY = opts.coilY || 2.95;
+    const postHeight = opts.postHeight || 2.75;
+    const colliderHeight = opts.colliderHeight || 3.45;
+    const obstacleType = opts.obstacleType || 'airport_fence';
     const q = site.q, baseY = site.g.position.y;
     const hw = q.w * 0.5 - 2, hd = q.h * 0.5 - 2;
+    const yaw = site.g.rotation.y || 0, cy = Math.cos(yaw), sy = Math.sin(yaw);
+    function worldXZ(lx, lz) {
+      return { x: q.x + lx * cy + lz * sy, z: q.z - lx * sy + lz * cy };
+    }
     // Drop any legacy airport perimeter-fence circle colliders first.
     if (CC.World && CC.World.obstacles) {
       CC.World.obstacles = CC.World.obstacles.filter(function (o) {
@@ -4307,7 +4392,7 @@
         return !(Math.abs(o.x - q.x) <= q.w * 0.5 + 2 && Math.abs(o.z - q.z) <= q.h * 0.5 + 2);
       });
     }
-    const colliders = (CC.World.airportFenceColliders = []);
+    const colliders = opts.colliderKey ? (CC.World[opts.colliderKey] = []) : (CC.World.airportFenceColliders = []);
     const linkMat = new THREE.MeshLambertMaterial({
       map: airportChainLinkTexture(), transparent: true, alphaTest: 0.45,
       side: THREE.DoubleSide, depthWrite: false, color: 0xffffff
@@ -4321,7 +4406,7 @@
     coilMat.name = 'airportRazorWire';
 
     function groundLocal(lx, lz) {
-      const wx = q.x + lx, wz = q.z + lz;
+      const wp = worldXZ(lx, lz), wx = wp.x, wz = wp.z;
       const y = CC.getSurfaceHeight
         ? CC.getSurfaceHeight(wx, wz, { surface: 'paved' })
         : CC.heightAt(wx, wz);
@@ -4329,7 +4414,8 @@
     }
     function roadBlocked(lx, lz) {
       if (!CC.roadClearance) return false;
-      return CC.roadClearance(q.x + lx, q.z + lz, 0.5) < 0.5;
+      const wp = worldXZ(lx, lz);
+      return CC.roadClearance(wp.x, wp.z, 0.5) < 0.5;
     }
     const runs = [];
     function addRun(ax, az, bx, bz) {
@@ -4373,15 +4459,17 @@
     }
     // Main south gate (local +Z, world z = q.z + hd) keeps the existing 14 m
     // opening; any road crossing found on another side also gets a clean gap.
-    splitSide(-hw, hd, hw, hd, 0.5, 7);
+    splitSide(-hw, hd, hw, hd,
+      opts.gateT == null ? 0.5 : opts.gateT,
+      opts.gateHalf == null ? 7 : opts.gateHalf);
     splitSide(hw, hd, hw, -hd, null, 0);
     splitSide(hw, -hd, -hw, -hd, null, 0);
     splitSide(-hw, -hd, -hw, hd, null, 0);
 
     const panelPos = [], panelUv = [], panelIdx = [];
     const postMatrices = [], railMatrices = [], armMatrices = [], coilMatrices = [];
-    const postGeo = new THREE.CylinderGeometry(0.075, 0.095, 2.75, 5);
-    postGeo.translate(0, 1.375, 0);
+    const postGeo = new THREE.CylinderGeometry(0.075, 0.095, postHeight, 5);
+    postGeo.translate(0, postHeight * 0.5, 0);
     const railGeo = new THREE.CylinderGeometry(0.055, 0.055, 1, 5);
     const armGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 4);
     const coilGeo = new THREE.TorusGeometry(0.34, 0.045, 4, 8);
@@ -4411,7 +4499,7 @@
         const p0x = ax + ux * len * t0, p0z = az + uz * len * t0;
         const p1x = ax + ux * len * t1, p1z = az + uz * len * t1;
         const g0 = groundLocal(p0x, p0z), g1 = groundLocal(p1x, p1z);
-        const h = 2.45, bottom = 0.04;
+        const h = fenceH, bottom = 0.04;
         const base = panelPos.length / 3;
         panelPos.push(p0x, g0 + bottom, p0z, p1x, g1 + bottom, p1z,
           p1x, g1 + bottom + h, p1z, p0x, g0 + bottom + h, p0z);
@@ -4430,13 +4518,13 @@
         dummy.quaternion.identity(); dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         postMatrices.push(dummy.matrix.clone());
-        const topY = gy + 2.42;
+        const topY = gy + topRailY;
         addBeamMatrix(armMatrices, px, topY, pz, px + nx * 0.55, topY + 0.62, pz + nz * 0.55);
         addBeamMatrix(armMatrices, px, topY, pz, px - nx * 0.55, topY + 0.62, pz - nz * 0.55);
       }
       // Top rail.
       const gA = groundLocal(ax, az), gB = groundLocal(bx, bz);
-      addBeamMatrix(railMatrices, ax, gA + 2.42, az, bx, gB + 2.42, bz);
+      addBeamMatrix(railMatrices, ax, gA + topRailY, az, bx, gB + topRailY, bz);
       // Low-poly coiled razor-wire rings along the top of the fence.
       const ringN = Math.max(1, Math.round(len / 0.8));
       for (let ri = 0; ri <= ringN; ri++) {
@@ -4446,26 +4534,27 @@
         const tilt = (ri % 2 ? 1 : -1) * 0.42;
         _q.setFromUnitVectors(zAxis, _dir.set(ux, 0, uz));
         _q2.setFromAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
-        dummy.position.set(px, gy + 2.95, pz);
+        dummy.position.set(px, gy + coilY, pz);
         dummy.quaternion.copy(_q).multiply(_q2);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         coilMatrices.push(dummy.matrix.clone());
       }
       // World-space Box3 collider for this run + gameplay circle obstacles.
-      const wxA = q.x + ax, wzA = q.z + az, wxB = q.x + bx, wzB = q.z + bz;
+      const wpA = worldXZ(ax, az), wpB = worldXZ(bx, bz);
+      const wxA = wpA.x, wzA = wpA.z, wxB = wpB.x, wzB = wpB.z;
       const gyA = baseY + gA, gyB = baseY + gB;
       colliders.push(new THREE.Box3(
         new THREE.Vector3(Math.min(wxA, wxB) - 0.32, Math.min(gyA, gyB) - 0.25, Math.min(wzA, wzB) - 0.32),
-        new THREE.Vector3(Math.max(wxA, wxB) + 0.32, Math.max(gyA, gyB) + 3.45, Math.max(wzA, wzB) + 0.32)
+        new THREE.Vector3(Math.max(wxA, wxB) + 0.32, Math.max(gyA, gyB) + colliderHeight, Math.max(wzA, wzB) + 0.32)
       ));
       const steps = Math.max(1, Math.round(len / 2.2));
       for (let oi = 0; oi <= steps; oi++) {
         const t = oi / steps;
         const lx = ax + (bx - ax) * t, lz = az + (bz - az) * t;
-        const gy = baseY + groundLocal(lx, lz);
+        const wp = worldXZ(lx, lz), gy = baseY + groundLocal(lx, lz);
         CC.World.obstacles.push({
-          x: q.x + lx, z: q.z + lz, r: 0.55, type: 'airport_fence', y: gy
+          x: wp.x, z: wp.z, r: 0.55, type: obstacleType, y: gy
         });
       }
     });
@@ -4494,12 +4583,14 @@
     addInstanced(armGeo, steelMat, armMatrices, 'AirportFenceYArms');
     addInstanced(coilGeo, coilMat, coilMatrices, 'AirportFenceRazorCoils');
 
-    Details.airportFenceRuns = runs.length;
-    Details.airportFencePosts = postMatrices.length;
-    Details.airportFenceCoils = coilMatrices.length;
-    Details.airportFenceColliders = colliders.length;
-    Details.airportFenceMaterial = linkMat;
-    Details.airportFenceGate = { x: q.x, z: q.z + hd, halfWidth: 7 };
+    if (!opts.skipStats) {
+      Details.airportFenceRuns = runs.length;
+      Details.airportFencePosts = postMatrices.length;
+      Details.airportFenceCoils = coilMatrices.length;
+      Details.airportFenceColliders = colliders.length;
+      Details.airportFenceMaterial = linkMat;
+      Details.airportFenceGate = { x: q.x, z: q.z + hd, halfWidth: 7 };
+    }
     return colliders;
   }
 
@@ -5053,7 +5144,13 @@
     if (!site) return;
     const g = site.g, q = site.q;
     servicePad(g, q.w - 4, q.h - 4, 0xa09d94, 0.06);
-    serviceFence(g, q.w - 4, q.h - 4, 5);
+    const fenceColliders = buildAirportChainLinkFence(g, site, {
+      height: 3.05, topRailY: 2.98, coilY: 3.55, postHeight: 3.35,
+      colliderHeight: 3.9, obstacleType: 'fuel_storage_fence',
+      colliderKey: 'fuelStorageFenceColliders', skipStats: true,
+      gateT: 0.5, gateHalf: 5
+    });
+    Details.fuelStorageFenceColliders = fenceColliders;
     const bund = getMat('fuelBund', 0xb2aca0);
     const tankMat = getMat('fuelTank', 0xd8d9d1);
     const bandMat = getMat('fuelBand', 0x9aa0a0);
@@ -5078,7 +5175,20 @@
     [-3, 3].forEach(function (z) {
       g.add(box(1.6, 2.5, 1.2, pumpMat, 29, 1.55, z));
     });
-    servicePylon(g, 'FUEL DEPOT', 32, 26, 0x8a6a24, 0xfff0bc, 8);
+    const fuelSignTex = new THREE.TextureLoader().load(CC.ShadowFleetFuelSignTexture);
+    if (THREE.SRGBColorSpace) fuelSignTex.colorSpace = THREE.SRGBColorSpace;
+    fuelSignTex.magFilter = THREE.LinearFilter;
+    fuelSignTex.minFilter = THREE.LinearMipmapLinearFilter;
+    const fuelSign = new THREE.Mesh(new THREE.PlaneGeometry(11.32, 8.4),
+      new THREE.MeshBasicMaterial({
+        map: fuelSignTex, side: THREE.DoubleSide, transparent: true,
+        alphaTest: 0.08, depthWrite: false
+      }));
+    fuelSign.name = 'ShadowFleetFuelDepotSign';
+    fuelSign.position.set(32, 4.2, 26);
+    fuelSign.renderOrder = 3;
+    g.add(fuelSign);
+    Details.fuelDepotSign = fuelSign;
     serviceDone(site);
   }
 
@@ -5234,21 +5344,27 @@
     pad.add(orb);
     addShopSign(pad, 'FPV PAD', 7, 1.7, 0xff6b3d, 0x1a0e00, 0, 6.4, 0, 0);
     Details.fpvBeacon = orb;
-    const quad = new THREE.Group();
-    quad.add(box(0.85, 0.22, 1.05, trim, 0, 0.45, 0));
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const arm = box(0.09, 0.09, 1.35, trim, sx * 0.48, 0.45, sz * 0.48);
-      arm.rotation.y = Math.atan2(sx, sz);
-      quad.add(arm);
-      const rotor = new THREE.Mesh(
-        new THREE.TorusGeometry(0.34, 0.035, 5, 12),
-        getMat('fpvRotor', 0x2b3034)
-      );
-      rotor.rotation.x = Math.PI / 2;
-      rotor.position.set(sx * 0.95, 0.52, sz * 0.95);
-      quad.add(rotor);
+    let quad = CC.BuildStrikeDroneModel ? CC.BuildStrikeDroneModel() : null;
+    if (quad) {
+      quad.position.y = 0.85;
+    } else {
+      quad = new THREE.Group();
+      quad.add(box(0.85, 0.22, 1.05, trim, 0, 0.45, 0));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const arm = box(0.09, 0.09, 1.35, trim, sx * 0.48, 0.45, sz * 0.48);
+        arm.rotation.y = Math.atan2(sx, sz);
+        quad.add(arm);
+        const rotor = new THREE.Mesh(
+          new THREE.TorusGeometry(0.34, 0.035, 5, 12),
+          getMat('fpvRotor', 0x2b3034)
+        );
+        rotor.rotation.x = Math.PI / 2;
+        rotor.position.set(sx * 0.95, 0.52, sz * 0.95);
+        quad.add(rotor);
+      }
     }
     pad.add(quad);
+    Details.airportFpvModel = quad;
     pad.position.set(x, 0, z);
     pad.rotation.y = yaw;
     site.g.add(pad);
@@ -5600,17 +5716,27 @@
       g.add(box(1.7, 1.4, 1.7, crateMat, ox + p[0], 0.7 + (i === 1 || i === 3 ? 1.45 : 0), oz + p[1]));
     });
 
-    // A utilitarian staff car parked beside the command tent.
+    // A utilitarian staff car parked beside the command tent. The old body was
+    // X-forward, so only the downloaded model pivot gets the quarter turn.
     const car = new THREE.Group();
+    car.name = 'MILITARY_OUTPOST_STAFF_CAR';
     car.position.set(ox + 8.5, 0, oz + 7);
-    car.add(box(3.6, 0.9, 1.8, dark, 0, 0.85, 0));
-    car.add(box(1.7, 0.85, 1.55, canvas, -0.3, 1.65, 0));
-    car.add(box(0.12, 0.7, 1.7, getMat('armyWindshield', 0x87a9ad), 0.58, 1.65, 0));
-    [[-1.25, 0.95], [1.25, 0.95], [-1.25, -0.95], [1.25, -0.95]].forEach(function (p) {
-      const wheel = cylinder(0.48, 0.48, 0.24, 10, getMat('armyTyre', 0x242724), p[0], 0.48, p[1]);
-      wheel.rotation.z = Math.PI / 2;
-      car.add(wheel);
-    });
+    const staffPivot = new THREE.Group();
+    staffPivot.rotation.y = Math.PI / 2;
+    car.add(staffPivot);
+    const staffModel = attachStaticCarModel(staffPivot, 'itch_elbo_car_05',
+      { width: 1.8, height: 1.85, length: 3.8 });
+    if (!staffModel) {
+      car.remove(staffPivot);
+      car.add(box(3.6, 0.9, 1.8, dark, 0, 0.85, 0));
+      car.add(box(1.7, 0.85, 1.55, canvas, -0.3, 1.65, 0));
+      car.add(box(0.12, 0.7, 1.7, getMat('armyWindshield', 0x87a9ad), 0.58, 1.65, 0));
+      [[-1.25, 0.95], [1.25, 0.95], [-1.25, -0.95], [1.25, -0.95]].forEach(function (p) {
+        const wheel = cylinder(0.48, 0.48, 0.24, 10, getMat('armyTyre', 0x242724), p[0], 0.48, p[1]);
+        wheel.rotation.z = Math.PI / 2;
+        car.add(wheel);
+      });
+    }
     g.add(car);
 
     const poleMat = getMat('outpostFlagPole', 0xc8c9c2);
@@ -5632,36 +5758,50 @@
     if (!site) return;
     const g = site.g;
     servicePad(g, 28, 28, 0xa4a8a2, 0.06);
-    const leg = getMat('towerLeg', 0x8d9492);
-    [[-5, -5], [5, -5], [-5, 5], [5, 5]].forEach(function (p) {
-      beamBetween(g, p[0], 0, p[1], p[0] * 0.45, 15, p[1] * 0.45, 0.3, leg);
-    });
-    const tank = new THREE.Mesh(new THREE.SphereGeometry(7.2, 18, 12), getMat('towerTank', 0xc8ccc6));
-    tank.scale.y = 0.72; tank.position.y = 20; g.add(tank);
-    g.add(cylinder(1.1, 1.1, 3.2, 12, leg, 0, 25.6, 0));
-    for (let y = 1.2; y < 18; y += 1.1) {
-      g.add(box(1.6, 0.1, 0.1, leg, 0, y, 6.1 - y * 0.17));
+    // Supplied Sketchfab water tower, normalized to the old 27.6 m beacon height.
+    if (CC.AssetLoader && CC.AssetLoader.models.water_tower) {
+      const record = CC.AssetLoader.models.water_tower;
+      const b = record.bounds;
+      const scale = 27.6 / (b.max[1] - b.min[1]);
+      const model = CC.AssetLoader.buildModel('water_tower', { scale: scale, wheels: false });
+      model.name = 'WaterTowerWaterTanker';
+      model.position.x -= (b.min[0] + b.max[0]) * 0.5 * scale;
+      model.position.z -= (b.min[2] + b.max[2]) * 0.5 * scale;
+      g.add(model);
+      Details.waterTowerModel = model;
     }
     function towerText(yaw) {
       const c = document.createElement('canvas');
-      c.width = 512; c.height = 256;
+      c.width = 1024; c.height = 512;
       const ctx = c.getContext('2d');
       ctx.clearRect(0, 0, c.width, c.height);
-      ctx.fillStyle = '#22577a';
-      ctx.fillRect(0, 0, c.width, c.height);
-      ctx.textAlign = 'center';
+      // The tank is dark and heavily textured, so black text alone disappears
+      // at gameplay distance. A weathered off-white backing preserves the
+      // requested black lettering while keeping every word legible.
+      ctx.fillStyle = '#eee8d5';
+      ctx.fillRect(18, 14, 988, 456);
+      ctx.fillStyle = '#000000';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 72px Arial, sans-serif';
-      ctx.fillText('The Harbor', 256, 96);
-      ctx.font = 'bold 42px Arial, sans-serif';
-      ctx.fillText('est.2026', 256, 168);
+      ctx.textAlign = 'center';
+      ctx.font = 'italic 150px Arial, sans-serif';
+      ctx.fillText('The Harbor', 512, 88);
+      ctx.font = 'italic 68px Arial, sans-serif';
+      ctx.fillText('Incorporated 2034', 512, 258);
+      ctx.textAlign = 'right';
+      ctx.fillText('Mayor K. Johnson', 972, 386);
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
-      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, metalness: 0.05 });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 4.4), mat);
-      mesh.position.set(Math.sin(yaw) * 7.05, 20.2, Math.cos(yaw) * 7.05);
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 4.7), mat);
+      mesh.name = 'WaterTowerHarborLettering';
+      mesh.position.set(Math.sin(yaw) * 6.7, 20.2, Math.cos(yaw) * 6.7);
       mesh.rotation.y = yaw;
+      mesh.renderOrder = 3;
       g.add(mesh);
     }
     towerText(0);
@@ -5751,14 +5891,114 @@
     g.add(box(5, 3.1, 0.16, glass, 0, 1.6, 9.08));
     g.add(box(1.4, 6.2, 0.28, red, 0, 7.4, 3.3));
     g.add(box(6.2, 1.4, 0.28, red, 0, 7.4, 3.3));
-    addShopSign(g, 'EMERGENCY', 13, 2.6, 0xb3352c, 0xffffff, 0, 5.3, 9.2, 0);
-    addShopSign(g, 'COASTAL GENERAL', 20, 3.4, 0x22577a, 0xffffff, 0, 11.2, -7.2, 0);
+    // Supplied freestanding Emergency Room sign west of the entrance canopy.
+    const emergencyTex = new THREE.TextureLoader().load(CC.EmergencyRoomSignTexture);
+    if (THREE.SRGBColorSpace) emergencyTex.colorSpace = THREE.SRGBColorSpace;
+    emergencyTex.magFilter = THREE.LinearFilter;
+    emergencyTex.minFilter = THREE.LinearMipmapLinearFilter;
+    const emergencySign = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 8.04),
+      new THREE.MeshBasicMaterial({
+        map: emergencyTex, side: THREE.DoubleSide, transparent: true,
+        alphaTest: 0.08, depthWrite: false
+      }));
+    emergencySign.name = 'EmergencyRoomWestSign';
+    emergencySign.position.set(-16, 4.02, 9.2);
+    emergencySign.renderOrder = 3;
+    g.add(emergencySign);
+    Details.emergencyRoomSign = emergencySign;
+    // Supplied Harbor General rooftop sign with the exterior white removed.
+    const harborSignTex = new THREE.TextureLoader().load(CC.HarborGeneralSignTexture);
+    if (THREE.SRGBColorSpace) harborSignTex.colorSpace = THREE.SRGBColorSpace;
+    harborSignTex.magFilter = THREE.LinearFilter;
+    harborSignTex.minFilter = THREE.LinearMipmapLinearFilter;
+    const harborSign = new THREE.Mesh(new THREE.PlaneGeometry(20, 9.462),
+      new THREE.MeshBasicMaterial({
+        map: harborSignTex, side: THREE.DoubleSide, transparent: true,
+        alphaTest: 0.08, depthWrite: false
+      }));
+    harborSign.name = 'HarborGeneralRooftopSign';
+    // Front roof edge, clear of the helipad; short support feet sit at y=9.6.
+    harborSign.position.set(0, 14.331, 3.68);
+    harborSign.renderOrder = 3;
+    g.add(harborSign);
+    Details.harborGeneralSign = harborSign;
 
     // Rooftop helipad.
     g.add(cylinder(7, 7, 0.3, 24, getMat('helipad', 0x3f4548), 0, 9.75, -7));
     const padH = getMat('helipadPaint', 0xf2efe4);
     [-2.4, 2.4].forEach(function (x) { g.add(box(0.65, 0.08, 5, padH, x, 9.96, -7)); });
     g.add(box(4.9, 0.08, 0.65, padH, 0, 9.96, -7));
+
+    // Twelve low-profile green perimeter lights leave the H and landing area
+    // unobstructed. Emissive lenses and soft glows remain visible without the
+    // shader cost of twelve real-time point lights.
+    const landingBaseGeo = new THREE.CylinderGeometry(0.18, 0.22, 0.12, 8);
+    const landingLensGeo = new THREE.SphereGeometry(0.14, 8, 6);
+    const landingGlowGeo = new THREE.SphereGeometry(0.34, 8, 6);
+    const landingBaseMat = getMat('helipadLightBase', 0x687174);
+    const landingLensMat = new THREE.MeshStandardMaterial({
+      color: 0xa8ffc4, emissive: 0x39ff88, emissiveIntensity: 1.8,
+      roughness: 0.3, metalness: 0.05
+    });
+    const landingGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x55ff9d, transparent: true, opacity: 0.16,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    Details.hospitalHelipadLights = [];
+    Details.hospitalLandingLightMat = landingLensMat;
+    Details.hospitalLandingGlowMat = landingGlowMat;
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI * 2 / 12;
+      const x = Math.cos(a) * 7.35, z = -7 + Math.sin(a) * 7.35;
+      const base = new THREE.Mesh(landingBaseGeo, landingBaseMat);
+      base.position.set(x, 9.96, z); g.add(base);
+      const lens = new THREE.Mesh(landingLensGeo, landingLensMat);
+      lens.position.set(x, 10.08, z); g.add(lens);
+      const glow = new THREE.Mesh(landingGlowGeo, landingGlowMat);
+      glow.position.copy(lens.position); glow.renderOrder = 2; g.add(glow);
+      Details.hospitalHelipadLights.push({ x: x, z: z, lens: lens, glow: glow });
+    }
+
+    // Two roof searchlights sweep outward from the front corners. The heads,
+    // housings and translucent beams share one animated pivot per light.
+    const searchSteel = getMat('hospitalSearchSteel', 0x667176);
+    const searchLensMat = new THREE.MeshStandardMaterial({
+      color: 0xf4fbff, emissive: 0xd9f3ff, emissiveIntensity: 2.2,
+      roughness: 0.2, metalness: 0.05
+    });
+    const searchBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xc7e9ff, transparent: true, opacity: 0.045,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    Details.hospitalSearchlights = [];
+    Details.hospitalSearchlightBeamMat = searchBeamMat;
+    Details.hospitalSearchlightLensMat = searchLensMat;
+    [-1, 1].forEach(function (side, i) {
+      const mount = new THREE.Group();
+      mount.name = side < 0 ? 'HospitalSearchlightWest' : 'HospitalSearchlightEast';
+      mount.position.set(side * 18, 9.6, 0.8);
+      mount.add(cylinder(0.45, 0.55, 0.35, 10, searchSteel, 0, 0.18, 0));
+      mount.add(box(0.18, 0.9, 0.18, searchSteel, 0, 0.72, 0));
+      const head = new THREE.Group();
+      head.position.y = 1.12;
+      head.rotation.order = 'YXZ';
+      const baseYaw = side * 0.9;
+      head.rotation.set(-0.38, baseYaw, 0);
+      const housing = cylinder(0.42, 0.42, 0.66, 12, searchSteel, 0, 0, 0);
+      housing.rotation.x = Math.PI / 2; head.add(housing);
+      const lens = cylinder(0.34, 0.34, 0.06, 16, searchLensMat, 0, 0, 0.36);
+      lens.rotation.x = Math.PI / 2; head.add(lens);
+      const beam = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.8, 0.08, 32, 16, 1, true), searchBeamMat);
+      beam.rotation.x = Math.PI / 2;
+      beam.position.z = 16.35;
+      beam.renderOrder = 1;
+      head.add(beam);
+      mount.add(head);
+      mount.traverse(function (o) { o.userData.dynamic = true; });
+      g.add(mount);
+      Details.hospitalSearchlights.push({ head: head, baseYaw: baseYaw, phase: i * Math.PI });
+    });
     const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6),
       getMat('hospitalBeacon', 0xff6b5b, { emissive: 0xd92f22 }));
     beacon.position.set(0, 10.4, -13); g.add(beacon);
@@ -5780,21 +6020,39 @@
       g.add(registerStaticCar(car.group));
       Details.parkedVehicles++;
     });
-    // Ambulance by the emergency door.
+    // Ambulance by the emergency door: a downloaded step van with the original
+    // X-forward placement, plus explicit medical livery and its roof lightbar.
     const ambulance = new THREE.Group();
+    ambulance.name = 'HOSPITAL_AMBULANCE';
     ambulance.position.set(17, 0, 16);
-    ambulance.add(box(6, 3.1, 3.1, getMat('ambulanceWhite', 0xf1f1ea), 0, 1.65, 0));
-    ambulance.add(box(6.1, 0.55, 3.2, red, 0, 1.2, 0));
-    ambulance.add(box(2.2, 1.5, 0.12, glass, 2.1, 2.3, 1.6));
-    ambulance.add(box(1.6, 0.4, 1.6, getMat('ambulanceLight', 0x5fc7ff, { emissive: 0x2a88c9 }), -0.8, 3.4, 0));
-    [-2, 2].forEach(function (x) {
-      [-1.5, 1.5].forEach(function (z) {
-        const wheel = new THREE.Mesh(new THREE.SphereGeometry(0.62, 8, 6), getMat('ambulanceTyre', 0x2d3133));
-        wheel.position.set(x, 0.55, z); ambulance.add(wheel);
+    const ambulancePivot = new THREE.Group();
+    ambulancePivot.rotation.y = Math.PI / 2;
+    ambulance.add(ambulancePivot);
+    const ambulanceModel = attachStaticCarModel(ambulancePivot, 'itch_gg_stepvan',
+      { width: 3.1, height: 3.1, length: 6 });
+    if (!ambulanceModel) {
+      ambulance.remove(ambulancePivot);
+      ambulance.add(box(6, 3.1, 3.1, getMat('ambulanceWhite', 0xf1f1ea), 0, 1.65, 0));
+      ambulance.add(box(6.1, 0.55, 3.2, red, 0, 1.2, 0));
+      ambulance.add(box(2.2, 1.5, 0.12, glass, 2.1, 2.3, 1.6));
+      [-2, 2].forEach(function (x) {
+        [-1.5, 1.5].forEach(function (z) {
+          const wheel = new THREE.Mesh(new THREE.SphereGeometry(0.62, 8, 6), getMat('ambulanceTyre', 0x2d3133));
+          wheel.position.set(x, 0.55, z); ambulance.add(wheel);
+        });
       });
+    } else {
+      [-1, 1].forEach(function (side) {
+        ambulance.add(box(5.95, 0.34, 0.06, red, 0, 1.25, side * 1.58));
+      });
+    }
+    [-1, 1].forEach(function (side) {
+      ambulance.add(box(0.95, 0.2, 0.07, red, -0.65, 2.15, side * 1.6));
+      ambulance.add(box(0.2, 0.95, 0.07, red, -0.65, 2.15, side * 1.6));
     });
+    ambulance.add(box(1.6, 0.4, 1.6,
+      getMat('ambulanceLight', 0x5fc7ff, { emissive: 0x2a88c9 }), -0.8, 3.4, 0));
     g.add(ambulance);
-    servicePylon(g, 'COASTAL GENERAL', -25, 20, 0x22577a, 0xffffff, 9);
     serviceObstacle(site, 0, -7, 23);
     serviceObstacle(site, 26, -6, 8);
     serviceObstacle(site, 17, 16, 4);
@@ -5835,53 +6093,31 @@
     servicePad(g, q.w - 4, q.h - 4, 0xb7bbb6, 0.06);
     // The north-side gate gap sits at world x=213.73 (the new entrance road);
     // local x is mirrored by the 180-degree site rotation.
-    serviceFence(g, q.w - 4, q.h - 4, 5, q.x - 213.73);
+    const hw = (q.w - 4) * 0.5;
+    const gateT = ((q.x - 213.73) + hw) / (2 * hw);
+    const policeFenceColliders = buildAirportChainLinkFence(g, site, {
+      height: 3.05, topRailY: 2.98, coilY: 3.55, postHeight: 3.35,
+      colliderHeight: 3.9, obstacleType: 'police_fence',
+      colliderKey: 'policeFenceColliders', skipStats: true,
+      gateT: gateT, gateHalf: 7
+    });
+    Details.policeFenceColliders = policeFenceColliders;
 
-    const wall = facadeMat(0xdfe4e1, 'brick');
-    const roof = getMat('policeRoof', 0x355a7d);
-    const blue = getMat('policeBand', 0x204b7e);
-    const glass = getMat('policeGlass', 0x9fc4d4, { emissive: 0x183440 });
-    const dark = getMat('policeTrim', 0x30373d);
-    const red = getMat('policeBadgeRed', 0xd0453c, { emissive: 0x721b16 });
-
-    g.add(box(31, 8.2, 16, wall, 0, 4.1, -7));
-    g.add(box(32, 0.6, 17, roof, 0, 8.5, -7));
-    g.add(box(31.4, 1.1, 16.4, blue, 0, 7.5, -7));
-    [-14, 14].forEach(function (x) {
-      g.add(box(2.6, 9.4, 2.6, wall, x, 4.7, 0.4));
-      g.add(box(3.1, 0.5, 3.1, roof, x, 9.65, 0.4));
-    });
-    // Front doors, dispatch windows and a blue-and-gold badge.
-    [-4.2, 4.2].forEach(function (x) {
-      g.add(box(3.4, 4.2, 0.18, glass, x, 3.2, 1.18));
-      g.add(box(3.8, 0.22, 0.3, dark, x, 5.4, 1.25));
-    });
-    g.add(box(3.2, 4.6, 0.2, dark, 0, 2.3, 1.2));
-    g.add(box(2.6, 4.0, 0.22, glass, 0, 2.4, 1.32));
-    g.add(box(0.18, 0.18, 0.18, getMat('policeKnob', 0xe6c66b), 1.0, 2.2, 1.48));
-    const shield = new THREE.Mesh(new THREE.CircleGeometry(1.1, 8), blue);
-    shield.position.set(0, 6.1, 1.35);
-    g.add(shield);
-    g.add(box(0.34, 1.4, 0.12, getMat('policeBadgeGold', 0xe7c76a), 0, 6.1, 1.44));
-    g.add(box(1.4, 0.34, 0.12, getMat('policeBadgeGold', 0xe7c76a), 0, 6.1, 1.44));
-    addShopSign(g, 'POLICE', 17, 3.0, 0x1d3f68, 0xffffff, 0, 10.1, 1.3, 0);
-    // Jail-cell bars on the side windows.
-    [-1, 1].forEach(function (sx) {
-      for (let i = -1; i <= 1; i++) {
-        const z = -7 + i * 4.2;
-        g.add(box(2.4, 1.8, 0.14, glass, sx * 15.6, 4.4, z));
-        for (let b = -1; b <= 1; b++) {
-          g.add(box(0.1, 2.1, 0.12, dark, sx * 15.72, 4.4, z + b * 0.7));
-        }
-      }
-    });
-    // Flag and a small emergency light above the entrance.
-    beamBetween(g, -19, 0, -7, -19, 12, -7, 0.1, getMat('policeFlagPole', 0xd8dbd4));
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.7),
-      mat(0x244f8c, { side: THREE.DoubleSide }));
-    flag.position.set(-17.5, 11, -7);
-    g.add(flag);
-    const entryLight = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), red);
+    // Supplied low-poly station fitted to the previous 31 x 16 m footprint.
+    if (CC.AssetLoader && CC.AssetLoader.models.police_station) {
+      const record = CC.AssetLoader.models.police_station;
+      const b = record.bounds;
+      const model = CC.AssetLoader.buildModel('police_station', { scale: 1, wheels: false });
+      model.name = 'LowPolyPoliceStation';
+      model.scale.set(31 / (b.max[0] - b.min[0]), 8.5 / (b.max[1] - b.min[1]), 16 / (b.max[2] - b.min[2]));
+      model.position.x -= (b.min[0] + b.max[0]) * 0.5 * model.scale.x;
+      model.position.z -= (b.min[2] + b.max[2]) * 0.5 * model.scale.z;
+      g.add(model);
+      Details.policeStationModel = model;
+    }
+    // Small emergency beacon above the dispatch entrance; no rooftop text sign.
+    const entryLight = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6),
+      getMat('policeBadgeRed', 0xd0453c, { emissive: 0x721b16 }));
     entryLight.position.set(0, 5.9, 1.6);
     g.add(entryLight);
 
@@ -5902,7 +6138,6 @@
     g.add(policePatrolCar(-2.25, 14, 0));
     g.add(policePatrolCar(8, 14, Math.PI));
     Details.parkedVehicles += 2;
-    servicePylon(g, 'COASTAL POLICE', -20, 18, 0x1d3f68, 0xffffff, 9);
 
     // The north fence gate now opens onto the dedicated POLICE STATION ROAD
     // (a real paved road def perpendicular to Main Street Extension). The old
@@ -5917,6 +6152,15 @@
       roadWidth: 13,
       roadName: 'POLICE STATION ROAD'
     };
+
+    const policeGateArm = new THREE.Group();
+    policeGateArm.position.set(q.x - 213.73, 0, (q.h - 4) * 0.5 - 2);
+    policeGateArm.add(box(14, 0.2, 0.24, getMat('policeGateArm', 0xe6e2cf), 7, 1.3, 0));
+    for (let i = 0; i < 7; i++) {
+      policeGateArm.add(box(0.9, 0.24, 0.28, getMat('policeGateStripe', 0xcf3b2f), 1 + i * 2, 1.3, 0));
+    }
+    g.add(policeGateArm);
+    Details.policeGateArm = policeGateArm;
 
     // Group is flipped, so local z = -7 maps to world z = q.z + 7.
     serviceObstacle(site, 0, 7, 18);
@@ -6143,7 +6387,13 @@
     if (!site) return;
     const g = site.g, q = site.q;
     servicePad(g, q.w - 4, q.h - 4, 0x9ca19b, 0.06);
-    serviceFence(g, q.w - 4, q.h - 4, 6);
+    const fenceColliders = buildAirportChainLinkFence(g, site, {
+      height: 3.05, topRailY: 2.98, coilY: 3.55, postHeight: 3.35,
+      colliderHeight: 3.9, obstacleType: 'power_station_fence',
+      colliderKey: 'powerStationFenceColliders', skipStats: true,
+      gateT: 0.5, gateHalf: 6
+    });
+    Details.powerStationFenceColliders = fenceColliders;
     const steel = getMat('powerSteel', 0x8b9294);
     const concrete = getMat('powerConcrete', 0xa7aaa3);
     const copper = getMat('powerCopper', 0xb87345);
@@ -6212,9 +6462,34 @@
 
     g.add(box(17, 5.2, 9, getMat('powerOffice', 0xd7d2c4), 0, 2.6, 24));
     g.add(box(18, 0.5, 10, concrete, 0, 5.45, 24));
-    addShopSign(g, 'POWER STATION', 14, 2.8, 0x3b5668, 0xffe08a, 0, 6.8, 28.7, 0);
-    servicePylon(g, 'HIGH VOLTAGE', -34, 27, 0xb08a24, 0x2d2b22, 9);
+    // Replace the old rooftop text with the supplied Dewk Energy artwork.
+    addDewkCornerSign(g, 0, 28.7, 0, 5.45);
+    Details.powerStationSign = Details.dewkEnergySigns[Details.dewkEnergySigns.length - 1];
+    // Supplied freestanding warning sign; its transparent posts reach ground.
+    const highVoltageTex = new THREE.TextureLoader().load(CC.HighVoltageSignTexture);
+    if (THREE.SRGBColorSpace) highVoltageTex.colorSpace = THREE.SRGBColorSpace;
+    highVoltageTex.magFilter = THREE.LinearFilter;
+    highVoltageTex.minFilter = THREE.LinearMipmapLinearFilter;
+    const highVoltageSign = new THREE.Mesh(new THREE.PlaneGeometry(5.31, 9.0),
+      new THREE.MeshBasicMaterial({
+        map: highVoltageTex, side: THREE.DoubleSide, transparent: true,
+        alphaTest: 0.08, depthWrite: false
+      }));
+    highVoltageSign.name = 'HighVoltageWarningSign';
+    highVoltageSign.position.set(-34, 4.5, 27);
+    highVoltageSign.renderOrder = 3;
+    g.add(highVoltageSign);
+    Details.highVoltageSign = highVoltageSign;
     serviceObstacle(site, 0, 24, 10);
+    const gateArm = new THREE.Group();
+    gateArm.position.set(-6, 0, q.h * 0.5 - 2);
+    gateArm.add(box(12, 0.2, 0.24, getMat('powerGateArm', 0xe6e2cf), 6, 1.3, 0));
+    for (let i = 0; i < 6; i++) {
+      gateArm.add(box(0.9, 0.24, 0.28, getMat('powerGateStripe', 0xcf3b2f), 1 + i * 2, 1.3, 0));
+    }
+    g.add(gateArm);
+    Details.powerStationGateArm = gateArm;
+    Details.powerStationGate = { x: q.x, z: q.z + q.h * 0.5 - 2, halfWidth: 6 };
     Details.powerStation = true;
     Details.powerTowers = 3;
     Details.powerTransformers = 12;
@@ -6228,7 +6503,13 @@
     if (!site) return;
     const g = site.g, q = site.q;
     servicePad(g, q.w - 4, q.h - 4, 0x7a7e79, 0.06);
-    serviceFence(g, q.w - 3, q.h - 3, 5);
+    const fenceColliders = buildAirportChainLinkFence(g, site, {
+      height: 3.05, topRailY: 2.98, coilY: 3.55, postHeight: 3.35,
+      colliderHeight: 3.9, obstacleType: 'air_defense_fence',
+      colliderKey: 'airDefenseFenceColliders', skipStats: true,
+      gateT: 0.5, gateHalf: 7
+    });
+    Details.airDefenseFenceColliders = fenceColliders;
     const olive = getMat('aaOlive', 0x59665a), dark = getMat('aaDark', 0x303835);
     const steel = getMat('aaSteel', 0x9aa29d);
 
@@ -6253,24 +6534,31 @@
     feed.position.z = -2.6;
     radarMast.add(feed);
 
+    // The supplied BM-27 sits in the south-west corner, about 34 m from the
+    // V2 TEL at local (14.2, 8.19), rather than beside it at the old (6, 9).
     const launcher = new THREE.Group();
-    launcher.position.set(6, 0, 9);
+    launcher.name = 'AirDefenseUraganMount';
+    launcher.position.set(-18, 0, 16);
     g.add(launcher);
-    launcher.add(box(6.2, 1.1, 8.2, olive, 0, 0.7, 0));
-    [-2.5, 2.5].forEach(function (wx) {
-      const wheel = cylinder(0.75, 0.75, 0.4, 10, dark, wx, 0.65, 2.9);
-      wheel.rotation.z = Math.PI / 2; launcher.add(wheel);
-    });
+    let uragan = null;
+    const uraganRecord = CC.AssetLoader && CC.AssetLoader.models && CC.AssetLoader.models.uragan;
+    if (uraganRecord && uraganRecord.bounds) {
+      const b = uraganRecord.bounds;
+      const raw = CC.AssetLoader.buildModel('uragan', { scale: 1, wheels: false });
+      raw.position.x = -(b.min[0] + b.max[0]) * 0.5;
+      raw.position.z = -(b.min[2] + b.max[2]) * 0.5;
+      uragan = new THREE.Group();
+      uragan.name = 'SuppliedBM27Uragan';
+      uragan.add(raw);
+      uragan.scale.setScalar(10.4 / (b.max[2] - b.min[2]));
+      launcher.add(uragan);
+      Details.uraganModel = uragan;
+    }
+    // AirDefenseBattery retains its original aiming/muzzle interface. The
+    // truck stays grounded while this invisible launch anchor tracks targets.
     const head = new THREE.Group();
     head.position.y = 2.1;
     launcher.add(head);
-    head.add(box(3.8, 1.8, 3.2, dark, 0, 0.55, 0));
-    const tubeMat = getMat('aaTube', 0x747f77);
-    [[-0.95, 0.85], [0.95, 0.85], [-0.95, -0.05], [0.95, -0.05]].forEach(function (p) {
-      const tube = cylinder(0.36, 0.4, 4.6, 8, tubeMat, p[0], p[1], 1.8);
-      tube.rotation.x = Math.PI / 2;
-      head.add(tube);
-    });
     const muzzleMat = new THREE.MeshBasicMaterial({
       color: 0xffd27a, transparent: true, opacity: 0
     });
@@ -6282,11 +6570,28 @@
     beacon.position.set(-14, 4.8, -10);
     g.add(beacon);
 
-    serviceObstacle(site, 0, 0, 12);
+    const gateArm = new THREE.Group();
+    gateArm.position.set(-7, 0, q.h * 0.5 - 2);
+    gateArm.add(box(14, 0.2, 0.24, getMat('aaGateArm', 0xe6e2cf), 7, 1.3, 0));
+    for (let i = 0; i < 7; i++) {
+      gateArm.add(box(0.9, 0.24, 0.28, getMat('aaGateStripe', 0xcf3b2f), 1 + i * 2, 1.3, 0));
+    }
+    g.add(gateArm);
+    Details.airDefenseGateArm = gateArm;
+    Details.airDefenseGate = { x: q.x, z: q.z + q.h * 0.5 - 2, halfWidth: 7 };
+
+    serviceObstacle(site, -14, -10, 7);
+    serviceObstacle(site, 11, -8, 3.5);
+    serviceObstacle(site, -18, 16, 5.4);
     serviceDone(site);
     Details.airDefense = true;
-    Details.aaLaunchers = 4;
-    Details.aaVisuals = { radar: radarMast, launcher: head, muzzle: muzzleMat, beacon: beaconMat };
+    Details.aaLaunchers = 16;
+    Details.uraganPosition = { x: q.x - 18, z: q.z + 16 };
+    Details.aaVisuals = {
+      radar: radarMast, launcher: head, launcherModel: uragan,
+      muzzle: muzzleMat, muzzleMesh: muzzle, beacon: beaconMat,
+      origin: new THREE.Vector3(q.x - 18, g.position.y, q.z + 16)
+    };
   }
 
   // Blue-and-white big-box frontage. The sign is painted on a canvas so the
@@ -6558,7 +6863,7 @@
   /* ---------- river coast ---------- */
   function buildDukeEnergyParking() {
     // Parking lot east of Palm Boulevard at the old Riverbend Loop crossing,
-    // in front of Duke Energy. Entry-only gate faces Palm Blvd; single-lane
+    // in front of Dewk Energy. Entry-only gate faces Palm Blvd; single-lane
     // exit is Duke Lot Exit road.
     const cx = 334, cz = -92;
     const w = 56, d = 54;
@@ -6684,12 +6989,122 @@
     Details.dukeParkingLot = { x: cx, z: cz, w: w, d: d, parked: parked, entryGapZ: gateZ, exitGapX: -fx + w * 0.72 + 3.5 };
   }
 
+  function addDewkCornerSign(g, x, z, yaw, baseY) {
+    const tex = new THREE.TextureLoader().load(CC.DewkSignTexture);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 7.4),
+      new THREE.MeshBasicMaterial({
+        map: tex, side: THREE.DoubleSide, transparent: true,
+        alphaTest: 0.08, depthWrite: false
+      }));
+    panel.name = 'DewkEnergySign';
+    panel.position.y = 4.1;
+    panel.renderOrder = 3;
+    const sign = new THREE.Group();
+    sign.position.set(x, baseY || 0, z);
+    sign.rotation.y = yaw;
+    sign.add(panel);
+    const postMat = getMat('dewkSignPosts', 0x4b5356);
+    [-3.2, 3.2].forEach(function (px) {
+      sign.add(box(0.18, 2.6, 0.18, postMat, px, 1.3, 0));
+    });
+    g.add(sign);
+    Details.dewkEnergySigns = Details.dewkEnergySigns || [];
+    Details.dewkEnergySigns.push(panel);
+  }
+
+  function makeEnergyRobotGuard(x, z, opts) {
+    opts = opts || {};
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    // The downloaded rig loader requires a live parent when its promise resolves.
+    serviceScene.add(group);
+    const guard = {
+      group: group, rig: null, rigClip: 'Idle',
+      speed: opts.speed || 1.15, s: opts.s || 0,
+      gate: !!opts.gate
+    };
+    if (CC.SoldierRigs && CC.SoldierRigs.available && CC.SoldierRigs.available('robo_soldier') &&
+        CC.SoldierRigs.load) {
+      CC.SoldierRigs.load(guard, 'robo_soldier', {
+        height: 2.1, scale: 1.105, clip: 'Idle'
+      });
+    }
+    return guard;
+  }
+
+  function updateEnergyGuards(dt, time) {
+    const guards = Details.energyGuards || [];
+    const q = CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.nuclear;
+    if (!q || !guards.length) return;
+    const player = CC.Game && CC.Game.vehicles && CC.Game.vehicles[CC.Game.activeKey];
+    const px = player && player.pos ? player.pos.x : 0;
+    const pz = player && player.pos ? player.pos.z : 0;
+    const nearEnergy = Math.hypot(px - q.x, pz - q.z) <= 260;
+    const route = [[-22, -20], [22, -20], [22, 20], [-22, 20]];
+    const lengths = [44, 40, 44, 40], total = 168;
+    guards.forEach(function (guard) {
+      if (!nearEnergy) return;
+      if (guard.gate) {
+        CC.SoldierRigs.update(guard, dt, 'Idle');
+        return;
+      }
+      guard.s = (guard.s + guard.speed * dt) % total;
+      let s = guard.s, idx = 0;
+      while (s > lengths[idx]) { s -= lengths[idx]; idx = (idx + 1) % 4; }
+      const a = route[idx], b = route[(idx + 1) % 4];
+      const f = lengths[idx] > 0.001 ? s / lengths[idx] : 0;
+      const lx = a[0] + (b[0] - a[0]) * f, lz = a[1] + (b[1] - a[1]) * f;
+      const wx = q.x + lx, wz = q.z + lz;
+      guard.group.position.set(wx, CC.getSurfaceHeight(wx, wz, { surface: 'paved' }), wz);
+      guard.group.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      CC.SoldierRigs.update(guard, dt, 'Walk');
+    });
+    if (Details.energyGateArm) {
+      const gate = Details.energyGateArm;
+      const d = Math.hypot(px - (q.x - 7), pz - (q.z + 23));
+      const target = d < 24 ? -Math.PI * 0.5 : 0;
+      gate.rotation.z = U.damp(gate.rotation.z, target, 5, dt);
+    }
+    if (Details.policeGateArm) {
+      const gate = Details.policeGateArm;
+      const d = Math.hypot(px - 213.73, pz + 3);
+      const target = d < 24 ? -Math.PI * 0.5 : 0;
+      gate.rotation.z = U.damp(gate.rotation.z, target, 5, dt);
+    }
+    if (Details.airDefenseGateArm && Details.airDefenseGate) {
+      const gate = Details.airDefenseGateArm, gp = Details.airDefenseGate;
+      const d = Math.hypot(px - gp.x, pz - gp.z);
+      const target = d < 24 ? -Math.PI * 0.5 : 0;
+      gate.rotation.z = U.damp(gate.rotation.z, target, 5, dt);
+    }
+    if (Details.powerStationGateArm && Details.powerStationGate) {
+      const gate = Details.powerStationGateArm, gp = Details.powerStationGate;
+      const d = Math.hypot(px - gp.x, pz - gp.z);
+      const target = d < 24 ? -Math.PI * 0.5 : 0;
+      gate.rotation.z = U.damp(gate.rotation.z, target, 5, dt);
+    }
+    if (Details.satelliteGateArm && Details.satelliteGate) {
+      const gate = Details.satelliteGateArm, gp = Details.satelliteGate;
+      const d = Math.hypot(px - gp.x, pz - gp.z);
+      const target = d < 24 ? -Math.PI * 0.5 : 0;
+      gate.rotation.z = U.damp(gate.rotation.z, target, 5, dt);
+    }
+  }
+
   function buildDukeEnergyPlant() {
     const site = serviceSite('nuclear');
     if (!site) return;
     const g = site.g, q = site.q;
     servicePad(g, q.w - 3, q.h - 3, 0xa2a7a2, 0.06);
-    serviceFence(g, q.w - 3, q.h - 3, 5);
+    const fenceColliders = buildAirportChainLinkFence(g, site, {
+      height: 3.05, topRailY: 2.98, coilY: 3.55, postHeight: 3.35,
+      colliderHeight: 3.9, obstacleType: 'dewk_fence',
+      colliderKey: 'dewkFenceColliders', skipStats: true
+    });
+    Details.dewkFenceColliders = fenceColliders;
     const concrete = getMat('nukeConcrete', 0xb9bcb5);
     const steel = getMat('nukeSteel', 0x79858a);
     const domeMat = getMat('nukeDome', 0xd5d8d2);
@@ -6721,7 +7136,25 @@
     for (let i = -3; i <= 3; i++) {
       g.add(box(1.2, 1.8, 0.16, glass, 13 + i * 2.5, 4.1, -2.9));
     }
-    addShopSign(g, 'Duke Energy', 21, 3.2, 0x0b4b73, 0xffffff, 6, 10.5, -3.2, 0);
+    // No rooftop brand text. The supplied sign art sits at both south corners,
+    // angled 45 degrees outward toward approaching traffic.
+    addDewkCornerSign(g, 26, 23, Math.PI / 4);
+    addDewkCornerSign(g, -26, 23, -Math.PI / 4);
+    // Guarded 14 m south gate. The boom opens for approaching traffic and the
+    // robot sentries patrol the secured interior.
+    const gateArm = new THREE.Group();
+    gateArm.position.set(-7, 0, 23);
+    const gateMat = getMat('dewkGateArm', 0xe6e2cf);
+    gateArm.add(box(14, 0.2, 0.24, gateMat, 7, 1.3, 0));
+    for (let i = 0; i < 7; i++) {
+      gateArm.add(box(0.9, 0.24, 0.28, getMat('dewkGateStripe', 0xcf3b2f), 1 + i * 2, 1.3, 0));
+    }
+    g.add(gateArm);
+    Details.energyGateArm = gateArm;
+    Details.energyGuards = [makeEnergyRobotGuard(q.x, q.z + 21, { gate: true })];
+    for (let gi = 0; gi < 4; gi++) {
+      Details.energyGuards.push(makeEnergyRobotGuard(q.x, q.z, { s: gi * 42, speed: 1.05 + gi * 0.12 }));
+    }
     serviceObstacle(site, -7, -3, 9);
     serviceObstacle(site, 13, -8, 10);
 
@@ -7106,8 +7539,13 @@
 
     function fallbackParkedCar(color, truck) {
       const grp = new THREE.Group();
-      const bodyMat = getMat('beaconParkedBody' + color, color);
       const len = truck ? 5 : 4.2;
+      const spec = { wheelRadius: truck ? 0.55 : 0.42 };
+      const downloaded = attachStaticCarModel(grp, truck ? 'psx_pickup' : 'itch_gg_sedan',
+        { width: 2.2, height: truck ? 2.2 : 1.75, length: len });
+      if (downloaded) return { group: grp, spec: spec, modelAdapter: downloaded };
+      // Error recovery only: retain the former simple parked-car visual.
+      const bodyMat = getMat('beaconParkedBody' + color, color);
       part(grp, 2.2, 0.72, len, bodyMat, 0, 0.72, 0);
       part(grp, 1.94, 0.72, truck ? 1.8 : 2, bodyMat, 0, 1.42, truck ? 0.9 : -0.2);
       part(grp, 1.98, 0.42, truck ? 1.9 : 2.1, glassMat, 0, 1.46, truck ? 0.9 : -0.2);
@@ -7123,7 +7561,7 @@
         part(grp, 0.34, 0.18, 0.08, headMat, hx, 0.78, len / 2 + 0.04);
         part(grp, 0.34, 0.16, 0.08, tailMat, hx, 0.78, -len / 2 - 0.04);
       });
-      return { group: grp, spec: { wheelRadius: truck ? 0.55 : 0.42 } };
+      return { group: grp, spec: spec };
     }
 
     let parkedCars = 0;
@@ -8617,19 +9055,48 @@
       const fz0 = b.z + sz * (b.l * 0.5 + yard);
       function addFenceLine(ax, az, bx2, bz2) {
         const len = Math.hypot(bx2 - ax, bz2 - az);
-        const steps = Math.max(2, Math.ceil(len / 1.5));
-        for (let i = 0; i <= steps; i++) {
-          const t = i / steps;
-          if (CC.roadClearance(U.lerp(ax, bx2, t), U.lerp(az, bz2, t), 0.05) < 0) return;
+        if (len < 0.2) return;
+        // Every home's driveway runs from its centre to the nearest road.
+        // Compute that exact intersection and leave a 4.8 m opening in the
+        // wooden fence instead of putting posts and rails through the car.
+        const dx = nr.x - b.x, dz = nr.z - b.z;
+        const rx = bx2 - ax, rz = bz2 - az;
+        const den = rx * dz - rz * dx;
+        const cuts = [];
+        if (Math.abs(den) > 1e-7) {
+          const ex = b.x - ax, ez = b.z - az;
+          const t = (ex * dz - ez * dx) / den;
+          const u = (ex * rz - ez * rx) / den;
+          if (t >= 0 && t <= 1 && u >= 0 && u <= 1) {
+            const half = 2.4 / len;
+            const lo = Math.max(0, t - half), hi = Math.min(1, t + half);
+            if (lo > 0.025) cuts.push([0, lo]);
+            if (hi < 0.975) cuts.push([hi, 1]);
+            Details.drivewayFenceGaps = (Details.drivewayFenceGaps || 0) + 1;
+          } else {
+            cuts.push([0, 1]);
+          }
+        } else {
+          cuts.push([0, 1]);
         }
-        const yaw = Math.atan2(-(bz2 - az), bx2 - ax);
-        const count = Math.max(2, Math.floor(len / 2.2));
-        for (let i = 0; i <= count; i++) {
-          const t = i / count;
-          postXf.push({ x: U.lerp(ax, bx2, t), y: baseY + 0.7, z: U.lerp(az, bz2, t), ry: yaw });
-        }
-        railXf.push({ x: (ax + bx2) / 2, y: baseY + 0.95, z: (az + bz2) / 2, ry: yaw, len: len });
-        railXf.push({ x: (ax + bx2) / 2, y: baseY + 0.42, z: (az + bz2) / 2, ry: yaw, len: len });
+        cuts.forEach(function (cut) {
+          const x0 = ax + rx * cut[0], z0 = az + rz * cut[0];
+          const x1 = ax + rx * cut[1], z1 = az + rz * cut[1];
+          const runLen = Math.hypot(x1 - x0, z1 - z0);
+          const steps = Math.max(2, Math.ceil(runLen / 1.5));
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            if (CC.roadClearance(U.lerp(x0, x1, t), U.lerp(z0, z1, t), 0.05) < 0) return;
+          }
+          const yaw = Math.atan2(-(z1 - z0), x1 - x0);
+          const count = Math.max(2, Math.floor(runLen / 2.2));
+          for (let i = 0; i <= count; i++) {
+            const t = i / count;
+            postXf.push({ x: U.lerp(x0, x1, t), y: baseY + 0.7, z: U.lerp(z0, z1, t), ry: yaw });
+          }
+          railXf.push({ x: (x0 + x1) / 2, y: baseY + 0.95, z: (z0 + z1) / 2, ry: yaw, len: runLen });
+          railXf.push({ x: (x0 + x1) / 2, y: baseY + 0.42, z: (z0 + z1) / 2, ry: yaw, len: runLen });
+        });
       }
       if (alongX) {
         const half = b.w * 0.5 + 2;
@@ -8960,8 +9427,19 @@
     const site = serviceSite('satellite');
     if (!site) return;
     const g = site.g, q = site.q;
-    servicePad(g, q.w - 2, q.h - 4, 0xa1a59f, 0.06);
-    serviceFence(g, q.w - 2, q.h - 4, 3);
+    const gravelPad = servicePad(g, q.w - 2, q.h - 4, 0xa1a59f, 0.06);
+    gravelPad.material = satelliteGravelMaterial();
+    gravelPad.name = 'SatelliteUplinkGravelPad';
+    gravelPad.userData.paved = false;
+    gravelPad.userData.gravel = true;
+    Details.satelliteGravel = gravelPad;
+    const fenceColliders = buildAirportChainLinkFence(g, site, {
+      height: 3.05, topRailY: 2.98, coilY: 3.55, postHeight: 3.35,
+      colliderHeight: 3.9, obstacleType: 'satellite_fence',
+      colliderKey: 'satelliteFenceColliders', skipStats: true,
+      gateT: 0.5, gateHalf: 4
+    });
+    Details.satelliteFenceColliders = fenceColliders;
     satelliteDish(g, 0, -10, 5.2, 5.6, 0.35, 0.16);
     satelliteDish(g, 0, 10, 4.6, 4.8, Math.PI + 0.45, 0.22);
 
@@ -8975,7 +9453,79 @@
     // a ground mount beside the pad.
     addSketchfabDetail(g, 'sk_satellite_dish', 'satellite_dish', 6, 3.54, 0, 0.45, 1.0);
     addSketchfabDetail(g, 'sk_satellite_dish', 'satellite_dish', 11.2, 0.12, 5.7, -0.9, 1.25);
-    servicePylon(g, 'SATELLITE LINK', 0, 17.5, 0x3b5668, 0xffe08a, 8);
+    // Three windowless faces carry the supplied logo; the east vent face is
+    // intentionally left clear for airflow and service access.
+    const skyTapLogoTex = new THREE.TextureLoader().load(CC.SkyTapLogoTexture);
+    if (THREE.SRGBColorSpace) skyTapLogoTex.colorSpace = THREE.SRGBColorSpace;
+    skyTapLogoTex.magFilter = THREE.LinearFilter;
+    skyTapLogoTex.minFilter = THREE.LinearMipmapLinearFilter;
+    const skyTapLogoMat = new THREE.MeshBasicMaterial({
+      map: skyTapLogoTex, side: THREE.DoubleSide
+    });
+    Details.satelliteControlLogos = [];
+    [
+      { side: 'South', x: 6, z: 2.23, yaw: 0 },
+      { side: 'North', x: 6, z: -2.23, yaw: Math.PI },
+      { side: 'West', x: 3.57, z: 0, yaw: -Math.PI / 2 }
+    ].forEach(function (face) {
+      const logo = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 2.35), skyTapLogoMat);
+      logo.name = 'SkyTapControlLogo' + face.side;
+      logo.position.set(face.x, 1.65, face.z);
+      logo.rotation.y = face.yaw;
+      logo.renderOrder = 2;
+      g.add(logo);
+      Details.satelliteControlLogos.push(logo);
+    });
+
+    // Keep the freestanding sign left of the entrance so its posts never block
+    // the eight-metre vehicle and pedestrian gate.
+    const skyTapTex = new THREE.TextureLoader().load(CC.SkyTapSignTexture);
+    if (THREE.SRGBColorSpace) skyTapTex.colorSpace = THREE.SRGBColorSpace;
+    skyTapTex.magFilter = THREE.LinearFilter;
+    skyTapTex.minFilter = THREE.LinearMipmapLinearFilter;
+    const skyTapSign = new THREE.Mesh(new THREE.PlaneGeometry(6.95, 9.0),
+      new THREE.MeshBasicMaterial({
+        map: skyTapTex, side: THREE.DoubleSide, transparent: true,
+        alphaTest: 0.08, depthWrite: false
+      }));
+    skyTapSign.name = 'SkyTapNetworksUplinkSign';
+    skyTapSign.position.set(-5, 4.5, 21.5);
+    skyTapSign.renderOrder = 3;
+    g.add(skyTapSign);
+    Details.skyTapSign = skyTapSign;
+
+    const satelliteWarningTex = new THREE.TextureLoader().load(CC.HighVoltageSignTexture);
+    if (THREE.SRGBColorSpace) satelliteWarningTex.colorSpace = THREE.SRGBColorSpace;
+    satelliteWarningTex.magFilter = THREE.LinearFilter;
+    satelliteWarningTex.minFilter = THREE.LinearMipmapLinearFilter;
+    const satelliteWarningMat = new THREE.MeshBasicMaterial({
+      map: satelliteWarningTex, side: THREE.DoubleSide, transparent: true,
+      alphaTest: 0.08, depthWrite: false
+    });
+    Details.satelliteWarningSigns = [];
+    [
+      { x: 5.5, z: q.h * 0.5 - 1.88, yaw: 0 },
+      { x: -q.w * 0.5 + 1.88, z: 3, yaw: -Math.PI / 2 }
+    ].forEach(function (p, i) {
+      const warning = new THREE.Mesh(new THREE.PlaneGeometry(2.12, 3.6), satelliteWarningMat);
+      warning.name = 'SatelliteHighVoltageWarning' + (i + 1);
+      warning.position.set(p.x, 1.8, p.z);
+      warning.rotation.y = p.yaw;
+      warning.renderOrder = 3;
+      g.add(warning);
+      Details.satelliteWarningSigns.push(warning);
+    });
+
+    const gateArm = new THREE.Group();
+    gateArm.position.set(-4, 0, q.h * 0.5 - 2);
+    gateArm.add(box(8, 0.18, 0.22, getMat('satGateArm', 0xe6e2cf), 4, 1.25, 0));
+    for (let i = 0; i < 4; i++) {
+      gateArm.add(box(0.85, 0.22, 0.26, getMat('satGateStripe', 0xcf3b2f), 1 + i * 2, 1.25, 0));
+    }
+    g.add(gateArm);
+    Details.satelliteGateArm = gateArm;
+    Details.satelliteGate = { x: q.x, z: q.z + q.h * 0.5 - 2, halfWidth: 4 };
+
     serviceObstacle(site, 0, -10, 5.4);
     serviceObstacle(site, 0, 10, 4.6);
     serviceObstacle(site, 6, 0, 2.7);
@@ -9687,6 +10237,19 @@
     if (towerBeacon) {
       towerBeacon.material.emissiveIntensity = 0.25 + night * (Math.sin(time * 3.1) > 0.6 ? 4.5 : 0.2);
     }
+    if (Details.hospitalLandingLightMat) {
+      Details.hospitalLandingLightMat.emissiveIntensity = 1.4 + night * 2.8;
+      Details.hospitalLandingGlowMat.opacity = 0.12 + night * 0.32;
+    }
+    if (Details.hospitalSearchlights) {
+      for (let i = 0; i < Details.hospitalSearchlights.length; i++) {
+        const s = Details.hospitalSearchlights[i];
+        s.head.rotation.y = s.baseYaw + Math.sin(time * 0.24 + s.phase) * 0.34;
+        s.head.rotation.x = -0.38 + Math.sin(time * 0.17 + s.phase) * 0.07;
+      }
+      Details.hospitalSearchlightBeamMat.opacity = 0.018 + night * 0.095;
+      Details.hospitalSearchlightLensMat.emissiveIntensity = 1.4 + night * 3.2;
+    }
     if (Details.airportRadar) Details.airportRadar.rotation.y += dt * 0.5;
     if (Details.outpostFlag) Details.outpostFlag.rotation.y = Math.sin(time * 2.1) * 0.12;
     if (Details.radarBeacon) {
@@ -9858,6 +10421,7 @@
         c.rotation.y = Math.sin(time * 0.9 + u.phase) * 0.5;
       }
     }
+    updateEnergyGuards(dt, time);
   };
 
   // Used by NPC traffic so red lights actually make cars stop.

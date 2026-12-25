@@ -561,7 +561,8 @@
       payout: 3500,
       timeLimit: 0,
       type: 'nwo-intro',
-      startPed: { x: 23.5, z: -340.5, h: -2.36 },
+      // Matches the final hero shot of scenes/nwo-airbase-intro.js exactly.
+      startPed: { x: 42.9, z: -293.7, h: 0 },
       dropZone: { x: -281, z: 184, radius: 28, label: 'BEAKON SEAFOOD DROP ZONE' },
       menuNote: 'Begins with the NWO Airbase intro briefing (skippable). Complete this first shipment to unlock Harbor Grill Hot Dash.'
     },
@@ -1052,7 +1053,7 @@
       G.keys = {};
       this._spacePressed = false;
       const rt = {
-        cfg: cfg, index: i, phase: 'active', time: 0, elapsed: 0,
+        cfg: cfg, index: i, phase: 'cutscene', time: 0, elapsed: 0,
         remaining: cfg.timeLimit || 0,
         nav: null, blips: [], markers: [], objects: [], targets: [], vessels: [],
         hint: '', sub: '', objectiveText: cfg.objective, meter: null,
@@ -1074,25 +1075,64 @@
       if (staleToast) staleToast.classList.remove('show');
       const staleStation = document.getElementById('stationBanner');
       if (staleStation) staleStation.classList.remove('show');
-      try {
-        const H = Handlers[cfg.type];
-        if (!H || !H.setup) throw new Error('Unknown mission handler: ' + cfg.type);
-        H.setup(rt, cfg);
-      } catch (err) {
-        console.error('[MissionManager] setup failed for ' + cfg.id, err);
-        this.finish(rt, 'failed', { reason: 'MISSION ERROR', detail: 'The job could not be started.' });
-        return false;
-      }
-      // Landmark teleports should not sweep the camera across the whole map.
-      if (!cfg.fpv && G.updateCamera) {
-        const pv = G.vehicles[G.activeKey];
-        if (pv) {
-          if (G.resetCameraLook) G.resetCameraLook();
-          try { G.updateCamera(0.016, pv, {}, true); } catch (e) {}
+
+      // FPV briefings launch from the exact pose the player had when the job
+      // was selected. Leave free-roam goggles first, then preserve that pilot
+      // pose across the cinematic so the first gameplay drone starts there.
+      if (G.activeKey === 'fpv' && G.exitFpv) G.exitFpv();
+      const launchKey = G.activeKey;
+      const launchVehicle = G.vehicles[launchKey];
+      const launchPose = cfg.fpv && launchVehicle && launchVehicle.pos ? {
+        key: launchKey, vehicle: launchVehicle,
+        x: launchVehicle.pos.x, y: launchVehicle.pos.y, z: launchVehicle.pos.z,
+        h: launchVehicle.heading || 0,
+        altitude: launchVehicle.isAircraft && CC.getSurfaceHeight
+          ? launchVehicle.pos.y - CC.getSurfaceHeight(launchVehicle.pos.x, launchVehicle.pos.z, { mode: 'vehicle' })
+          : null
+      } : null;
+      rt.launchPose = launchPose;
+
+      let setupStarted = false;
+      const beginSetup = () => {
+        if (setupStarted || this.active !== rt || rt.phase !== 'cutscene') return;
+        setupStarted = true;
+        rt.phase = 'active';
+        try {
+          if (launchPose && launchPose.vehicle === G.vehicles[launchPose.key] && launchPose.vehicle.setPose) {
+            if (G.activeKey !== launchPose.key) G.selectVehicle(launchPose.key);
+            launchPose.vehicle.setPose(launchPose.x, launchPose.z, launchPose.h, 0,
+              launchPose.altitude == null ? undefined : launchPose.altitude);
+          }
+          const H = Handlers[cfg.type];
+          if (!H || !H.setup) throw new Error('Unknown mission handler: ' + cfg.type);
+          H.setup(rt, cfg);
+        } catch (err) {
+          console.error('[MissionManager] setup failed for ' + cfg.id, err);
+          this.finish(rt, 'failed', { reason: 'MISSION ERROR', detail: 'The job could not be started.' });
+          return;
         }
+        // Landmark teleports should not sweep the camera across the whole map.
+        if (!cfg.fpv && G.updateCamera) {
+          const pv = G.vehicles[G.activeKey];
+          if (pv) {
+            if (G.resetCameraLook) G.resetCameraLook();
+            try { G.updateCamera(0.016, pv, {}, true); } catch (e) {}
+          }
+        }
+        this.updateHud(rt, G.vehicles[G.activeKey]);
+      };
+
+      // Every registered mission briefing plays before handler setup. While it
+      // runs, phase='cutscene' freezes the mission timer/HUD; skipping follows
+      // the exact same setup path as watching the final frame.
+      const cutsceneId = cfg.cutscene === false ? null : (cfg.cutscene || cfg.id);
+      let played = false;
+      if (!(opts && opts.skipCutscene) && cutsceneId && CC.CutsceneManager &&
+          CC.CutsceneManager.definitions && CC.CutsceneManager.definitions[cutsceneId]) {
+        played = CC.CutsceneManager.play(cutsceneId, { onComplete: beginSetup });
       }
-      this.updateHud(rt, G.vehicles[G.activeKey]);
-      return true;
+      if (!played) beginSetup();
+      return this.active === rt && (rt.phase === 'active' || rt.phase === 'cutscene');
     },
 
     abort(label) {
@@ -1119,7 +1159,7 @@
     },
 
     finish(rt, outcome, info) {
-      if (!rt || rt.phase !== 'active') return;
+      if (!rt || (rt.phase !== 'active' && rt.phase !== 'cutscene')) return;
       info = info || {};
       this._spacePressed = false;
       rt.phase = outcome;
@@ -1320,11 +1360,19 @@
       if (!this.initialized && G && G.started) this.init(G.scene);
       this.harborCooldown = Math.max(0, this.harborCooldown - delta);
 
+      const rt = this.active;
+      if (rt && rt.phase === 'cutscene') {
+        // Briefings are modal: no mission clock, objective HUD or free-roam
+        // cone interaction until the real handler setup runs.
+        if (this.harborMarker) this.harborMarker.setVisible(false);
+        if (this.hud) this.hud.root.classList.add('hidden');
+        return;
+      }
+
       // Harbor Grill free-roam marker.
       if (this.harborMarker) {
         this.harborMarker.update(delta, G ? G.time : 0);
       }
-      const rt = this.active;
       if (!rt || rt.phase !== 'active') {
         // Free-roam: entering the Harbor Grill cone opens the Mission Menu.
         if (this.harborMarker) this.harborMarker.setVisible(!!G && G.started);
@@ -1636,15 +1684,10 @@
   Handlers['nwo-intro'] = {
     setup(rt, cfg) {
       const G = CC.Game;
-      const pose = cfg.startPed || { x: 23.5, z: -340.5, h: -2.36 };
+      const pose = cfg.startPed || { x: 42.9, z: -293.7, h: 0 };
       G.selectVehicle('pedestrian', { x: pose.x, z: pose.z, h: pose.h, s: 0 });
-      rt.hint = '';
-      rt.sub = '';
-      rt.nav = null;
-      rt.blips = [];
-      rt.objectiveText = 'Watch the NWO Airbase briefing — SPACE / ENTER / ESC to skip.';
       rt.nwo = {
-        phase: 'briefing', crate: null, dropMarker: null, dropRing: null,
+        phase: 'board', crate: null, dropMarker: null, dropRing: null,
         prevSpace: false, prevPadX: false, landDwell: 0,
         spawn: { x: 20, z: -344 }
       };
@@ -1652,20 +1695,12 @@
         return s && s.key === 'plane' && s.assetModel === 'me163_komet';
       });
       if (me163) { rt.nwo.spawn.x = me163.x; rt.nwo.spawn.z = me163.z; }
-      const begin = () => {
-        if (M.active !== rt || rt.phase !== 'active' || rt.nwo.phase !== 'briefing') return;
-        rt.nwo.phase = 'board';
-        rt.objectiveText = 'Board the Me-163 Komet on the far apron and fly the first shipment to Beakon Seafood.';
-        rt.hint = 'E / R3 • BOARD THE ME-163 KOMET';
-        rt.nav = { x: rt.nwo.spawn.x, z: rt.nwo.spawn.z, label: 'ME-163 KOMET' };
-        rt.blips = [{ x: rt.nwo.spawn.x, z: rt.nwo.spawn.z, color: '#58b4e8', size: 8 }];
-        this.addDropMarker(rt, cfg);
-      };
-      let played = false;
-      if (CC.CutsceneManager && CC.CutsceneManager.play) {
-        played = CC.CutsceneManager.play('nwo-airbase-intro', { onComplete: begin });
-      }
-      if (!played) begin();
+      rt.objectiveText = 'Board the Me-163 Komet on the far apron and fly the first shipment to Beakon Seafood.';
+      rt.hint = 'E / R3 • BOARD THE ME-163 KOMET';
+      rt.sub = '';
+      rt.nav = { x: rt.nwo.spawn.x, z: rt.nwo.spawn.z, label: 'ME-163 KOMET' };
+      rt.blips = [{ x: rt.nwo.spawn.x, z: rt.nwo.spawn.z, color: '#58b4e8', size: 8 }];
+      this.addDropMarker(rt, cfg);
     },
 
     addDropMarker(rt, cfg) {
@@ -2171,6 +2206,15 @@
       rt.objectiveText = atStash
         ? 'Stay out of sight at the hidden stash for 10 seconds (or lose your wanted level).'
         : 'Lose the police and stash the package behind the trailer in the trailer park.';
+      if (rt.hasPackage && v.spec && v.spec.submarine) {
+        const deep = (v.subDepth || 0) >= 1.0;
+        rt.sub = deep ? 'SUBMERGED SMUGGLING — POLICE CANNOT TRACK THE PACKAGE'
+          : 'SHADOW FLEET — DIVE TO EVADE POLICE';
+        if (!atStash) {
+          rt.hint = deep ? 'SMUGGLE THE PACKAGE OFFSHORE · SURFACE AT THE STASH'
+            : 'DIVE TO EVADE POLICE · THEN DELIVER THE PACKAGE TO THE STASH';
+        }
+      }
     }
   };
 
@@ -3217,6 +3261,13 @@
   M._debug = {
     contrabandSeenByPolice: contrabandSeenByPolice,
     createFreighterMesh: createFreighterMesh,
-    createTugMesh: createTugMesh
+    createTugMesh: createTugMesh,
+    createSmallBoatMesh: createSmallBoatMesh,
+    createCrateMesh: createCrateMesh,
+    createParachuteMesh: createParachuteMesh,
+    createBuoyMesh: createBuoyMesh,
+    createRadioTowerMesh: createRadioTowerMesh,
+    createRelayTowerMesh: createRelayTowerMesh,
+    createRadarDishMesh: createRadarDishMesh
   };
 })();

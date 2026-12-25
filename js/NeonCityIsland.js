@@ -93,6 +93,12 @@
     loopRadius: 9.5
   };
   var PERIMETER_ROADS = {};
+  // Supplied Splash5737 low-poly offshore rigs, baked into js/OilRigAssets.js.
+  var OIL_RIG_SPOTS = [
+    { x: 1011, z: -1394, heading: 0.22 },
+    { x: 803, z: -1188, heading: -0.38 },
+    { x: 903, z: -998, heading: 0.61 }
+  ];
   // Coastal missile-city tunnel portals (ground level on the lower shelf).
   var TUNNEL_PORTALS = {
     west: { x: ISLAND.x - ISLAND.rx - 6, z: ISLAND.z },
@@ -374,12 +380,21 @@
     return x >= BULKHEAD_ARC.x0 && x <= BULKHEAD_ARC.x1 &&
       z >= BULKHEAD_ARC.northEdgeZ && z <= BULKHEAD_ARC.southEdgeZ;
   }
+  function outerShelfWaterAt(x, z) {
+    // Only override the coarse editor-land raster in the island's immediate
+    // area. Other northern mainland expansion land must keep its own verdict.
+    if (x < -400 || x > 550 || z < -2260 || z > -1450) return false;
+    if (inOilTerminalYard(x, z)) return false;
+    var dx = x - OUTER_SHELF.x, dz = z - OUTER_SHELF.z;
+    return dx * dx + dz * dz > (OUTER_SHELF.radius + 0.25) * (OUTER_SHELF.radius + 0.25);
+  }
   function outerTerrainHeightAt(x, z, base) {
     if (inOilTerminalYard(x, z)) return 2.70;
+    if (outerShelfWaterAt(x, z)) return -12;
     var info = beachInfoAt(x, z);
     if (info) {
       var by = beachSurfaceY(info, base);
-      return by != null ? by : base;
+      return by != null ? by + 0.09 : base;
     }
     return base + smallHillHeightAt(x, z);
   }
@@ -499,17 +514,23 @@
     ISLAND_ROADS.push(perimeterDef);
     PERIMETER_ROADS.arc = perimeterDef;
     var southEnd = arc[0], northEnd = arc[arc.length - 1];
-    // The loop centres sit one loop-radius beyond each arc endpoint along the
-    // road tangent, so the approach meets the circular ring at its edge and
-    // the centre stays a clean grass turnaround island.
+    // Keep each whole loop (including the carriageway edge) inside the 300 m
+    // bulkhead. The old tangent/outward centres put the far side through the
+    // wall. A 283.5 m centre radius leaves 3 m to the wall at the outer edge;
+    // the 290 m arc endpoint still lands on the loop's paved shoulder.
     var Rl = PERIMETER_ROAD.loopRadius;
-    var tsx = arc[1][0] - arc[0][0], tsz = arc[1][1] - arc[0][1];
-    var tsl = Math.hypot(tsx, tsz) || 1;
-    var tEx = northEnd[0] - arc[arc.length - 2][0];
-    var tEz = northEnd[1] - arc[arc.length - 2][1];
-    var tEl = Math.hypot(tEx, tEz) || 1;
-    var southLoopCenter = [southEnd[0] - tsx / tsl * Rl, southEnd[1] - tsz / tsl * Rl];
-    var northLoopCenter = [northEnd[0] + tEx / tEl * Rl, northEnd[1] + tEz / tEl * Rl];
+    var loopCenterRadius = OUTER_SHELF.radius - Rl - PERIMETER_ROAD.width * 0.5 - 3;
+    var southAngle = PERIMETER_ROAD.angleStart;
+    var northAngle = PERIMETER_ROAD.angleEnd;
+    var southLoopCenter = [
+      OUTER_SHELF.x + Math.cos(southAngle) * loopCenterRadius,
+      OUTER_SHELF.z + Math.sin(southAngle) * loopCenterRadius
+    ];
+    var northLoopCenter = [
+      OUTER_SHELF.x + Math.cos(northAngle) * loopCenterRadius,
+      OUTER_SHELF.z + Math.sin(northAngle) * loopCenterRadius
+    ];
+    void southEnd; void northEnd;
     var southLoop = islandRoadDef('ISLAND PERIMETER TURNAROUND SOUTH',
       PERIMETER_ROAD.width, true,
       circleRoadPoints(southLoopCenter[0], southLoopCenter[1], Rl, 20),
@@ -558,6 +579,7 @@
       onBridge: baseCoast.onBridge,
       isWater: function (x, z) {
         if (onIsland(x, z)) return false;
+        if (outerShelfWaterAt(x, z)) return true;
         // Editor land wins over the northern-sea blanket: when the original
         // coast carries the terrain-area/elevation land patches, their dry
         // verdict stands (expanded-section land+hills stay dry).
@@ -573,6 +595,10 @@
       distanceToWater: function (x, z) {
         var own = islandDistanceToWater(x, z);
         if (onIsland(x, z)) return own;
+        if (outerShelfWaterAt(x, z)) {
+          var r = Math.hypot(x - OUTER_SHELF.x, z - OUTER_SHELF.z);
+          return -Math.max(1.5, r - OUTER_SHELF.radius);
+        }
         // Editor land (terrain polygons + raised hills rasterized into the
         // terrain-type grid) is dry: report a positive land distance there
         // instead of the northern-sea island distance.
@@ -602,13 +628,10 @@
       var roadHit = islandRoadAt(x, z, 0);
       if (roadHit) return roadHit.type === 'gravel' ? 'gravel' : 'road';
       if (onRunway(x, z) || onLaunchPad(x, z)) return 'road';
-      if (onIsland(x, z)) {
-        if (islandN(x, z) > 0.88) return 'sand';
-        return 'grass';
-      }
+      if (onIsland(x, z)) return 'grass';
       if (inOilTerminalYard(x, z)) return 'gravel';
       var bi = beachInfoAt(x, z);
-      if (bi && bi.r <= OUTER_SHELF.radius + 1.5) return 'sand';
+      if (bi && bi.r <= OUTER_SHELF.radius + 1.5) return 'grass';
       if (CC.lighthouseTrailKindAt && CC.lighthouseTrailKindAt(x, z)) return 'gravel';
       return originalSurfaceAt ? originalSurfaceAt(x, z) : 'grass';
     };
@@ -783,6 +806,25 @@
     var mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     mesh.position.set(x || 0, y || 0, z || 0); mesh.castShadow = true; mesh.receiveShadow = true;
     return mesh;
+  }
+
+  function attachIslandCarModel(group, modelId, target) {
+    if (!CC.ModelAdapter || !CC.ModelAdapter.attachNormalizedModel) return null;
+    try {
+      return CC.ModelAdapter.attachNormalizedModel(group, 'car', {
+        modelId: modelId, target: target, fit: 'stretch'
+      });
+    } catch (err) {
+      if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err);
+      return null;
+    }
+  }
+
+  function markIslandVehicleDynamic(group) {
+    group.traverse(function (o) {
+      o.userData = o.userData || {};
+      o.userData.dynamic = true;
+    });
   }
 
   // Sample a point + tangent along a road at arc-length s (own impl so this
@@ -1722,24 +1764,27 @@
     var dark = mat(0x242422);
     var glass = mat(0x8fb4c4, { roughness: 0.15, metalness: 0.7 });
     var gunMetal = mat(0x2f3436, { metalness: 0.7, roughness: 0.4 });
-    // Chassis, bed and cab.
-    g.add(boxMesh(1.9, 0.5, 4.6, tanDark, 0, 0.75, -0.1));
-    g.add(boxMesh(1.8, 0.55, 2.2, tan, 0, 1.15, -1.2));
-    g.add(boxMesh(0.12, 0.5, 2.2, tan, -0.9, 1.4, -1.2));
-    g.add(boxMesh(0.12, 0.5, 2.2, tan, 0.9, 1.4, -1.2));
-    g.add(boxMesh(1.8, 0.12, 0.12, tan, 0, 1.4, -2.3));
-    g.add(boxMesh(1.8, 0.95, 1.5, tan, 0, 1.45, 1.05));
-    g.add(boxMesh(1.6, 0.5, 0.08, glass, 0, 1.7, 1.78));
-    g.add(boxMesh(1.7, 0.55, 0.9, tan, 0, 1.15, 2.0));
-    g.add(boxMesh(1.9, 0.25, 0.3, dark, 0, 0.7, 2.45));
-    // Wheels.
-    var wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10);
-    [[-0.95, 1.5], [0.95, 1.5], [-0.95, -1.5], [0.95, -1.5]].forEach(function (p) {
-      var w = new THREE.Mesh(wheelGeo, dark);
-      w.rotation.z = Math.PI / 2;
-      w.position.set(p[0], 0.5, p[1]);
-      g.add(w);
-    });
+    // Downloaded pickup body; the former procedural chassis is error recovery.
+    var truckModel = attachIslandCarModel(g, 'psx_pickup',
+      { width: 1.9, height: 1.95, length: 4.9 });
+    if (!truckModel) {
+      g.add(boxMesh(1.9, 0.5, 4.6, tanDark, 0, 0.75, -0.1));
+      g.add(boxMesh(1.8, 0.55, 2.2, tan, 0, 1.15, -1.2));
+      g.add(boxMesh(0.12, 0.5, 2.2, tan, -0.9, 1.4, -1.2));
+      g.add(boxMesh(0.12, 0.5, 2.2, tan, 0.9, 1.4, -1.2));
+      g.add(boxMesh(1.8, 0.12, 0.12, tan, 0, 1.4, -2.3));
+      g.add(boxMesh(1.8, 0.95, 1.5, tan, 0, 1.45, 1.05));
+      g.add(boxMesh(1.6, 0.5, 0.08, glass, 0, 1.7, 1.78));
+      g.add(boxMesh(1.7, 0.55, 0.9, tan, 0, 1.15, 2.0));
+      g.add(boxMesh(1.9, 0.25, 0.3, dark, 0, 0.7, 2.45));
+      var wheelGeo = new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10);
+      [[-0.95, 1.5], [0.95, 1.5], [-0.95, -1.5], [0.95, -1.5]].forEach(function (p) {
+        var w = new THREE.Mesh(wheelGeo, dark);
+        w.rotation.z = Math.PI / 2;
+        w.position.set(p[0], 0.5, p[1]);
+        g.add(w);
+      });
+    }
     // Machine gun on the bed.
     var mount = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.9, 6), gunMetal);
     mount.position.set(0, 1.75, -0.9); g.add(mount);
@@ -1758,6 +1803,7 @@
     g.add(flag);
     CC.World.ringTruck = g;
     CC.World.ringTruckFlag = flag;
+    markIslandVehicleDynamic(g);
     scene.add(g);
   }
 
@@ -1863,22 +1909,28 @@
   function makeParadeTruck(kind) {
     var A = paradeAssets();
     var g = new THREE.Group();
-    g.add(boxMesh(2.6, 0.5, 9.0, A.oliveDark, 0, 0.95, 0));
-    g.add(boxMesh(2.5, 1.5, 2.4, A.olive, 0, 1.85, 3.2));
-    g.add(boxMesh(2.2, 0.6, 0.1, A.glass, 0, 2.15, 4.42));
-    g.add(boxMesh(2.6, 0.4, 0.5, A.oliveDark, 0, 0.8, 4.5));
-    var wheels = [];
-    var wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.4, 10);
-    [[-1.25, 3.0], [1.25, 3.0], [-1.25, 0.6], [1.25, 0.6],
-     [-1.25, -1.6], [1.25, -1.6], [-1.25, -3.2], [1.25, -3.2]].forEach(function (p) {
-      var pivot = new THREE.Group();
-      pivot.position.set(p[0], 0.55, p[1]);
-      var w = new THREE.Mesh(wheelGeo, A.tyre);
-      w.rotation.z = Math.PI / 2;
-      pivot.add(w);
-      g.add(pivot);
-      wheels.push(pivot);
-    });
+    g.name = 'PARADE_' + String(kind).toUpperCase() + '_TRUCK';
+    var truckModel = attachIslandCarModel(g, 'psx_pickup',
+      { width: 2.6, height: 2.35, length: 9.0 });
+    var wheels = truckModel ? truckModel.wheels : [];
+    if (!truckModel) {
+      g.add(boxMesh(2.6, 0.5, 9.0, A.oliveDark, 0, 0.95, 0));
+      g.add(boxMesh(2.5, 1.5, 2.4, A.olive, 0, 1.85, 3.2));
+      g.add(boxMesh(2.2, 0.6, 0.1, A.glass, 0, 2.15, 4.42));
+      g.add(boxMesh(2.6, 0.4, 0.5, A.oliveDark, 0, 0.8, 4.5));
+      var wheelGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.4, 10);
+      [[-1.25, 3.0], [1.25, 3.0], [-1.25, 0.6], [1.25, 0.6],
+       [-1.25, -1.6], [1.25, -1.6], [-1.25, -3.2], [1.25, -3.2]].forEach(function (p) {
+        var pivot = new THREE.Group();
+        pivot.position.set(p[0], 0.55, p[1]);
+        var w = new THREE.Mesh(wheelGeo, A.tyre);
+        w.rotation.z = Math.PI / 2;
+        pivot.add(w);
+        g.add(pivot);
+        wheels.push(pivot);
+      });
+    }
+    // Launcher mounting deck and equipment remain independent of the GLB.
     g.add(boxMesh(2.8, 0.35, 7.5, A.oliveDark, 0, 1.0, -4.0));
     if (kind === 'tel') {
       // Transporter-erector-launcher canister with an exposed hypersonic missile.
@@ -1904,7 +1956,8 @@
         g.add(dg);
       }
     }
-    return { group: g, wheels: wheels };
+    markIslandVehicleDynamic(g);
+    return { group: g, wheels: wheels, modelAdapter: truckModel || null };
   }
 
   // Even arc-length sampling of the ring ellipse, clockwise.
@@ -2951,9 +3004,14 @@
     lcRadar.position.set(lcX - 12, gy + 4, lcZ + 12);
     g.add(lcRadar);
     var tel = new THREE.Group();
+    tel.name = 'OIL_TERMINAL_LAUNCH_TEL';
     tel.rotation.y = Math.PI / 2;
-    tel.add(boxMesh(3.6, 1.2, 12, mat(0x4a4f45), 0, 1.0, 0));
-    tel.add(boxMesh(3.2, 2.4, 3.6, mat(0x5d6350), 0, 2.6, 4.4));
+    var launchTruckModel = attachIslandCarModel(tel, 'psx_pickup',
+      { width: 3.6, height: 3.6, length: 12 });
+    if (!launchTruckModel) {
+      tel.add(boxMesh(3.6, 1.2, 12, mat(0x4a4f45), 0, 1.0, 0));
+      tel.add(boxMesh(3.2, 2.4, 3.6, mat(0x5d6350), 0, 2.6, 4.4));
+    }
     var rail = new THREE.Group();
     rail.position.set(0, 1.8, -2);
     rail.add(boxMesh(2.0, 0.4, 12, mat(0x6b6f5a), 0, 0, 0));
@@ -2975,6 +3033,7 @@
     rail.add(missile);
     tel.add(rail);
     tel.position.set(lcX, gy + 0.6, lcZ);
+    markIslandVehicleDynamic(tel);
     g.add(tel);
     var strobeMat = new THREE.MeshBasicMaterial({ color: 0x551111 });
     [-6, 6].forEach(function (ox) {
@@ -3104,36 +3163,75 @@
     }
   }
 
-  /* ---------- outer shoreline: beach, dunes and oil-terminal bulkhead ---------- */
-  var beachSandTexCache = null;
-  function beachSandTexture() {
-    if (beachSandTexCache) return beachSandTexCache;
+  /* ---------- supplied offshore oil rigs ---------- */
+  function buildOilRigs(scene) {
+    var loader = CC.AssetLoader;
+    var key = 'small_oil_rig';
+    if (!loader || !loader.models || !loader.models[key] || !loader.buildModel) return null;
+    var record = loader.models[key];
+    var b = record.bounds;
+    if (!b) return null;
+    var group = new THREE.Group();
+    group.name = 'OFFSHORE_OIL_RIGS';
+    var rawWidth = Math.max(1, b.max[0] - b.min[0]);
+    var scale = 48 / rawWidth;
+    var centerX = (b.min[0] + b.max[0]) * 0.5;
+    var centerZ = (b.min[2] + b.max[2]) * 0.5;
+    var placed = [];
+    OIL_RIG_SPOTS.forEach(function (spot, index) {
+      var model = loader.buildModel(key, { scale: scale });
+      if (!model) return;
+      // AssetLoader already puts the deepest support at local Y=0. Center the
+      // authored XZ origin too, then submerge those supports 6 m into the sea.
+      model.position.x -= centerX * scale;
+      model.position.z -= centerZ * scale;
+      var rig = new THREE.Group();
+      rig.name = 'OFFSHORE_OIL_RIG_' + (index + 1);
+      rig.position.set(spot.x, -6, spot.z);
+      rig.rotation.y = spot.heading;
+      rig.add(model);
+      group.add(rig);
+      placed.push({ group: rig, x: spot.x, z: spot.z, radius: 24 });
+      if (CC.World && CC.World.obstacles) {
+        CC.World.obstacles.push({ x: spot.x, z: spot.z, r: 20, y: -6, type: 'oil rig' });
+      }
+    });
+    scene.add(group);
+    if (CC.World) CC.World.oilRigs = placed;
+    return placed;
+  }
+
+  /* ---------- outer shoreline: grass shelf and oil-terminal bulkhead ---------- */
+  var shoreGrassTexCache = null;
+  function shoreGrassTexture() {
+    if (shoreGrassTexCache) return shoreGrassTexCache;
     var c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     var g = c.getContext('2d');
-    g.fillStyle = '#d8c391'; g.fillRect(0, 0, 128, 128);
-    for (var i = 0; i < 900; i++) {
-      var v = (i * 37 + 17) % 40;
+    g.fillStyle = '#668d47'; g.fillRect(0, 0, 128, 128);
+    for (var i = 0; i < 1100; i++) {
+      var v = (i * 37 + 17) % 42;
       g.fillStyle = i % 3 === 0
-        ? 'rgba(255,242,205,0.38)'
-        : 'rgba(' + (130 + v) + ',' + (104 + v) + ',' + (66 + v) + ',0.28)';
-      g.fillRect((i * 43) % 128, (i * 71) % 128, 1 + (i % 2), 1 + ((i >> 1) % 2));
+        ? 'rgba(176,199,102,0.30)'
+        : 'rgba(' + (52 + v) + ',' + (91 + v) + ',' + (38 + Math.floor(v * 0.45)) + ',0.32)';
+      var x = (i * 43) % 128, y = (i * 71) % 128;
+      g.fillRect(x, y, 1 + (i % 2), 1 + ((i >> 1) % 3));
     }
-    g.strokeStyle = 'rgba(118,96,60,0.16)'; g.lineWidth = 1;
-    for (var y = 6; y < 128; y += 9) {
-      g.beginPath();
-      for (var x = 0; x <= 128; x += 8) {
-        var yy = y + Math.sin((x + y) * 0.10) * 2.2;
-        if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+    g.strokeStyle = 'rgba(42,76,31,0.24)'; g.lineWidth = 1;
+    for (var y2 = 5; y2 < 128; y2 += 8) {
+      for (var x2 = 3; x2 < 128; x2 += 11) {
+        g.beginPath();
+        g.moveTo(x2, y2 + 3);
+        g.lineTo(x2 + ((x2 + y2) % 3 - 1), y2);
+        g.stroke();
       }
-      g.stroke();
     }
     var t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    beachSandTexCache = t;
+    shoreGrassTexCache = t;
     return t;
   }
 
@@ -3181,11 +3279,15 @@
     geo.setIndex(indices);
     geo.computeVertexNormals();
     var matBeach = new THREE.MeshStandardMaterial({
-      map: beachSandTexture(), roughness: 1, metalness: 0,
-      vertexColors: true, side: THREE.DoubleSide
+      map: shoreGrassTexture(), roughness: 1, metalness: 0,
+      vertexColors: true, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
     });
     var mesh = new THREE.Mesh(geo, matBeach);
-    mesh.name = 'NEON_CITY_BEACH_DUNES';
+    mesh.name = 'NEON_CITY_GRASS_SHORE';
+    // Cover the baked map's former sand texels as well as the old procedural
+    // beach; a small lift prevents the two surfaces z-fighting at grazing angles.
+    mesh.position.y = 0.09;
     mesh.receiveShadow = true;
     scene.add(mesh);
     if (CC.World) CC.World.islandBeach = mesh;
@@ -3986,20 +4088,21 @@
     var loader = CC.AssetLoader;
     if (!loader || !loader.models) return;
     var rng = (CC.rng || (CC.util && CC.util.rng))(0x15A0D5);
-    // Five times the original tree budget (~1,340 trees) in the same six
-    // lower-level woodland areas plus scattered field trees.
+    // Ten times the original tree budget: exactly twice the previous six
+    // ground-level groves, plus twice the scattered field trees. Instancing
+    // keeps the doubled forest to one draw call per baked species.
     var groves = [
-      { x: -62, z: -2026, rx: 98, rz: 64, count: 290,
+      { x: -62, z: -2026, rx: 98, rz: 64, count: 580,
         mix: { pine: 0.50, oak: 0.30, birch: 0.15, deadTree: 0.05 } },
-      { x: 102, z: -2052, rx: 87, rz: 53, count: 230,
+      { x: 102, z: -2052, rx: 87, rz: 53, count: 460,
         mix: { pine: 0.42, oak: 0.34, birch: 0.19, deadTree: 0.05 } },
-      { x: -177, z: -1892, rx: 46, rz: 79, count: 210,
+      { x: -177, z: -1892, rx: 46, rz: 79, count: 420,
         mix: { pine: 0.38, oak: 0.40, birch: 0.17, deadTree: 0.05 } },
-      { x: -151, z: -1732, rx: 52, rz: 40, count: 160,
+      { x: -151, z: -1732, rx: 52, rz: 40, count: 320,
         mix: { pine: 0.46, oak: 0.34, birch: 0.15, deadTree: 0.05 } },
-      { x: 205, z: -2012, rx: 50, rz: 45, count: 160,
+      { x: 205, z: -2012, rx: 50, rz: 45, count: 320,
         mix: { pine: 0.34, oak: 0.42, birch: 0.19, deadTree: 0.05 } },
-      { x: 215, z: -1704, rx: 37, rz: 45, count: 140,
+      { x: 215, z: -1704, rx: 37, rz: 45, count: 280,
         mix: { pine: 0.40, oak: 0.35, birch: 0.20, deadTree: 0.05 } }
     ];
     var obstacles = (CC.World && CC.World.obstacles) || [];
@@ -4089,7 +4192,7 @@
     });
     // Scattered field trees / copses outside the main woods.
     var scatterMix = { pine: 0.28, oak: 0.42, birch: 0.24, deadTree: 0.06 };
-    var scatterTarget = 230;
+    var scatterTarget = 460;
     for (var sa = 0; sa < 18000 && scatterTarget > 0; sa++) {
       var a = rng() * Math.PI * 2;
       var rad = 145 + Math.sqrt(rng()) * 112;
@@ -4255,7 +4358,8 @@
       windDirection: [0.82, 0.57],
       seed: 4111
     });
-    // Beach sand: sea oats on the upper dunes and marsh grass on the damp sand.
+    // Shore meadow: the former sand rim is now grass, with a second dense
+    // planting pass following the green shelf right down to the sea wall.
     var beachSys = addSystem({
       THREE: THREE, scene: scene,
       bounds: { minX: -232, maxX: 382, minZ: -2160, maxZ: -1550 },
@@ -4265,24 +4369,16 @@
         if (baseBlocked(x, z)) return true;
         var bi = beachInfoAt(x, z);
         if (!bi || bi.r > R) return true;
-        if (CC.surfaceAt && CC.surfaceAt(x, z) !== 'sand') return true;
+        if (CC.surfaceAt && CC.surfaceAt(x, z) !== 'grass') return true;
         return false;
       },
-      isSandy: function (x, z, h) {
-        var bi = beachInfoAt(x, z);
-        return !!(bi && bi.r <= R && h > seaY + 0.5);
-      },
-      isMarsh: function (x, z, h) {
-        var bi = beachInfoAt(x, z);
-        if (!bi || bi.r > R) return false;
-        var t = Math.max(0, Math.min(1, bi.t));
-        return t >= 0.70 || h <= seaY + 1.15;
-      },
-      isSand: function () { return true; },
-      wildflowerChance: 0,
-      duneDensityScale: 0.78,
-      marshRange: 26,
-      coastalRange: 40,
+      isSandy: function () { return false; },
+      isMarsh: function () { return false; },
+      isSand: function () { return false; },
+      wildflowerChance: 0.38,
+      duneDensityScale: 0.1,
+      marshRange: 0,
+      coastalRange: 0,
       marshMaxHeight: 4.4,
       maxSlope: 1.15,
       scaleMin: 0.85,
@@ -4333,11 +4429,11 @@
     var cx = ISLAND.x, cz = ISLAND.z;
     var groundY = baseIslandHeight(cx, cz);
 
-    // Procedural low-poly shoreline and sand. The sand skirt sits at the
-    // waterline and NEVER covers the walkable interior; grass and paved roads
-    // sit on top of it at exactly GROUND_Y (== CC.heightAt on the island).
+    // Procedural low-poly shoreline and grass. The green skirt sits at the
+    // waterline and NEVER covers the walkable interior; paved roads sit on top
+    // at exactly GROUND_Y (== CC.heightAt on the island).
     var sandTop = GROUND_Y - 0.02;
-    var terrain = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.05, 0.5, 64), mat(0xd7b978, { roughness: 0.95, metalness: 0.05 }));
+    var terrain = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.05, 0.5, 64), mat(0x668d47, { roughness: 0.95, metalness: 0.05 }));
     terrain.name = 'PROCEDURAL_ISLAND_TERRAIN';
     terrain.position.set(cx, sandTop - 0.25, cz);
     terrain.scale.set(ISLAND.rx, 1, ISLAND.rz);
@@ -4349,8 +4445,8 @@
     inner.scale.set(ISLAND.rx, 1, ISLAND.rz);
     scene.add(inner);
 
-    var shore = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.08, 96), new THREE.MeshBasicMaterial({ color: 0xe8d4a2, side: THREE.DoubleSide }));
-    shore.name = 'PROCEDURAL_ISLAND_SHORELINE';
+    var shore = new THREE.Mesh(new THREE.RingGeometry(0.94, 1.08, 96), new THREE.MeshBasicMaterial({ color: 0x668d47, side: THREE.DoubleSide }));
+    shore.name = 'PROCEDURAL_ISLAND_GRASS_SHORELINE';
     shore.rotation.x = -Math.PI / 2;
     shore.position.set(cx, sandTop, cz);
     shore.scale.set(ISLAND.rx, ISLAND.rz, 1);
@@ -4373,7 +4469,9 @@
     buildMissileCity(scene);
     // Deep water port, power plant and missile launch complex east of the island.
     buildDeepWaterPort(scene);
-    // Beach/dunes around the remaining shoreline and the oil-terminal bulkhead.
+    // Three supplied low-poly rigs in the open water to the southeast.
+    buildOilRigs(scene);
+    // Grass shelf around the remaining shoreline and the oil-terminal bulkhead.
     buildIslandBeach(scene);
     buildIslandBulkhead(scene);
     // Scripted Apache drug transport (airport <-> island <-> Beacon drop).
@@ -4627,6 +4725,7 @@
     AERODROME: AERODROME,
     OUTER_SHELF: OUTER_SHELF,
     BULKHEAD_ARC: BULKHEAD_ARC,
+    OIL_RIG_SPOTS: OIL_RIG_SPOTS,
     SMALL_HILLS: SMALL_HILLS,
     PERIMETER_ROAD: PERIMETER_ROAD,
     PERIMETER_ROADS: PERIMETER_ROADS,
@@ -4637,6 +4736,7 @@
     dataCenters: DATA_CENTERS,
     signs: SIGNS,
     onIsland: onIsland,
+    outerShelfWaterAt: outerShelfWaterAt,
     isLowerLevel: isLowerLevel,
     inAerodromeClearZone: inAerodromeClearZone,
     inTunnelPortalClearZone: inTunnelPortalClearZone,

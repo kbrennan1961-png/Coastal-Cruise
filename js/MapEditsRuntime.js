@@ -46,6 +46,9 @@
   function mergeContinuingRoads(roads) {
     if (!Array.isArray(roads)) return roads;
     function sameRoadFlags(a, b) {
+      // Keep the named Main Street bridge and its extension distinct. Joining
+      // them erases the bridge name and drops its fixed high span + approaches.
+      if (a.name !== b.name && /MAIN STREET (BRIDGE|EXTENSION)/i.test(a.name + '|' + b.name)) return false;
       const keys = new Set(Object.keys(a).concat(Object.keys(b)));
       for (const k of keys) {
         if (k === 'name' || k === 'points') continue;

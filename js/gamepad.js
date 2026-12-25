@@ -49,7 +49,9 @@
         camera: false, reset: false, prevVehicle: false, nextVehicle: false,
         help: false, map: false, music: false, radio: false, exit: false, start: false, horn: false,
         spawn: false, menuLeft: false, menuRight: false, menuUp: false, menuDown: false,
-        confirm: false, cancel: false, menuOpen: false
+        confirm: false, cancel: false, menuOpen: false,
+        weaponWheel: false, weaponPrev: false, weaponNext: false,
+        leftTrigger: 0, rightTrigger: 0, jump: false
       };
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       let pad = null;
@@ -84,8 +86,16 @@
       out.lookX = out.roll;
       out.lookY = -out.pitch; // raw browser Y for the ground camera
 
-      let throttle = Gamepad.value(pad, 7) - Gamepad.value(pad, 6); // RT - LT
+      out.leftTrigger = Gamepad.value(pad, 6);
+      out.rightTrigger = Gamepad.value(pad, 7);
+      let throttle = out.rightTrigger - out.leftTrigger; // RT - LT
       if (Math.abs(throttle) < 0.06 && out.lift !== 0) throttle = out.lift;
+      // On foot RT belongs to the equipped firearm, not walking throttle.
+      // Left-stick Y remains analog movement and LT remains reverse.
+      if (CC.Game && CC.Game.activeKey === 'pedestrian' && CC.WeaponSystem) {
+        // LT aims rather than reversing while it is held; RT fires.
+        throttle = out.leftTrigger > 0.35 ? out.lift : out.lift - out.leftTrigger;
+      }
       out.throttle = U.clamp(throttle, -1, 1);
 
       const dUp = edge(12);
@@ -96,6 +106,7 @@
       const rb = edge(5);
 
       out.handbrake = pressed(0) || pressed(13) || pressed(2); // A / D-down / X as fallback
+      out.jump = pressed(0);                                   // A / Cross (land only)
       out.boost = pressed(1) || pressed(5);                     // B / RB as fallback
 
       const cameraEdge = edge(2);  // X / Square
@@ -106,6 +117,9 @@
       out.reset = yEdge;
       out.prevVehicle = lb || dLeft;
       out.nextVehicle = rb || dRight;
+      out.weaponWheel = lb;
+      out.weaponPrev = dLeft;
+      out.weaponNext = rb || dRight;
       out.menuLeft = dLeft || Gamepad.axis(pad.axes[0], 0.45) < -0.5;
       out.menuRight = dRight || Gamepad.axis(pad.axes[0], 0.45) > 0.5;
       out.menuUp = dUp || Gamepad.axis(pad.axes[1], 0.45) < -0.5;

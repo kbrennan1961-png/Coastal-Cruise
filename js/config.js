@@ -1320,7 +1320,7 @@
   }
 
   CC.groundHeightAt = function (x, z) {
-    if (CC.coast.isWater(x, z)) return -6;
+    if (CC.coast.isWater(x, z)) return -12;
     let h = 0.42 * Math.sin(x * 0.013) * Math.cos(z * 0.011) +
             0.22 * Math.sin((x + z) * 0.027) +
             0.12 * Math.cos(x * 0.041 - z * 0.018);
@@ -1555,7 +1555,7 @@
       turn: 3.6, sandFactor: 0.82, grassFactor: 1, boost: 1.75,
       radius: 0.55, wheelRadius: 0, lean: 0,
       audio: { wave: 'sine', base: 0, mult: 0, gain: 0, filter: 900 },
-      color: 0xf2b84b, desc: 'Run with Shift — stamina drains, then recovers; Space dives in the sea'
+      color: 0xf2b84b, desc: 'Shift run · Space jumps on land / dives in water · X punches · Tab weapons'
     },
     boat: {
       key: '7', label: 'Marina Boat', water: true, maxSpeed: 20, accel: 14, brake: 16,
@@ -1563,6 +1563,14 @@
       boost: 1.5, radius: 2.1, wheelRadius: 0, lean: 0.16,
       audio: { wave: 'sine', base: 38, mult: 1.6, gain: 0.055, filter: 520 },
       color: 0xf2eee0, desc: 'Putt around the bay — board at the marina'
+    },
+    submarine: {
+      key: 'I', label: 'Smuggling Submarine', water: true, submarine: true,
+      maxSpeed: 16, accel: 10, brake: 13, turn: 1.35, grip: 2.0, driftGrip: 1.4,
+      suspension: 0.12, sandFactor: 0, grassFactor: 0, boost: 1.35,
+      radius: 4.2, wheelRadius: 0, lean: 0.06, maxDepth: 10,
+      audio: { wave: 'sine', base: 30, mult: 1.2, gain: 0.06, filter: 360 },
+      color: 0x344a52, desc: 'Surface or dive to 10 m — Space / A dives, Shift / B surfaces'
     },
     plane: {
       key: '8', label: 'Coastal Plane', flying: true, maxSpeed: 62, accel: 19, brake: 24,
@@ -1648,10 +1656,11 @@
   };
   CC.vehicleOrder = [
     'motorcycle', 'atv', 'cart', 'car', 'truck', 'pedestrian', 'boat', 'plane', 'helicopter',
-    'fpv', 'jetpack', 'coupe', 'muscleCar', 'taxi', 'limo', 'bus', 'offroad', 'compact'
+    'fpv', 'jetpack', 'coupe', 'muscleCar', 'taxi', 'limo', 'bus', 'offroad', 'compact', 'submarine'
   ];
   // Set by CC.Details when the marina is built; used by the boat's spawn/reset.
   CC.marinaSpawn = { x: -318, z: 103, heading: -Math.PI / 2 };
+  CC.submarineSpawn = { x: 490, z: -1890, heading: Math.PI / 2 };
   CC.launchSpawn = { x: -286, z: 95, heading: Math.PI / 2 };
   // Mid-river boarding point used when the Beakon Seafood dock is nearest.
   CC.riverBoatSpawn = { x: -275, z: 278, heading: Math.PI / 2 };

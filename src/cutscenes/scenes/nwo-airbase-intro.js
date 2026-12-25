@@ -364,14 +364,18 @@
       camera: function (t, shot, ctx) {
         const p = smooth(t / (shot.end - shot.start));
         const gy = groundAt(42.9, -293.7);
+        // Orbit from the hero close-up to the exact on-foot chase camera used
+        // by updateCamera at the mission's startPed pose (heading 0).
+        const a = p * Math.PI;
+        const r = lerp(5.7, 4.8, p);
         return {
-          x: 42.9,
-          y: gy + lerp(2.34, 2.24, p),
-          z: lerp(-288.0, -288.75, p),
+          x: 42.9 + Math.sin(a) * r,
+          y: gy + lerp(2.34, 2.5, p),
+          z: -293.7 + Math.cos(a) * r,
           lx: 42.9,
-          ly: gy + 1.5,
-          lz: -295.8,
-          fov: lerp(49, 47, p)
+          ly: gy + lerp(1.5, 1.45, p),
+          lz: lerp(-295.8, -290.5, p),
+          fov: lerp(49, 62, p)
         };
       }
     }
@@ -380,6 +384,8 @@
   const DEFS = {
     'nwo-airbase-intro': {
       duration: 36.6,
+      fadeOut: false,
+      gameplayStart: { mode: 'pedestrian', pose: { x: 42.9, z: -293.7, h: 0 } },
       shots: NWO_SHOTS,
       titleCards: [
         {

@@ -573,6 +573,8 @@
       const Game = CC.Game;
       if (!Game || !Game.started || this.pause.open) return false;
       if (Game.mapOpen || Game.fpvActive) return false;
+      if (CC.WeaponWheel && CC.WeaponWheel.forceClose) CC.WeaponWheel.forceClose();
+      if (CC.WeaponSystem && CC.WeaponSystem.endAim) CC.WeaponSystem.endAim();
       this.pause.open = true;
       Game.paused = true;
       Game.keys = {};

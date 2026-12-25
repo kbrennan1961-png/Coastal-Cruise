@@ -1133,7 +1133,7 @@
       visual: visual, group: visual.group, tilt: visual.tilt, dims: dims,
       kind: key || visual.key || 'car', seed: seed,
       plateLocal: new THREE.Matrix4(), headLocal: new THREE.Matrix4(), tailLocal: new THREE.Matrix4(),
-      rackLocal: null, rustLocal: null
+      rustLocal: null
     };
     const w = dims.width, h = dims.height, l = dims.length;
     const small = key === 'motorcycle' || key === 'atv' || key === 'cart';
@@ -1154,14 +1154,8 @@
     _m4.compose(_v1.set((dims.minX + dims.maxX) * 0.5, lightY + 0.05, dims.minZ - 0.02),
       _q, _v2.set(w, 1, 1));
     entry.tailLocal.copy(_m4);
-    const rackChance = key === 'offroad' || key === 'truck' ? 0.62 : key === 'compact' || key === 'car' ? 0.28 : 0;
-    if (!small && rand() < rackChance) {
-      const top = dims.maxY + 0.035;
-      _e.set(0, 0, 0); _q.setFromEuler(_e);
-      _m4.compose(_v1.set((dims.minX + dims.maxX) * 0.5, top, (dims.minZ + dims.maxZ) * 0.5 - l * 0.08),
-        _q, _v2.set(w * 0.72, 1, clamp(l * 0.32, 0.75, 1.8)));
-      entry.rackLocal = new THREE.Matrix4().copy(_m4);
-    }
+    // Roof rack frames and cargo boxes are intentionally omitted from
+    // vehicles; they read as floating black rectangles above the car roofs.
     if (rand() < 0.4) {
       const side = rand() < 0.5 ? 1 : -1;
       const halfW = Math.max(0.55, w * 0.5);
@@ -1211,17 +1205,7 @@
     const tb = new GeoBuilder();
     tb.addBox(0xffffff, 0.16, 0.12, 0.06, -0.32, 0, 0);
     tb.addBox(0xffffff, 0.16, 0.12, 0.06, 0.32, 0, 0);
-    const rb = new GeoBuilder();
-    rb.addBox(0x3e4548, 0.08, 0.1, 1, -0.5, 0.1, 0);
-    rb.addBox(0x3e4548, 0.08, 0.1, 1, 0.5, 0.1, 0);
-    rb.addBox(0x3e4548, 1, 0.06, 0.08, 0, 0.06, -0.42);
-    rb.addBox(0x3e4548, 1, 0.06, 0.08, 0, 0.06, 0.42);
-    rb.addBox(0x4a5255, 0.1, 0.1, 0.9, -0.5, 0.06, 0);
-    rb.addBox(0x4a5255, 0.1, 0.1, 0.9, 0.5, 0.06, 0);
-    rb.addBox(0x515b5e, 0.08, 0.28, 0.45, 0, 0.28, -0.1);
-    rb.addBox(0xb8955a, 0.6, 0.24, 0.4, 0, 0.27, 0.18);
-    rb.addBox(0x8f5c3c, 0.62, 0.06, 0.42, 0, 0.42, 0.18);
-    return { plate: plate, head: hb.build(), tail: tb.build(), rack: rb.build(), rust: new THREE.PlaneGeometry(1, 1) };
+    return { plate: plate, head: hb.build(), tail: tb.build(), rust: new THREE.PlaneGeometry(1, 1) };
   }
 
   function initVehicleLayer(ctx) {
@@ -1240,7 +1224,6 @@
       plate: mk('vehiclePlates', geo.plate, mats.plate, VEHICLE_CAP),
       head: mk('vehicleHeadlights', geo.head, mats.headGlow, VEHICLE_CAP),
       tail: mk('vehicleTailLights', geo.tail, mats.tailGlow, VEHICLE_CAP),
-      rack: mk('vehicleRoofRacks', geo.rack, mats.prop, VEHICLE_CAP),
       rust: mk('vehicleRustPatches', geo.rust, mats.rust, VEHICLE_CAP)
     };
   }
@@ -1656,7 +1639,7 @@
 
   function placeDeadEndSigns(ctx) {
     const roads = ((state.opts && state.opts.roads) || CC.roadDefs || []);
-    const wanted = ['South Cul-de-sac', 'Dune Road A', 'Cape Hatteras Lighthouse Road', 'Park North Connector'];
+    const wanted = ['South Cul-de-sac', 'Dune Road A', 'Cape No Fear Lighthouse Road', 'Park North Connector'];
     let placed = 0;
     for (let i = 0; i < wanted.length && placed < 4; i++) {
       let road = null;
@@ -2980,7 +2963,7 @@
     const vm = state.vehicleMeshes, entries = state.vehicles;
     if (entries && state.stats) state.stats.vehiclesTracked = entries.length;
     if (vm && entries && entries.length) {
-      let nPlate = 0, nHead = 0, nTail = 0, nRack = 0, nRust = 0;
+      let nPlate = 0, nHead = 0, nTail = 0, nRust = 0;
       for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
         if (nPlate >= VEHICLE_CAP) break;
@@ -2995,7 +2978,6 @@
         _m4.multiplyMatrices(_m4b, e.plateLocal); vm.plate.setMatrixAt(nPlate++, _m4);
         _m4.multiplyMatrices(_m4b, e.headLocal); vm.head.setMatrixAt(nHead++, _m4);
         _m4.multiplyMatrices(_m4b, e.tailLocal); vm.tail.setMatrixAt(nTail++, _m4);
-        if (e.rackLocal) { _m4.multiplyMatrices(_m4b, e.rackLocal); vm.rack.setMatrixAt(nRack++, _m4); }
         if (e.rustLocal) { _m4.multiplyMatrices(_m4b, e.rustLocal); vm.rust.setMatrixAt(nRust++, _m4); }
       }
       const applyCount = function (mesh, count) {
@@ -3003,9 +2985,9 @@
         if (count > 0) mesh.instanceMatrix.needsUpdate = true;
       };
       applyCount(vm.plate, nPlate); applyCount(vm.head, nHead); applyCount(vm.tail, nTail);
-      applyCount(vm.rack, nRack); applyCount(vm.rust, nRust);
+      applyCount(vm.rust, nRust);
       state.stats.layers.vehiclePlates = nPlate;
-      state.stats.layers.vehicleRoofRacks = nRack;
+      state.stats.layers.vehicleRoofRacks = 0;
       state.stats.layers.vehicleRustPatches = nRust;
       state.stats.layers.vehicleHeadlights = nHead;
       state.stats.layers.vehicleTailLights = nTail;

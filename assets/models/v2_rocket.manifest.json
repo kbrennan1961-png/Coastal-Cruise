@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "generatedBy": "tools/import-rocket-assets.js",
+  "modelKey": "v2_rocket",
+  "source": {
+    "title": "V2 Rocket",
+    "author": "Diccbudd",
+    "authorUrl": "https://sketchfab.com/Diccbudd",
+    "modelUrl": "https://sketchfab.com/3d-models/v2-rocket-c12726a34e534e53af7134e22b1f9cca",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "This work is based on \"V2 Rocket\" (https://sketchfab.com/3d-models/v2-rocket-c12726a34e534e53af7134e22b1f9cca) by Diccbudd (https://sketchfab.com/Diccbudd) licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/).",
+    "gltf": "assets/downloaded_src/v2_rocket/scene.gltf",
+    "binary": "assets/downloaded_src/v2_rocket/scene.bin",
+    "licenseFile": "assets/downloaded_src/v2_rocket/license.txt"
+  },
+  "sourceBounds": {
+    "min": [
+      -3.34634,
+      -11.88646,
+      -3.34634
+    ],
+    "max": [
+      3.34634,
+      14,
+      3.34634
+    ]
+  },
+  "normalizedBounds": {
+    "min": [
+      -3.34634,
+      -3.34634,
+      -12.94323
+    ],
+    "max": [
+      3.34634,
+      3.34634,
+      12.94323
+    ]
+  },
+  "dimensions": [
+    6.69268,
+    6.69268,
+    25.88646
+  ],
+  "forwardAxis": [
+    0,
+    0,
+    1
+  ],
+  "upAxis": [
+    0,
+    1,
+    0
+  ],
+  "origin": "bounding-box centre",
+  "triangles": 3175,
+  "parts": 3,
+  "notes": "Source +Y nose rotated to runtime +Z; full source bounds centred. AssetLoader.buildModel applies its normal ground offset to group.position.y; RocketLauncherTEL.attachRocket removes that offset through Box3 normalization."
+}

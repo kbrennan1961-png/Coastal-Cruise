@@ -1,0 +1,1905 @@
+{
+  "title": "Weapons Pack Lowpoly Pro",
+  "source": {
+    "title": "Weapons Pack Lowpoly Pro",
+    "author": "00amza",
+    "authorUrl": "https://sketchfab.com/00amza",
+    "modelUrl": "https://sketchfab.com/3d-models/weapons-pack-lowpoly-pro-094a428a5dc54bb1a7a06eabae6b7f87",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "gltf": "assets/downloaded_src/weapons_pack_lowpoly_pro/scene.gltf",
+    "licenseFile": "assets/downloaded_src/weapons_pack_lowpoly_pro/license.txt"
+  },
+  "format": {
+    "container": "glTF 2.0 (.gltf + .bin + external PNG textures)",
+    "generator": "Sketchfab-0.32.0",
+    "version": "2.0",
+    "sourceMeshUnits": "centimetre-like units; presentation ancestry applies 0.01 scale",
+    "sourceMeshAxes": "+X length, +Y up, +Z thickness"
+  },
+  "counts": {
+    "models": 30,
+    "meshes": 30,
+    "materials": 30,
+    "textures": 30,
+    "animations": 0,
+    "skins": 0
+  },
+  "animationClips": [],
+  "models": [
+    {
+      "nodeIndex": 4,
+      "nodeName": "AN94_AN94_0",
+      "parentNodeIndex": 3,
+      "parentNodeName": "AN94",
+      "meshIndex": 0,
+      "meshName": "AN94_AN94_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3218,
+          "triangles": 1927,
+          "positionMin": [
+            -49.88228225708008,
+            -26.558246612548828,
+            -2.252110719680786
+          ],
+          "positionMax": [
+            44.412620544433594,
+            8.468214988708496,
+            3.958770751953125
+          ],
+          "dimensionsSourceUnits": [
+            94.294903,
+            35.026462,
+            6.210881
+          ],
+          "dimensionsMeters": [
+            0.942949,
+            0.350265,
+            0.062109
+          ],
+          "material": {
+            "index": 0,
+            "name": "AN94",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 0,
+              "imageIndex": 0,
+              "uri": "textures/AN94_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 193507
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 6,
+      "nodeName": "G36_G36_0",
+      "parentNodeIndex": 5,
+      "parentNodeName": "G36",
+      "meshIndex": 1,
+      "meshName": "G36_G36_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3037,
+          "triangles": 1977,
+          "positionMin": [
+            -43.964141845703125,
+            -19.45640754699707,
+            -3.378554344177246
+          ],
+          "positionMax": [
+            31.721561431884766,
+            12.509387969970703,
+            2.730872631072998
+          ],
+          "dimensionsSourceUnits": [
+            75.685703,
+            31.965796,
+            6.109427
+          ],
+          "dimensionsMeters": [
+            0.756857,
+            0.319658,
+            0.061094
+          ],
+          "material": {
+            "index": 1,
+            "name": "material",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 1,
+              "imageIndex": 1,
+              "uri": "textures/material_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 155490
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 8,
+      "nodeName": "M249_M249_0",
+      "parentNodeIndex": 7,
+      "parentNodeName": "M249",
+      "meshIndex": 2,
+      "meshName": "M249_M249_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3310,
+          "triangles": 1757,
+          "positionMin": [
+            -45.10852813720703,
+            -22.743026733398438,
+            -9.20630168914795
+          ],
+          "positionMax": [
+            45.10532760620117,
+            12.648786544799805,
+            10.301653861999512
+          ],
+          "dimensionsSourceUnits": [
+            90.213856,
+            35.391813,
+            19.507956
+          ],
+          "dimensionsMeters": [
+            0.902139,
+            0.353918,
+            0.19508
+          ],
+          "material": {
+            "index": 2,
+            "name": "M249",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 2,
+              "imageIndex": 2,
+              "uri": "textures/M249_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 238066
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 10,
+      "nodeName": "ThirdPersonAK47_AK47_0",
+      "parentNodeIndex": 9,
+      "parentNodeName": "ThirdPersonAK47",
+      "meshIndex": 3,
+      "meshName": "ThirdPersonAK47_AK47_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3341,
+          "triangles": 2412,
+          "positionMin": [
+            -39.37586975097656,
+            -28.40462303161621,
+            -4.661213397979736
+          ],
+          "positionMax": [
+            48.01863479614258,
+            8.61487865447998,
+            2.289905071258545
+          ],
+          "dimensionsSourceUnits": [
+            87.394505,
+            37.019502,
+            6.951118
+          ],
+          "dimensionsMeters": [
+            0.873945,
+            0.370195,
+            0.069511
+          ],
+          "material": {
+            "index": 3,
+            "name": "AK47",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 3,
+              "imageIndex": 3,
+              "uri": "textures/AK47_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 211058
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 12,
+      "nodeName": "ThirdPersonAWP_AWP_0",
+      "parentNodeIndex": 11,
+      "parentNodeName": "ThirdPersonAWP",
+      "meshIndex": 4,
+      "meshName": "ThirdPersonAWP_AWP_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 2493,
+          "triangles": 2246,
+          "positionMin": [
+            -76.52259826660156,
+            -12.196560859680176,
+            -2.7967638969421387
+          ],
+          "positionMax": [
+            43.32437515258789,
+            9.558539390563965,
+            2.7986974716186523
+          ],
+          "dimensionsSourceUnits": [
+            119.846973,
+            21.7551,
+            5.595461
+          ],
+          "dimensionsMeters": [
+            1.19847,
+            0.217551,
+            0.055955
+          ],
+          "material": {
+            "index": 4,
+            "name": "material_4",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 4,
+              "imageIndex": 4,
+              "uri": "textures/material_4_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 168744
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 14,
+      "nodeName": "ThirdPersonBaseballBat_BaseballBat_0",
+      "parentNodeIndex": 13,
+      "parentNodeName": "ThirdPersonBaseballBat",
+      "meshIndex": 5,
+      "meshName": "ThirdPersonBaseballBat_BaseballBat_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 294,
+          "triangles": 428,
+          "positionMin": [
+            -35.82874298095703,
+            -3.3057496547698975,
+            -3.305105209350586
+          ],
+          "positionMax": [
+            33.157615661621094,
+            3.3047118186950684,
+            3.30535626411438
+          ],
+          "dimensionsSourceUnits": [
+            68.986359,
+            6.610461,
+            6.610461
+          ],
+          "dimensionsMeters": [
+            0.689864,
+            0.066105,
+            0.066105
+          ],
+          "material": {
+            "index": 5,
+            "name": "BaseballBat",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 5,
+              "imageIndex": 5,
+              "uri": "textures/BaseballBat_baseColor.png",
+              "pixels": [
+                512,
+                256
+              ],
+              "bytes": 100681
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 16,
+      "nodeName": "ThirdPersonDesertEagle_DesertEagle_0",
+      "parentNodeIndex": 15,
+      "parentNodeName": "ThirdPersonDesertEagle",
+      "meshIndex": 6,
+      "meshName": "ThirdPersonDesertEagle_DesertEagle_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 2775,
+          "triangles": 1937,
+          "positionMin": [
+            -17.102794647216797,
+            -13.811609268188477,
+            -2.5250027179718018
+          ],
+          "positionMax": [
+            10.166608810424805,
+            6.103735446929932,
+            2.5272440910339355
+          ],
+          "dimensionsSourceUnits": [
+            27.269403,
+            19.915345,
+            5.052247
+          ],
+          "dimensionsMeters": [
+            0.272694,
+            0.199153,
+            0.050522
+          ],
+          "material": {
+            "index": 6,
+            "name": "DesertEagle",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 6,
+              "imageIndex": 6,
+              "uri": "textures/DesertEagle_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 252862
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 18,
+      "nodeName": "ThirdPersonFireAxe_FireAxe_0",
+      "parentNodeIndex": 17,
+      "parentNodeName": "ThirdPersonFireAxe",
+      "meshIndex": 7,
+      "meshName": "ThirdPersonFireAxe_FireAxe_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 648,
+          "triangles": 862,
+          "positionMin": [
+            -27.58416748046875,
+            -12.42574691772461,
+            -1.9248157739639282
+          ],
+          "positionMax": [
+            33.418212890625,
+            12.974837303161621,
+            1.9249323606491089
+          ],
+          "dimensionsSourceUnits": [
+            61.00238,
+            25.400584,
+            3.849748
+          ],
+          "dimensionsMeters": [
+            0.610024,
+            0.254006,
+            0.038497
+          ],
+          "material": {
+            "index": 7,
+            "name": "FireAxe",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 7,
+              "imageIndex": 7,
+              "uri": "textures/FireAxe_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 264922
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 20,
+      "nodeName": "ThirdPersonG18_G18_0",
+      "parentNodeIndex": 19,
+      "parentNodeName": "ThirdPersonG18",
+      "meshIndex": 8,
+      "meshName": "ThirdPersonG18_G18_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3053,
+          "triangles": 2010,
+          "positionMin": [
+            -11.115803718566895,
+            -13.252742767333984,
+            -2.062685251235962
+          ],
+          "positionMax": [
+            8.893073081970215,
+            4.778003692626953,
+            1.8432011604309082
+          ],
+          "dimensionsSourceUnits": [
+            20.008877,
+            18.030746,
+            3.905886
+          ],
+          "dimensionsMeters": [
+            0.200089,
+            0.180307,
+            0.039059
+          ],
+          "material": {
+            "index": 8,
+            "name": "material_8",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 8,
+              "imageIndex": 8,
+              "uri": "textures/material_8_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 103382
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 22,
+      "nodeName": "ThirdPersonGROZA_GROZA_0",
+      "parentNodeIndex": 21,
+      "parentNodeName": "ThirdPersonGROZA",
+      "meshIndex": 9,
+      "meshName": "ThirdPersonGROZA_GROZA_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 2810,
+          "triangles": 1696,
+          "positionMin": [
+            -42.3756103515625,
+            -28.077865600585938,
+            -4.5972371101379395
+          ],
+          "positionMax": [
+            29.660743713378906,
+            11.449419975280762,
+            3.280891180038452
+          ],
+          "dimensionsSourceUnits": [
+            72.036354,
+            39.527286,
+            7.878128
+          ],
+          "dimensionsMeters": [
+            0.720364,
+            0.395273,
+            0.078781
+          ],
+          "material": {
+            "index": 9,
+            "name": "GROZA",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 9,
+              "imageIndex": 9,
+              "uri": "textures/GROZA_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 253044
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 24,
+      "nodeName": "ThirdPersonHammer_01_Hammer_01_0",
+      "parentNodeIndex": 23,
+      "parentNodeName": "ThirdPersonHammer_01",
+      "meshIndex": 10,
+      "meshName": "ThirdPersonHammer_01_Hammer_01_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 332,
+          "triangles": 204,
+          "positionMin": [
+            -8.514181137084961,
+            -7.707919120788574,
+            -2.817777156829834
+          ],
+          "positionMax": [
+            29.123157501220703,
+            7.707774639129639,
+            2.8127517700195312
+          ],
+          "dimensionsSourceUnits": [
+            37.637339,
+            15.415694,
+            5.630529
+          ],
+          "dimensionsMeters": [
+            0.376373,
+            0.154157,
+            0.056305
+          ],
+          "material": {
+            "index": 10,
+            "name": "Hammer_01",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 10,
+              "imageIndex": 10,
+              "uri": "textures/Hammer_01_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 179024
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 26,
+      "nodeName": "ThirdPersonKAR98K_KAR98K_0",
+      "parentNodeIndex": 25,
+      "parentNodeName": "ThirdPersonKAR98K",
+      "meshIndex": 11,
+      "meshName": "ThirdPersonKAR98K_KAR98K_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 4110,
+          "triangles": 3055,
+          "positionMin": [
+            -55.686424255371094,
+            -20.347688674926758,
+            -2.8883309364318848
+          ],
+          "positionMax": [
+            55.11957550048828,
+            7.092037677764893,
+            3.859222412109375
+          ],
+          "dimensionsSourceUnits": [
+            110.806,
+            27.439726,
+            6.747553
+          ],
+          "dimensionsMeters": [
+            1.10806,
+            0.274397,
+            0.067476
+          ],
+          "material": {
+            "index": 11,
+            "name": "KAR98K",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 11,
+              "imageIndex": 11,
+              "uri": "textures/KAR98K_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 199231
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 28,
+      "nodeName": "ThirdPersonKatana_01_Katana_01_0",
+      "parentNodeIndex": 27,
+      "parentNodeName": "ThirdPersonKatana_01",
+      "meshIndex": 12,
+      "meshName": "ThirdPersonKatana_01_Katana_01_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 607,
+          "triangles": 580,
+          "positionMin": [
+            -82.89186096191406,
+            -6.1302924156188965,
+            -4.0890936851501465
+          ],
+          "positionMax": [
+            39.02743911743164,
+            4.955493450164795,
+            4.067700386047363
+          ],
+          "dimensionsSourceUnits": [
+            121.9193,
+            11.085786,
+            8.156794
+          ],
+          "dimensionsMeters": [
+            1.219193,
+            0.110858,
+            0.081568
+          ],
+          "material": {
+            "index": 12,
+            "name": "Katana_01",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 12,
+              "imageIndex": 12,
+              "uri": "textures/Katana_01_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 277335
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 30,
+      "nodeName": "ThirdPersonKnife_01_Knife_01_0",
+      "parentNodeIndex": 29,
+      "parentNodeName": "ThirdPersonKnife_01",
+      "meshIndex": 13,
+      "meshName": "ThirdPersonKnife_01_Knife_01_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 1550,
+          "triangles": 1328,
+          "positionMin": [
+            -20.630678176879883,
+            -2.971757650375366,
+            -1.3042072057724
+          ],
+          "positionMax": [
+            9.384367942810059,
+            3.4862418174743652,
+            1.3043290376663208
+          ],
+          "dimensionsSourceUnits": [
+            30.015046,
+            6.457999,
+            2.608536
+          ],
+          "dimensionsMeters": [
+            0.30015,
+            0.06458,
+            0.026085
+          ],
+          "material": {
+            "index": 13,
+            "name": "Knife_01",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 1,
+            "baseColorTexture": {
+              "textureIndex": 13,
+              "imageIndex": 13,
+              "uri": "textures/Knife_01_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 200074
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 32,
+      "nodeName": "ThirdPersonKnife_02_Knife_02_0",
+      "parentNodeIndex": 31,
+      "parentNodeName": "ThirdPersonKnife_02",
+      "meshIndex": 14,
+      "meshName": "ThirdPersonKnife_02_Knife_02_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 757,
+          "triangles": 847,
+          "positionMin": [
+            -34.362953186035156,
+            -4.391376495361328,
+            -0.5651000142097473
+          ],
+          "positionMax": [
+            11.106783866882324,
+            2.233832597732544,
+            0.5759687423706055
+          ],
+          "dimensionsSourceUnits": [
+            45.469737,
+            6.625209,
+            1.141069
+          ],
+          "dimensionsMeters": [
+            0.454697,
+            0.066252,
+            0.011411
+          ],
+          "material": {
+            "index": 14,
+            "name": "Knife_02",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 14,
+              "imageIndex": 14,
+              "uri": "textures/Knife_02_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 180412
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 34,
+      "nodeName": "ThirdPersonKnife_03_Knife_03_0",
+      "parentNodeIndex": 33,
+      "parentNodeName": "ThirdPersonKnife_03",
+      "meshIndex": 15,
+      "meshName": "ThirdPersonKnife_03_Knife_03_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 474,
+          "triangles": 367,
+          "positionMin": [
+            -49.49581527709961,
+            -4.5061774253845215,
+            -0.6940234303474426
+          ],
+          "positionMax": [
+            21.29887580871582,
+            6.202700138092041,
+            0.7216196060180664
+          ],
+          "dimensionsSourceUnits": [
+            70.794691,
+            10.708878,
+            1.415643
+          ],
+          "dimensionsMeters": [
+            0.707947,
+            0.107089,
+            0.014156
+          ],
+          "material": {
+            "index": 15,
+            "name": "Knife_03",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 15,
+              "imageIndex": 15,
+              "uri": "textures/Knife_03_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 140489
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 36,
+      "nodeName": "ThirdPersonM1014_M1014_0",
+      "parentNodeIndex": 35,
+      "parentNodeName": "ThirdPersonM1014",
+      "meshIndex": 16,
+      "meshName": "ThirdPersonM1014_M1014_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3437,
+          "triangles": 2043,
+          "positionMin": [
+            -52.79811096191406,
+            -19.64516258239746,
+            -4.093913555145264
+          ],
+          "positionMax": [
+            50.64307403564453,
+            7.049345970153809,
+            2.9764885902404785
+          ],
+          "dimensionsSourceUnits": [
+            103.441185,
+            26.694509,
+            7.070402
+          ],
+          "dimensionsMeters": [
+            1.034412,
+            0.266945,
+            0.070704
+          ],
+          "material": {
+            "index": 16,
+            "name": "M1014",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 16,
+              "imageIndex": 16,
+              "uri": "textures/M1014_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 158695
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 38,
+      "nodeName": "ThirdPersonM14_M14_0",
+      "parentNodeIndex": 37,
+      "parentNodeName": "ThirdPersonM14",
+      "meshIndex": 17,
+      "meshName": "ThirdPersonM14_M14_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 4093,
+          "triangles": 2456,
+          "positionMin": [
+            -56.6725959777832,
+            -20.393495559692383,
+            -3.6445460319519043
+          ],
+          "positionMax": [
+            55.529380798339844,
+            7.391941547393799,
+            3.6063809394836426
+          ],
+          "dimensionsSourceUnits": [
+            112.201977,
+            27.785437,
+            7.250927
+          ],
+          "dimensionsMeters": [
+            1.12202,
+            0.277854,
+            0.072509
+          ],
+          "material": {
+            "index": 17,
+            "name": "material_17",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 17,
+              "imageIndex": 17,
+              "uri": "textures/material_17_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 179622
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 40,
+      "nodeName": "ThirdPersonM1873_M1873_0",
+      "parentNodeIndex": 39,
+      "parentNodeName": "ThirdPersonM1873",
+      "meshIndex": 18,
+      "meshName": "ThirdPersonM1873_M1873_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 1737,
+          "triangles": 1414,
+          "positionMin": [
+            -28.980850219726562,
+            -12.010366439819336,
+            -3.311382293701172
+          ],
+          "positionMax": [
+            17.057374954223633,
+            5.810878276824951,
+            3.3255257606506348
+          ],
+          "dimensionsSourceUnits": [
+            46.038225,
+            17.821245,
+            6.636908
+          ],
+          "dimensionsMeters": [
+            0.460382,
+            0.178212,
+            0.066369
+          ],
+          "material": {
+            "index": 18,
+            "name": "M1873",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 18,
+              "imageIndex": 18,
+              "uri": "textures/M1873_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 261741
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 42,
+      "nodeName": "ThirdPersonM1917_M1917_0",
+      "parentNodeIndex": 41,
+      "parentNodeName": "ThirdPersonM1917",
+      "meshIndex": 19,
+      "meshName": "ThirdPersonM1917_M1917_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 2371,
+          "triangles": 2222,
+          "positionMin": [
+            -16.782958984375,
+            -12.301443099975586,
+            -2.768845558166504
+          ],
+          "positionMax": [
+            10.651327133178711,
+            5.761727809906006,
+            2.7564730644226074
+          ],
+          "dimensionsSourceUnits": [
+            27.434286,
+            18.063171,
+            5.525319
+          ],
+          "dimensionsMeters": [
+            0.274343,
+            0.180632,
+            0.055253
+          ],
+          "material": {
+            "index": 19,
+            "name": "M1917",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 19,
+              "imageIndex": 19,
+              "uri": "textures/M1917_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 200338
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 44,
+      "nodeName": "ThirdPersonM24_M24_0",
+      "parentNodeIndex": 43,
+      "parentNodeName": "ThirdPersonM24",
+      "meshIndex": 20,
+      "meshName": "ThirdPersonM24_M24_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3782,
+          "triangles": 2922,
+          "positionMin": [
+            -70.39016723632812,
+            -19.303049087524414,
+            -4.536689281463623
+          ],
+          "positionMax": [
+            38.66782760620117,
+            17.02806854248047,
+            3.816016674041748
+          ],
+          "dimensionsSourceUnits": [
+            109.057995,
+            36.331118,
+            8.352706
+          ],
+          "dimensionsMeters": [
+            1.09058,
+            0.363311,
+            0.083527
+          ],
+          "material": {
+            "index": 20,
+            "name": "material_20",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 20,
+              "imageIndex": 20,
+              "uri": "textures/material_20_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 137875
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 46,
+      "nodeName": "ThirdPersonM4A1_M4A1_0",
+      "parentNodeIndex": 45,
+      "parentNodeName": "ThirdPersonM4A1",
+      "meshIndex": 21,
+      "meshName": "ThirdPersonM4A1_M4A1_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3511,
+          "triangles": 2285,
+          "positionMin": [
+            -50.16754150390625,
+            -26.765975952148438,
+            -6.012688636779785
+          ],
+          "positionMax": [
+            33.32176971435547,
+            10.775646209716797,
+            3.325519323348999
+          ],
+          "dimensionsSourceUnits": [
+            83.489311,
+            37.541622,
+            9.338208
+          ],
+          "dimensionsMeters": [
+            0.834893,
+            0.375416,
+            0.093382
+          ],
+          "material": {
+            "index": 21,
+            "name": "M4A1",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 21,
+              "imageIndex": 21,
+              "uri": "textures/M4A1_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 190739
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 48,
+      "nodeName": "ThirdPersonM82B_M82B_0",
+      "parentNodeIndex": 47,
+      "parentNodeName": "ThirdPersonM82B",
+      "meshIndex": 22,
+      "meshName": "ThirdPersonM82B_M82B_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 4062,
+          "triangles": 2913,
+          "positionMin": [
+            -63.644142150878906,
+            -19.488338470458984,
+            -5.810818672180176
+          ],
+          "positionMax": [
+            43.15217971801758,
+            9.18555736541748,
+            3.612516403198242
+          ],
+          "dimensionsSourceUnits": [
+            106.796322,
+            28.673896,
+            9.423335
+          ],
+          "dimensionsMeters": [
+            1.067963,
+            0.286739,
+            0.094233
+          ],
+          "material": {
+            "index": 22,
+            "name": "M82B",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 22,
+              "imageIndex": 22,
+              "uri": "textures/M82B_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 143604
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 50,
+      "nodeName": "ThirdPersonM9_M9_0",
+      "parentNodeIndex": 49,
+      "parentNodeName": "ThirdPersonM9",
+      "meshIndex": 23,
+      "meshName": "ThirdPersonM9_M9_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 2101,
+          "triangles": 1416,
+          "positionMin": [
+            -14.132266998291016,
+            -9.800960540771484,
+            -1.9062796831130981
+          ],
+          "positionMax": [
+            7.576972007751465,
+            4.353130340576172,
+            1.8044428825378418
+          ],
+          "dimensionsSourceUnits": [
+            21.709239,
+            14.154091,
+            3.710723
+          ],
+          "dimensionsMeters": [
+            0.217092,
+            0.141541,
+            0.037107
+          ],
+          "material": {
+            "index": 23,
+            "name": "material_23",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 23,
+              "imageIndex": 23,
+              "uri": "textures/material_23_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 196632
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 52,
+      "nodeName": "ThirdPersonMiniUzi_MiniUzi_0",
+      "parentNodeIndex": 51,
+      "parentNodeName": "ThirdPersonMiniUzi",
+      "meshIndex": 24,
+      "meshName": "ThirdPersonMiniUzi_MiniUzi_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 2737,
+          "triangles": 2826,
+          "positionMin": [
+            -17.483423233032227,
+            -29.69452476501465,
+            -3.308647871017456
+          ],
+          "positionMax": [
+            18.52063751220703,
+            10.847148895263672,
+            3.5924456119537354
+          ],
+          "dimensionsSourceUnits": [
+            36.004061,
+            40.541674,
+            6.901093
+          ],
+          "dimensionsMeters": [
+            0.360041,
+            0.405417,
+            0.069011
+          ],
+          "material": {
+            "index": 24,
+            "name": "MiniUzi",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 24,
+              "imageIndex": 24,
+              "uri": "textures/MiniUzi_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 160211
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 54,
+      "nodeName": "ThirdPersonPan_Pan_0",
+      "parentNodeIndex": 53,
+      "parentNodeName": "ThirdPersonPan",
+      "meshIndex": 25,
+      "meshName": "ThirdPersonPan_Pan_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 1244,
+          "triangles": 1596,
+          "positionMin": [
+            -20.997949600219727,
+            -15.123117446899414,
+            -3.591641426086426
+          ],
+          "positionMax": [
+            28.07052993774414,
+            15.12305736541748,
+            5.152256011962891
+          ],
+          "dimensionsSourceUnits": [
+            49.06848,
+            30.246175,
+            8.743897
+          ],
+          "dimensionsMeters": [
+            0.490685,
+            0.302462,
+            0.087439
+          ],
+          "material": {
+            "index": 25,
+            "name": "material_25",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 25,
+              "imageIndex": 25,
+              "uri": "textures/material_25_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 253420
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 56,
+      "nodeName": "ThirdPersonPickAxe_PickAxe_0",
+      "parentNodeIndex": 55,
+      "parentNodeName": "ThirdPersonPickAxe",
+      "meshIndex": 26,
+      "meshName": "ThirdPersonPickAxe_PickAxe_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 434,
+          "triangles": 358,
+          "positionMin": [
+            -17.517921447753906,
+            -26.278738021850586,
+            -4.338135719299316
+          ],
+          "positionMax": [
+            53.720211029052734,
+            30.80013656616211,
+            4.350325584411621
+          ],
+          "dimensionsSourceUnits": [
+            71.238132,
+            57.078875,
+            8.688461
+          ],
+          "dimensionsMeters": [
+            0.712381,
+            0.570789,
+            0.086885
+          ],
+          "material": {
+            "index": 26,
+            "name": "PickAxe",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 26,
+              "imageIndex": 26,
+              "uri": "textures/PickAxe_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 201973
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 58,
+      "nodeName": "ThirdPersonPoliceBaton_02_PoliceBaton_02_0",
+      "parentNodeIndex": 57,
+      "parentNodeName": "ThirdPersonPoliceBaton_02",
+      "meshIndex": 27,
+      "meshName": "ThirdPersonPoliceBaton_02_PoliceBaton_02_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 496,
+          "triangles": 579,
+          "positionMin": [
+            -41.911773681640625,
+            -9.660247802734375,
+            -2.1157219409942627
+          ],
+          "positionMax": [
+            17.95705795288086,
+            6.06214714050293,
+            2.1104238033294678
+          ],
+          "dimensionsSourceUnits": [
+            59.868832,
+            15.722395,
+            4.226146
+          ],
+          "dimensionsMeters": [
+            0.598688,
+            0.157224,
+            0.042261
+          ],
+          "material": {
+            "index": 27,
+            "name": "PoliceBaton_02",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 27,
+              "imageIndex": 27,
+              "uri": "textures/PoliceBaton_02_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 167750
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 60,
+      "nodeName": "ThirdPersonSCARL_SCARL_0",
+      "parentNodeIndex": 59,
+      "parentNodeName": "ThirdPersonSCARL",
+      "meshIndex": 28,
+      "meshName": "ThirdPersonSCARL_SCARL_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 3761,
+          "triangles": 2214,
+          "positionMin": [
+            -43.709228515625,
+            -25.358177185058594,
+            -4.533198833465576
+          ],
+          "positionMax": [
+            45.28730010986328,
+            12.107925415039062,
+            4.7573442459106445
+          ],
+          "dimensionsSourceUnits": [
+            88.996529,
+            37.466103,
+            9.290543
+          ],
+          "dimensionsMeters": [
+            0.889965,
+            0.374661,
+            0.092905
+          ],
+          "material": {
+            "index": 28,
+            "name": "SCARL",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 28,
+              "imageIndex": 28,
+              "uri": "textures/SCARL_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 276491
+            }
+          }
+        }
+      ]
+    },
+    {
+      "nodeIndex": 62,
+      "nodeName": "ThirdPersonShovel_Shovel_0",
+      "parentNodeIndex": 61,
+      "parentNodeName": "ThirdPersonShovel",
+      "meshIndex": 29,
+      "meshName": "ThirdPersonShovel_Shovel_0",
+      "primitives": [
+        {
+          "mode": 4,
+          "vertices": 1152,
+          "triangles": 1186,
+          "positionMin": [
+            -59.511966705322266,
+            -11.690655708312988,
+            -2.083707094192505
+          ],
+          "positionMax": [
+            28.360849380493164,
+            11.17794418334961,
+            2.4068360328674316
+          ],
+          "dimensionsSourceUnits": [
+            87.872816,
+            22.8686,
+            4.490543
+          ],
+          "dimensionsMeters": [
+            0.878728,
+            0.228686,
+            0.044905
+          ],
+          "material": {
+            "index": 29,
+            "name": "Shovel",
+            "doubleSided": true,
+            "baseColorFactor": [
+              1,
+              1,
+              1,
+              1
+            ],
+            "metallicFactor": 0.0,
+            "roughnessFactor": 0.7885257473118872,
+            "baseColorTexture": {
+              "textureIndex": 29,
+              "imageIndex": 29,
+              "uri": "textures/Shovel_baseColor.png",
+              "pixels": [
+                512,
+                512
+              ],
+              "bytes": 195992
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "retainedSourceFiles": [
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/license.txt",
+      "bytes": 708
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/scene.bin",
+      "bytes": 2768020
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/scene.gltf",
+      "bytes": 66809
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/AK47_baseColor.png",
+      "bytes": 211058
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/AN94_baseColor.png",
+      "bytes": 193507
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/BaseballBat_baseColor.png",
+      "bytes": 100681
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/DesertEagle_baseColor.png",
+      "bytes": 252862
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/FireAxe_baseColor.png",
+      "bytes": 264922
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/GROZA_baseColor.png",
+      "bytes": 253044
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/Hammer_01_baseColor.png",
+      "bytes": 179024
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/KAR98K_baseColor.png",
+      "bytes": 199231
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/Katana_01_baseColor.png",
+      "bytes": 277335
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/Knife_01_baseColor.png",
+      "bytes": 200074
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/Knife_02_baseColor.png",
+      "bytes": 180412
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/Knife_03_baseColor.png",
+      "bytes": 140489
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/M1014_baseColor.png",
+      "bytes": 158695
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/M1873_baseColor.png",
+      "bytes": 261741
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/M1917_baseColor.png",
+      "bytes": 200338
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/M249_baseColor.png",
+      "bytes": 238066
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/M4A1_baseColor.png",
+      "bytes": 190739
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/M82B_baseColor.png",
+      "bytes": 143604
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/MiniUzi_baseColor.png",
+      "bytes": 160211
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/PickAxe_baseColor.png",
+      "bytes": 201973
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/PoliceBaton_02_baseColor.png",
+      "bytes": 167750
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/SCARL_baseColor.png",
+      "bytes": 276491
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/Shovel_baseColor.png",
+      "bytes": 195992
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/material_17_baseColor.png",
+      "bytes": 179622
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/material_20_baseColor.png",
+      "bytes": 137875
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/material_23_baseColor.png",
+      "bytes": 196632
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/material_25_baseColor.png",
+      "bytes": 253420
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/material_4_baseColor.png",
+      "bytes": 168744
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/material_8_baseColor.png",
+      "bytes": 103382
+    },
+    {
+      "path": "assets/downloaded_src/weapons_pack_lowpoly_pro/textures/material_baseColor.png",
+      "bytes": 155490
+    }
+  ]
+}

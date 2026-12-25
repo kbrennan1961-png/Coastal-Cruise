@@ -55,7 +55,10 @@
   }
 
   function cloneTemplate(tpl) {
-    const root = tpl.scene.clone(true);
+    // These fish are skinned rigs. A plain Object3D.clone leaves their meshes
+    // collapsed/invisible, so clone the skeleton just like the NPC rigs.
+    const root = THREE.SkeletonUtils && typeof THREE.SkeletonUtils.clone === 'function'
+      ? THREE.SkeletonUtils.clone(tpl.scene) : tpl.scene.clone(true);
     root.traverse(function (obj) {
       if (obj.isMesh && obj.material) {
         obj.material = Array.isArray(obj.material) ? obj.material.map(function (m) { return m.clone(); }) : obj.material.clone();
@@ -67,16 +70,31 @@
   function randomWaterPoint(rng) {
     const W = C.ASSET_WORLD;
     for (let i = 0; i < 220; i++) {
-      const x = U.randRange(rng, W.minX + 12, W.maxX - 12);
-      const z = U.randRange(rng, W.minZ + 12, W.maxZ - 12);
+      let x, z;
+      const zone = rng();
+      if (zone < 0.20) {
+        // Neon City shelf and the strait between the island and mainland.
+        const a = rng() * Math.PI * 2, r = 308 + rng() * 180;
+        x = 74 + Math.cos(a) * r; z = -1854 + Math.sin(a) * r;
+      } else if (zone < 0.32) {
+        // Refinery / offshore-rig habitats.
+        const sites = [[213, -432], [490, -1890], [903, -1196], [1011, -1394]];
+        const s = sites[Math.floor(rng() * sites.length) % sites.length];
+        x = s[0] + U.randRange(rng, -90, 90);
+        z = s[1] + U.randRange(rng, -90, 90);
+      } else {
+        x = U.randRange(rng, W.minX + 12, W.maxX - 12);
+        z = U.randRange(rng, W.minZ + 12, W.maxZ - 12);
+      }
       if (CC.coast.isWater(x, z)) return { x: x, z: z };
     }
     // Fallback to open ocean
     return { x: U.randRange(rng, W.minX + 20, -60), z: U.randRange(rng, -120, 200) };
   }
 
-  function fishY(phase, t) {
-    return (C.SEA_LEVEL || 0) - 0.55 + Math.sin(t * 0.8 + phase) * 0.08;
+  function fishY(phase, t, depth) {
+    const d = Math.max(0.45, Math.min(10.5, depth == null ? 1.0 : depth));
+    return (C.SEA_LEVEL || 0) - d + Math.sin(t * 0.8 + phase) * 0.12;
   }
 
   function makeFish(tpl, opts) {
@@ -97,11 +115,26 @@
       phase: Math.random() * Math.PI * 2,
       school: opts.school || null,
       targetOffset: new THREE.Vector3(opts.ox || 0, 0, opts.oz || 0),
+      depth: opts.depth == null ? 1.0 : opts.depth,
       swarmTarget: null
     };
   }
 
   function pickSchoolTarget(school, rng) {
+    if (school.home) {
+      // Keep each school near its reef/channel habitat rather than scattering
+      // the entire population back across the map every few seconds.
+      for (let i = 0; i < 24; i++) {
+        const a = rng() * Math.PI * 2, r = 8 + rng() * 42;
+        const x = school.home.x + Math.cos(a) * r;
+        const z = school.home.z + Math.sin(a) * r;
+        if (CC.coast.isWater(x, z)) {
+          school.target.set(x, 0, z);
+          school.timer = 5 + rng() * 8;
+          return;
+        }
+      }
+    }
     const p = randomWaterPoint(rng);
     school.target.set(p.x, 0, p.z);
     school.timer = 5 + rng() * 8;
@@ -121,11 +154,11 @@
       loadTemplates().then(function (templates) {
         const rng = (CC.rng || U.rng)(0xF15A0001);
         const defs = [
-          { key: 'GoblinShark', count: 20, schoolSize: 5, length: 1.8, speed: 1.3 },
-          { key: 'ParrotFish', count: 20, schoolSize: 5, length: 1.0, speed: 1.6 },
-          { key: 'RedSnapper', count: 20, schoolSize: 5, length: 1.1, speed: 1.5 },
-          { key: 'Shark', count: 20, schoolSize: 5, length: 2.2, speed: 1.7 },
-          { key: 'Piranha', count: 20, schoolSize: 20, length: 0.8, speed: 2.2, piranha: true }
+          { key: 'GoblinShark', count: 20, schoolSize: 4, length: 1.8, speed: 1.3, depth: [3.0, 7.0] },
+          { key: 'ParrotFish', count: 60, schoolSize: 8, length: 1.0, speed: 1.6, depth: [0.8, 3.0] },
+          { key: 'RedSnapper', count: 60, schoolSize: 8, length: 1.1, speed: 1.5, depth: [1.2, 4.0] },
+          { key: 'Shark', count: 20, schoolSize: 4, length: 2.2, speed: 1.7, depth: [2.0, 6.0] },
+          { key: 'Piranha', count: 40, schoolSize: 40, length: 0.8, speed: 2.2, piranha: true, depth: [0.8, 2.5] }
         ];
 
         defs.forEach(function (def) {
@@ -137,6 +170,7 @@
             const school = {
               kind: def.key,
               center: new THREE.Vector3(center.x, 0, center.z),
+              home: new THREE.Vector3(center.x, 0, center.z),
               target: new THREE.Vector3(center.x, 0, center.z),
               timer: rng() * 4,
               speed: def.speed,
@@ -151,10 +185,11 @@
               const oz = U.randRange(rng, -2.5, 2.5);
               const px = center.x + ox;
               const pz = center.z + oz;
-              const pos = new THREE.Vector3(px, fishY(i, 0), pz);
+              const depth = def.depth ? U.randRange(rng, def.depth[0], def.depth[1]) : 1.0;
+              const pos = new THREE.Vector3(px, fishY(i, 0, depth), pz);
               const fish = makeFish(tpl, {
                 kind: def.key, length: def.length, speed: def.speed + U.randRange(rng, -0.15, 0.15),
-                heading: rng() * Math.PI * 2, pos: pos, ox: ox, oz: oz, school: school
+                heading: rng() * Math.PI * 2, pos: pos, ox: ox, oz: oz, school: school, depth: depth
               });
               scene.add(fish.group);
               school.members.push(fish);
@@ -162,6 +197,12 @@
             }
           }
         });
+        self.stats = {
+          count: self.fish.length,
+          schools: self.schools.length,
+          minDepth: Math.min.apply(null, self.fish.map(function (f) { return f.depth; })),
+          maxDepth: Math.max.apply(null, self.fish.map(function (f) { return f.depth; }))
+        };
         self.ready = true;
       });
     },
@@ -290,7 +331,7 @@
           f.pos.x = school.center.x;
           f.pos.z = school.center.z;
         }
-        const y = fishY(f.phase, t);
+        const y = fishY(f.phase, t, f.depth);
         f.pos.y = y;
         f.group.position.copy(f.pos);
         const cur = f.group.rotation.y;

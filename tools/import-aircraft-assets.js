@@ -211,10 +211,12 @@ function bakeModel(spec, glbPath) {
       if (mode !== 4) continue;
       const matDef = prim.material != null ? json.materials[prim.material] : {};
       const pbr = matDef.pbrMetallicRoughness || {};
-      const factor = pbr.baseColorFactor || [1, 1, 1, 1];
+      const specGloss = matDef.extensions && matDef.extensions.KHR_materials_pbrSpecularGlossiness || {};
+      const factor = pbr.baseColorFactor || specGloss.diffuseFactor || [1, 1, 1, 1];
+      const baseColorTexture = pbr.baseColorTexture || specGloss.diffuseTexture;
       let texKey = null;
-      if (pbr.baseColorTexture && pbr.baseColorTexture.index != null) {
-        const tex = json.textures[pbr.baseColorTexture.index];
+      if (baseColorTexture && baseColorTexture.index != null) {
+        const tex = json.textures[baseColorTexture.index];
         if (tex && tex.source != null) texKey = extractImage(glb, tex.source, spec.key);
       }
       const transparent = matDef.alphaMode === 'BLEND' || factor[3] < 0.999;

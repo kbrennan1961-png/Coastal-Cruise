@@ -1,4 +1,4 @@
-/* Coastal Cruise - Cape Hatteras candy-cane lighthouse complex (PSX).
+/* Coastal Cruise - Cape No Fear candy-cane lighthouse complex (PSX).
  *
  * Classic script (no ES modules) so it works from file:// like the rest of
  * the project. Builds:
@@ -190,7 +190,7 @@
     CC._lighthouseRoadRegistered = true;
     if (!Array.isArray(CC.roadDefs)) return;
     var roadDef = {
-      name: 'Cape Hatteras Lighthouse Road',
+      name: 'Cape No Fear Lighthouse Road',
       type: 'gravel',
       width: SITE.roadWidth,
       closed: false,
@@ -617,7 +617,7 @@
     var lx = SITE.lighthouse.x, lz = SITE.lighthouse.z;
     var groundY = getTerrainHeight(lx, lz);
     var group = new THREE.Group();
-    group.name = 'CapeHatterasLighthouse';
+    group.name = 'CapeNoFearLighthouse';
     group.position.set(lx, groundY, lz);
     // Local +Z faces world +X (east) toward the parking lot / entrance.
     group.rotation.y = Math.PI / 2;
@@ -915,7 +915,7 @@
     var hx = SITE.keeper.x, hz = SITE.keeper.z;
     var gy = getTerrainHeight(hx, hz);
     var group = new THREE.Group();
-    group.name = 'CapeHatterasKeepersHouse';
+    group.name = 'CapeNoFearKeepersHouse';
     group.position.set(hx, gy, hz);
     root.add(group);
 
@@ -1565,7 +1565,7 @@
       ctx.fillStyle = '#fff8e2';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.font = 'bold 21px "Courier New", monospace';
-      ctx.fillText('CAPE HATTERAS', 62, 34);
+      ctx.fillText('CAPE NO FEAR', 62, 34);
       ctx.font = 'bold 30px "Courier New", monospace';
       ctx.fillText('LIGHTHOUSE', 62, 68);
       ctx.fillStyle = '#f0cf62';
@@ -1763,7 +1763,7 @@
     CC.LighthouseComplex = controller;
     if (CC.World) CC.World.lighthouseColliders = controller.colliders;
     if (window.console && console.info) {
-      console.info('[Lighthouse] built Cape Hatteras complex at (-298, 361); 12 m clear zone active (' +
+      console.info('[Lighthouse] built Cape No Fear complex at (-298, 361); 12 m clear zone active (' +
         (cleanup.trees + cleanup.rocks + cleanup.queued) + ' residual trees/rocks removed)');
     }
     return controller;

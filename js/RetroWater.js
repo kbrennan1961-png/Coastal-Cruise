@@ -26,25 +26,19 @@
 
   function seaLevel() { return Number(C.SEA_LEVEL) || 0; }
 
-  // The river is a calm, flat channel: waves fade out across the last 14 m of
-  // bank/mouth so crests never turn the river into ocean surf during a storm.
-  // The water sheet uses the exact same PSX shader, depth palette and scrolling
-  // texture everywhere; only this swell/storm-attenuation factor differs.
-  // coast.riverDepth() is negative inside the river in both the procedural and
-  // baked maps; custom editor maps with no river report a large positive value.
+  // River and ocean share the same animated texture and palette. The river is
+  // calmer (22% swell) and smoothly blends to ocean waves at its mouth; only
+  // the shoreline attenuates troughs so they never expose the terrain grid.
   function waveFactor(x, z) {
     let f = 1;
     if (CC.coast && typeof CC.coast.riverDepth === 'function') {
       const d = CC.coast.riverDepth(x, z);
-      if (d <= 0) f = 0;
+      if (d <= 0) f = 0.22;
       else if (d < 14) {
         const t = d / 14;
-        f = t * t * (3 - 2 * t);
+        f = 0.22 + 0.78 * t * t * (3 - 2 * t);
       }
     }
-    // Fade the swell out across a narrow shoreline band (6 m offshore to
-    // 4 m inland) so crests dissipate at the beach edge instead of washing
-    // up the slope, and wave troughs never expose the terrain grid there.
     if (CC.coast && CC.coast.distanceToWater) {
       const dw = CC.coast.distanceToWater(x, z);
       const t = Math.max(0, Math.min(1, (4 - dw) / 10));
@@ -148,6 +142,7 @@
     const hasRiver = !!(CC.coast && typeof CC.coast.riverDepth === 'function');
     const A = (CC.C && CC.C.ASSET_WORLD) || null;
     const islandOn = (CC.PortalIsland && CC.PortalIsland.onIsland) || null;
+    const outerShelfSea = (CC.PortalIsland && CC.PortalIsland.outerShelfWaterAt) || null;
     // Helper: editor terrain areas can override sea/land outside the baked town.
     // Fast path uses the per-pixel lookup built by MapEditsRuntime.applyTerrainAreas.
     const editorType = IM.editorTerrainType || null;
@@ -171,6 +166,10 @@
         const ov = terrainOverrideAtIndex(i);
         if (ov === 3) isSea = true;
         else if (ov === 1 || ov === 2) isSea = false;
+        // The coarse editor island polygon overhangs the real shelf by one
+        // raster cell in places. Those grid cells are sea, not walkable land.
+        const forcedOuterSea = !!(outerShelfSea && outerShelfSea(wx, wz));
+        if (forcedOuterSea) isSea = true;
         // (kept cheap: explicit water class + off-town bounds + island check
         //  are enough; we do NOT call CC.coast.isWater per cell on load)
         if (isSea && islandOn && islandOn(wx, wz)) isSea = false;
@@ -179,8 +178,9 @@
         // elevation) and anything taller than the flat 1.2 m grid clamp
         // plus a small shoreline allowance stays dry land; everything else
         // outside town gets the water-textured overlay sheet.
-        if (outsideTown && ov !== 1 && ov !== 2 && !(islandOn && islandOn(wx, wz))) {
-          if (ov === 3 || coarseHeight(x >> 1, y >> 1) <= 1.5) gridSea[i] = 1;
+        if (outsideTown && (forcedOuterSea ||
+            (ov !== 1 && ov !== 2 && !(islandOn && islandOn(wx, wz))))) {
+          if (forcedOuterSea || ov === 3 || coarseHeight(x >> 1, y >> 1) <= 1.5) gridSea[i] = 1;
         }
         if (!isSea) continue;
         // Keep the same ocean wave/calm classification in the river channel;
@@ -212,7 +212,7 @@
         return { height: 2, calm: 0 };
       }
       const sl = seaLevel();
-      // Town/river water sits on the baked map (terrain clamped to -2.5 m):
+      // Town/river water sits on the baked map (terrain clamped to -12 m):
       // synthesise a depth profile from the shoreline so PSX depth
       // absorption/foam read correctly: shallow shelves near land, deeper
       // river channel and bay offshore. The same depth profile is used for
@@ -220,7 +220,7 @@
       // exactly where the river meets the bay.
       const dw = coast.distanceToWater ? coast.distanceToWater(x, z) : -10;
       const inside = Math.max(0, -dw);
-      let h = sl - Math.min(6.0, 0.35 + inside * 0.42);
+      let h = sl - Math.min(12.0, 0.35 + inside * 0.60);
       if (pier && x > pier.endX - 2 && x < pier.startX + 2 && Math.abs(z - pier.z) < pier.halfZ + 2) {
         h = Math.min(h, sl - 0.1);
       }
@@ -283,7 +283,7 @@
         sunColor: '#fff6d8'
       }
     });
-    psx.bakeHeightMap(makeHeightSampler(), { res: 1024, minHeight: -6, maxHeight: 2 });
+    psx.bakeHeightMap(makeHeightSampler(), { res: 1024, minHeight: -14, maxHeight: 2 });
     psx.setTime(CC.Game ? CC.Game.time || 0 : 0);
     state = {
       scene: scene, psx: psx, masks: masks,
@@ -308,6 +308,7 @@
     if (!A) return false;
     if (!(wx < A.minX || wx > A.maxX || wz < A.minZ || wz > A.maxZ)) return false;
     if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(wx, wz)) return false;
+    if (CC.PortalIsland && CC.PortalIsland.outerShelfWaterAt && CC.PortalIsland.outerShelfWaterAt(wx, wz)) return true;
     const IM = CC.ImageMap;
     if (IM && IM.editorTerrainType && IM.W && IM.H && CC.C && CC.C.WORLD) {
       const W = CC.C.WORLD;

@@ -1,0 +1,111 @@
+{
+  "source": {
+    "title": "Weapons Pack Lowpoly Pro",
+    "author": "00amza",
+    "authorUrl": "https://sketchfab.com/00amza",
+    "modelUrl": "https://sketchfab.com/3d-models/weapons-pack-lowpoly-pro-094a428a5dc54bb1a7a06eabae6b7f87",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+    "gltf": "assets/downloaded_src/weapons_pack_lowpoly_pro/scene.gltf",
+    "licenseFile": "assets/downloaded_src/weapons_pack_lowpoly_pro/license.txt"
+  },
+  "coordinateSystem": {
+    "units": "meters",
+    "forwardAxis": [1, 0, 0],
+    "upAxis": [0, 1, 0],
+    "origin": "center of the model bounding box"
+  },
+  "weapons": [
+    {
+      "key": "m9",
+      "displayName": "M9 Pistol",
+      "category": "pistol",
+      "modelKey": "m9",
+      "modelPath": "assets/models/weapons/m9.glb",
+      "iconPath": "assets/ui/weapons/m9.png",
+      "sourceNode": "ThirdPersonM9",
+      "sourceMeshNode": "ThirdPersonM9_M9_0",
+      "forwardSign": -1,
+      "sourceBarrelSign": -1,
+      "muzzleYRatio": 0.3
+    },
+    {
+      "key": "desert_eagle",
+      "displayName": "Desert Eagle",
+      "category": "pistol",
+      "modelKey": "desert_eagle",
+      "modelPath": "assets/models/weapons/desert_eagle.glb",
+      "iconPath": "assets/ui/weapons/desert_eagle.png",
+      "sourceNode": "ThirdPersonDesertEagle",
+      "sourceMeshNode": "ThirdPersonDesertEagle_DesertEagle_0",
+      "forwardSign": -1,
+      "sourceBarrelSign": -1,
+      "muzzleYRatio": 0.33
+    },
+    {
+      "key": "mini_uzi",
+      "displayName": "Mini Uzi",
+      "category": "smg",
+      "modelKey": "mini_uzi",
+      "modelPath": "assets/models/weapons/mini_uzi.glb",
+      "iconPath": "assets/ui/weapons/mini_uzi.png",
+      "sourceNode": "ThirdPersonMiniUzi",
+      "sourceMeshNode": "ThirdPersonMiniUzi_MiniUzi_0",
+      "forwardSign": -1,
+      "sourceBarrelSign": -1,
+      "muzzleYRatio": 0.34
+    },
+    {
+      "key": "m1014",
+      "displayName": "M1014 Shotgun",
+      "category": "shotgun",
+      "modelKey": "m1014",
+      "modelPath": "assets/models/weapons/m1014.glb",
+      "iconPath": "assets/ui/weapons/m1014.png",
+      "sourceNode": "ThirdPersonM1014",
+      "sourceMeshNode": "ThirdPersonM1014_M1014_0",
+      "forwardSign": -1,
+      "sourceBarrelSign": -1,
+      "muzzleYRatio": 0.28
+    },
+    {
+      "key": "ak47",
+      "displayName": "AK-47",
+      "category": "assault_rifle",
+      "modelKey": "ak47",
+      "modelPath": "assets/models/weapons/ak47.glb",
+      "iconPath": "assets/ui/weapons/ak47.png",
+      "sourceNode": "ThirdPersonAK47",
+      "sourceMeshNode": "ThirdPersonAK47_AK47_0",
+      "forwardSign": -1,
+      "sourceBarrelSign": -1,
+      "muzzleYRatio": 0.32
+    },
+    {
+      "key": "m4a1",
+      "displayName": "M4A1",
+      "category": "assault_rifle",
+      "modelKey": "m4a1",
+      "modelPath": "assets/models/weapons/m4a1.glb",
+      "iconPath": "assets/ui/weapons/m4a1.png",
+      "sourceNode": "ThirdPersonM4A1",
+      "sourceMeshNode": "ThirdPersonM4A1_M4A1_0",
+      "forwardSign": -1,
+      "sourceBarrelSign": -1,
+      "muzzleYRatio": 0.28
+    },
+    {
+      "key": "awp",
+      "displayName": "AWP Sniper Rifle",
+      "category": "sniper",
+      "modelKey": "awp",
+      "modelPath": "assets/models/weapons/awp.glb",
+      "iconPath": "assets/ui/weapons/awp.png",
+      "sourceNode": "ThirdPersonAWP",
+      "sourceMeshNode": "ThirdPersonAWP_AWP_0",
+      "forwardSign": -1,
+      "sourceBarrelSign": -1,
+      "muzzleYRatio": 0.08
+    }
+  ]
+}

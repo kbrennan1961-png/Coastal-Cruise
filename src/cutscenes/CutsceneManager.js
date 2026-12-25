@@ -225,7 +225,11 @@
     // Opening/closing fade from/to black.
     let fade = 0;
     if (t < 0.9) fade = 1 - smooth(t / 0.9);
-    if (t > S.duration - 0.85) fade = Math.max(fade, smooth((t - (S.duration - 0.85)) / 0.85));
+    // Mission briefings can opt out of the closing black frame so the final
+    // visible gameplay-start composition flows straight into player control.
+    if (def.fadeOut !== false && t > S.duration - 0.85) {
+      fade = Math.max(fade, smooth((t - (S.duration - 0.85)) / 0.85));
+    }
     if (Math.abs(fade - S.lastFade) > 0.001) {
       S.lastFade = fade;
       dom.fade.style.opacity = String(fade);
@@ -274,6 +278,8 @@
     if (!ped) return false;
 
     // Close any competing modal panels.
+    if (CC.WeaponWheel && CC.WeaponWheel.forceClose) CC.WeaponWheel.forceClose();
+    if (CC.WeaponSystem && CC.WeaponSystem.endAim) CC.WeaponSystem.endAim();
     if (CC.MissionMenu && CC.MissionMenu.isOpen && CC.MissionMenu.isOpen()) CC.MissionMenu.close(true);
     if (CC.GTA3UI && CC.GTA3UI.pause && CC.GTA3UI.pause.open) CC.GTA3UI.closePause();
     if (G.mapOpen && G.toggleFullMap) G.toggleFullMap(false);
@@ -296,7 +302,9 @@
     S.savedGuards = [];
     S.cleanups = [];
     S.saved = {
-      ped: { x: ped.pos.x, z: ped.pos.z, h: ped.heading }
+      ped: { x: ped.pos.x, z: ped.pos.z, h: ped.heading },
+      activeKey: G.activeKey,
+      pedVisible: ped.group ? ped.group.visible !== false : true
     };
 
     // Base context shared with the scene module's shots and init hook.
@@ -365,7 +373,12 @@
     if (ctx && ctx.ped) {
       const saved = S.saved && S.saved.ped;
       if (saved) ctx.ped.setPose(saved.x, saved.z, saved.h, 0);
-      ctx.ped.setVisible(true);
+      // A mission whose briefing ends in a vehicle must not briefly flash the
+      // pedestrian beside that vehicle when the real mission setup takes over.
+      // On-foot missions restore the pedestrian; vehicle/FPV starts keep the
+      // on-foot rig hidden just as normal gameplay does.
+      const onFoot = !G || !G.activeKey || G.activeKey === 'pedestrian';
+      ctx.ped.setVisible(onFoot && (!S.saved || S.saved.pedVisible !== false));
       if (G && G.resetCameraLook) G.resetCameraLook();
       if (G && G.camera) {
         G.camera.up.set(0, 1, 0);

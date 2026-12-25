@@ -18,6 +18,61 @@ python3 -m http.server 8080
 
 Then visit <http://localhost:8080>. Either way is completely offline.
 
+## Mission cutscenes
+
+Every mission has an in-engine briefing in `src/cutscenes/scenes/`. Start an
+unlocked job from **M / Missions** to play it before the mission timer begins;
+**Space / Enter / Esc / E / X** skips it. The final shot uses the same player or
+vehicle pose as the first gameplay frame.
+
+For browser playback without starting a mission, double-click **`cutscenes.html`**.
+It lists all nine offline WebM captures, stored under `src/cutscenes/webm/`.
+Rebuild them with `npm run cutscene:missions` (Playwright + the vendored static
+ffmpeg). See `src/cutscenes/README.md` for the scene API and capture options.
+
+## Weapons
+
+On foot, press **Tab** to open the GTA-style radial weapon wheel. Use **←/→ or
+A/D**, the **mouse wheel**, a slot click, **1–7**, or **LB / RB / D-pad** on a
+standard gamepad to rotate through seven weapons: M9, Desert Eagle, Mini Uzi,
+M1014, AK47, M4A1 and AWP. **Enter / A** equips and closes; **Esc / Tab / B**
+closes. **F**, **left mouse** or **RT** fires; hold for automatic weapons.
+
+The wheel uses real renders of the supplied low-poly models. Shots include held
+models, muzzle flashes, tracers, impact particles, recoil and procedural gunshot
+audio, with range/spread/fire-rate differences and real NPC damage/downed states.
+The selected weapon also appears in the top-right item box. Asset provenance is
+in `ATTRIBUTION.md` and `assets/models/weapons/manifest.json`.
+
+**Aim and movement:** hold **right mouse** or **LT** for an over-the-shoulder
+camera with a crosshair. Mouse movement, **A/D**, or the right stick changes aim;
+shots follow the crosshair, including vertical aim. **Space / A** jumps on land
+and dives in water. **X / D-pad Down** punches; **F / LMB / RT** fires without
+conflicting with melee or movement.
+
+## Rocket TEL
+
+A detailed PSX heavy 8x8 Transporter Erector Launcher stands at **(342.20,
+284.19)**. Walk up to it and press **T / X** to deploy the outriggers and raise
+the erector, fire the supplied V2 rocket, then reload and lower the boom. The
+self-contained `RocketLauncherTEL.js` ES6 module also exposes attachment, fitting,
+hydraulics, steering, launch and reload APIs; `RocketLauncherTEL.global.js` keeps
+the same implementation playable offline, and `RocketLauncherTEL.md` documents it.
+
+## Shadow Fleet and underwater play
+
+The seabed is **12 m deep** on both terrain paths. The river uses the ocean's
+texture and palette with **22% wave amplitude**. There are **208 fish** from five
+species in habitat-based schools at reef/channel depths.
+
+Select the submarine with **I** or the vehicle panel. **Space / A** dives and
+**Shift / B** surfaces (up to **10 m**); normal throttle/steering works submerged.
+Two enterable berths sit at the **Neon City oil terminal** and the **mainland
+refinery**—walk onto the pier and press **E**. Two more submarines patrol the
+strait. All four carry Russian flags and large **SHADOW FLEET** hull lettering.
+The contraband mission accepts the submarine for offshore police evasion before
+the trailer-park stash. Its CC0 model is documented in `ATTRIBUTION.md`.
+
 ## Deployment
 
 The live game is hosted on **Deplexo** at

@@ -9,7 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=8" />
-  <link rel="stylesheet" href="gta3-ui.css?v=10" />
+  <link rel="stylesheet" href="gta3-ui.css?v=11" />
+  <link rel="stylesheet" href="src/weapons/weapon-wheel.css?v=2" />
 </head>
 <body>
   <!-- Shared paint servers for the stacked GTA III-style title emblem (splash + pause menu) -->
@@ -194,6 +195,7 @@
         <button class="vehBtn" data-key="bus"><b>U</b> Bus</button>
         <button class="vehBtn" data-key="offroad"><b>O</b> 4x4</button>
         <button class="vehBtn" data-key="compact"><b>H</b> Compact</button>
+        <button class="vehBtn" data-key="submarine"><b>I</b> Submarine</button>
       </div>
       <div class="smallRow"><span id="surface">Paved</span><span id="camMode">Chase</span></div>
     </div>
@@ -249,14 +251,19 @@
         <span>W / ↑</span><span>Accelerate</span>
         <span>S / ↓</span><span>Brake / reverse</span>
         <span>A D / ← →</span><span>Steer</span>
-        <span>Space</span><span>Handbrake / swim down / aircraft descend</span>
+        <span>Space</span><span>Handbrake / jump on land / dive in water / aircraft descend</span>
         <span>Shift</span><span>Boost / sprint on foot (stamina bar) / aircraft climb</span>
         <span>C</span><span>Camera: chase / first person (FPV goggles only) / orbit — on foot stays third person</span>
         <span>R</span><span>Reset / flip vehicle</span>
         <span>E</span><span>Exit or enter vehicles, steal any nearby car/bus/cruiser/boat/aircraft, enter venues, rob a downed pedestrian, use a safe house</span>
-        <span>X</span><span>Horn / pick up companions, or beat up a pedestrian on foot</span>
+        <span>X</span><span>Horn / pick up companions, or punch on foot</span>
+        <span>Right mouse / LT</span><span>Hold to aim over the shoulder with a crosshair; move the mouse / right stick to adjust aim</span>
+        <span>Tab</span><span>On foot: open / close the weapon wheel; arrows / A/D or mouse wheel rotate; 1–7 direct select; Enter equips</span>
+        <span>F / Left mouse</span><span>Fire the equipped weapon; hold for automatic fire</span>
         <span>1 – 9</span><span>Switch vehicle, go on foot, or board the boat</span>
         <span>0 / J</span><span>Launch / leave FPV quad at your current spot (C switches to first-person goggles), or equip jetpack</span>
+        <span>I</span><span>Select the Shadow Fleet submarine — E boards at either refinery; Space / A dives, Shift / B surfaces</span>
+        <span>T / X</span><span>Near the TEL at (342,284): deploy + elevate, fire the rocket, then reload + lower the boom</span>
         <span>FPV: W/S</span><span>Pitch forward / back</span>
         <span>FPV: A/D</span><span>Strafe left / right — same as the jetpack</span>
         <span>FPV: Q/Z</span><span>Yaw left / right</span>
@@ -273,15 +280,15 @@
         <span>Shift+F2 / Shift+F3 / Shift+F4</span><span>PS2 480p / PS1 240p / Native HD · RGB565 dither pass · dynamic day/night / sunset haze / clear day atmosphere (Shift avoids macOS media keys)</span>
         <span>M / Start / Y</span><span>Mission Menu — also the ★ MISSIONS button beside the radar and the MISSIONS row in the pause menu; start or abort jobs; G spawns on foot at the waypoint; Back / minimap opens the full map</span>
         <span>Mission FPV</span><span>W/S throttle · A/D yaw · Arrows pitch/roll · Space or RT detonates; release Space/X over the beach drop zone in the bush pilot run</span>
-        <span>Cutscenes</span><span>NWO Airbase intro plays from the Mission Menu — SPACE / ENTER / ESC or gamepad A/B/Start skips</span>
+        <span>Cutscenes</span><span>Every mission briefing plays from the Mission Menu — SPACE / ENTER / ESC or gamepad A/B/Start skips; cutscenes.html plays all nine WebM previews</span>
         <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
         <span>Left stick</span><span>Steer / walk; aircraft yaw + lift or plane throttle</span>
         <span>Right stick</span><span>Look around on land; aircraft roll / pitch</span>
         <span>Aircraft</span><span>Left Y centre hovers; plane left Y is throttle; right stick flies pitch &amp; roll</span>
-        <span>RT / LT</span><span>Accelerate / brake &amp; reverse</span>
-        <span>A / B</span><span>Handbrake / swim down / descend, or boost / climb fallback</span>
+        <span>RT / LT</span><span>Accelerate / brake &amp; reverse in vehicles; RT fires on foot</span>
+        <span>A / B</span><span>Jump on land / swim down / descend, or boost / climb fallback</span>
         <span>X / Y</span><span>Change camera / reset</span>
-        <span>LB / RB</span><span>Previous / next vehicle</span>
+        <span>LB / RB</span><span>Weapon wheel on foot / previous / next vehicle; RB / D-pad rotates an open wheel</span>
         <span>D-pad ↑ / ↓</span><span>Next radio station / horn &amp; pickups</span>
         <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
         <span>Start / Back</span><span>Controls or spawn on foot at the waypoint / full waypoint map</span>
@@ -305,22 +312,24 @@
         <div class="helpGrid">
           <span>W / S</span><span>Accelerate / brake &amp; reverse</span>
           <span>A / D</span><span>Steer left / right</span>
-          <span>Space</span><span>Handbrake / swim down / aircraft descend</span>
+          <span>Space</span><span>Handbrake / jump on land / dive in water / aircraft descend</span>
           <span>Shift</span><span>Boost / sprint on foot (stamina bar) / aircraft climb</span>
           <span>C / R</span><span>Camera / reset vehicle</span>
           <span>E</span><span>Exit &amp; re-enter, venues, cars, safe houses</span>
-          <span>X</span><span>Horn / pickups / beat up pedestrian</span>
-          <span>1–9, U, 0, J</span><span>Vehicles, bus, FPV quad, jetpack</span>
+          <span>X</span><span>Horn / pickups / punch on foot</span>
+          <span>Tab / F / LMB</span><span>Weapon wheel / fire (hold for automatic)</span>
+          <span>RMB / LT</span><span>Hold for over-the-shoulder aim with a crosshair</span>
+          <span>1–9, U, 0, J, I</span><span>Vehicles, bus, FPV quad, jetpack, submarine</span>
           <span>N / B</span><span>Radio on/off / next station (Radio Off is the last choice)</span>
           <span>P / M / G / V</span><span>Settings / Mission Menu / waypoint spawn / weather</span>
-          <span>Tab / F / H</span><span>Mode toggle / full controls help</span>
+          <span>H</span><span>Full controls help</span>
           <span>Q / Esc</span><span>Return to main menu</span>
           <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
           <span>Left stick</span><span>Steer / walk</span>
-          <span>RT / LT</span><span>Accelerate / brake &amp; reverse</span>
-          <span>A / B</span><span>Handbrake / descend, or boost / climb</span>
+          <span>RT / LT</span><span>Accelerate / brake &amp; reverse in vehicles; RT fires on foot</span>
+          <span>A / B</span><span>Jump on land / descend, or boost / climb</span>
           <span>X / Y</span><span>Change camera / reset</span>
-          <span>LB / RB</span><span>Previous / next vehicle</span>
+          <span>LB / RB</span><span>Weapon wheel on foot / previous / next vehicle</span>
           <span>D-pad ↑ / ↓</span><span>Next station / horn</span>
           <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
           <span>Start / Back</span><span>Settings or waypoint spawn / full-screen map</span>
@@ -417,18 +426,18 @@
   <script src="js/vendor/GLTFLoader.js"></script>
   <script src="js/vendor/DRACOLoader.js"></script>
   <script src="js/vendor/SkeletonUtils.js"></script>
-  <script src="js/config.js?v=16"></script>
+  <script src="js/config.js?v=17"></script>
   <script src="js/DrawbridgeSystem.js"></script>
   <script src="js/mapdata.js"></script>
   <script src="js/MapEdits.js?v=9"></script>
-  <script src="js/MapEditsRuntime.js?v=8"></script>
-  <script src="js/imagemap.js?v=3"></script>
+  <script src="js/MapEditsRuntime.js?v=9"></script>
+  <script src="js/imagemap.js?v=5"></script>
   <script src="js/TextureGenerator.js?v=3"></script>
   <script src="js/PSXWater.global.js?v=5"></script>
   <script src="js/PSXGrass.global.js?v=3"></script>
   <script src="js/PSXClouds.global.js?v=4"></script>
   <script src="js/PSXStormSystem.js?v=6"></script>
-  <script src="js/RetroWater.js?v=10"></script>
+  <script src="js/RetroWater.js?v=13"></script>
   <script src="js/LightingSystem.js?v=3"></script>
   <script src="js/EnvironmentManager.js?v=8"></script>
   <script src="js/GeneratedAssets.js"></script>
@@ -439,53 +448,81 @@
   <script src="js/SoldierRigsAssets.js?v=1"></script>
   <script src="js/AircraftAssets.js?v=1"></script>
   <script src="js/AirportAssets.js?v=5"></script>
+  <script src="js/OilRigAssets.js?v=1"></script>
+  <script src="js/WeaponAssets.js?v=1"></script>
+  <script src="js/SubmarineAssets.js?v=1"></script>
+  <script src="js/RocketAssets.js?v=1"></script>
+  <script src="js/WaterTowerAssets.js?v=1"></script>
+  <script src="js/PoliceStationAssets.js?v=1"></script>
+  <script src="js/StrikeDroneAssets.js?v=1"></script>
+  <script src="js/UraganAssets.js?v=1"></script>
   <script src="js/CustomModels.js"></script>
   <script src="js/FarmBuildingsData.js"></script>
   <script src="js/AnimalAssets.js"></script>
   <script src="js/FishAssets.js"></script>
   <script src="js/AssetLoader.js?v=10"></script>
   <script src="js/NpcModelAssets.js?v=1"></script>
-  <script src="js/ModelAdapter.js?v=10"></script>
+  <script src="js/ModelAdapter.js?v=11"></script>
   <script src="js/NpcCasting.js?v=1"></script>
   <script src="js/AnimalSystem.js?v=2"></script>
-  <script src="js/FishSystem.js?v=1"></script>
+  <script src="js/FishSystem.js?v=3"></script>
   <script src="js/PSXBuildings.js?v=2"></script>
   <script src="js/world.js?v=25"></script>
   <script src="js/HarborSign.js?v=2"></script>
   <script src="js/CoastalRoad.js?v=5"></script>
-  <script src="js/NortheastExpansion.js?v=7"></script>
+  <script src="js/NortheastExpansion.js?v=8"></script>
   <script src="js/SeaWatchAtvSign.js?v=2"></script>
   <script src="js/HarborRealtySign.js?v=1"></script>
-  <script src="js/details.js?v=41"></script>
+  <script src="js/DewkSignAssets.js?v=2"></script>
+  <script src="js/HighVoltageSignAssets.js?v=1"></script>
+  <script src="js/SatelliteFuelSignAssets.js?v=1"></script>
+  <script src="js/HarborGeneralSignAssets.js?v=2"></script>
+  <script src="js/EmergencyRoomSignAssets.js?v=1"></script>
+  <script src="js/WelcomeHarborSignAssets.js?v=1"></script>
+  <script src="js/details.js?v=61"></script>
   <script src="js/OilRefinery.js?v=5"></script>
   <script src="js/StaticBatcher.js?v=3"></script>
   <script src="js/ShadowFleetEnergySign.js?v=2"></script>
-  <script src="js/NeonCityIsland.js?v=14"></script>
-  <script src="js/vehicles.js?v=24"></script>
+  <script src="js/NeonCityIsland.js?v=17"></script>
+  <script src="js/vehicles.js?v=28"></script>
   <script src="js/DownloadedCharacterLoader.js?v=5"></script>
-  <script src="js/npcs.js?v=32"></script>
+  <script src="js/npcs.js?v=35"></script>
   <script src="js/UfoSystem.js?v=1"></script>
   <script src="js/TeenGangSystem.js?v=2"></script>
   <script src="js/InteriorSystem.js"></script>
-  <script src="js/CrimeSystem.js?v=6"></script>
+  <script src="js/CrimeSystem.js?v=8"></script>
   <script src="js/DeliverySystem.js?v=5"></script>
   <script src="js/radiodata.js"></script>
-  <script src="js/gamepad.js?v=2"></script>
+  <script src="js/gamepad.js?v=4"></script>
   <script src="js/weather.js?v=7"></script>
-  <script src="js/PSXDetailPass.js?v=7"></script>
+  <script src="js/PSXDetailPass.js?v=9"></script>
   <script src="js/ShellBeachBillboardTextures.js?v=1"></script>
   <script src="js/ShellBeachBillboards.js?v=1"></script>
   <script src="js/LukoilBillboardTextures.js?v=1"></script>
   <script src="js/LukoilBillboard.js?v=1"></script>
-  <script src="createLighthouseComplex.js?v=4"></script>
+  <script src="createLighthouseComplex.js?v=5"></script>
   <script src="js/PS2Pipeline.js?v=4"></script>
-  <script src="js/GTA3UI.js?v=6"></script>
-  <script src="src/ui/MissionMenu.js?v=3"></script>
-  <script src="src/vehicles/FPVDroneController.js?v=1"></script>
-  <script src="src/cutscenes/CutsceneManager.js?v=6"></script>
-  <script src="src/cutscenes/scenes/nwo-airbase-intro.js?v=1"></script>
-  <script src="src/missions/MissionManager.js?v=3"></script>
-  <script src="js/game.js?v=35"></script>
+  <script src="js/GTA3UI.js?v=8"></script>
+  <script src="src/ui/MissionMenu.js?v=6"></script>
+  <script src="src/vehicles/FPVDroneController.js?v=2"></script>
+  <script src="src/vehicles/SubmarineFleet.js?v=2"></script>
+  <script src="RocketLauncherTEL.global.js?v=2"></script>
+  <script src="src/vehicles/RocketTelSite.js?v=1"></script>
+  <script src="src/cutscenes/CutsceneManager.js?v=9"></script>
+  <script src="src/cutscenes/MissionSceneKit.js?v=1"></script>
+  <script src="src/cutscenes/scenes/nwo-airbase-intro.js?v=2"></script>
+  <script src="src/cutscenes/scenes/harbor-grill-hot-dash.js?v=1"></script>
+  <script src="src/cutscenes/scenes/refinery-tanker-run.js?v=1"></script>
+  <script src="src/cutscenes/scenes/trailer-park-contraband.js?v=1"></script>
+  <script src="src/cutscenes/scenes/drawbridge-getaway.js?v=1"></script>
+  <script src="src/cutscenes/scenes/marina-buoy-channel.js?v=1"></script>
+  <script src="src/cutscenes/scenes/airport-bush-pilot.js?v=1"></script>
+  <script src="src/cutscenes/scenes/channel-freighter-tug.js?v=1"></script>
+  <script src="src/cutscenes/scenes/coastal-comms-blackout.js?v=1"></script>
+  <script src="src/missions/MissionManager.js?v=5"></script>
+  <script src="src/weapons/WeaponSystem.js?v=3"></script>
+  <script src="src/weapons/WeaponWheel.js?v=3"></script>
+  <script src="js/game.js?v=40"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

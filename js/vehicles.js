@@ -21,6 +21,59 @@
     color: 0xfff3c4, emissive: 0xffdf9a, emissiveIntensity: 0.8
   });
 
+  let russianFlagTexture = null;
+  let shadowFleetTexture = null;
+  function russianFlagMat() {
+    if (!russianFlagTexture) {
+      const c = document.createElement('canvas');
+      c.width = 192; c.height = 96;
+      const g = c.getContext('2d');
+      g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 192, 32);
+      g.fillStyle = '#2450a4'; g.fillRect(0, 32, 192, 32);
+      g.fillStyle = '#c63b36'; g.fillRect(0, 64, 192, 32);
+      russianFlagTexture = new THREE.CanvasTexture(c);
+      if (THREE.SRGBColorSpace) russianFlagTexture.colorSpace = THREE.SRGBColorSpace;
+    }
+    return new THREE.MeshLambertMaterial({ map: russianFlagTexture, side: THREE.DoubleSide });
+  }
+  function shadowFleetMat() {
+    if (!shadowFleetTexture) {
+      const c = document.createElement('canvas');
+      c.width = 1024; c.height = 256;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, c.width, c.height);
+      g.font = '900 148px Arial Black, Anton, Impact, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#0a1822';
+      g.strokeText('SHADOW FLEET', 512, 132);
+      g.fillStyle = '#f2f4ed';
+      g.fillText('SHADOW FLEET', 512, 132);
+      shadowFleetTexture = new THREE.CanvasTexture(c);
+      if (THREE.SRGBColorSpace) shadowFleetTexture.colorSpace = THREE.SRGBColorSpace;
+    }
+    return new THREE.MeshBasicMaterial({
+      map: shadowFleetTexture, transparent: true, side: THREE.DoubleSide,
+      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+    });
+  }
+  function addSubmarineDressing(tilt) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.2, 7), trimMat);
+    pole.position.set(0, 1.55, -1.0);
+    tilt.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.85), russianFlagMat());
+    flag.name = 'RussianFlag';
+    flag.position.set(0.82, 2.30, -1.0);
+    tilt.add(flag);
+    [-1, 1].forEach(function (side) {
+      const letters = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), shadowFleetMat());
+      letters.name = 'ShadowFleetLetters';
+      letters.position.set(side * 1.43, 0.10, 0.15);
+      letters.rotation.y = side * Math.PI / 2;
+      letters.renderOrder = 2;
+      tilt.add(letters);
+    });
+  }
+
   // Ground height on the rendered terrain: road surfaces follow the mesh
   // exactly, off-road surfaces use the mesh when it agrees with analytic.
   function groundedY(x, z, surfaceType) {
@@ -509,22 +562,36 @@
    */
   const MODEL_SWAP_VEHICLE_KEYS = {
     car: true, truck: true, coupe: true, muscleCar: true, taxi: true,
-    limo: true, bus: true, offroad: true, compact: true,
+    limo: true, bus: true, atv: true, offroad: true, compact: true,
     cart: true, motorcycle: true
+  };
+  // Kinds without a manifest vehicleKinds tag still have an explicit downloaded
+  // visual. Only these visual dimensions change; physics specs stay authoritative.
+  const MODEL_VEHICLE_OVERRIDES = {
+    muscleCar: { modelId: 'itch_gg_vintage', target: { width: 2.05, height: 1.65, length: 5.1 } },
+    limo: { modelId: 'itch_gg_saloon', target: { width: 2.0, height: 1.65, length: 7.6 } },
+    bus: { modelId: 'itch_gg_stepvan', target: { width: 2.55, height: 3.15, length: 10.2 } },
+    atv: { modelId: 'sk_golf_cart', target: { width: 1.65, height: 1.7, length: 2.75 } }
   };
   function applySketchfabVehicleVisual(visual, key, color, variant) {
     if (!CC.ModelAdapter || typeof CC.ModelAdapter.attachNormalizedModel !== 'function') return false;
     if (!MODEL_SWAP_VEHICLE_KEYS[key]) return false;
     const kind = variant === 'police' ? 'police' : key;
     try {
-      const handle = CC.ModelAdapter.attachNormalizedModel(visual.tilt, 'car', {
+      const options = {
         key: key,
         kind: kind,
         color: color,
         variant: variant || null,
         spec: visual.spec,
         bottomY: -(visual.groundOffset || 0)
-      });
+      };
+      const override = MODEL_VEHICLE_OVERRIDES[key];
+      if (override) {
+        options.modelId = override.modelId;
+        options.target = override.target;
+      }
+      const handle = CC.ModelAdapter.attachNormalizedModel(visual.tilt, 'car', options);
       if (!handle || !handle.attached) return false;
       if (Array.isArray(handle.wheels)) {
         visual.wheels.length = 0;
@@ -538,6 +605,34 @@
       return false;
     }
   }
+
+  // Supplied War Thunder strike drone, normalized once per visual instance.
+  // The source is a complete textured quad with an underslung kinetic payload;
+  // keep its own materials rather than repainting it like a road vehicle.
+  function buildStrikeDroneModel() {
+    const loader = CC.AssetLoader;
+    const record = loader && loader.models && loader.models.strike_drone;
+    if (!record || !record.bounds || typeof loader.buildModel !== 'function') return null;
+    const b = record.bounds;
+    const sx = b.max[0] - b.min[0], sy = b.max[1] - b.min[1], sz = b.max[2] - b.min[2];
+    if (!(sx > 0 && sy > 0 && sz > 0)) return null;
+    const model = loader.buildModel('strike_drone', { scale: 1, wheels: false });
+    if (!model) return null;
+    model.position.set(
+      -(b.min[0] + b.max[0]) * 0.5,
+      -(b.min[1] + b.max[1]) * 0.5,
+      -(b.min[2] + b.max[2]) * 0.5
+    );
+    const root = new THREE.Group();
+    root.name = 'SuppliedUAVStrikeDrone';
+    root.add(model);
+    root.scale.setScalar(2.1 / sx);
+    root.userData.sharedAsset = true;
+    root.userData.assetModel = 'strike_drone';
+    root.traverse(function (o) { o.userData.sharedAsset = true; });
+    return root;
+  }
+  CC.BuildStrikeDroneModel = buildStrikeDroneModel;
 
   const Factory = (CC.VehicleFactory = {
     /** @type {number} Count of built vehicle assets. */
@@ -579,6 +674,46 @@
       const spin = {};
       const beams = [];
       let brakeMat, headMat;
+
+      // The supplied CC0 submarine is already textured. Use it directly rather
+      // than the painted road-vehicle path, normalize it to a long hull and
+      // retain a separate stern propeller for the ballast-driving animation.
+      if (key === 'submarine' && CC.AssetLoader && CC.AssetLoader.models.submarine) {
+        const loader = CC.AssetLoader;
+        const raw = loader.buildModel('submarine', { scale: 1, wheels: false });
+        if (raw) {
+          const record = loader.models.submarine;
+          const b = record.bounds;
+          const center = new THREE.Vector3(
+            (b.min[0] + b.max[0]) * 0.5,
+            (b.min[1] + b.max[1]) * 0.5,
+            (b.min[2] + b.max[2]) * 0.5
+          );
+          raw.position.sub(center);
+          const hull = new THREE.Group();
+          hull.add(raw);
+          hull.scale.set(2.8 / (b.max[0] - b.min[0]), 2.4 / (b.max[1] - b.min[1]),
+            12 / (b.max[2] - b.min[2]));
+          tilt.add(hull);
+          spin.prop = new THREE.Group();
+          spin.prop.add(box(0.12, 1.1, 0.10, trimMat, 0, 0, 0));
+          spin.prop.add(box(1.1, 0.12, 0.10, trimMat, 0, 0, 0));
+          spin.prop.position.set(0, 0, -6.18);
+          tilt.add(spin.prop);
+          addSubmarineDressing(tilt);
+          brakeMat = new THREE.MeshStandardMaterial({ color: 0x7a2018, emissive: 0x000000, roughness: 0.4 });
+          headMat = sharedHeadMat;
+          const groundOffset = groundOffsetFor(group);
+          Factory.builtAssets++;
+          Factory.assetNames.submarine = (Factory.assetNames.submarine || 0) + 1;
+          return {
+            group: group, tilt: tilt, wheels: wheels, brakeMat: brakeMat,
+            headMat: headMat, beams: beams, blob: null, spec: spec, key: key,
+            spin: spin, assetModel: 'submarine', groundOffset: groundOffset,
+            factoryKey: key, color: color, variant: variant || null
+          };
+        }
+      }
 
       const assetName = chooseAssetVehicle(key, colorOverride, variant);
       if (assetName && CC.AssetLoader && CC.AssetLoader.available) {
@@ -921,9 +1056,15 @@
         spin.tailRotor.add(box(0.1, 1.9, 0.12, trimMat, 0, 0, 0));
         spin.tailRotor.add(box(0.1, 0.12, 1.9, trimMat, 0, 0, 0));
         spin.tailRotor.position.set(0.3, 1.1, -5.15); tilt.add(spin.tailRotor);
+      } else if (key === 'fpv' && CC.AssetLoader && CC.AssetLoader.models.strike_drone) {
+        const strikeDrone = buildStrikeDroneModel();
+        if (strikeDrone) {
+          tilt.add(strikeDrone);
+          spin.rotors = [];
+          group.userData.assetModel = 'strike_drone';
+        }
       } else if (key === 'fpv') {
-        // Small FPV racing quad. The player normally hides this body while in
-        // goggles, but it still provides a shadow and a visible drone for NPCs.
+        // Procedural fallback used only when the supplied strike drone is absent.
         const accent = paint(0xff6b3d);
         const shell = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.24, 1.05), bodyMat);
         shell.castShadow = true; tilt.add(shell);
@@ -1005,6 +1146,8 @@
       this.tilt = this.visual.tilt;
       this.wheels = this.visual.wheels;
       this.brakeMat = this.visual.brakeMat;
+      this.spin = this.visual.spin || {};
+      this.subDepth = 0;
       scene.add(this.group);
 
       this.pos = new THREE.Vector3();
@@ -1250,6 +1393,7 @@
       this.heading = heading || 0;
       this.speed = speed || 0;
       this.latVel = 0; this.vy = 0; this.airborne = false;
+      if (this.spec.submarine) this.subDepth = 0;
       this.lastSafe.copy(this.pos);
       this.syncMesh(0);
     }
@@ -1398,7 +1542,8 @@
         } else {
           this.lastSafe.copy(this.pos);
         }
-        this.applyWaterBuoyancy(dt, time, true);
+        if (spec.submarine) this.applySubmarineBallast(dt, time, input);
+        else this.applyWaterBuoyancy(dt, time, true);
         this.airborne = false;
       } else {
         // Ground vehicles only stop at the far outer boundary of the expanded
@@ -1581,6 +1726,29 @@
       }
     }
 
+    /** Controlled ballast for the smuggling submarine (Space dive / Shift climb). */
+    applySubmarineBallast(dt, time, input) {
+      const spec = this.spec;
+      const descend = (input.dive || input.handbrake) ? 1 : 0;
+      const ascend = input.climb ? 1 : 0;
+      const command = descend - ascend;
+      this.subDepth = U.clamp(this.subDepth + command * 3.2 * dt, 0, spec.maxDepth || 10);
+      const waterY = CC.RetroWater ? CC.RetroWater.waterYFor(this.pos.x, this.pos.z, time, 0.25) : C.SEA_LEVEL + 0.25;
+      const seabed = CC.groundHeightAt ? CC.groundHeightAt(this.pos.x, this.pos.z) : -12;
+      const targetY = Math.max(seabed + 1.2, waterY - this.subDepth);
+      this.vy += ((targetY - this.pos.y) * 7.0 - this.vy * 4.0) * dt;
+      this.pos.y += this.vy * dt;
+      this.inWater = true;
+      this.tilt.rotation.x = U.damp(this.tilt.rotation.x, command * 0.10, 4, dt);
+      this.subBubbleTimer = (this.subBubbleTimer || 0) - dt;
+      if (this.subDepth > 0.45 && this.subBubbleTimer <= 0 && CC.World && CC.World.particles) {
+        const f = this.forward();
+        CC.World.particles.spawn(this.pos.x - f.x * 4.8, this.pos.y + 0.45, this.pos.z - f.z * 4.8,
+          2, 0xdff2ff, 0.32, { spread: 0.15, rise: 1.4, vxz: 0.12, life: 1.1, baseVy: 0.02 });
+        this.subBubbleTimer = 0.16;
+      }
+    }
+
     /**
      * Applies water buoyancy physics to the vehicle.
      * Uses 4-point pontoon simulation for boats; vehicles use lower buoyancy factor
@@ -1711,6 +1879,9 @@
         this.brakeMat.emissiveIntensity = braking ? 1.6 : 0;
       }
       if (this.crashFlash > 0) this.crashFlash = Math.max(0, this.crashFlash - dt);
+      if (this.spec.submarine && this.spin.prop) {
+        this.spin.prop.rotation.z += dt * (12 + speedAbs * 1.2);
+      }
       this.emitExhaust(dt, speedAbs, input);
     }
 
@@ -2576,6 +2747,10 @@
       this.needReset = false;
       this.isSwimming = false;
       this.swimDepth = 0;
+      this.vy = 0;
+      this.airborne = false;
+      this.jumpCooldown = 0;
+      this._jumpInputHeld = false;
       this.setVisible(false);
       // The rigged Major Sergey Nechaev (P-3) GLB is the on-foot body.
       // setSkin keeps the Sketchfab/procedural rigs as automatic fallbacks.
@@ -2659,8 +2834,21 @@
       this.lastSafe.copy(this.pos);
       this.isSwimming = CC.coast.isWater(x, z);
       this.swimDepth = this.isSwimming ? 0.45 : 0;
+      this.vy = 0;
+      this.airborne = false;
+      this.jumpCooldown = 0;
+      this._jumpInputHeld = false;
       if (this.isSwimming) this.pos.y = C.SEA_LEVEL - this.swimDepth;
       this.syncMesh(0, false);
+    }
+
+    /** Start a small on-foot jump. Space / gamepad A still dives in water. */
+    jump() {
+      if (this.isSwimming || this.airborne || this.jumpCooldown > 0) return false;
+      this.vy = 6.3;
+      this.airborne = true;
+      this.jumpCooldown = 0.20;
+      return true;
     }
 
     /**
@@ -2699,8 +2887,16 @@
       const onBridge = !!(CC.coast.onBridge && CC.coast.onBridge(this.pos.x, this.pos.z, 1.5));
       const waterDist = CC.coast.distanceToWater(this.pos.x, this.pos.z);
       const inWater = !onBridge && waterDist < -0.6 && CC.coast.isWater(this.pos.x, this.pos.z);
-      if (inWater) this.isSwimming = true;
-      else if (!onBridge && waterDist > 0.8 && this.swimDepth < 0.9) this.isSwimming = false;
+      if (inWater) {
+        this.isSwimming = true;
+        this.airborne = false;
+        this.vy = 0;
+      } else if (!onBridge && waterDist > 0.8 && this.swimDepth < 0.9) this.isSwimming = false;
+
+      this.jumpCooldown = Math.max(0, this.jumpCooldown - dt);
+      const jumpPressed = !!input.jump && !this._jumpInputHeld;
+      this._jumpInputHeld = !!input.jump;
+      if (jumpPressed && !this.isSwimming) this.jump();
 
       const surface = CC.surfaceAt(this.pos.x, this.pos.z);
       const offFactor = this.isSwimming ? 0.62 : surface === 'sand' ? spec.sandFactor : 1;
@@ -2761,7 +2957,7 @@
       const dive = !!(input.dive || input.handbrake);
       if (this.isSwimming) {
         // Holding Space/A paddles down; releasing floats back to the surface.
-        const targetDepth = dive ? 4.6 : 0.42;
+        const targetDepth = dive ? 9.0 : 0.42;
         this.swimDepth = U.damp(this.swimDepth, targetDepth, dive ? 2.1 : 3.0, dt);
         this.pos.y = C.SEA_LEVEL - this.swimDepth;
         if (waterDistNow > 0.8 && this.swimDepth < 0.9) {
@@ -2775,8 +2971,19 @@
         this.swimDepth = U.damp(this.swimDepth, 0, 6, dt);
         const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
         const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
-        this.pos.y = (lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower) + this.footOffset;
-        if (waterDistNow > 1.5) this.lastSafe.copy(this.pos);
+        const floorY = (lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower) + this.footOffset;
+        if (this.airborne) {
+          this.vy -= C.GRAVITY * dt;
+          this.pos.y += this.vy * dt;
+          if (this.pos.y <= floorY) {
+            this.pos.y = floorY;
+            this.vy = 0;
+            this.airborne = false;
+          }
+        } else {
+          this.pos.y = floorY;
+        }
+        if (waterDistNow > 1.5 && !this.airborne) this.lastSafe.copy(this.pos);
       }
 
       this.syncMesh(dt, running);
@@ -2837,6 +3044,28 @@
       pose('calf_R', 0.18 + Math.max(0, -kick) * 0.65);
     }
 
+    applyDownloadedJumpRig(rig) {
+      var cache = this.ensureSwimRig(rig);
+      var bones = cache.bones, base = cache.base;
+      var q = this._swimQuat, xAxis = this._swimAxisX;
+      function pose(name, angle) {
+        var b = bones[name];
+        if (!b) return;
+        q.setFromAxisAngle(xAxis, angle);
+        b.quaternion.copy(base[name]).multiply(q);
+      }
+      // Tucked knees and slightly raised arms read as a jump even though the
+      // supplied Nechaev rig has no authored Jump clip.
+      pose('thigh_L', -0.72);
+      pose('thigh_R', -0.48);
+      pose('calf_L', 1.05);
+      pose('calf_R', 0.86);
+      pose('upper_arm_L', -0.42);
+      pose('upper_arm_R', -0.42);
+      pose('forearm_L', -0.22);
+      pose('forearm_R', -0.22);
+    }
+
     /**
      * Updates the pedestrian's 3D mesh animations for walking, swimming, and sprinting.
      * Applies stride-based leg/arm swings and handles swimming-specific pose adjustments.
@@ -2884,7 +3113,7 @@
       if (this.isSwimming) {
         // Face-down breaststroke aligned with heading; deeper dives flatten
         // out a little more. Keep the roll tiny so it never reads as side-swim.
-        const diveTilt = U.clamp(this.swimDepth / 4.6, 0, 1);
+        const diveTilt = U.clamp(this.swimDepth / 9.0, 0, 1);
         this.group.rotation.x = U.damp(this.group.rotation.x, 1.35 - diveTilt * 0.3, 7, dt);
         this.group.rotation.z = Math.sin(this.walkPhase * 0.7) * 0.04;
         this.armL.rotation.x = Math.sin(this.walkPhase) * 1.05;
@@ -2931,6 +3160,7 @@
         }
         rig.update(dt);
         if (this.isSwimming) this.applyDownloadedSwimRig(rig);
+        else if (this.airborne) this.applyDownloadedJumpRig(rig);
       }
       if (this.modelAdapter) {
         this.modelAdapter.setSpeed(this.isSwimming ? 0 : (moving > 0.05 ? Math.abs(this.speed) : 0));

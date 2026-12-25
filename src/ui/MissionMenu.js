@@ -138,6 +138,8 @@
       } else {
         this.selected = Math.max(0, Math.min(this.lastSelected, Math.max(0, items.length - 1)));
       }
+      if (CC.WeaponWheel && CC.WeaponWheel.forceClose) CC.WeaponWheel.forceClose();
+      if (CC.WeaponSystem && CC.WeaponSystem.endAim) CC.WeaponSystem.endAim();
       this.openFlag = true;
       G.paused = true;
       G.keys = {};
@@ -356,9 +358,13 @@
           ? '<div class="mmDetailWarn">LOCKED — complete <b>' + escHtml(reqTitles.join(', ')) +
             '</b> first to unlock this job.</div>'
           : '';
+        const hasBriefing = !!(CC.CutsceneManager && CC.CutsceneManager.definitions &&
+          CC.CutsceneManager.definitions[m.id]);
         const note = m.menuNote
           ? '<div class="mmDetailNote">' + escHtml(m.menuNote) + '</div>'
-          : (m.cinematic ? '<div class="mmDetailNote">In-engine cinematic — staged at the NWO Airbase with full camera, dialogue and aircraft flyby.</div>' : '');
+          : (hasBriefing
+            ? '<div class="mmDetailNote">Cinematic briefing plays before the job. SPACE / ENTER / ESC skips; gameplay begins at the final shot.</div>'
+            : '');
         this.dom.detail.innerHTML =
           '<div class="mmDetailTag' + (locked ? ' mmDanger' : '') + '">' +
             (locked ? 'LOCKED · ' : '') + escHtml(m.category) + '</div>' +

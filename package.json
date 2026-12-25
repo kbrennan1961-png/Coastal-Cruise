@@ -6,6 +6,7 @@
   "scripts": {
     "trailer": "node tools/trailer.js",
     "cutscene": "node tools/cutscene-capture.js",
+    "cutscene:missions": "node tools/capture-mission-cutscenes.js --all",
     "mission-shots": "node tools/mission-to-shots.js"
   },
   "devDependencies": {

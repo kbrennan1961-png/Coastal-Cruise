@@ -188,10 +188,10 @@
       Object.assign(pnc, { points: [[-61, -181], [-58, -198], [-53, -216], [-47, -232], [-42, -244], [-39, -250], [-37, -253], [-36, -255], [-38, -256], [-40, -255]] });
     }
     // Port Access removed: no river crossings except the allowed South Cross bridge at x101 z177.
-    // Single-lane exit from Duke Energy parking lot, crossing Palm Boulevard
+    // Single-lane exit from Dewk Energy parking lot, crossing Palm Boulevard
     // where the old Riverbend Loop used to cross.
     list.push({
-      name: 'Duke Lot Exit', type: 'paved', width: 8, closed: false,
+      name: 'Dewk Lot Exit', type: 'paved', width: 8, closed: false,
       points: [[298, -90], [298.2, -82], [298.5, -74], [299.5, -60]]
     });
     // Connector from x245 z226 to Palm Loop T intersection at x286 z234.
@@ -957,7 +957,7 @@
         ...CC.serviceZones()
       };
       this.landmarks = [
-        { type: 'store', name: 'PINE MARKET', x: 220, z: -72, w: 30, l: 20, rot: Math.PI / 2 },
+        { type: 'store', name: 'PINE MARKET', x: 199.23, z: -72, w: 30, l: 20, rot: Math.PI / 2 },
         { type: 'restaurant', name: 'HARBOR GRILL', x: -118, z: -292, w: 28, l: 19, rot: 0 },
         { type: 'church', name: 'CHAPEL', x: 215, z: 62, w: 24, l: 30, rot: Math.PI / 2 },
         { type: 'launch', name: 'BOAT LAUNCH', x: -291, z: 95, w: 12, l: 16, rot: -Math.PI / 2 },
@@ -1414,7 +1414,7 @@
         const water = (CC.coast && CC.coast.isWater) ? CC.coast.isWater(x, z) : false;
         // Seabed kept below the lowest wave trough so the grid never shows
         // through the moving water.
-        if (water) return Math.min(h, -2.5);
+        if (water) return Math.min(h, -12);
         // Keep land above animated sea/water surface to avoid z-fighting.
         const t = terrainAreaTypeAt(x, z);
         const cls = (typeof map.classAt === 'function') ? map.classAt(x, z) : 0;
@@ -1427,7 +1427,7 @@
       CC.heightAt = function (x, z) {
         const h = map.heightAt(x, z);
         const water = (CC.coast && CC.coast.isWater) ? CC.coast.isWater(x, z) : false;
-        if (water) return Math.min(h, -2.5) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
+        if (water) return Math.min(h, -12) + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z) : 0);
         const t = terrainAreaTypeAt(x, z);
         const cls = (typeof map.classAt === 'function') ? map.classAt(x, z) : 0;
         const isBeach = t === 'beach' || t === 'sand' || cls === 3 /* SAND */;

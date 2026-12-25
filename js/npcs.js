@@ -1962,6 +1962,19 @@
 
     update(dt, player, world) {
       if (this.inVehicle || this.abducted) return;
+      if (this._crimeDown) {
+        // A fatal melee/firearm hit is a real AI state, not merely a clip that
+        // expires back into walking. Keep the body available for E-to-rob and
+        // stop police fire, arrest attempts, fleeing and ordinary locomotion.
+        this.fleeTimer = 0;
+        this.speed = 0;
+        this.group.position.copy(this.position);
+        if (this.downloaded) this.downloaded.update(dt);
+        if (this.rig) this.rig.update(dt);
+        if (this.modelAdapter && this.modelAdapter.setSpeed) this.modelAdapter.setSpeed(0);
+        if (!this.downloaded && !this.rig) this.group.rotation.z = Math.PI * 0.48;
+        return;
+      }
       const startX = this.position.x, startZ = this.position.z;
       this.pickupCooldown = Math.max(0, this.pickupCooldown - dt);
       const dx = this.position.x - player.pos.x;
@@ -3722,6 +3735,40 @@
     ];
   }
 
+  // Wehrmacht security for the eastern air-defense compound. The two gate
+  // sentries watch the vehicle entrance while four patrol loops stay clear of
+  // the control building, radar, V2 TEL and south-west BM-27 parking bay.
+  function buildAirDefenseGuardRoutes() {
+    const zones = CC.ImageMap && CC.ImageMap.zones;
+    const q = zones && zones.airDefense;
+    if (!q) return [];
+    function L(pts) {
+      return pts.map(function (p) { return { x: q.x + p[0], z: q.z + p[1] }; });
+    }
+    const base = {
+      groupName: 'AirDefenseGuard', rigKey: SOLDIER_RIG_KEYS.wehrmacht,
+      weapon: 'kar98k', height: 1.9
+    };
+    return [
+      Object.assign({ name: 'west gate sentry', fixed: true,
+        points: L([[-6, 19]]), heading: 0, speed: 0 }, base),
+      Object.assign({ name: 'east gate sentry', fixed: true,
+        points: L([[6, 19]]), heading: 0, speed: 0 }, base),
+      Object.assign({ name: 'vehicle gate patrol',
+        points: L([[-5, 19], [5, 19], [5, 11], [-5, 11]]),
+        speed: 1.2, offset: 0.3 }, base),
+      Object.assign({ name: 'control building patrol',
+        points: L([[-23, -18], [-7, -18], [-7, -3], [-23, -3]]),
+        speed: 1.1, offset: 0.1 }, base),
+      Object.assign({ name: 'radar perimeter patrol',
+        points: L([[5, -18], [21, -18], [21, -2], [5, -2]]),
+        speed: 1.15, offset: 0.55 }, base),
+      Object.assign({ name: 'central service lane patrol',
+        points: L([[-4, -18], [-4, 4], [4, 4], [4, -18]]),
+        speed: 1.25, offset: 0.35 }, base)
+    ];
+  }
+
   class AirportGuard {
     constructor(scene, route, index) {
       const o = route || {};
@@ -4715,6 +4762,7 @@
         zone ? zone.z : 260
       );
       this.visuals = CC.Details && CC.Details.aaVisuals;
+      if (this.visuals && this.visuals.origin) this.origin.copy(this.visuals.origin);
       this.radarYaw = 0;
       this.launchYaw = 0;
       this.launchPitch = 0;
@@ -4767,9 +4815,14 @@
 
     fire(target) {
       const v = this.visuals;
-      const muzzleOffset = new THREE.Vector3(0, 0.4 * Math.cos(this.launchPitch), 4.2 * Math.cos(this.launchPitch));
-      muzzleOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.launchYaw);
-      const start = this.origin.clone().add(new THREE.Vector3(0, 3.4 + 4.2 * Math.sin(this.launchPitch), 0)).add(muzzleOffset);
+      let start;
+      if (v && v.muzzleMesh) {
+        start = v.muzzleMesh.getWorldPosition(new THREE.Vector3());
+      } else {
+        const muzzleOffset = new THREE.Vector3(0, 0.4 * Math.cos(this.launchPitch), 4.2 * Math.cos(this.launchPitch));
+        muzzleOffset.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.launchYaw);
+        start = this.origin.clone().add(new THREE.Vector3(0, 3.4 + 4.2 * Math.sin(this.launchPitch), 0)).add(muzzleOffset);
+      }
       // Missile body geometry/materials are identical for every launch, so
       // share them instead of allocating/uploading fresh buffers per shot.
       if (!this._missileGeo) {
@@ -5539,6 +5592,7 @@
     platoons: [],
     soldiers: [],
     airportGuards: [],
+    airDefenseGuards: [],
     aerodromeGuards: [],
     refineryGuards: [],
     platoonDepartures: 0,
@@ -5795,7 +5849,7 @@
         consider(car, 'police', 'car', 'Police Cruiser', 'Steal police car');
       });
       this.watercraft.forEach(function (craft) {
-        if (craft.kind === 'warship') return;
+        if (craft.kind === 'warship' || craft.kind === 'submarine') return;
         const ship = craft.kind === 'ship';
         consider(craft, 'watercraft', 'boat',
           ship ? 'Cargo Ship' : 'Motor Boat',
@@ -5804,9 +5858,11 @@
       (CC.aircraftSpawns || []).forEach(function (spawn) {
         const spec = CC.vehicleSpecs[spawn.key];
         const crime = spawn.key === 'fpv' ? 'Steal FPV quad'
+          : spawn.key === 'submarine' ? 'Steal submarine'
           : spawn.key === 'helicopter' ? 'Steal helicopter' : 'Steal plane';
         consider(spawn, 'aircraft', spawn.key,
-          spawn.label || (spec && spec.label), crime, 11,
+          spawn.label || (spec && spec.label), crime,
+          spawn.key === 'submarine' ? 16 : 11,
           { altitude: spawn.altitude });
       });
       return best;
@@ -6400,6 +6456,7 @@
       this.platoons.length = 0;
       this.soldiers.length = 0;
       this.airportGuards.length = 0;
+      this.airDefenseGuards.length = 0;
       this.aerodromeGuards.length = 0;
       this.refineryGuards.length = 0;
       this.platoonDepartures = 0;
@@ -6856,6 +6913,16 @@
           NPCSystem.soldiers.push(guard);
         }
       }
+      // Wehrmacht sentries and foot patrols secure the air-defense compound.
+      if (CC.Details && CC.Details.airDefense) {
+        const airDefenseRoutes = buildAirDefenseGuardRoutes();
+        for (let gi = 0; gi < airDefenseRoutes.length; gi++) {
+          const guard = new AirportGuard(scene, airDefenseRoutes[gi], gi);
+          NPCSystem.airDefenseGuards.push(guard);
+          NPCSystem.soldiers.push(guard);
+        }
+        CC.Details.airDefenseGuards = NPCSystem.airDefenseGuards;
+      }
       // Wehrmacht platoon guards the downloaded aerodrome south of Neon City
       // Island: two sentries, an apron perimeter patrol and a flightline patrol.
       if (CC.World && CC.World.aerodrome) {
@@ -7094,6 +7161,11 @@
       for (let i = 0; i < this.airportGuards.length; i++) {
         const guard = this.airportGuards[i];
         const sdt = simDtFor(guard, i, guard.x, guard.z);
+        if (sdt > 0) guard.update(sdt, player);
+      }
+      for (let i = 0; i < this.airDefenseGuards.length; i++) {
+        const guard = this.airDefenseGuards[i];
+        const sdt = simDtFor(guard, i + 17, guard.x, guard.z);
         if (sdt > 0) guard.update(sdt, player);
       }
       for (let i = 0; i < this.aerodromeGuards.length; i++) {

@@ -115,27 +115,46 @@
       });
     },
 
-    attack: function (pos) {
-      if (!pos) return false;
-      const victim = this.nearestVictim(pos, 3.6);
-      if (!victim) return false;
-      victim._crimeHealth = (victim._crimeHealth == null ? 2 : victim._crimeHealth) - 1;
+    // Shared melee / firearm damage entry point. Keeping the health and crime
+    // reporting here means every weapon uses the same robbery and wanted rules.
+    damagePedestrian: function (victim, amount, opts) {
+      opts = opts || {};
+      if (!victim || !victim.position || victim.isPlayer || victim.inVehicle ||
+          victim._crimeRobbed || victim._crimeDown) return false;
+      const damage = Math.max(0.01, Number(amount) || 1);
+      victim._crimeHealth = (victim._crimeHealth == null ? 2 : victim._crimeHealth) - damage;
       victim._crimeHitAt = (CC.Game && CC.Game.time) || 0;
-      if (victim.downloaded && victim.downloaded.trigger) {
-        victim.downloaded.trigger(victim._crimeHealth <= 0 ? 'Death' : 'Hit');
+      const down = victim._crimeHealth <= 0;
+      if (down) {
+        victim._crimeHealth = 0;
+        victim._crimeDown = true;
+        victim.fleeTimer = 0;
+        victim.speed = 0;
+      }
+      if (victim.downloaded) {
+        if (down && victim.downloaded.setClip) victim.downloaded.setClip('Death', false);
+        else if (victim.downloaded.trigger) victim.downloaded.trigger(down ? 'Death' : 'Hit');
       }
       this.lastVictim = victim;
       this.assaults++;
+      const cop = victim.role === 'cop';
       if (CC.NPCSystem && CC.NPCSystem.reportCrime && !victim._crimeReported) {
         victim._crimeReported = true;
-        CC.NPCSystem.reportCrime('Beat up pedestrian', { delay: 20 });
+        CC.NPCSystem.reportCrime(opts.reason || (cop ? 'Attack police officer' : 'Attack pedestrian'),
+          cop ? { instant: true } : { delay: opts.delay == null ? 20 : opts.delay });
       }
-      if (victim._crimeHealth <= 0) {
-        this.message('The pedestrian is down — press E to steal their cash');
-      } else {
-        this.message('You beat up a pedestrian. Hit them again.');
+      if (!opts.silent) {
+        if (down) this.message(cop ? 'The officer is down.' : 'The pedestrian is down — press E to steal their cash');
+        else this.message(opts.hitMessage || 'You beat up a pedestrian. Hit them again.');
       }
       return true;
+    },
+
+    attack: function (pos) {
+      if (!pos) return false;
+      const victim = this.nearestVictim(pos, 3.6, function (p) { return !p._crimeDown; });
+      if (!victim) return false;
+      return this.damagePedestrian(victim, 1, { reason: 'Beat up pedestrian', delay: 20 });
     },
 
     rob: function (pos) {
@@ -159,7 +178,7 @@
 
     currentHint: function (pos) {
       if (this.canRob(pos)) return 'E / R3 &nbsp;•&nbsp; STEAL CASH';
-      if (this.nearestVictim(pos, 3.6)) return 'X / D-pad ↓ &nbsp;•&nbsp; BEAT UP PEDESTRIAN';
+      if (this.nearestVictim(pos, 3.6)) return 'F / LMB / RT &nbsp;•&nbsp; FIRE';
       return '';
     },
 

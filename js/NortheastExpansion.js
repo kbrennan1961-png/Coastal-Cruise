@@ -1628,27 +1628,27 @@
       };
       mkRamp(-GW / 2 + 7, TY);
       mkRamp(GW / 2 - 7, TY + FH);
-      // Parked cars on each level.
-      const carCols = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0xd8d5cc, 0x4a4f55, 0x7a4a6e, 0x2e6e8e];
-      const glassMat = lam(0x22323a);
-      const tyreMat = lam(0x1c1e20);
-      const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10);
+      // Parked cars use only embedded downloaded GLBs. The old body was X-forward;
+      // normalized models are Z-forward, hence the additional quarter turn.
+      const garageCarModels = [
+        'itch_gg_sedan', 'itch_elbo_car_03', 'itch_gg_hatchback',
+        'itch_elbo_car_04', 'itch_gg_wagon', 'itch_gg_vintage',
+        'itch_elbo_car_01', 'psx_sedan', 'psx_soviet_car',
+        'itch_gg_taxi', 'itch_elbo_car_05', 'itch_gg_minivan'
+      ];
       const mkCar = function (x, y, z, rotY, ci) {
         const car = new THREE.Group();
-        const bodyM = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.95, 1.95), lam(carCols[ci % carCols.length]));
-        bodyM.position.y = 0.82; bodyM.castShadow = true;
-        car.add(bodyM);
-        const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.75, 1.75), glassMat);
-        cab.position.set(-0.2, 1.55, 0); cab.castShadow = true;
-        car.add(cab);
-        [[-1.5, -0.95], [1.5, -0.95], [-1.5, 0.95], [1.5, 0.95]].forEach(function (wp) {
-          const wh = new THREE.Mesh(wheelGeo, tyreMat);
-          wh.rotation.x = Math.PI / 2;
-          wh.position.set(wp[0], 0.42, wp[1]);
-          car.add(wh);
-        });
+        const modelId = garageCarModels[ci % garageCarModels.length];
+        car.name = 'PLAYBACK_FM_PARKED_' + modelId;
+        if (CC.ModelAdapter && CC.ModelAdapter.attachNormalizedModel) {
+          CC.ModelAdapter.attachNormalizedModel(car, 'car', {
+            modelId: modelId,
+            target: { width: 1.95, height: 1.85, length: 4.4 },
+            fit: 'stretch'
+          });
+        }
         car.position.set(x, y, z);
-        car.rotation.y = rotY;
+        car.rotation.y = rotY + Math.PI / 2;
         g.add(car);
       };
       for (let lvl = 0; lvl < 3; lvl++) {

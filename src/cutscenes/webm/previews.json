@@ -1,0 +1,104 @@
+{
+  "generatedBy": "tools/capture-mission-cutscenes.js",
+  "scenes": [
+    {
+      "id": "nwo-airbase-intro",
+      "title": "NWO Airbase: First Shipment",
+      "file": "src/cutscenes/webm/nwo-airbase-intro.webm",
+      "duration": 36.6,
+      "frames": 878,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 30798707
+    },
+    {
+      "id": "harbor-grill-hot-dash",
+      "title": "Harbor Grill Hot Dash",
+      "file": "src/cutscenes/webm/harbor-grill-hot-dash.webm",
+      "duration": 26,
+      "frames": 623,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 20634399
+    },
+    {
+      "id": "refinery-tanker-run",
+      "title": "Refinery Tanker Run",
+      "file": "src/cutscenes/webm/refinery-tanker-run.webm",
+      "duration": 26.5,
+      "frames": 635,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 33829375
+    },
+    {
+      "id": "trailer-park-contraband",
+      "title": "Trailer Park Contraband Run",
+      "file": "src/cutscenes/webm/trailer-park-contraband.webm",
+      "duration": 27,
+      "frames": 647,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 18450086
+    },
+    {
+      "id": "drawbridge-getaway",
+      "title": "The Drawbridge Getaway",
+      "file": "src/cutscenes/webm/drawbridge-getaway.webm",
+      "duration": 26.5,
+      "frames": 635,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 22053746
+    },
+    {
+      "id": "marina-buoy-channel",
+      "title": "Marina Buoy Channel Run",
+      "file": "src/cutscenes/webm/marina-buoy-channel.webm",
+      "duration": 27,
+      "frames": 647,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 13484124
+    },
+    {
+      "id": "airport-bush-pilot",
+      "title": "Airport Bush Pilot Drop",
+      "file": "src/cutscenes/webm/airport-bush-pilot.webm",
+      "duration": 28,
+      "frames": 671,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 24979223
+    },
+    {
+      "id": "channel-freighter-tug",
+      "title": "Channel Freighter & Tug Interdiction",
+      "file": "src/cutscenes/webm/channel-freighter-tug.webm",
+      "duration": 26.5,
+      "frames": 635,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 21255474
+    },
+    {
+      "id": "coastal-comms-blackout",
+      "title": "Coastal Comms & Relay Blackout",
+      "file": "src/cutscenes/webm/coastal-comms-blackout.webm",
+      "duration": 27,
+      "frames": 647,
+      "fps": 24,
+      "width": 960,
+      "height": 540,
+      "bytes": 22100675
+    }
+  ]
+}

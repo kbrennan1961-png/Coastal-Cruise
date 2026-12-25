@@ -142,6 +142,15 @@
     /* Drone mesh (unique geometries/materials, fully disposable)   */
     /* ------------------------------------------------------------ */
     buildMesh() {
+      if (CC.BuildStrikeDroneModel) {
+        const supplied = CC.BuildStrikeDroneModel();
+        if (supplied) {
+          supplied.name = 'MissionFPVStrikeDrone';
+          this.rotors = [];
+          this.sharedAssetMesh = true;
+          return supplied;
+        }
+      }
       const g = new THREE.Group();
       g.name = 'MissionFPVQuad';
       const bodyMat = new THREE.MeshLambertMaterial({ color: 0x272d34, flatShading: true });
@@ -884,7 +893,9 @@
       }
       if (this.group) {
         if (this.group.parent) this.group.parent.remove(this.group);
-        this.group.traverse((o) => {
+        // Baked geometries/materials are shared with the stock drone and
+        // cutscenes; disposing them here would invalidate every other visual.
+        if (!this.sharedAssetMesh) this.group.traverse((o) => {
           if (o.isMesh) {
             if (o.geometry) o.geometry.dispose();
             if (o.material) {

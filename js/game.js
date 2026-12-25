@@ -235,7 +235,7 @@
     },
     setSfxVolume(value) {
       this.volumes.sfx = U.clamp(Number(value) || 0, 0, 1);
-      if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.spec && this.spec.pedestrian ? 0 : this.volumes.sfx, this.ctx.currentTime, 0.05);
+      if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.volumes.sfx, this.ctx.currentTime, 0.05);
       this.saveVolumes();
       updateVolumeUI();
     },
@@ -262,8 +262,10 @@
         this.engineGain.gain.setValueAtTime(0, now);
         this.roughGain.gain.cancelScheduledValues(now);
         this.roughGain.gain.setValueAtTime(0, now);
+        // Keep one-shot SFX (weapon fire, impacts, sirens) audible on foot;
+        // only engine, radio and ambience are silenced in pedestrian mode.
         this.sfxGain.gain.cancelScheduledValues(now);
-        this.sfxGain.gain.setValueAtTime(0, now);
+        this.sfxGain.gain.setValueAtTime(this.volumes.sfx, now);
         this.musicGain.gain.cancelScheduledValues(now);
         this.musicGain.gain.setValueAtTime(0, now);
         this.rainGain.gain.cancelScheduledValues(now);
@@ -303,8 +305,7 @@
         this.engineGain.gain.setValueAtTime(0, now);
         this.roughGain.gain.cancelScheduledValues(now);
         this.roughGain.gain.setValueAtTime(0, now);
-        this.sfxGain.gain.cancelScheduledValues(now);
-        this.sfxGain.gain.setValueAtTime(0, now);
+        this.sfxGain.gain.setTargetAtTime(this.volumes.sfx, now, 0.05);
         return;
       }
       const abs = Math.abs(speed);
@@ -1615,6 +1616,10 @@
       timeSlider.value = pct;
     }
     setText('timeVal', clock);
+    const activeVehicle = Game.vehicles && Game.vehicles[Game.activeKey];
+    if (activeVehicle && activeVehicle.spec && activeVehicle.spec.submarine) {
+      setText('vehicleDesc', 'DEPTH ' + (activeVehicle.subDepth || 0).toFixed(1) + 'm · SPACE/A DIVE · SHIFT/B SURFACE');
+    }
   }
 
   function updateWantedHud() {
@@ -1669,6 +1674,7 @@
       CC.CutsceneManager.stop();
     }
     if (CC.MissionManager && CC.MissionManager.resetForTitle) CC.MissionManager.resetForTitle();
+    if (CC.WeaponSystem && CC.WeaponSystem.resetForTitle) CC.WeaponSystem.resetForTitle();
     if (CC.InteriorSystem && CC.InteriorSystem.current) CC.InteriorSystem.leave();
     if (Game.activeKey === 'fpv') exitFpv();
     if (Game.mapOpen) toggleFullMap(false);
@@ -1724,6 +1730,17 @@
         if (k === 'enter' || k === ' ' || k === 'escape' || k.indexOf('arrow') === 0 || k === 'tab') e.preventDefault();
         CC.MissionMenu.handleKey(k, e);
         return;
+      }
+      // The weapon wheel is modal without pausing the world. It consumes every
+      // key while open, then Tab opens it only in valid on-foot free gameplay.
+      if (CC.WeaponWheel && CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen()) {
+        if (k === 'tab' || k === 'escape' || k === 'enter' || k === ' ' || k.indexOf('arrow') === 0) e.preventDefault();
+        CC.WeaponWheel.handleKey(k, e);
+        return;
+      }
+      if (k === 'tab' && CC.WeaponWheel && Game.started && !Game.paused && !Game.mapOpen) {
+        e.preventDefault();
+        if (CC.WeaponWheel.toggle && CC.WeaponWheel.toggle()) return;
       }
       // M opens the Mission Menu anywhere in free roam (closing the map first).
       if (k === 'm' && CC.MissionMenu && Game.started && !Game.paused &&
@@ -1813,17 +1830,14 @@
         if (k === 'q' && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); returnToMenu(); return; }
         return;
       }
-      if (k === 'f' || k === 'tab') {
-        if (k === 'tab') e.preventDefault();
-        // Street Racing mode removed; keep as no-op/free roam.
-        setFreeRoam(true);
-      }
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'shift', 'q', 'z'].includes(k)) e.preventDefault();
       if (k === '0') {
         if (Game.activeKey === 'fpv') exitFpv();
         else selectVehicle('fpv');
       }
       if (k === 'j') selectVehicle('jetpack');
+      if (k === 'i') selectVehicle('submarine');
+      if (k === 't' && CC.RocketTelSite && CC.RocketTelSite.activate && CC.RocketTelSite.activate()) return;
       if (k >= '1' && k <= '9') {
         const key = CC.vehicleOrder[Number(k) - 1];
         if (key && key !== Game.activeKey) selectVehicle(key);
@@ -1849,8 +1863,52 @@
       if (k === 'g') spawnAtWaypoint();
     });
     window.addEventListener('keyup', function (e) { Game.keys[e.key.toLowerCase()] = false; });
-    window.addEventListener('pointerdown', function () { Audio.init(); });
-    window.addEventListener('blur', function () { Game.keys = {}; });
+    window.addEventListener('pointerdown', function (e) {
+      Audio.init();
+      if (e.button === 0 && Game.renderer && e.target === Game.renderer.domElement &&
+          CC.WeaponSystem && CC.WeaponSystem.canUseWeapons && CC.WeaponSystem.canUseWeapons() &&
+          !(CC.WeaponWheel && CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen())) {
+        CC.WeaponSystem.mouseHeld = true;
+        CC.WeaponSystem.fire();
+        e.preventDefault();
+      } else if (e.button === 2 && Game.renderer && e.target === Game.renderer.domElement &&
+          CC.WeaponSystem && CC.WeaponSystem.beginAim && CC.WeaponSystem.beginAim()) {
+        e.preventDefault();
+        try {
+          if (Game.renderer.domElement.requestPointerLock) Game.renderer.domElement.requestPointerLock();
+        } catch (err) {}
+      }
+    });
+    window.addEventListener('pointerup', function (e) {
+      if (!CC.WeaponSystem) return;
+      if (e.button === 0) CC.WeaponSystem.mouseHeld = false;
+      if (e.button === 2 && CC.WeaponSystem.endAim) CC.WeaponSystem.endAim();
+    });
+    window.addEventListener('pointercancel', function () {
+      if (CC.WeaponSystem) {
+        CC.WeaponSystem.mouseHeld = false;
+        if (CC.WeaponSystem.endAim) CC.WeaponSystem.endAim();
+      }
+    });
+    window.addEventListener('contextmenu', function (e) {
+      if (Game.renderer && e.target === Game.renderer.domElement && CC.WeaponSystem) e.preventDefault();
+    });
+    window.addEventListener('mousemove', function (e) {
+      const S = CC.WeaponSystem;
+      if (!S || !S.aiming || !Game.renderer || document.pointerLockElement !== Game.renderer.domElement) return;
+      S._aimYaw += (e.movementX || 0) * 0.0022;
+      S._aimPitch = Math.max(-0.78, Math.min(0.72, S._aimPitch - (e.movementY || 0) * 0.0018));
+    });
+    document.addEventListener('pointerlockchange', function () {
+      const S = CC.WeaponSystem;
+      if (S && S.mouseAim && (!document.pointerLockElement || document.pointerLockElement !== Game.renderer.domElement) && S.endAim) {
+        S.endAim();
+      }
+    });
+    window.addEventListener('blur', function () {
+      Game.keys = {};
+      if (CC.WeaponSystem) CC.WeaponSystem.mouseHeld = false;
+    });
     document.querySelectorAll('.vehBtn').forEach(function (btn) {
       btn.addEventListener('click', function () {
         Audio.init();
@@ -2032,6 +2090,8 @@
       pitch: U.clamp(pitch, -1, 1),
       roll: U.clamp(roll, -1, 1),
       handbrake: !!k[' '] || !!p.handbrake,
+      // On land Space / A jumps; in water the same control keeps diving.
+      jump: !!k[' '] || !!p.jump,
       // Space / A doubles as the pedestrian dive button and the aircraft descend button.
       dive: !!k[' '] || !!p.handbrake,
       boost: !!k['shift'] || !!p.boost,
@@ -2066,6 +2126,13 @@
       if (pad.cancel || pad.confirm || pad.menuOpen) CC.CutsceneManager.skip();
       return;
     }
+    // LB opens the radial weapon wheel. While it is open its tick consumes
+    // navigation/confirm/cancel, so vehicle cycling and other actions stop.
+    if (CC.WeaponWheel) {
+      if (CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen()) return;
+      if (pad.weaponWheel && CC.WeaponSystem && CC.WeaponSystem.canOpenWheel &&
+          CC.WeaponSystem.canOpenWheel()) return;
+    }
     // Start / Y / Triangle opens the Mission Menu anywhere in free roam.
     if (pad.menuOpen && CC.MissionMenu && CC.MissionMenu.canOpen) {
       if (!CC.MissionMenu.canOpen() && Game.mapOpen) toggleFullMap(false);
@@ -2080,6 +2147,7 @@
     if (pad.radio) Audio.cycleStation(1);
     if (pad.horn && !missionFpv) Game.horn();
     if (pad.exit && !missionFpv) toggleOnFoot();
+    if (pad.camera && CC.RocketTelSite && CC.RocketTelSite.activate && CC.RocketTelSite.activate()) return;
     if (pad.camera && !missionOwnsCamera) cycleCamera();
     if (pad.reset) {
       if (!missionActive && !missionFpv) {
@@ -2134,7 +2202,30 @@
     });
   }
 
+  function nearestSubmarineSpawn(pos) {
+    const list = CC.submarineSpawns || [];
+    let best = null, bestD = Infinity;
+    list.forEach(function (s) {
+      if (!s) return;
+      const d = Math.hypot(s.x - pos.x, s.z - pos.z);
+      if (d < bestD) { bestD = d; best = s; }
+    });
+    return best;
+  }
+
   function selectVehicle(key, poseOverride, aircraftSpawn, appearance) {
+    if (CC.WeaponWheel && CC.WeaponWheel.forceClose) CC.WeaponWheel.forceClose();
+    if (CC.WeaponSystem) {
+      CC.WeaponSystem.mouseHeld = false;
+      if (CC.WeaponSystem.endAim) CC.WeaponSystem.endAim();
+    }
+    const previousSubSpawn = Game.activeSubmarineSpawn;
+    if (previousSubSpawn && key !== 'submarine') {
+      if (previousSubSpawn.model) previousSubSpawn.model.visible = true;
+      previousSubSpawn.disabled = false;
+      previousSubSpawn.stolen = false;
+      Game.activeSubmarineSpawn = null;
+    }
     if (CC.InteriorSystem && CC.InteriorSystem.current) {
       toast('Leave the venue first', 1.8);
       return false;
@@ -2194,6 +2285,10 @@
           if (idx >= 0) next.spawnIndex = idx;
         }
       }
+    } else if (old.spec.submarine && key === 'pedestrian') {
+      const sp = previousSubSpawn || nearestSubmarineSpawn(old.pos);
+      if (sp && sp.pedPose) pose = { x: sp.pedPose.x, z: sp.pedPose.z, h: sp.pedPose.h || 0, s: 0 };
+      else pose = { x: old.pos.x + 6, z: old.pos.z, h: old.heading, s: 0 };
     } else if (old.isAircraft && key === 'pedestrian') {
       // Stepping out of an aircraft in flight returns you to its airport spot;
       // otherwise step to one side of the landed craft, not through its mesh.
@@ -2209,9 +2304,10 @@
           h: old.heading,
           s: 0
         };
-    } else if ((key === 'boat' && (!old.spec.water || old.isAircraft)) && CC.marinaSpawn) {
-      // The boat starts from its marina slip.
-      pose = { x: CC.marinaSpawn.x, z: CC.marinaSpawn.z, h: CC.marinaSpawn.heading, s: 0 };
+    } else if ((key === 'boat' || key === 'submarine') && (!old.spec.water || old.isAircraft)) {
+      // The boat starts from its marina slip; the submarine uses the oil-terminal berth.
+      const waterSpawn = key === 'submarine' ? (CC.submarineSpawn || CC.marinaSpawn) : CC.marinaSpawn;
+      pose = { x: waterSpawn.x, z: waterSpawn.z, h: waterSpawn.heading, s: 0 };
     } else if (old.spec.water && key !== 'boat' && !next.isAircraft && CC.launchSpawn) {
       // Stepping off a boat puts you on the launch ramp.
       pose = { x: CC.launchSpawn.x, z: CC.launchSpawn.z, h: CC.launchSpawn.heading, s: 0 };
@@ -2257,6 +2353,11 @@
       if (appearance) next.applyStolenAppearance(appearance);
       else next.applyStolenAppearance(null);
     }
+    if (key === 'submarine') {
+      const sp = nearestSubmarineSpawn(pose);
+      Game.activeSubmarineSpawn = sp;
+      if (sp && sp.model) sp.model.visible = false;
+    }
     // Switching to FPV replaces the active body with the quad. The launch
     // vehicle/pedestrian is hidden while the drone is equipped so the airframe
     // never spawns inside its mesh; it returns when the goggles come off.
@@ -2266,6 +2367,10 @@
       next.setPose(pose.x, pose.z, pose.h, pose.s, pose.altitude);
     } else {
       next.setPose(pose.x, pose.z, pose.h, pose.s);
+    }
+    if (key === 'pedestrian' && old.spec.submarine && previousSubSpawn && previousSubSpawn.pedY != null) {
+      next.pos.y = previousSubSpawn.pedY;
+      next.syncMesh(0, false);
     }
     next.setVisible(true);
     // Entering a ground vehicle or stepping back onto foot returns to the
@@ -2359,6 +2464,10 @@
     const v = Game.vehicles[Game.activeKey];
     if (!v) return;
     if (v.isPedestrian) {
+      if (CC.WeaponSystem && CC.WeaponSystem.canUseWeapons && CC.WeaponSystem.canUseWeapons()) {
+        CC.WeaponSystem.punch();
+        return;
+      }
       if (v.downloaded && v.downloaded.trigger) v.downloaded.trigger('Attack');
       if (CC.CrimeSystem && CC.CrimeSystem.attack(v.pos)) return;
     }
@@ -2628,6 +2737,8 @@
         v.setPose(-106, -35, ch, 0);
       } else if (key === 'boat' && CC.marinaSpawn) {
         v.setPose(CC.marinaSpawn.x, CC.marinaSpawn.z, CC.marinaSpawn.heading, 0);
+      } else if (key === 'submarine' && CC.submarineSpawn) {
+        v.setPose(CC.submarineSpawn.x, CC.submarineSpawn.z, CC.submarineSpawn.heading, 0);
       } else if (v.isAircraft) {
         const spawn = CC.aircraftSpawn(key, 0);
         v.spawnIndex = (CC.aircraftSpawns || []).indexOf(spawn);
@@ -2652,6 +2763,7 @@
     setLoadingProgress(89, 'populating town 89%');
     mark('scene/npcs');
     CC.NPCSystem.init(scene);
+    if (CC.SubmarineFleet && CC.SubmarineFleet.init) CC.SubmarineFleet.init(scene);
     if (CC.AnimalSystem) CC.AnimalSystem.init(scene);
     if (CC.FishSystem) CC.FishSystem.init(scene);
     if (CC.UFOSystem) CC.UFOSystem.init(scene);
@@ -2665,6 +2777,8 @@
     mark('scene/crime');
     CC.CrimeSystem.init();
     if (CC.DeliverySystem) CC.DeliverySystem.init(scene);
+    if (CC.WeaponSystem && CC.WeaponSystem.init) CC.WeaponSystem.init(scene);
+    if (CC.RocketTelSite && CC.RocketTelSite.init) CC.RocketTelSite.init(scene);
     if (CC.MissionManager && CC.MissionManager.init) CC.MissionManager.init(scene);
     mark('scene/done');
 
@@ -4029,7 +4143,7 @@
       }
     });
 
-    // Cape Hatteras Lighthouse landmark marker. The full planner keeps the
+    // Cape No Fear Lighthouse landmark marker. The full planner keeps the
     // illustrated tower; the compact HUD radar uses a square GTA III blip.
     if (!compact && CC.LighthouseComplex && CC.LighthouseComplex.site) {
       const lh = CC.LighthouseComplex.site.lighthouse;
@@ -4148,7 +4262,7 @@
       });
       if (CC.LighthouseComplex && CC.LighthouseComplex.site) {
         const ls = CC.LighthouseComplex.site;
-        addPoi('Cape Hatteras Lighthouse', ls.lighthouse.x, ls.lighthouse.z, '#ffd9a0', 102);
+        addPoi('Cape No Fear Lighthouse', ls.lighthouse.x, ls.lighthouse.z, '#ffd9a0', 102);
         addPoi("Keeper's House", ls.keeper.x, ls.keeper.z, '#ffe7bc', 52);
       }
       (CC.Details && CC.Details.rideStations || []).forEach(function (r) {
@@ -4244,7 +4358,7 @@
 
     if (compact) {
       // GTA III square radar blips: yellow delivery pickups / destinations,
-      // the Cape Hatteras lighthouse and the Lukoil refinery.
+      // the Cape No Fear lighthouse and the Lukoil refinery.
       const u = w / 200;
       const squareBlip = function (x, z, size, fill, pulse) {
         const q = proj.pt(x, z);
@@ -4499,6 +4613,8 @@
   function toggleFullMap(force) {
     if (!Game.started) return;
     const show = force == null ? !Game.mapOpen : !!force;
+    if (show && CC.WeaponWheel && CC.WeaponWheel.forceClose) CC.WeaponWheel.forceClose();
+    if (show && CC.WeaponSystem && CC.WeaponSystem.endAim) CC.WeaponSystem.endAim();
     Game.mapOpen = show;
     Game.keys = {};
     if (show) {
@@ -4792,6 +4908,9 @@
     if (CC.MissionManager && CC.MissionManager.applyInput) {
       CC.MissionManager.applyInput(input, v, dt);
     }
+    if (CC.WeaponSystem && CC.WeaponSystem.applyInput) {
+      CC.WeaponSystem.applyInput(input, v, dt);
+    }
     // In-engine cutscenes take over the actor and camera: zero player input
     // while the director stages the shot.
     if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
@@ -4846,6 +4965,8 @@
       if (CC.DeliverySystem) CC.DeliverySystem.update(dt, v);
       updatePrivateMoment(dt, v);
       updateCamera(dt, v, pad);
+      if (CC.WeaponSystem && CC.WeaponSystem.update) CC.WeaponSystem.update(dt, pad);
+      if (CC.RocketTelSite && CC.RocketTelSite.update) CC.RocketTelSite.update(dt, v);
       if (CC.MissionManager && CC.MissionManager.update) CC.MissionManager.update(dt, v);
       if (CC.CutsceneManager && CC.CutsceneManager.update) CC.CutsceneManager.update(dt, v);
       updateChallenges(dt, v);
@@ -4956,6 +5077,9 @@
         if (CC.MissionManager && CC.MissionManager.currentHint) {
           const missionHint = CC.MissionManager.currentHint(v);
           if (missionHint) action = missionHint;
+        }
+        if (!action && CC.RocketTelSite && CC.RocketTelSite.currentHint) {
+          action = CC.RocketTelSite.currentHint(v);
         }
         // The sharp-cornered top-left help box is always populated: contextual
         // actions first, otherwise a quiet GTA III key reference.

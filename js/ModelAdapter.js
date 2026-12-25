@@ -20,6 +20,7 @@
   if (!THREE) return;
 
   const MANIFEST_URL = 'assets/models/manifest.json';
+  const CAR_PACK_URL = 'js/CarModelAssets.js';
   const DRACO_DECODER_PATH = 'js/vendor/draco/';
 
   const state = {
@@ -28,6 +29,7 @@
     instances: [],
     errors: [],
     preloadPromise: null,
+    carPackPromise: null,
     dracoLoader: null,
     npcCursor: 0,
     propCursor: 0,
@@ -530,6 +532,45 @@
     return bytes.buffer;
   }
 
+  // Load the generated classic script on demand so no index.html change is
+  // required; unlike fetch(), this also works from file://. The script only
+  // registers CC.CarModelPack and performs no I/O.
+  function ensureCarPack() {
+    if (CC.CarModelPack) return Promise.resolve(CC.CarModelPack);
+    if (state.carPackPromise) return state.carPackPromise;
+    state.carPackPromise = new Promise(function (resolve) {
+      if (typeof document === 'undefined' || !document.createElement) {
+        resolve(null);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = CAR_PACK_URL;
+      script.async = false;
+      script.onload = function () {
+        if (CC.CarModelPack) resolve(CC.CarModelPack);
+        else {
+          recordError(new Error('ModelAdapter: car pack did not register'));
+          resolve(null);
+        }
+      };
+      script.onerror = function () {
+        recordError(new Error('ModelAdapter: failed to load ' + CAR_PACK_URL));
+        resolve(null);
+      };
+      (document.head || document.documentElement).appendChild(script);
+    });
+    return state.carPackPromise;
+  }
+
+  function packUriForEntry(entry) {
+    const packs = [CC.NpcModelPack, CC.CarModelPack];
+    for (let i = 0; i < packs.length; i++) {
+      const pack = packs[i];
+      if (pack && pack.models && pack.models[entry.id]) return pack.models[entry.id];
+    }
+    return null;
+  }
+
   function loadEntry(entry) {
     return new Promise(function (resolve) {
       let loader;
@@ -549,11 +590,9 @@
         recordError(err || new Error('ModelAdapter: failed to load ' + entry.path));
         resolve(null);
       }
-      // Offline pack (js/NpcModelAssets.js): NPC GLBs are embedded as data
-      // URIs so they load from file:// without fetch/CORS. Online we still use
-      // the same local bytes for NPCs and fetch only cars/props from the manifest.
-      const packUri = CC.NpcModelPack && CC.NpcModelPack.models &&
-        CC.NpcModelPack.models[entry.id];
+      // Embedded NPC and car GLBs use the exact same bytes offline and online.
+      // Props without an embedded entry retain their original HTTP-only path.
+      const packUri = packUriForEntry(entry);
       if (packUri) {
         try {
           loader.parse(decodePackDataUri(packUri), '', onGltf, onError);
@@ -569,6 +608,7 @@
   function preload() {
     if (state.preloadPromise) return state.preloadPromise;
     state.preloadPromise = (async function () {
+      const carPackReady = ensureCarPack();
       let fetched = [];
       if (window.location && window.location.protocol !== 'file:') {
         try {
@@ -580,22 +620,24 @@
           fetched = [];
         }
       }
-      // Embedded NPC pack: works from file:// and keeps NPC loading offline.
-      // Online, use its embedded NPC bytes alongside the fetched manifest's
-      // cars/props so both paths exercise the same models.
+      await carPackReady;
+      // Merge every embedded entry, regardless of type. Pack metadata wins over
+      // a fetched entry with the same ID; unembedded props stay HTTP-only.
       let pack = [];
-      const rawPack = CC.NpcModelPack;
-      if (rawPack && Array.isArray(rawPack.entries)) {
-        pack = normalizeManifest(rawPack.entries.map(function (e) {
+      const rawPacks = [CC.NpcModelPack, CC.CarModelPack];
+      for (let p = 0; p < rawPacks.length; p++) {
+        const rawPack = rawPacks[p];
+        if (!rawPack || !Array.isArray(rawPack.entries)) continue;
+        pack = pack.concat(normalizeManifest(rawPack.entries.map(function (e) {
           return Object.assign({}, e);
-        }));
+        })));
       }
       let manifest = fetched;
       if (pack.length) {
         const packIds = Object.create(null);
         for (let i = 0; i < pack.length; i++) packIds[pack[i].id] = true;
         manifest = fetched.filter(function (e) {
-          return e.type !== 'npc' || !packIds[e.id];
+          return !packIds[e.id];
         }).concat(pack);
       }
       state.manifest = manifest;
