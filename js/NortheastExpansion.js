@@ -2814,8 +2814,14 @@
       return out;
     }
 
-    const sandMat = new THREE.MeshLambertMaterial({ color: 0xe8dcc8, flatShading: true, side: THREE.DoubleSide });
-    const duneMat = lam(0xe0d4b8);
+    const sandTex = CC.TextureGenerator && CC.TextureGenerator.sand
+      ? CC.TextureGenerator.sand() : null;
+    const sandMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff, map: sandTex, flatShading: true, side: THREE.DoubleSide
+    });
+    const duneMat = new THREE.MeshLambertMaterial({
+      color: 0xf2e6cc, map: sandTex, flatShading: true
+    });
     const palmTrunkMat = lam(0x8b7355);
     const palmFrondMat = lam(0x2d5a27);
     const towelMat = lam(0x66aaff);

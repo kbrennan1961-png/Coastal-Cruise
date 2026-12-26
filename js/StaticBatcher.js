@@ -76,13 +76,51 @@
   function mergeGroup(items, material) {
     let vertexCount = 0;
     const parts = [];
+    const dropped = [];
     for (let i = 0; i < items.length; i++) {
       const mesh = items[i];
       const source = mesh.geometry;
-      const geo = source.index ? source.toNonIndexed() : source;
-      parts.push({ geo: geo, source: source, matrix: mesh.matrixWorld });
-      vertexCount += geo.attributes.position.count;
+      if (!source || !source.attributes || !source.attributes.position ||
+          !source.attributes.normal || !source.attributes.uv) {
+        dropped.push(mesh);
+        continue;
+      }
+      let geo;
+      try {
+        geo = source.index ? source.toNonIndexed() : source;
+      } catch (e) {
+        dropped.push(mesh);
+        continue;
+      }
+      const pa = geo.attributes.position && geo.attributes.position.array;
+      const na = geo.attributes.normal && geo.attributes.normal.array;
+      const ua = geo.attributes.uv && geo.attributes.uv.array;
+      const me = mesh.matrixWorld && mesh.matrixWorld.elements;
+      let valid = !!(pa && na && ua && me);
+      if (valid) {
+        for (let e = 0; e < me.length; e++) {
+          if (!Number.isFinite(me[e])) { valid = false; break; }
+        }
+      }
+      const count = valid ? geo.attributes.position.count : 0;
+      if (valid && (na.length < count * 3 || ua.length < count * 2)) valid = false;
+      if (valid) {
+        for (let k = 0; k < count * 3; k += 3) {
+          if (!Number.isFinite(pa[k]) || !Number.isFinite(pa[k + 1]) || !Number.isFinite(pa[k + 2])) {
+            valid = false;
+            break;
+          }
+        }
+      }
+      if (!valid) {
+        if (geo && geo !== source) geo.dispose();
+        dropped.push(mesh);
+        continue;
+      }
+      parts.push({ geo: geo, source: source, matrix: mesh.matrixWorld, count: count });
+      vertexCount += count;
     }
+    if (!parts.length) return { geometry: null, dropped: dropped, kept: 0 };
 
     const position = new Float32Array(vertexCount * 3);
     const normal = new Float32Array(vertexCount * 3);
@@ -96,13 +134,18 @@
       const pa = part.geo.attributes.position.array;
       const na = part.geo.attributes.normal.array;
       const ua = part.geo.attributes.uv.array;
-      const count = part.geo.attributes.position.count;
+      const count = part.count;
       normalMatrix.getNormalMatrix(part.matrix);
       for (let i = 0; i < count; i++) {
         const o = i * 3, t = (offset + i) * 3, q = (offset + i) * 2;
         v.set(pa[o], pa[o + 1], pa[o + 2]).applyMatrix4(part.matrix);
         position[t] = v.x; position[t + 1] = v.y; position[t + 2] = v.z;
-        v.set(na[o], na[o + 1], na[o + 2]).applyMatrix3(normalMatrix).normalize();
+        v.set(na[o], na[o + 1], na[o + 2]).applyMatrix3(normalMatrix);
+        if (v.lengthSq() > 1e-12 && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) {
+          v.normalize();
+        } else {
+          v.set(0, 1, 0);
+        }
         normal[t] = v.x; normal[t + 1] = v.y; normal[t + 2] = v.z;
         uv[q] = ua[i * 2]; uv[q + 1] = ua[i * 2 + 1];
       }
@@ -115,7 +158,7 @@
     merged.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     merged.computeBoundingSphere();
-    return merged;
+    return { geometry: merged, dropped: dropped, kept: parts.length };
   }
 
   Batcher.run = function (scene) {
@@ -168,12 +211,26 @@
 
     groups.forEach(function (group) {
       if (group.items.length < MIN_GROUP) return;
-      let mergedGeo;
+      let mergedResult;
       try {
-        mergedGeo = mergeGroup(group.items, group.material);
+        mergedResult = mergeGroup(group.items, group.material);
       } catch (e) {
         return; // leave the originals in place if a mesh has an odd geometry
       }
+      if (!mergedResult) return;
+      const dropped = mergedResult.dropped || [];
+      if (dropped.length) {
+        // Drop only the invalid (NaN/corrupt) source meshes; valid meshes in
+        // the same material batch must still render.
+        for (let i = 0; i < dropped.length; i++) {
+          const mesh = dropped[i];
+          if (mesh.parent) mesh.parent.remove(mesh);
+        }
+        stats.discardedInvalid = (stats.discardedInvalid || 0) + dropped.length;
+      }
+      const mergedGeo = mergedResult.geometry;
+      if (!mergedGeo) return;
+      const keptCount = group.items.length - dropped.length;
       const merged = new THREE.Mesh(mergedGeo, group.material);
       merged.castShadow = group.castShadow;
       merged.receiveShadow = group.receiveShadow;
@@ -188,8 +245,8 @@
         if (mesh.parent) mesh.parent.remove(mesh);
       }
       stats.batches++;
-      stats.mergedMeshes += group.items.length;
-      stats.savedDraws += group.items.length - 1;
+      stats.mergedMeshes += keptCount;
+      stats.savedDraws += Math.max(0, keptCount - 1);
     });
     return stats;
   };

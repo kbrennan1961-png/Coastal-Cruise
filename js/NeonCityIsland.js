@@ -2491,6 +2491,20 @@
         g.strokeStyle = '#74776f'; g.strokeRect(0, 0, 64, 64);
         g.fillStyle = '#9a9d98';
         for (var i = 0; i < 30; i++) g.fillRect((i * 29) % 62, (i * 17) % 62, 3, 3);
+      }),
+      // Brown weathered timber planks for the submarine/tanker dock.
+      wood: px(64, 64, function (g) {
+        g.fillStyle = '#7a5836'; g.fillRect(0, 0, 64, 64);
+        for (var y = 0; y < 64; y += 8) {
+          g.fillStyle = y % 16 === 0 ? '#6b4a2c' : '#886440';
+          g.fillRect(0, y, 64, 7);
+          g.fillStyle = 'rgba(42,28,16,0.55)'; g.fillRect(0, y, 64, 1);
+          g.fillStyle = 'rgba(160,120,76,0.35)'; g.fillRect(0, y + 1, 64, 1);
+          for (var k = 0; k < 4; k++) {
+            g.fillStyle = 'rgba(48,32,18,0.32)';
+            g.fillRect(((y * 13 + k * 19) % 56) + 2, y + 2 + ((k * 2) % 4), 5 + ((k * 3) % 7), 1);
+          }
+        }
       })
     };
     return portAssetsCache;
@@ -2663,7 +2677,9 @@
     var fleetDeckMat = mat(0x6e7568, { roughness: 0.9 });
     var missileBodyMat = mat(0xbdc3bf, { metalness: 0.4, roughness: 0.5 });
     var missileNoseMat = mat(0xb13a2c, { roughness: 0.65 });
-    var dockDeckMat = mat(0x7c786b, { roughness: 0.95 });
+    var dockWoodMat = new THREE.MeshLambertMaterial({ map: A.wood });
+    var dockPileMat = mat(0x60452b, { roughness: 0.92, metalness: 0.0 });
+    var dockDeckMat = dockWoodMat;
     function makeFloatingDock(len, width) {
       var d = new THREE.Group();
       d.add(boxMesh(width, 0.55, len, darkMetal, 0, 0.45, 0));
@@ -2678,6 +2694,18 @@
           d.add(b2);
         });
       }
+      // Fixed timber mooring piles at the corners so the dock is anchored to
+      // the seabed instead of reading as a floating slab.
+      [-len / 2 + 0.7, len / 2 - 0.7].forEach(function (pz3) {
+        [-1, 1].forEach(function (sd) {
+          var pile = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 5.8, 7), dockPileMat);
+          pile.position.set(sd * (width / 2 + 0.1), -1.9, pz3);
+          d.add(pile);
+          var cap = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.30, 0.24, 7), dockPileMat);
+          cap.position.set(sd * (width / 2 + 0.1), 1.12, pz3);
+          d.add(cap);
+        });
+      });
       [-len / 2 + 1.5, len / 2 - 1.5].forEach(function (lz) {
         var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 3.0, 5), darkMetal);
         pole.position.set(0, 2.30, lz);
@@ -2915,14 +2943,21 @@
     // the south face where tankers berth to offload fuel.
     (function buildTankerPier() {
       var deckX0 = 408, deckX1 = 578, deckZ = -1876, deckTop = gy + 1.4;
-      var deck = new THREE.Mesh(new THREE.BoxGeometry(deckX1 - deckX0, 1.3, 14), conc);
+      var deckTex = A.wood.clone();
+      deckTex.needsUpdate = true;
+      deckTex.wrapS = deckTex.wrapT = THREE.RepeatWrapping;
+      deckTex.repeat.set(28, 3);
+      var deckMaterial = new THREE.MeshLambertMaterial({ map: deckTex });
+      var deck = new THREE.Mesh(new THREE.BoxGeometry(deckX1 - deckX0, 1.3, 14), deckMaterial);
+      deck.name = 'TANKER_PIER_WOOD_DECK';
       deck.position.set((deckX0 + deckX1) / 2, deckTop - 0.65, deckZ);
       deck.castShadow = true; deck.receiveShadow = true;
       roadG.add(deck);
       var pileMat = mat(0x4a3f34, { roughness: 0.9 });
+      var timberMat = mat(0x6a4b2e, { roughness: 0.9, metalness: 0.0 });
       for (var px2 = deckX0 + 6; px2 <= deckX1 - 4; px2 += 15) {
         [-6, 6].forEach(function (oz) {
-          var pile = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 8, 8), pileMat);
+          var pile = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.9, 8, 8), timberMat);
           pile.position.set(px2, deckTop - 4.2, deckZ + oz);
           roadG.add(pile);
         });
@@ -2930,6 +2965,23 @@
         var fender = new THREE.Mesh(new THREE.BoxGeometry(1.4, 3.4, 1.4), pileMat);
         fender.position.set(px2, deckTop - 1.6, deckZ - 7.6);
         roadG.add(fender);
+      }
+      // Rows of timber piling bents rising above the deck along both long
+      // edges, braced beneath: reads unmistakably as a fixed wooden pier.
+      for (var bx3 = deckX0 + 4; bx3 <= deckX1 - 4; bx3 += 12) {
+        [-1, 1].forEach(function (side) {
+          var pz4 = deckZ + side * 7.15;
+          var piling = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.46, 9.6, 7), timberMat);
+          piling.position.set(bx3, deckTop - 3.4, pz4);
+          piling.castShadow = true;
+          roadG.add(piling);
+          var cap = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.24, 0.82), pileMat);
+          cap.position.set(bx3, deckTop + 1.48, pz4);
+          roadG.add(cap);
+          var brace = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 14.3), timberMat);
+          brace.position.set(bx3, deckTop - 1.5, deckZ);
+          roadG.add(brace);
+        });
       }
       for (var bx2 = deckX0 + 10; bx2 <= deckX1 - 6; bx2 += 22) {
         var bol2 = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 1.4, 8), darkMetal);
@@ -4507,9 +4559,12 @@
       var w = spot.w, dp = spot.d, h = spot.h;
       var winTex = makeDataCenterWindowTexture(idx + 1);
       winTex.repeat.set(2, 2);
+      // The window grid is baked into the map (dark facade + lit panes), so
+      // keep the diffuse tint white or the dark base color would black out
+      // every window. Emissive map makes lit panes glow at night.
       var dcMat = new THREE.MeshStandardMaterial({
-        color: 0x0a0b0d, roughness: 0.45, metalness: 0.6,
-        map: winTex, emissiveMap: winTex, emissive: 0xcfe8ff, emissiveIntensity: 0.12
+        color: 0xffffff, roughness: 0.45, metalness: 0.35,
+        map: winTex, emissiveMap: winTex, emissive: 0xcfe8ff, emissiveIntensity: 0.55
       });
       DC_WINDOW_MATS.push(dcMat);
       addBox(scene, 'MASSIVE_DATA_CENTER_' + (idx + 1), x, y + h / 2, z, w, h, dp, dcMat);

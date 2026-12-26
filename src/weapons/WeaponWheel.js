@@ -14,11 +14,17 @@
   }
 
   function rawPad() {
+    if (CC.Gamepad && typeof CC.Gamepad.activePad === 'function') {
+      const active = CC.Gamepad.activePad();
+      if (active) return active;
+    }
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return null;
     try {
       const pads = navigator.getGamepads();
       for (let i = 0; i < pads.length; i++) {
-        if (pads[i]) return pads[i];
+        const p = pads[i];
+        if (!p || p.connected === false) continue;
+        if ((p.buttons && p.buttons.length) || (p.axes && p.axes.length)) return p;
       }
     } catch (err) { /* Gamepad access can be denied by the browser. */ }
     return null;

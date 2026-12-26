@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=8" />
-  <link rel="stylesheet" href="gta3-ui.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="gta3-ui.css?v=13" />
   <link rel="stylesheet" href="src/weapons/weapon-wheel.css?v=2" />
 </head>
 <body>
@@ -82,53 +82,6 @@
   </div>
 
   <audio id="introMusic" preload="auto" loop></audio>
-
-  <script>
-    // Loading splash flow: show spinner and start button, then start the game on click
-    (function() {
-      var splash = document.getElementById('splash');
-      var startArea = document.getElementById('splashStartArea');
-      var startBtn = document.getElementById('startBtn');
-      var splashStatus = document.getElementById('splashStatus');
-
-      // Ensure loading splash is visible with spinner and "loading" text
-      if (splash) {
-        splash.classList.add('splashLoading');
-        splash.classList.remove('splashGone');
-        splash.style.display = '';
-        // The start button is already hidden by default CSS; we'll show it for loading mode
-        if (startBtn) {
-          startBtn.style.display = '';
-          startBtn.disabled = false;
-        }
-        // Show loading text (keep the spinner + text child nodes intact)
-        if (splashStatus) {
-          var statusText = document.getElementById('splashStatusText');
-          if (statusText) statusText.textContent = 'loading';
-          else splashStatus.textContent = 'loading';
-          splashStatus.classList.remove('hidden');
-          splashStatus.style.display = '';
-        }
-      }
-
-      // Start the game when the start button is clicked, or Enter key pressed
-      if (startBtn) {
-        var startGame = function() {
-          if (window.CC && CC.Game && CC.Game.finishStart) {
-            CC.Game.finishStart();
-          }
-        };
-        startBtn.onclick = startGame;
-        // Allow Enter key to start
-        document.addEventListener('keydown', function(e) {
-          if (e.key === 'Enter') {
-            startGame();
-          }
-        });
-      }
-    })();
-  </script>
-
 
   <div id="hud">
     <div id="fpvOverlay" class="fpvOverlay hidden">
@@ -227,7 +180,7 @@
       <div id="gta3Meta" class="gta3Meta">
         <span id="worldStatus" class="worldStatus">☀ 08:09 • CLEAR</span>
         <span id="fpsHud" class="fpsHud">— FPS</span>
-        <span id="padStatus" class="padStatus">GAMEPAD: connect a controller</span>
+        <span id="padStatus" class="padStatus">GAMEPAD: not detected</span>
       </div>
     </div>
 
@@ -277,21 +230,22 @@
         <span>Q / Esc</span><span>Return to main menu</span>
         <span>V</span><span>Change weather</span>
         <span>K / Shift+F8</span><span>Debug storm cycle — clear → breezy → squall → nor'easter → severe</span>
-        <span>Shift+F2 / Shift+F3 / Shift+F4</span><span>PS2 480p / PS1 240p / Native HD · RGB565 dither pass · dynamic day/night / sunset haze / clear day atmosphere (Shift avoids macOS media keys)</span>
-        <span>M / Start / Y</span><span>Mission Menu — also the ★ MISSIONS button beside the radar and the MISSIONS row in the pause menu; start or abort jobs; G spawns on foot at the waypoint; Back / minimap opens the full map</span>
+        <span>Shift+F2 / Shift+F3 / Shift+F4</span><span>480p / 240p / 720p / Native HD · RGB565 dither pass · dynamic day/night / sunset haze / clear day atmosphere (also in Settings &amp; Pause → Display)</span>
+        <span>M / Y / Triangle</span><span>Mission Menu — also the ★ MISSIONS button beside the radar and the MISSIONS row in the pause menu; start or abort jobs; G spawns on foot at the waypoint; Back / minimap opens the full map</span>
         <span>Mission FPV</span><span>W/S throttle · A/D yaw · Arrows pitch/roll · Space or RT detonates; release Space/X over the beach drop zone in the bush pilot run</span>
-        <span>Cutscenes</span><span>Every mission briefing plays from the Mission Menu — SPACE / ENTER / ESC or gamepad A/B/Start skips; cutscenes.html plays all nine WebM previews</span>
+        <span>Cutscenes</span><span>Every mission briefing plays from the Mission Menu — SPACE / ENTER / ESC or gamepad A/B/Start/Y skips; cutscenes.html plays all nine WebM previews</span>
         <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
         <span>Left stick</span><span>Steer / walk; aircraft yaw + lift or plane throttle</span>
         <span>Right stick</span><span>Look around on land; aircraft roll / pitch</span>
         <span>Aircraft</span><span>Left Y centre hovers; plane left Y is throttle; right stick flies pitch &amp; roll</span>
         <span>RT / LT</span><span>Accelerate / brake &amp; reverse in vehicles; RT fires on foot</span>
-        <span>A / B</span><span>Jump on land / swim down / descend, or boost / climb fallback</span>
-        <span>X / Y</span><span>Change camera / reset</span>
+        <span>A / B</span><span>Jump on land / swim down / descend, or boost / climb fallback; A confirms / B closes menus</span>
+        <span>X / Y</span><span>Change camera / reset vehicle; Y / Triangle opens the Mission Menu in free roam</span>
         <span>LB / RB</span><span>Weapon wheel on foot / previous / next vehicle; RB / D-pad rotates an open wheel</span>
-        <span>D-pad ↑ / ↓</span><span>Next radio station / horn &amp; pickups</span>
+        <span>D-pad ↑ / ↓</span><span>Next radio station / horn &amp; pickups; D-pad navigates menus and the map</span>
         <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
-        <span>Start / Back</span><span>Controls or spawn on foot at the waypoint / full waypoint map</span>
+        <span>Start / Options</span><span>Pause menu (open/close; D-pad/stick navigate, A select, B close); starts the game from the splash screen; skips cutscenes</span>
+        <span>Back / Share</span><span>Toggle the full-screen waypoint map; Start in the map spawns on foot at the crosshair</span>
       </div>
       <div class="helpNote">Explore the coast at your own pace. Hitting pedestrians or police cars, or stealing any nearby vehicle, starts a chase and earns wanted stars. More stars send more cruisers; four stars bring police helicopters. Cruisers can only ram your car; cops arrest you only after you bail out, and you can mash <b>A/D</b> or <b>W/S</b> to resist for a few seconds. Stay out of sight for three minutes to lose the heat, or duck into a teal-marked <b>safe house</b>. Roving gangs rob people and steal cars; the air-defense battery near the river shoots down hostile drones. The first few crashes only damage the car; later impacts make it smoke heavily, catch fire and explode — only that explosion can waste you. Press <b>R</b> to reset or <b>E</b> to bail out. Stop at a restaurant pickup window to start a <b>food delivery</b> gig, follow the GPS marker to the numbered home, then stop at the porch to hand the order to the resident and collect the fare. Teen motorcycle crews tear donuts through parks and lawns by day; after dark they burglarize homes and steal cars, and cruisers chase them until they are caught. Press <b>Q</b> or <b>Esc</b> from gameplay to return to the main menu. Downloaded character models are credited in <a href="ATTRIBUTION.md" target="_blank" rel="noopener">ATTRIBUTION.md</a>.</div>
     </div>
@@ -306,6 +260,12 @@
       <div class="settingRow"><span>Weather</span><button id="weatherBtn" class="settingBtn">CLEAR</button></div>
       <div class="settingRow"><label for="timeSlider">Time of day</label><input id="timeSlider" type="range" min="0" max="100" value="34"><span id="timeVal" class="settingValue">08:09</span></div>
       <div class="settingRow"><span>Display</span><button id="fullscreenBtn" class="settingBtn">⛶ FULL SCREEN</button></div>
+      <div class="settingRow"><span>Resolution</span><span class="resChoices" id="resChoices">
+        <button class="settingBtn resBtn" type="button" data-res="ps1">240p</button>
+        <button class="settingBtn resBtn" type="button" data-res="ps2">480p</button>
+        <button class="settingBtn resBtn" type="button" data-res="720">720p</button>
+        <button class="settingBtn resBtn" type="button" data-res="hd">HD</button>
+      </span></div>
       <!-- Full screen on start removed: automatic fullscreen can interrupt startup flow -->
       <div class="settingsControls">
         <div class="panelHead">KEYBOARD &amp; GAMEPAD <span class="dim">H for full help</span></div>
@@ -328,11 +288,11 @@
           <span>Left stick</span><span>Steer / walk</span>
           <span>RT / LT</span><span>Accelerate / brake &amp; reverse in vehicles; RT fires on foot</span>
           <span>A / B</span><span>Jump on land / descend, or boost / climb</span>
-          <span>X / Y</span><span>Change camera / reset</span>
+          <span>X / Y</span><span>Change camera / reset vehicle; Y opens the Mission Menu in free roam</span>
           <span>LB / RB</span><span>Weapon wheel on foot / previous / next vehicle</span>
-          <span>D-pad ↑ / ↓</span><span>Next station / horn</span>
+          <span>D-pad ↑ / ↓</span><span>Next station / horn; D-pad navigates menus and the map</span>
           <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
-          <span>Start / Back</span><span>Settings or waypoint spawn / full-screen map</span>
+          <span>Start / Back</span><span>Pause menu (D-pad/stick navigate, A select, B/Start close) / full-screen waypoint map</span>
         </div>
       </div>
       <div class="settingsNote">Press <b>P</b> or the <b>⚙ SETTINGS</b> button any time. Use <b>⛶ FULL SCREEN</b> to fill the display, or check <b>Full screen on start</b> to remember that choice. <b>Q</b> or <b>Esc</b> returns to the main menu. Station files are optional — edit <b>js/radiodata.js</b> to point a station at your own audio files. Cycle past the last station to <b>RADIO OFF</b>; pick any station to start listening again. The radio also goes quiet in pedestrian mode and resumes when you get back into a vehicle.</div>
@@ -432,14 +392,14 @@
   <script src="js/MapEdits.js?v=9"></script>
   <script src="js/MapEditsRuntime.js?v=9"></script>
   <script src="js/imagemap.js?v=5"></script>
-  <script src="js/TextureGenerator.js?v=3"></script>
-  <script src="js/PSXWater.global.js?v=5"></script>
+  <script src="js/TextureGenerator.js?v=4"></script>
+  <script src="js/PSXWater.global.js?v=7"></script>
   <script src="js/PSXGrass.global.js?v=3"></script>
   <script src="js/PSXClouds.global.js?v=4"></script>
   <script src="js/PSXStormSystem.js?v=6"></script>
-  <script src="js/RetroWater.js?v=13"></script>
+  <script src="js/RetroWater.js?v=15"></script>
   <script src="js/LightingSystem.js?v=3"></script>
-  <script src="js/EnvironmentManager.js?v=8"></script>
+  <script src="js/EnvironmentManager.js?v=9"></script>
   <script src="js/GeneratedAssets.js"></script>
   <script src="js/CommunityAssets.js?v=1"></script>
   <script src="js/DownloadedAssets.js?v=3"></script>
@@ -462,15 +422,15 @@
   <script src="js/FishAssets.js"></script>
   <script src="js/AssetLoader.js?v=10"></script>
   <script src="js/NpcModelAssets.js?v=1"></script>
-  <script src="js/ModelAdapter.js?v=11"></script>
+  <script src="js/ModelAdapter.js?v=12"></script>
   <script src="js/NpcCasting.js?v=1"></script>
   <script src="js/AnimalSystem.js?v=2"></script>
   <script src="js/FishSystem.js?v=3"></script>
   <script src="js/PSXBuildings.js?v=2"></script>
-  <script src="js/world.js?v=25"></script>
+  <script src="js/world.js?v=27"></script>
   <script src="js/HarborSign.js?v=2"></script>
   <script src="js/CoastalRoad.js?v=5"></script>
-  <script src="js/NortheastExpansion.js?v=8"></script>
+  <script src="js/NortheastExpansion.js?v=9"></script>
   <script src="js/SeaWatchAtvSign.js?v=2"></script>
   <script src="js/HarborRealtySign.js?v=1"></script>
   <script src="js/DewkSignAssets.js?v=2"></script>
@@ -479,32 +439,32 @@
   <script src="js/HarborGeneralSignAssets.js?v=2"></script>
   <script src="js/EmergencyRoomSignAssets.js?v=1"></script>
   <script src="js/WelcomeHarborSignAssets.js?v=1"></script>
-  <script src="js/details.js?v=61"></script>
+  <script src="js/details.js?v=63"></script>
   <script src="js/OilRefinery.js?v=5"></script>
-  <script src="js/StaticBatcher.js?v=3"></script>
+  <script src="js/StaticBatcher.js?v=7"></script>
   <script src="js/ShadowFleetEnergySign.js?v=2"></script>
-  <script src="js/NeonCityIsland.js?v=17"></script>
-  <script src="js/vehicles.js?v=28"></script>
+  <script src="js/NeonCityIsland.js?v=18"></script>
+  <script src="js/vehicles.js?v=29"></script>
   <script src="js/DownloadedCharacterLoader.js?v=5"></script>
-  <script src="js/npcs.js?v=35"></script>
+  <script src="js/npcs.js?v=36"></script>
   <script src="js/UfoSystem.js?v=1"></script>
   <script src="js/TeenGangSystem.js?v=2"></script>
   <script src="js/InteriorSystem.js"></script>
   <script src="js/CrimeSystem.js?v=8"></script>
   <script src="js/DeliverySystem.js?v=5"></script>
   <script src="js/radiodata.js"></script>
-  <script src="js/gamepad.js?v=4"></script>
-  <script src="js/weather.js?v=7"></script>
-  <script src="js/PSXDetailPass.js?v=9"></script>
+  <script src="js/gamepad.js?v=7"></script>
+  <script src="js/weather.js?v=9"></script>
+  <script src="js/PSXDetailPass.js?v=11"></script>
   <script src="js/ShellBeachBillboardTextures.js?v=1"></script>
   <script src="js/ShellBeachBillboards.js?v=1"></script>
   <script src="js/LukoilBillboardTextures.js?v=1"></script>
   <script src="js/LukoilBillboard.js?v=1"></script>
   <script src="createLighthouseComplex.js?v=5"></script>
-  <script src="js/PS2Pipeline.js?v=4"></script>
-  <script src="js/GTA3UI.js?v=8"></script>
-  <script src="src/ui/MissionMenu.js?v=6"></script>
-  <script src="src/vehicles/FPVDroneController.js?v=2"></script>
+  <script src="js/PS2Pipeline.js?v=6"></script>
+  <script src="js/GTA3UI.js?v=11"></script>
+  <script src="src/ui/MissionMenu.js?v=7"></script>
+  <script src="src/vehicles/FPVDroneController.js?v=3"></script>
   <script src="src/vehicles/SubmarineFleet.js?v=2"></script>
   <script src="RocketLauncherTEL.global.js?v=2"></script>
   <script src="src/vehicles/RocketTelSite.js?v=1"></script>
@@ -519,10 +479,10 @@
   <script src="src/cutscenes/scenes/airport-bush-pilot.js?v=1"></script>
   <script src="src/cutscenes/scenes/channel-freighter-tug.js?v=1"></script>
   <script src="src/cutscenes/scenes/coastal-comms-blackout.js?v=1"></script>
-  <script src="src/missions/MissionManager.js?v=5"></script>
+  <script src="src/missions/MissionManager.js?v=6"></script>
   <script src="src/weapons/WeaponSystem.js?v=3"></script>
-  <script src="src/weapons/WeaponWheel.js?v=3"></script>
-  <script src="js/game.js?v=40"></script>
+  <script src="src/weapons/WeaponWheel.js?v=4"></script>
+  <script src="js/game.js?v=47"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

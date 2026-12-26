@@ -2,7 +2,8 @@
  *
  * Keyboard: Up/Down or W/S highlight, Enter/Space start, Esc/M close.
  * Gamepad: D-pad Up/Down or left stick Y (debounced, with deadzone) highlight,
- *          A/Cross start, B/Circle close. (Start / Y / Triangle also close.)
+ *          A/Cross start, B/Circle or Start close. Y/Triangle opens the menu in
+ *          free roam and also closes it while open.
  *
  * The menu belongs to CC.MissionMenu and is driven by CC.MissionManager.
  * While open it freezes the simulation through Game.paused; game.js calls
@@ -15,8 +16,19 @@
 
   function rawPads() {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return [];
-    try { return Array.prototype.slice.call(navigator.getGamepads()).filter(Boolean); }
-    catch (err) { return []; }
+    try {
+      return Array.prototype.slice.call(navigator.getGamepads()).filter(function (pad) {
+        if (!pad || pad.connected === false) return false;
+        return !!((pad.buttons && pad.buttons.length) || (pad.axes && pad.axes.length));
+      });
+    } catch (err) { return []; }
+  }
+  function activePad() {
+    if (CC.Gamepad && typeof CC.Gamepad.activePad === 'function') {
+      const p = CC.Gamepad.activePad();
+      if (p) return p;
+    }
+    return rawPads()[0] || null;
   }
   function btn(pad, i) {
     return !!(pad && pad.buttons && pad.buttons[i] && pad.buttons[i].pressed);
@@ -72,7 +84,7 @@
             '<span><b>&uarr;/&darr; W/S</b> HIGHLIGHT</span>' +
             '<span><b>ENTER / SPACE</b> START</span>' +
             '<span><b>ESC / M</b> CLOSE</span>' +
-            '<span class="mmPadHint"><b>D-PAD / L-STICK</b> SELECT &nbsp;·&nbsp; <b>A / CROSS</b> START &nbsp;·&nbsp; <b>B / CIRCLE</b> CLOSE</span>' +
+            '<span class="mmPadHint"><b>D-PAD / L-STICK</b> SELECT &nbsp;·&nbsp; <b>A / CROSS</b> START &nbsp;·&nbsp; <b>B / CIRCLE / START / Y</b> CLOSE</span>' +
           '</div>' +
         '</div>';
       document.body.appendChild(root);
@@ -152,7 +164,7 @@
       this.dom.root.classList.remove('hidden');
       // Seed held-button state from the pad that (possibly) just opened the
       // menu so the opening press cannot immediately activate or close it.
-      const p = rawPads()[0] || null;
+      const p = activePad();
       const ay = p && p.axes ? axis(p.axes[1], 0.48) : 0;
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
       const upHeld = btn(p, 12) || ay < -0.55;
@@ -246,7 +258,7 @@
     tick(dt) {
       if (!this.openFlag) return;
       const step = Math.min(0.05, Math.max(0, Number(dt) || 0));
-      const pad = rawPads()[0] || null;
+      const pad = activePad();
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
       if (!pad) { this._pad = { up: false, down: false, confirm: false, cancel: false, menu: false, lastMove: 0, nextMove: 0 }; return; }
 

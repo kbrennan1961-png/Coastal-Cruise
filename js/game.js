@@ -115,6 +115,21 @@
     musicNext: 0,
     musicTimer: null,
 
+    unlock() {
+      // Call from a real user gesture (keydown / pointerdown / button click).
+      // Firefox enforces autoplay permission much more strictly than Chrome,
+      // so a delayed radio .play() can be rejected until the next gesture.
+      this.init();
+      if (this.ctx && this.ctx.state === 'suspended' && this.ctx.resume) {
+        this.ctx.resume().catch(function () {});
+      }
+      if (this.radio && this.radio.needsGesture && this.musicOn && this.radioAllowed()) {
+        const idx = this.radio.pendingIndex != null ? this.radio.pendingIndex : this.radio.index;
+        this.radio.needsGesture = false;
+        this.radio.pendingIndex = null;
+        this.tryRadioStation(idx, false, true);
+      }
+    },
     init() {
       if (this.ctx) {
         if (this.ctx.state === 'suspended' && this.ctx.resume) {
@@ -538,7 +553,7 @@
         this.musicNext += style.tempo;
       }
     },
-    loadStationAudio(station, token) {
+    loadStationAudio(station, token, immediatePlay) {
       const holder = this.radio;
       return new Promise(function (resolve, reject) {
         let i = 0;
@@ -575,11 +590,19 @@
           el.addEventListener('error', bad);
           el.src = src;
           el.load();
+          // Firefox ties autoplay permission to the synchronous gesture call
+          // stack; start play() right here when retrying from a key/click.
+          if (immediatePlay) {
+            try {
+              const p = el.play();
+              if (p && p.catch) p.catch(function () {});
+            } catch (err) {}
+          }
         }
         attempt();
       });
     },
-    tryRadioStation(index, announce) {
+    tryRadioStation(index, announce, fromGesture) {
       this.init();
       if (!this.ready || !RADIO_DEFS.length) return;
       if (!this.radioAllowed()) {
@@ -593,6 +616,8 @@
       }
       const next = ((index % RADIO_DEFS.length) + RADIO_DEFS.length) % RADIO_DEFS.length;
       this.radio.index = next;
+      this.radio.needsGesture = false;
+      this.radio.pendingIndex = null;
       const station = RADIO_DEFS[next];
       const token = ++this.radio.token;
       this.pauseProcedural();
@@ -609,7 +634,7 @@
       };
 
       if (!station.files || !station.files.length) { fallback(); return; }
-      this.loadStationAudio(station, token).then((el) => {
+      this.loadStationAudio(station, token, !!fromGesture).then((el) => {
         if (token !== this.radio.token || !this.musicOn) { el.pause(); return; }
         this.applyRadioVolume(el);
         return Promise.resolve(el.play()).then(() => {
@@ -620,10 +645,26 @@
           });
           this.radio.audio = el;
           this.radio.source = 'file';
+          this.radio.needsGesture = false;
+          this.radio.pendingIndex = null;
           if (announce) showStationBanner(station.name, 'now playing');
           else toast(station.name, 2.2);
           updateAudioUI();
-        }).catch(() => fallback('audio blocked'));
+        }).catch((err) => {
+          if (token !== this.radio.token || !this.musicOn) return;
+          if (err && err.name === 'NotAllowedError') {
+            // Firefox autoplay policy: retry synchronously inside the next
+            // real key/click gesture via Audio.unlock().
+            this.radio.needsGesture = true;
+            this.radio.pendingIndex = next;
+            this.radio.source = 'silent';
+            el.pause();
+            toast('Press a key or click to enable radio audio', 2.6);
+            updateAudioUI();
+            return;
+          }
+          fallback('audio blocked');
+        });
       }).catch(() => fallback());
     },
     startMusic() {
@@ -1210,6 +1251,7 @@
     updateAudioUI();
     updateWorldUI();
     updateFullscreenUI();
+    updateResolutionUI();
     toast(Game.bootMessage || 'Welcome to Coastal Cruise', 5);
   }
 
@@ -1598,6 +1640,26 @@
     return (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
   }
 
+  function updateResolutionUI() {
+    const P = CC.PS2Pipeline;
+    const cur = P && P.mode ? P.mode().id : '';
+    document.querySelectorAll('.resBtn[data-res]').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.res === cur);
+    });
+  }
+  function setRenderMode(id) {
+    const P = CC.PS2Pipeline;
+    if (!P || typeof P.setMode !== 'function' || !P.setMode(id)) return false;
+    try { localStorage.setItem('cc.renderMode', id); } catch (e) {}
+    updateResolutionUI();
+    if (Game.paused && Game.refreshWeatherPreview) Game.refreshWeatherPreview();
+    const label = P.mode ? P.mode().label : String(id).toUpperCase();
+    if (Game.showMessage) Game.showMessage('Resolution: ' + label, 1.6);
+    return true;
+  }
+  Game.setRenderMode = setRenderMode;
+  Game.updateResolutionUI = updateResolutionUI;
+
   function updateWorldUI() {
     const w = CC.Weather;
     if (!w) return;
@@ -1714,6 +1776,7 @@
   function bindInput() {
     window.addEventListener('keydown', function (e) {
       const k = e.key.toLowerCase();
+      if (!e.repeat && Audio && Audio.unlock) Audio.unlock();
       // In-engine cutscenes are modal: skip on Space/Enter/Esc/E/X, swallow
       // every other control so the player cannot wander or open menus mid-shot.
       if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
@@ -1801,8 +1864,11 @@
         if (e.repeat) return;
         if (CC.PS2Pipeline && CC.PS2Pipeline.ready) {
           let label = '';
-          if (k === 'f2') label = CC.PS2Pipeline.cycleMode();
-          else if (k === 'f3') label = CC.PS2Pipeline.toggleDither();
+          if (k === 'f2') {
+            label = CC.PS2Pipeline.cycleMode();
+            try { if (CC.PS2Pipeline.mode) localStorage.setItem('cc.renderMode', CC.PS2Pipeline.mode().id); } catch (err) {}
+            updateResolutionUI();
+          } else if (k === 'f3') label = CC.PS2Pipeline.toggleDither();
           else label = CC.PS2Pipeline.cycleAtmosphere();
           if (label) toast(label, 1.8);
           if (CC.GTA3UI && CC.GTA3UI.refreshPauseLive) CC.GTA3UI.refreshPauseLive();
@@ -1864,7 +1930,7 @@
     });
     window.addEventListener('keyup', function (e) { Game.keys[e.key.toLowerCase()] = false; });
     window.addEventListener('pointerdown', function (e) {
-      Audio.init();
+      if (Audio && Audio.unlock) Audio.unlock(); else Audio.init();
       if (e.button === 0 && Game.renderer && e.target === Game.renderer.domElement &&
           CC.WeaponSystem && CC.WeaponSystem.canUseWeapons && CC.WeaponSystem.canUseWeapons() &&
           !(CC.WeaponWheel && CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen())) {
@@ -2003,6 +2069,12 @@
       toggleFullscreen();
       fullscreenBtn.blur();
     });
+    document.querySelectorAll('.resBtn[data-res]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setRenderMode(btn.dataset.res);
+        if (btn.blur) btn.blur();
+      });
+    });
     // Full screen is manual via the FULL SCREEN button.
     if (document.addEventListener) {
       document.addEventListener('fullscreenchange', updateFullscreenUI);
@@ -2119,21 +2191,31 @@
 
   function handleGamepadActions(pad) {
     if (!Game.started) {
-      if (pad.start || pad.camera) startOrSkip();
+      // Any button / trigger / stick press starts from the splash, so even
+      // controllers with unusual face-button numbering can begin the game.
+      if (pad.start || pad.pause || pad.confirm || pad.cancel || pad.camera ||
+          pad.menuOpen || pad.reset || pad.map || pad.radio || pad.horn || pad.music || pad.exit ||
+          Math.abs(pad.throttle || 0) > 0.4 || Math.abs(pad.steer || 0) > 0.6 || Math.abs(pad.lift || 0) > 0.6) {
+        startOrSkip();
+      }
       return;
     }
     if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
-      if (pad.cancel || pad.confirm || pad.menuOpen) CC.CutsceneManager.skip();
+      if (pad.cancel || pad.confirm || pad.menuOpen || pad.pause) CC.CutsceneManager.skip();
       return;
     }
     // LB opens the radial weapon wheel. While it is open its tick consumes
     // navigation/confirm/cancel, so vehicle cycling and other actions stop.
     if (CC.WeaponWheel) {
-      if (CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen()) return;
+      if (CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen()) {
+        // Start / Options closes the wheel and opens pause in one press.
+        if (pad.pause && CC.GTA3UI && CC.GTA3UI.togglePause) CC.GTA3UI.togglePause();
+        return;
+      }
       if (pad.weaponWheel && CC.WeaponSystem && CC.WeaponSystem.canOpenWheel &&
           CC.WeaponSystem.canOpenWheel()) return;
     }
-    // Start / Y / Triangle opens the Mission Menu anywhere in free roam.
+    // Y / Triangle opens the Mission Menu anywhere in free roam.
     if (pad.menuOpen && CC.MissionMenu && CC.MissionMenu.canOpen) {
       if (!CC.MissionMenu.canOpen() && Game.mapOpen) toggleFullMap(false);
       if (CC.MissionMenu.canOpen() && CC.MissionMenu.open()) return;
@@ -2142,7 +2224,23 @@
     const missionFpv = !!(CC.MissionManager && CC.MissionManager.isFpvControlActive && CC.MissionManager.isFpvControlActive());
     const missionOwnsCamera = !!(CC.MissionManager && CC.MissionManager.ownsGamepadCameraAction && CC.MissionManager.ownsGamepadCameraAction());
     // A gamepad button counts as a user gesture on browsers that allow it.
-    if (pad.camera || pad.reset || pad.prevVehicle || pad.nextVehicle || pad.help || pad.spawn || pad.map || pad.music || pad.radio || pad.horn || pad.exit || pad.menuOpen) Audio.init();
+    if (pad.camera || pad.reset || pad.prevVehicle || pad.nextVehicle || pad.help || pad.spawn || pad.map || pad.music || pad.radio || pad.horn || pad.exit || pad.menuOpen || pad.pause) {
+      if (Audio && Audio.unlock) Audio.unlock(); else Audio.init();
+    }
+    // Start / Options opens the pause menu in gameplay. In the full-screen map
+    // planner it keeps the older shortcut that spawns on foot at the crosshair.
+    if (pad.pause) {
+      if (Game.mapOpen) { spawnAtWaypoint(mapCursor()); return; }
+      if (CC.GTA3UI && CC.GTA3UI.togglePause) {
+        if (CC.GTA3UI.togglePause()) return;
+      }
+      // Pause cannot open (e.g. FPV goggles): fall back to settings so Start
+      // still gives the player a usable menu.
+      const settings = $('settings');
+      if (settings && !settings.classList.contains('hidden')) toggleSettings(false);
+      else toggleSettings();
+      return;
+    }
     if (pad.music) Audio.toggleMusic();
     if (pad.radio) Audio.cycleStation(1);
     if (pad.horn && !missionFpv) Game.horn();
@@ -2181,12 +2279,6 @@
       if (pad.help || pad.spawn) spawnAtWaypoint(mapCursor());
       if (pad.map) toggleFullMap(false);
       return;
-    }
-    if (pad.help) {
-      const settings = $('settings');
-      const settingsOpen = settings && !settings.classList.contains('hidden');
-      if (pad.spawn && Game.waypoint && !settingsOpen) spawnAtWaypoint();
-      else toggleSettings();
     }
     if (pad.map) {
       if (missionFpv) return;
@@ -2526,6 +2618,233 @@
   }
 
   /* ---------- scene ---------- */
+  // Decorative sign / UFO / explosion / muzzle lights are a massive per-pixel
+  // cost: each visible PointLight or SpotLight adds a shader loop iteration to
+  // every lit material in the scene. Keep their emissive meshes, lens flares,
+  // cones and glows, but turn the actual light objects into permanently hidden
+  // placeholders so systems that toggle intensity/visibility never change the
+  // shader light count (which would cause a multi-second recompile hitch).
+  let _decorativeLightsSuppressed = false;
+  function lockLightOff(light) {
+    if (!light) return light;
+    if (!light.userData) light.userData = {};
+    if (light.userData.__perfLocked) return light;
+    light.userData.__perfLocked = true;
+    try {
+      Object.defineProperty(light, 'visible', {
+        configurable: true,
+        enumerable: true,
+        get: function () { return false; },
+        set: function () {}
+      });
+    } catch (err) {
+      light.visible = false;
+    }
+    return light;
+  }
+  function suppressDecorativePointSpotLights() {
+    if (_decorativeLightsSuppressed || !window.THREE) return;
+    _decorativeLightsSuppressed = true;
+    CC._lockLightOff = lockLightOff;
+    ['PointLight', 'SpotLight'].forEach(function (name) {
+      const Orig = THREE[name];
+      if (typeof Orig !== 'function' || Orig.__perfLockedCtor) return;
+      const Wrapped = function () {
+        const args = Array.prototype.slice.call(arguments);
+        return lockLightOff(new (Function.prototype.bind.apply(Orig, [null].concat(args)))());
+      };
+      Wrapped.prototype = Orig.prototype;
+      Wrapped.__perfLockedCtor = true;
+      try { Object.defineProperty(Wrapped, 'name', { value: Orig.name || name }); } catch (err) {}
+      THREE[name] = Wrapped;
+    });
+  }
+  function enforceCoreLightBudget(coreLights) {
+    if (!Game.scene) return;
+    const keep = new Set(coreLights.filter(Boolean));
+    Game.scene.traverse(function (o) {
+      if (o && o.isLight && !keep.has(o)) lockLightOff(o);
+    });
+  }
+  // Low-end material tier: PBR/Phong shaders are the single biggest fragment
+  // cost after lighting. Mutating the existing material objects in place keeps
+  // every external reference (night lighting, weather tint, emissive pulses)
+  // working while switching the shader to the much cheaper Lambert path.
+  function simplifyMaterialsForLowEnd(root) {
+    if (!root) return 0;
+    let count = 0;
+    const cache = new Map();
+    function basicFor(m) {
+      if (!m) return m;
+      if (cache.has(m)) return cache.get(m);
+      // Keep shaders (water/neon/clouds), sprites, lines and existing unlit
+      // materials untouched.
+      if (m.isMeshBasicMaterial || m.isShaderMaterial || m.isSpriteMaterial ||
+          m.isLineBasicMaterial || m.isLineDashedMaterial ||
+          !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.isMeshPhongMaterial || m.isMeshLambertMaterial)) {
+        cache.set(m, m);
+        return m;
+      }
+      // Keep true transmissive glass/physical panes as-is (very few meshes).
+      if (m.transmission != null && m.transmission > 0.05) {
+        cache.set(m, m);
+        return m;
+      }
+      const map = m.map || m.emissiveMap || null;
+      const color = m.color ? m.color.clone() : new THREE.Color(0xffffff);
+      try {
+        if (m.emissive && m.color && m.color.getHex() === 0 && m.emissive.getHex() !== 0) {
+          color.copy(m.emissive);
+        }
+      } catch (err) {}
+      const b = new THREE.MeshBasicMaterial({
+        name: m.name || '',
+        color: color,
+        map: map,
+        alphaMap: m.alphaMap || null,
+        vertexColors: !!m.vertexColors,
+        transparent: !!m.transparent,
+        opacity: m.opacity == null ? 1 : m.opacity,
+        alphaTest: m.alphaTest || 0,
+        side: m.side,
+        depthWrite: m.depthWrite !== false,
+        depthTest: m.depthTest !== false,
+        blending: m.blending,
+        fog: m.fog !== false,
+        toneMapped: m.toneMapped !== false,
+        polygonOffset: !!m.polygonOffset,
+        polygonOffsetFactor: m.polygonOffsetFactor || 0,
+        polygonOffsetUnits: m.polygonOffsetUnits || 0
+      });
+      // A light unlit tint keeps textured walls from blowing out compared with
+      // the lit pipeline while preserving readable colours.
+      if (map) b.color.multiplyScalar(0.86);
+      b.needsUpdate = true;
+      cache.set(m, b);
+      count++;
+      return b;
+    }
+    root.traverse(function (o) {
+      if (!o.material) return;
+      if (Array.isArray(o.material)) {
+        for (let i = 0; i < o.material.length; i++) o.material[i] = basicFor(o.material[i]);
+      } else {
+        o.material = basicFor(o.material);
+      }
+    });
+    return count;
+  }
+  Game.simplifyMaterialsForLowEnd = simplifyMaterialsForLowEnd;
+
+  // Low-end distance culling is applied only while rendering and restored
+  // immediately afterwards. That lets us cull dynamic/NPC groups and static
+  // roots aggressively without ever fighting a system that owns `.visible`.
+  function buildRenderCullList(scene, staticRoots) {
+    const entries = [];
+    if (!scene) return entries;
+    const excluded = new Set();
+    excluded.add(CC.World && CC.World.terrain);
+    excluded.add(CC.World && CC.World.ocean);
+    if (CC.World && CC.World.terrainExtension) {
+      for (let i = 0; i < CC.World.terrainExtension.length; i++) excluded.add(CC.World.terrainExtension[i]);
+    }
+    scene.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    const sphere = new THREE.Sphere();
+    for (let ci = 0; ci < scene.children.length; ci++) {
+      const root = scene.children[ci];
+      if (!root || excluded.has(root)) continue;
+      if (root.isLight || root.isCamera) continue;
+      if (root.userData && root.userData.alwaysVisible) continue;
+      const rn = String(root.name || '');
+      if (/^(PSXCloud|Storm|LineSegments|Scene|PSXWater)/.test(rn)) {
+        // On the low-end tier keep the sky dome (it carries the day/night
+        // gradient, sun/moon and stars) but hide the cirrus shell and cloud
+        // instances, which are expensive full-screen alpha layers.
+        if (CC.perfLowEnd && /^PSXCloudSystem/.test(rn)) {
+          root.visible = true;
+          root.traverse(function (o) {
+            if (o !== root && /^(PSXCloudCirrusLayer|PSXCloud_(?!SkyDome))/.test(String(o.name || ''))) {
+              o.visible = false;
+            }
+          });
+        }
+        continue;
+      }
+      // Low-end drops the whole-map grass layer (23 draw calls for tiny blades).
+      if (CC.perfLowEnd && /^PSXGrass/.test(rn)) {
+        root.visible = false;
+        root.userData.__lowEndHidden = true;
+        continue;
+      }
+      const box = new THREE.Box3();
+      let meshes = 0, bad = false;
+      root.traverse(function (o) {
+        if (!o.isMesh && !o.isLine && !o.isPoints && !o.isSprite) return;
+        const geo = o.geometry;
+        if (!geo) return;
+        meshes++;
+        if (o.isInstancedMesh) {
+          try {
+            if (!o.boundingSphere && o.computeBoundingSphere) o.computeBoundingSphere();
+            if (o.boundingSphere) {
+              sphere.copy(o.boundingSphere).applyMatrix4(o.matrixWorld);
+              box.expandByPoint(v.set(sphere.center.x - sphere.radius, sphere.center.y, sphere.center.z - sphere.radius));
+              box.expandByPoint(v.set(sphere.center.x + sphere.radius, sphere.center.y, sphere.center.z + sphere.radius));
+            }
+          } catch (err) { bad = true; }
+        } else {
+          if (!geo.boundingBox) { try { geo.computeBoundingBox(); } catch (err) { bad = true; } }
+          if (geo.boundingBox) {
+            if (!isFinite(geo.boundingBox.min.x) || !isFinite(geo.boundingBox.max.x)) { bad = true; return; }
+            box.union(geo.boundingBox.clone().applyMatrix4(o.matrixWorld));
+          }
+        }
+      });
+      if (bad || !meshes || box.isEmpty()) continue;
+      if (staticRoots && staticRoots.has(root)) {
+        const cx = (box.min.x + box.max.x) * 0.5;
+        const cz = (box.min.z + box.max.z) * 0.5;
+        if (!isFinite(cx) || !isFinite(cz)) continue;
+        entries.push({
+          obj: root, fixed: true, x: cx, z: cz,
+          r: Math.hypot((box.max.x - box.min.x) * 0.5, (box.max.z - box.min.z) * 0.5)
+        });
+      } else {
+        const px = root.position.x, pz = root.position.z;
+        const maxDx = Math.max(Math.abs(box.min.x - px), Math.abs(box.max.x - px));
+        const maxDz = Math.max(Math.abs(box.min.z - pz), Math.abs(box.max.z - pz));
+        entries.push({ obj: root, fixed: false, r: Math.hypot(maxDx, maxDz) });
+      }
+    }
+    return entries;
+  }
+
+  function hideFarRootsForLowEnd(restoreList) {
+    const list = Game._renderCull;
+    const v = Game.vehicles[Game.activeKey];
+    const pos = v && v.pos;
+    if (!list || !pos) return;
+    const airK = CC.airViewFactor ? CC.airViewFactor(v) : 0;
+    // Ground culling stays fairly tight for speed, but in flight the ring
+    // expands to the whole town so landmarks and runways resolve from altitude.
+    const radius = (Game.lowEndRadius != null ? Game.lowEndRadius : 105) + Math.round(airK * 900);
+    const activeGroup = v.group || null;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      const obj = e.obj;
+      if (!obj || !obj.parent || obj === activeGroup) continue;
+      let dx, dz;
+      if (e.fixed) { dx = e.x - pos.x; dz = e.z - pos.z; }
+      else { dx = obj.position.x - pos.x; dz = obj.position.z - pos.z; }
+      const rr = radius + e.r;
+      if (dx * dx + dz * dz > rr * rr && obj.visible) {
+        restoreList.push(obj);
+        obj.visible = false;
+      }
+    }
+  }
+
   function setLoadingProgress(percent, label) {
     const p = Math.max(0, Math.min(100, Number(percent) || 0));
     const fill = document.getElementById('splashProgressFill');
@@ -2549,6 +2868,8 @@
     };
     if (CC.bootMark) CC.bootMark('initScene:begin');
     mark('scene/renderer');
+    // Decorative PointLight/SpotLight objects are created hidden from here on.
+    suppressDecorativePointSpotLights();
     // MSAA is very expensive on software/low-end GPUs and this world is mostly
     // flat-shaded; a slightly lower pixel ratio is a much better trade.
     const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -2568,13 +2889,19 @@
       glName = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
     } catch (e) {}
     const softwareRenderer = /swiftshader|software|llvmpipe|softpipe|mesa offscreen/i.test(glName);
-    // QA/debug escape hatch: ?detail=high forces the full-detail world even
-    // when the browser falls back to a software WebGL driver.
+    // Full visual fidelity is the default on every GPU, including software
+    // drivers. ?detail=low is an explicit opt-in performance profile only.
     const forceHighDetail = /[?&](?:detail|quality)=(?:high|full|1)\b/i.test(location.search || '');
+    const forceLowDetail = /[?&](?:detail|quality)=(?:low|fast|perf|performance|0)\b/i.test(location.search || '');
+    const lowEnd = forceLowDetail;
     Game.softwareRenderer = softwareRenderer;
-    if (softwareRenderer && !forceHighDetail) {
+    Game.forceHighDetail = forceHighDetail;
+    Game.lowEnd = lowEnd;
+    CC.perfLowEnd = lowEnd;
+    CC.perfQuality = lowEnd ? 0.25 : 1;
+    if (lowEnd) {
       Game.detailQuality = 0.5;
-      CC.perfQuality = 0.5;
+      if (document.documentElement) document.documentElement.classList.add('lowEndMode');
     }
     // Crisp PS2 pipeline: pixel ratio is locked to 1. The internal buffer size
     // (PS2 480p / PS1 240p / Native HD, F2) is owned by CC.PS2Pipeline.
@@ -2619,7 +2946,18 @@
     const camera = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.1, 950);
     Game.camera = camera;
     // Crisp PS2 pipeline: 480p internal buffer, nearest textures, sunset haze.
-    if (CC.PS2Pipeline) CC.PS2Pipeline.init(renderer, scene, camera, Game);
+    if (CC.PS2Pipeline) {
+      CC.PS2Pipeline.init(renderer, scene, camera, Game);
+      const modeMatch = (location.search || '').match(/[?&](?:render|mode)=(ps1|ps2|720|hd)\b/i);
+      let savedMode = null;
+      try { savedMode = localStorage.getItem('cc.renderMode'); } catch (err) {}
+      if (modeMatch) CC.PS2Pipeline.setMode(modeMatch[1].toLowerCase());
+      else if (!(savedMode && CC.PS2Pipeline.setMode(savedMode)) && lowEnd && CC.PS2Pipeline.ready) {
+        CC.PS2Pipeline.setMode('ps2');
+      }
+      if (lowEnd && CC.PS2Pipeline.ready) CC.PS2Pipeline.dither = false;
+      updateResolutionUI();
+    }
 
     setLoadingProgress(13, 'loading models 13%');
     if (CC.ModelAdapter && CC.ModelAdapter.preload) {
@@ -2706,6 +3044,10 @@
       catch (err) { if (window.console) console.warn('[Lighthouse] late build failed:', err); }
     }
     Game.lighthouseComplex = CC.LighthouseComplex || null;
+    // Remember which scene roots belong to the static world before vehicles,
+    // NPCs and effects attach their own objects. Low-end distance culling uses
+    // fixed world bounds for these and moving root origins for the rest.
+    Game._preVehicleRoots = new Set(scene.children);
 
     // Spawn on the main road (the longest one on a traced picture map).
     // Standalone blank maps have no roads, so fall back to the map centre.
@@ -2753,10 +3095,10 @@
     // Cull far static batches before the one splash render. The gameplay loop
     // widens the radius again once START is pressed.
     if (CC.StaticBatcher && CC.StaticBatcher.update) {
-      CC.StaticBatcher.update(Game.vehicles[Game.activeKey].pos, 1, 420);
+      CC.StaticBatcher.update(Game.vehicles[Game.activeKey].pos, 1, lowEnd ? 185 : 420);
     }
     if (CC.AssetLoader && CC.AssetLoader.updateBatches) {
-      CC.AssetLoader.updateBatches(Game.vehicles[Game.activeKey].pos, 1, 420);
+      CC.AssetLoader.updateBatches(Game.vehicles[Game.activeKey].pos, 1, lowEnd ? 140 : 420);
     }
 
     if (CC.yieldToBrowser) await CC.yieldToBrowser();
@@ -2781,6 +3123,14 @@
     if (CC.RocketTelSite && CC.RocketTelSite.init) CC.RocketTelSite.init(scene);
     if (CC.MissionManager && CC.MissionManager.init) CC.MissionManager.init(scene);
     mark('scene/done');
+
+    if (lowEnd) Game._renderCull = buildRenderCullList(scene, Game._preVehicleRoots);
+
+    // Keep exactly the three core lights (hemisphere + sun + fill) active.
+    // Everything else stays in the scene graph as an off placeholder so its
+    // owning module can keep updating transforms/intensity without ever
+    // changing the shader light count or triggering a recompile.
+    enforceCoreLightBudget([hemi, sun, fill]);
 
     // PS2 pipeline: nearest textures + chained PS1 jitter hooks before warm-up
     // compiles, so the warmed programs already include the jitter branch.
@@ -4768,12 +5118,19 @@
   // frame and leave the splash responsive until the player begins.
   // All main-view rendering routes through here so the PS2 pipeline can drive
   // the 480p/240p/native buffer, the atmosphere update and the dither pass.
+  const lowEndRestore = [];
   function renderGameFrame(dt) {
-    if (CC.PS2Pipeline && CC.PS2Pipeline.ready) {
-      CC.PS2Pipeline.update(dt || 0, Game);
-      CC.PS2Pipeline.render();
-    } else {
-      Game.renderer.render(Game.scene, Game.camera);
+    if (Game.lowEnd && Game._renderCull) hideFarRootsForLowEnd(lowEndRestore);
+    try {
+      if (CC.PS2Pipeline && CC.PS2Pipeline.ready) {
+        CC.PS2Pipeline.update(dt || 0, Game);
+        CC.PS2Pipeline.render();
+      } else {
+        Game.renderer.render(Game.scene, Game.camera);
+      }
+    } finally {
+      for (let i = 0; i < lowEndRestore.length; i++) lowEndRestore[i].visible = true;
+      lowEndRestore.length = 0;
     }
   }
 
@@ -4796,6 +5153,24 @@
       }
     }
   }
+  // Pause-menu weather/time changes must update the frozen world immediately
+  // (and repaint one frame behind the pause overlay) instead of waiting for
+  // the simulation to resume.
+  Game.refreshWeatherPreview = function () {
+    const v = Game.vehicles && Game.vehicles[Game.activeKey];
+    if (!v || !v.pos) return;
+    if (CC.Weather && CC.Weather.update) CC.Weather.update(0, Game.time, v);
+    if (CC.LightingSystem && CC.LightingSystem.update) {
+      CC.LightingSystem.update(0, Game.time, v, CC.Weather);
+    }
+    if (Game.refreshWorldUI) Game.refreshWorldUI();
+    if (Game.paused && !Game._weatherPreviewRaf && typeof requestAnimationFrame === 'function') {
+      Game._weatherPreviewRaf = requestAnimationFrame(function () {
+        Game._weatherPreviewRaf = 0;
+        if (Game.paused && Game.renderer && Game.camera) renderGameFrame(0);
+      });
+    }
+  };
   Game.invalidateSplashFrame = function () { splashFramePending = true; };
   Game._firstFrameRendered = false;
   Game.renderFirstFrame = function () {
@@ -4810,12 +5185,30 @@
     if (Game.manualFrame) { last = now; return; }
     if (!Game.started) {
       last = now;
+      // Poll the controller on the splash screen too, so A / Start can begin
+      // the game just like clicking the X-Enter button or pressing Enter.
+      CC.Gamepad.beginFrame();
+      try {
+        handleGamepadActions(CC.Gamepad.read());
+      } finally {
+        CC.Gamepad.endFrame();
+      }
       if (splashFramePending) renderSplashFrame();
       return;
     }
     tick(now);
   }
+  // Wrap each simulation/render tick in a gamepad frame snapshot so the main
+  // loop, pause menu and weapon wheel all share the same latched edges.
   function tick(now) {
+    if (CC.Gamepad && CC.Gamepad.beginFrame) CC.Gamepad.beginFrame();
+    try {
+      tickInner(now);
+    } finally {
+      if (CC.Gamepad && CC.Gamepad.endFrame) CC.Gamepad.endFrame();
+    }
+  }
+  function tickInner(now) {
     const rawDt = (now - last) / 1000;
     let dt = rawDt;
     last = now;
@@ -5007,24 +5400,27 @@
         const fpvPos = CC.MissionManager.getViewPosition(v);
         if (fpvPos) viewPos = fpvPos;
       }
-      if (CC.StaticBatcher && CC.StaticBatcher.update) {
-        const staticRadius = (q >= 1 ? 560 : q >= 0.75 ? 400 : 280) + Math.round(airK * 520);
-        CC.StaticBatcher.update(viewPos, dt, staticRadius);
+      if (!Game.lowEnd) {
+        if (CC.StaticBatcher && CC.StaticBatcher.update) {
+          const staticRadius = (q >= 1 ? 560 : q >= 0.75 ? 400 : 280) + Math.round(airK * 520);
+          CC.StaticBatcher.update(viewPos, dt, staticRadius);
+        }
+        if (CC.AssetLoader && CC.AssetLoader.updateBatches) {
+          const assetRadius = (q >= 1 ? 520 : q >= 0.75 ? 380 : 260) + Math.round(airK * 480);
+          CC.AssetLoader.updateBatches(viewPos, dt, assetRadius);
+        }
       }
-      if (CC.AssetLoader && CC.AssetLoader.updateBatches) {
-        const assetRadius = (q >= 1 ? 520 : q >= 0.75 ? 380 : 260) + Math.round(airK * 480);
-        CC.AssetLoader.updateBatches(viewPos, dt, assetRadius);
-      }
+
     }
 
     // The HUD canvases redraw the whole map and the DOM hints scan every NPC
     // array. 10 Hz / 5 Hz reduces DOM/canvas churn while staying responsive.
     Game.hudCanvasTimer -= dt;
     const refreshCanvas = Game.hudCanvasTimer <= 0;
-    if (refreshCanvas) Game.hudCanvasTimer = 0.1;
+    if (refreshCanvas) Game.hudCanvasTimer = Game.lowEnd ? 0.25 : 0.1;
     Game.hudTextTimer -= dt;
     const refreshText = Game.hudTextTimer <= 0;
-    if (refreshText) Game.hudTextTimer = 0.2;
+    if (refreshText) Game.hudTextTimer = Game.lowEnd ? 0.5 : 0.2;
 
     Game.hitMessageCooldown = Math.max(0, Game.hitMessageCooldown - dt);
 
@@ -5109,7 +5505,8 @@
         const on = CC.Gamepad.connected;
         padEl.classList.toggle('on', on);
         const label = String(CC.Gamepad.name || '').split('(')[0].trim().slice(0, 24);
-        padEl.textContent = on ? 'GAMEPAD: ' + (label || 'Connected') : 'GAMEPAD: connect a controller';
+        const txt = on ? 'GAMEPAD: ' + (label || 'Connected') : 'GAMEPAD: not detected';
+        if (padEl.textContent !== txt) padEl.textContent = txt;
       }
     } // refreshText
 

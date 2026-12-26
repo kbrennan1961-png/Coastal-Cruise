@@ -50,6 +50,7 @@
     { id: 'map', label: 'MAP' },
     { id: 'controls', label: 'CONTROLS' },
     { id: 'weather', label: 'WEATHER / TIME' },
+    { id: 'display', label: 'DISPLAY / RESOLUTION' },
     { id: 'audio', label: 'AUDIO' },
     { id: 'stats', label: 'STATS' },
     { id: 'menu', label: 'MAIN MENU' }
@@ -583,6 +584,7 @@
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       if (this.el.pause) this.el.pause.classList.remove('hidden');
       this.pause.index = 0;
+      this._padNavAt = 0;
       this.applyPauseSelection();
       this.refreshPauseLive();
       return true;
@@ -602,16 +604,28 @@
     },
     pauseTick(dt) {
       // Called from the game loop while paused: gamepad navigation + live panes.
+      // Gamepad.read() is latched once per frame by the main loop, so edges here
+      // are reliable and never double-consumed by gameplay.
       const pad = CC.Gamepad && CC.Gamepad.read ? CC.Gamepad.read() : null;
       if (pad) {
         const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-        if (now - this._padAt >= 190) {
-          let used = false;
-          if (pad.menuUp) { this.pauseKey('up'); used = true; }
-          else if (pad.menuDown) { this.pauseKey('down'); used = true; }
-          else if (pad.confirm) { this.pauseKey('enter'); used = true; }
-          else if (pad.help || pad.map) { this.togglePause(false); used = true; }
-          if (used) this._padAt = now;
+        // B / Circle, Start / Options and Back / Share all close the pause menu.
+        if (pad.pause || pad.cancel || pad.map) {
+          this.togglePause(false);
+          return;
+        }
+        if (pad.confirm) {
+          this.pauseKey('enter');
+          if (!this.pause.open) return;
+        } else if (pad.menuUp || pad.menuDown) {
+          // Held D-pad / stick repeats at a comfortable menu pace; releasing
+          // resets so the next press responds immediately.
+          if (now - (this._padNavAt || 0) >= 180) {
+            this.pauseKey(pad.menuUp ? 'up' : 'down');
+            this._padNavAt = now;
+          }
+        } else {
+          this._padNavAt = 0;
         }
       }
       this._liveTimer -= dt || 0;
@@ -629,12 +643,12 @@
       let html = '';
       if (row.id === 'resume') {
         html = '<h3 class="paneTitle">PAUSED</h3>' +
-          '<p class="paneText">The streets of Coastal Cruise are on hold. Pick a section on the left, or press <b>ESC</b> / <b>ENTER</b> to get straight back behind the wheel.</p>' +
-          '<p class="paneText"><span class="cy">MISSIONS</span> — Open the job board from the <b>MISSIONS</b> row, press <b>M</b> in free roam, or tap <b>★ MISSIONS</b> beside the radar.</p>' +
+          '<p class="paneText">The streets of Coastal Cruise are on hold. Pick a section on the left, or press <b>ESC</b> / <b>ENTER</b> (gamepad <b>A</b> to select, <b>B</b> / <b>Start</b> to close) to get straight back behind the wheel.</p>' +
+          '<p class="paneText"><span class="cy">MISSIONS</span> — Open the job board from the <b>MISSIONS</b> row, press <b>M</b> in free roam, gamepad <b>Y / Triangle</b>, or tap <b>★ MISSIONS</b> beside the radar.</p>' +
           '<p class="paneText"><span class="cy">TIP</span> — Press <b>V</b> to cycle weather, <b>K</b> to summon a nor\'easter, <b>H</b> for the full control sheet.</p>';
       } else if (row.id === 'missions') {
         html = '<h3 class="paneTitle">MISSIONS</h3>' +
-          '<p class="paneText">Open the Coastal Cruise job board to start a mission — or abort the active one. The same menu is always available in free roam with <b>M</b>, gamepad <b>Start / Y</b>, or the <b>★ MISSIONS</b> button beside the radar.</p>' +
+          '<p class="paneText">Open the Coastal Cruise job board to start a mission — or abort the active one. The same menu is always available in free roam with <b>M</b>, gamepad <b>Y / Triangle</b>, or the <b>★ MISSIONS</b> button beside the radar.</p>' +
           '<div class="paneRow"><button class="paneBtn" data-act="open-missions" type="button">Open Mission Menu (M)</button></div>';
       } else if (row.id === 'map') {
         html = '<h3 class="paneTitle">MAP</h3>' +
@@ -652,9 +666,9 @@
           '<span>C / R</span><span>Camera / reset vehicle</span>' +
           '<span>H / M</span><span>Full controls / Mission Menu</span>' +
           '<span>V / K</span><span>Cycle weather / storm cycle</span>' +
-          '<span>Shift+F2 / F3 / F4</span><span>PS2 / PS1 / HD mode · RGB565 dither · sunset / day / original lighting</span>' +
+          '<span>Shift+F2 / F3 / F4</span><span>480p / 240p / 720p / HD mode · RGB565 dither · sunset / day / original lighting</span>' +
           '<span>B / N</span><span>Next station / radio on-off</span>' +
-          '<span>ESC / P</span><span>Pause menu</span>' +
+          '<span>ESC / P / Start</span><span>Pause menu (gamepad Start opens/closes; D-pad or stick navigates; A selects)</span>' +
           '<span>Q</span><span>Return to title</span>' +
           '</div>' +
           '<div class="paneRow"><button class="paneBtn" data-act="open-help" type="button">Open Control Sheet (H)</button></div>';
@@ -668,6 +682,17 @@
           '</div>' +
           '<div class="paneSliderRow"><span>Time of day</span><input id="pauseTimeSlider" type="range" min="0" max="100" step="1" value="34" /><output id="pauseTimeVal">08:09</output></div>' +
           '<p class="paneText">Natural storms build and clear over 20–40 seconds; clicking a preset changes the weather immediately. Heavy weather pulls the fog in, darkens the sky and whips up big surf along the beach.</p>';
+      } else if (row.id === 'display') {
+        const RES = [['ps1', '240p'], ['ps2', '480p'], ['720', '720p'], ['hd', 'HD / NATIVE']];
+        html = '<h3 class="paneTitle">DISPLAY / RESOLUTION</h3>' +
+          '<p class="paneText">Internal 3D buffer: <b id="pauseResLabel">—</b></p>' +
+          '<div class="paneRow" id="pauseResBtns">' +
+          RES.map(function (r) {
+            return '<button class="paneBtn" type="button" data-res="' + r[0] + '">' + r[1] + '</button>';
+          }).join('') +
+          '</div>' +
+          '<div class="paneRow"><button class="paneBtn" type="button" data-act="toggle-dither" id="pauseDitherBtn">Dither: Off</button></div>' +
+          '<p class="paneText">720p and HD use more pixels and need more GPU/CPU time. Resolution can also be cycled in-game with Shift+F2 (480p / 240p / 720p / Native HD).</p>';
       } else if (row.id === 'audio') {
         html = '<h3 class="paneTitle">AUDIO</h3>' +
           '<div class="paneSliderRow"><span>Master sound</span><input id="pauseMasterVol" type="range" min="0" max="100" /><output id="pauseMasterVal">85%</output></div>' +
@@ -702,10 +727,19 @@
           const act = btn.dataset.act;
           if (act === 'toggle-music') { if (CC.Audio && CC.Audio.toggleMusic) CC.Audio.toggleMusic(); self.refreshPauseLive(); }
           else if (act === 'next-station') { if (CC.Audio && CC.Audio.cycleStation) CC.Audio.cycleStation(1); }
+          else if (act === 'toggle-dither') { if (CC.PS2Pipeline && CC.PS2Pipeline.toggleDither) CC.PS2Pipeline.toggleDither(); self.refreshPauseLive(); }
           else self._paneAction(act);
           if (btn.blur) btn.blur();
         });
       });
+      if (row.id === 'display') {
+        pane.querySelectorAll('[data-res]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            self.setResolution(btn.dataset.res);
+            if (btn.blur) btn.blur();
+          });
+        });
+      }
       if (row.id === 'weather') {
         pane.querySelectorAll('[data-weather]').forEach(function (btn) {
           btn.addEventListener('click', function () {
@@ -737,6 +771,12 @@
       }
       this.refreshPauseLive();
     },
+    setResolution(id) {
+      const Game = CC.Game;
+      if (Game && Game.setRenderMode) Game.setRenderMode(id);
+      else if (CC.PS2Pipeline && CC.PS2Pipeline.setMode) CC.PS2Pipeline.setMode(id);
+      this.refreshPauseLive();
+    },
     setWeather(key) {
       const Game = CC.Game;
       if (CC.StormSystem && CC.StormSystem.setState) {
@@ -754,14 +794,16 @@
       } else if (CC.Weather && CC.Weather.setWeather) {
         CC.Weather.setWeather(key === 'clear' ? 'clear' : key === 'breezy' ? 'cloudy' : 'rain');
       }
-      if (Game && Game.refreshWorldUI) Game.refreshWorldUI();
+      if (Game && Game.refreshWeatherPreview) Game.refreshWeatherPreview();
+      else if (Game && Game.refreshWorldUI) Game.refreshWorldUI();
       this.refreshPauseLive();
     },
     setTimePct(pct) {
       const tod = clamp((Number(pct) || 0) / 100, 0, 0.9999);
       if (CC.Weather) CC.Weather.timeOfDay = tod;
       const Game = CC.Game;
-      if (Game && Game.refreshWorldUI) Game.refreshWorldUI();
+      if (Game && Game.refreshWeatherPreview) Game.refreshWeatherPreview();
+      else if (Game && Game.refreshWorldUI) Game.refreshWorldUI();
       this.refreshPauseLive();
     },
     refreshPauseLive() {
@@ -790,6 +832,18 @@
           btns.querySelectorAll('[data-weather]').forEach(function (b) {
             b.classList.toggle('active', b.dataset.weather === activeKey);
           });
+        }
+      } else if (kind === 'display') {
+        const P = CC.PS2Pipeline;
+        const cur = P && P.mode ? P.mode().id : '';
+        const label = byId('pauseResLabel');
+        if (label) label.textContent = P && P.mode ? P.mode().label + ' (' + P.bufferW + '×' + P.bufferH + ')' : '—';
+        const rb = byId('pauseResBtns');
+        if (rb) rb.querySelectorAll('[data-res]').forEach(function (b) { b.classList.toggle('active', b.dataset.res === cur); });
+        const db = byId('pauseDitherBtn');
+        if (db) {
+          db.textContent = 'Dither: ' + (P && P.dither ? 'On' : 'Off');
+          db.classList.toggle('active', !!(P && P.dither));
         }
       } else if (kind === 'audio') {
         const A = CC.Audio;

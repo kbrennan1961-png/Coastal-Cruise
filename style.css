@@ -25,6 +25,17 @@ html, body {
   background: rgba(0, 185, 210, 0.035);
   mix-blend-mode: screen;
 }
+/* Software / low-end mode: skip compositor-expensive canvas colour filters and
+   backdrop blurs so the HUD does not force a full-screen re-filter each frame. */
+html.lowEndMode #game canvas { filter: none !important; }
+html.lowEndMode #game::after { display: none !important; }
+html.lowEndMode .panel,
+html.lowEndMode .splash,
+html.lowEndMode #settings,
+html.lowEndMode #help {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
 

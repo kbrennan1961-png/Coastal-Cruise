@@ -78,7 +78,7 @@
     return textures[name] || register(name, build(), options);
   }
 
-  function asphaltCanvas() {
+  function asphaltCanvas(withLine) {
     const s = surface(512);
     const g = s.ctx, n = s.canvas.width;
     // GTA San Andreas-style worn mid-grey asphalt: clearly grey rather than
@@ -160,15 +160,19 @@
     }
 
     // Faded dashed yellow centre line (v runs along the road at 8 m/tile).
-    g.save();
-    g.globalAlpha = 0.78;
-    g.fillStyle = '#cdb355';
-    g.fillRect(n * 0.49, 10, n * 0.02, 300);
-    g.fillRect(n * 0.49, 330, n * 0.02, 172);
-    g.globalAlpha = 0.22;
-    g.fillStyle = '#f0e2a0';
-    g.fillRect(n * 0.493, 12, n * 0.006, 296);
-    g.restore();
+    // Plain lots (parking aprons/drive-thrus) reuse the exact same worn
+    // aggregate without the road centreline.
+    if (withLine !== false) {
+      g.save();
+      g.globalAlpha = 0.78;
+      g.fillStyle = '#cdb355';
+      g.fillRect(n * 0.49, 10, n * 0.02, 300);
+      g.fillRect(n * 0.49, 330, n * 0.02, 172);
+      g.globalAlpha = 0.22;
+      g.fillStyle = '#f0e2a0';
+      g.fillRect(n * 0.493, 12, n * 0.006, 296);
+      g.restore();
+    }
 
     // Wear speckle back over everything (including the paint).
     for (let j = 0; j < 1800; j++) {
@@ -561,9 +565,50 @@
     anisotropy() { return maxAnisotropy; },
 
     asphalt() {
-      return ensure('asphalt', asphaltCanvas, {
+      return ensure('asphalt', function () { return asphaltCanvas(true); }, {
         repeat: [1, 1], anisotropy: maxAnisotropy
       });
+    },
+
+    asphaltPlain() {
+      return ensure('asphaltPlain', function () { return asphaltCanvas(false); }, {
+        repeat: [1, 1], anisotropy: maxAnisotropy
+      });
+    },
+
+    // Warm tan beach sand with fine grain, shell flecks and faint wind
+    // ripples. UV-mapped by the beach ribbons and shoreline detail meshes.
+    sand() {
+      return ensure('sand', function () {
+        const s = surface(128);
+        const g = s.ctx;
+        g.fillStyle = '#d8bd8a';
+        g.fillRect(0, 0, 128, 128);
+        const rnd = rng(7043);
+        for (let i = 0; i < 14; i++) {
+          const y = rnd() * 128;
+          g.strokeStyle = rnd() < 0.5 ? 'rgba(180,150,98,0.18)' : 'rgba(245,226,180,0.22)';
+          g.lineWidth = 1 + rnd() * 2;
+          g.beginPath();
+          for (let x = 0; x <= 128; x += 8) {
+            const yy = y + Math.sin(x * 0.09 + i * 1.7) * 3;
+            if (x === 0) g.moveTo(x, yy); else g.lineTo(x, yy);
+          }
+          g.stroke();
+        }
+        for (let i = 0; i < 2600; i++) {
+          const v = 150 + Math.floor(rnd() * 85);
+          g.fillStyle = 'rgba(' + Math.min(255, v + 28) + ',' + Math.min(255, v + 8) + ',' + Math.max(0, v - 38) + ',' +
+            (0.25 + rnd() * 0.35).toFixed(2) + ')';
+          const sz = rnd() < 0.15 ? 2 : 1;
+          g.fillRect(Math.floor(rnd() * 128), Math.floor(rnd() * 128), sz, sz);
+        }
+        for (let i = 0; i < 70; i++) {
+          g.fillStyle = rnd() < 0.5 ? 'rgba(92,74,50,0.4)' : 'rgba(255,244,214,0.55)';
+          g.fillRect(Math.floor(rnd() * 128), Math.floor(rnd() * 128), 1 + Math.floor(rnd() * 2), 1);
+        }
+        return s.canvas;
+      }, { repeat: [1, 1], anisotropy: maxAnisotropy });
     },
 
     concrete() {

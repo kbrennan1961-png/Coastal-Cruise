@@ -6169,7 +6169,7 @@
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
       for (let i = 0; i < pads.length; i++) {
         const pad = pads[i];
-        if (!pad || !pad.connected) continue;
+        if (!pad || pad.connected === false) continue;
         const axis = CC.Gamepad ? CC.Gamepad.axis(pad.axes[0], 0.13) : 0;
         if (Math.abs(axis) > Math.abs(dir)) dir = axis;
         const stickY = CC.Gamepad ? CC.Gamepad.axis(pad.axes[1], 0.14) : 0;

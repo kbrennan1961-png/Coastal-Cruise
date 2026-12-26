@@ -440,6 +440,12 @@
     const i = buf.pos.length / 3;
     buf.pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
     buf.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    if (buf.uv) {
+      // World-space tiling so textured ground patches (lots/aprons) match the
+      // 8 m road texture scale instead of stretching one tile per quad.
+      buf.uv.push(a[0] / 8, a[2] / 8, b[0] / 8, b[2] / 8,
+        c[0] / 8, c[2] / 8, d[0] / 8, d[2] / 8);
+    }
   }
 
   // A rectangle aligned with the road; offset is measured along the right normal.
@@ -501,11 +507,13 @@
     if (!buf.pos.length) return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
+    if (buf.uv && buf.uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
     geo.setIndex(buf.idx);
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, getMat('paint' + color, color, {
+    const material = buf.material || getMat('paint' + color, color, {
       side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-    }));
+    });
+    const mesh = new THREE.Mesh(geo, material);
     mesh.receiveShadow = false;
     mesh.castShadow = false;
     mesh.renderOrder = 2; // painted on top of the textured asphalt ribbon
@@ -2059,7 +2067,8 @@
   }
   // Terrain-conforming painted pavement/line helpers. These follow CC.heightAt
   // at every vertex so roadside lots stay visible on gently sloping ground.
-  function paintGroundRect(scene, x0, z0, x1, z1, color, lift) {
+  // Passing a material creates a UV-mapped textured patch (asphalt aprons).
+  function paintGroundRect(scene, x0, z0, x1, z1, color, lift, material) {
     const minX = Math.min(x0, x1), maxX = Math.max(x0, x1);
     const minZ = Math.min(z0, z1), maxZ = Math.max(z0, z1);
     const yLift = lift == null ? 0.09 : lift;
@@ -2069,6 +2078,7 @@
     for (let i = 0; i <= nx; i++) xs.push(U.lerp(minX, maxX, i / nx));
     for (let j = 0; j <= nz; j++) zs.push(U.lerp(minZ, maxZ, j / nz));
     const b = buffer();
+    if (material) { b.material = material; b.uv = []; }
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
@@ -3867,13 +3877,24 @@
     const asphalt = 0x4f5254;
     const lineWhite = 0xece8d8;
     const lineYellow = 0xf0c64d;
+    // Use the same procedural worn-asphalt texture as the town roads (plain
+    // variant without the centreline) so the drive-thru and car park read as
+    // real paved asphalt instead of flat grey paint.
+    const tex = CC.TextureGenerator && CC.TextureGenerator.asphaltPlain
+      ? CC.TextureGenerator.asphaltPlain() : null;
+    const asphaltLotMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: tex, roughness: 0.96, metalness: 0,
+      side: THREE.DoubleSide, polygonOffset: true,
+      polygonOffsetFactor: -2, polygonOffsetUnits: -2
+    });
+    asphaltLotMat.name = 'BurgerBayAsphaltLot';
     // Complete drive-thru loop: west, north and east lanes wrap the Burger Bay
     // building and connect to the front parking lot and Main Street. Terrain-
     // conforming quads keep the east lane visible on the gentle ground slope.
-    paintGroundRect(scene, q.x - 25, q.z - 21, q.x - 16, q.z + 7, asphalt, 0.09);    // west lane
-    paintGroundRect(scene, q.x - 25, q.z - 21, q.x + 21, q.z - 11, asphalt, 0.09);   // north lane
-    paintGroundRect(scene, q.x + 12, q.z - 21, q.x + 21, q.z + 7, asphalt, 0.09);    // east lane
-    paintGroundRect(scene, q.x - 25, q.z + 6, q.x + 21, q.z + 43, asphalt, 0.09);    // front lot + entry/exit
+    paintGroundRect(scene, q.x - 25, q.z - 21, q.x + 21, q.z - 11, asphalt, 0.09, asphaltLotMat);   // north lane
+    paintGroundRect(scene, q.x - 25, q.z - 11, q.x - 16, q.z + 6, asphalt, 0.09, asphaltLotMat);    // west lane
+    paintGroundRect(scene, q.x + 12, q.z - 11, q.x + 21, q.z + 6, asphalt, 0.09, asphaltLotMat);    // east lane
+    paintGroundRect(scene, q.x - 25, q.z + 6, q.x + 21, q.z + 43, asphalt, 0.09, asphaltLotMat);    // front lot + entry/exit
     // Dashed yellow drive-thru lane centreline around the building.
     paintGroundDashes(scene, q.x + 16.5, q.z - 19, q.x + 16.5, q.z + 3, lineYellow, 0.2, 0.16, 2.0, 2.0);
     paintGroundDashes(scene, q.x + 14, q.z - 16, q.x - 18, q.z - 16, lineYellow, 0.2, 0.16, 2.0, 2.0);
@@ -4319,6 +4340,37 @@
     });
     satelliteGravelMat.name = 'SatelliteUplinkGravel';
     return satelliteGravelMat;
+  }
+  let airportGravelMat = null;
+  function airportGravelMaterial(w, d) {
+    if (!airportGravelMat) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#a39d90'; ctx.fillRect(0, 0, 128, 128);
+      const random = pixelRand(31837);
+      const chips = ['#beb6a3', '#b0a795', '#8c8477', '#cdc3ad', '#7e786d', '#a69d8a'];
+      for (let i = 0; i < 3400; i++) {
+        ctx.fillStyle = chips[Math.floor(random() * chips.length)];
+        const size = random() < 0.84 ? 1 : 2;
+        ctx.fillRect(Math.floor(random() * 128), Math.floor(random() * 128), size, size);
+      }
+      for (let i = 0; i < 140; i++) {
+        ctx.fillStyle = random() < 0.5 ? 'rgba(82,75,64,0.35)' : 'rgba(226,218,200,0.28)';
+        ctx.fillRect(Math.floor(random() * 128), Math.floor(random() * 128), 2 + Math.floor(random() * 3), 1 + Math.floor(random() * 2));
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestMipmapNearestFilter;
+      if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      airportGravelMat = new THREE.MeshLambertMaterial({
+        color: 0xffffff, map: tex, side: THREE.DoubleSide, flatShading: true
+      });
+      airportGravelMat.name = 'AirportGravel';
+    }
+    airportGravelMat.map.repeat.set(Math.max(1, w / 5), Math.max(1, d / 5));
+    return airportGravelMat;
   }
 
   /* ---------- airport perimeter: PSX chain-link + razor wire ---------- */
@@ -5088,7 +5140,9 @@
     serviceFence(g, q.w - 4, q.h - 4, 6);
     const concrete = getMat('treatConcrete', 0x929996);
     const water = getMat('treatWater', 0x3d8fb1, { emissive: 0x123c4f });
-    // Four settling basins with low walls and a blue water surface.
+    const railMat = getMat('treatRail', 0xb0b6b2);
+    const grateMat = getMat('treatGrate', 0x6f7b7b);
+    // Four settling basins with low walls, handrails and a blue water surface.
     [-30, -2].forEach(function (x) {
       [-22, 8].forEach(function (z) {
         g.add(box(24, 1.8, 15, concrete, x, 0.9, z));
@@ -5097,9 +5151,32 @@
         for (let i = -1; i <= 1; i++) {
           g.add(box(0.45, 0.35, 12.5, concrete, x + i * 6.4, 1.95, z));
         }
+        // Steel handrail around the basin rim, catwalk grate and a ladder.
+        const hw = 12.1, hd = 7.6;
+        [[-hw, -hd], [0, -hd], [hw, -hd], [-hw, hd], [0, hd], [hw, hd],
+          [-hw, 0], [hw, 0]].forEach(function (p) {
+          g.add(box(0.09, 1.05, 0.09, railMat, x + p[0], 2.35, z + p[1]));
+        });
+        [-hd, hd].forEach(function (dz) {
+          beamBetween(g, x - hw, 2.85, z + dz, x + hw, 2.85, z + dz, 0.065, railMat);
+          beamBetween(g, x - hw, 2.38, z + dz, x + hw, 2.38, z + dz, 0.05, railMat);
+        });
+        [-hw, hw].forEach(function (dx) {
+          beamBetween(g, x + dx, 2.85, z - hd, x + dx, 2.85, z + hd, 0.065, railMat);
+          beamBetween(g, x + dx, 2.38, z - hd, x + dx, 2.38, z + hd, 0.05, railMat);
+        });
+        g.add(box(1.25, 0.09, 14.4, grateMat, x - 6.4, 2.11, z));
+        g.add(box(1.25, 0.09, 14.4, grateMat, x + 6.4, 2.11, z));
+        for (let k = 0; k < 5; k++) {
+          g.add(box(0.7, 0.06, 0.12, railMat, x + hw + 0.12, 0.35 + k * 0.34, z));
+        }
+        [-hw - 0.08, -hw + 0.38].forEach(function (lx) {
+          beamBetween(g, x + lx, 0.1, z, x + lx, 2.2, z, 0.055, railMat);
+        });
       });
     });
-    // Two circular clarifiers with rotating scraper arms.
+    // Two circular clarifiers with rotating scraper arms, guard rails and
+    // a service bridge across the tank.
     [[27, -20, 13], [27, 19, 10]].forEach(function (t, i) {
       const x = t[0], z = t[1], r = t[2];
       g.add(cylinder(r, r, 1.7, 26, concrete, x, 0.85, z));
@@ -5107,9 +5184,18 @@
       pool.rotation.x = -Math.PI / 2; pool.position.set(x, 1.76, z); g.add(pool);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(r - 0.2, 0.3, 6, 26), getMat('treatRim', 0xb9c0bc));
       rim.rotation.x = -Math.PI / 2; rim.position.set(x, 1.78, z); g.add(rim);
+      const guard = new THREE.Mesh(new THREE.TorusGeometry(r - 0.25, 0.055, 5, 26), railMat);
+      guard.rotation.x = -Math.PI / 2; guard.position.set(x, 2.85, z); g.add(guard);
+      for (let k = 0; k < 10; k++) {
+        const a = k / 10 * Math.PI * 2;
+        g.add(box(0.08, 1.0, 0.08, railMat, x + Math.cos(a) * (r - 0.25), 2.35, z + Math.sin(a) * (r - 0.25)));
+      }
       g.add(cylinder(0.9, 0.9, 2.4, 10, concrete, x, 2.9, z));
       const arm = box(r * 1.75, 0.28, 0.5, getMat('treatArm', 0xd0d4cf), x, 3.7, z);
       arm.rotation.y = i ? 0.7 : -0.4; g.add(arm);
+      const bridge = box(r * 2 + 0.6, 0.14, 1.1, grateMat, x, 2.45, z);
+      bridge.rotation.y = i ? 0.7 : -0.4;
+      g.add(bridge);
       serviceObstacle(site, x, z, r);
     });
     // Pipe runs and a small control house.
@@ -5572,7 +5658,10 @@
     if (!site) return;
     CC.aircraftSpawns = [];
     const g = site.g, q = site.q;
-    servicePad(g, q.w - 4, q.h - 4, 0x9b9f9a, 0.06);
+    const apron = servicePad(g, q.w - 4, q.h - 4, 0x9b9f9a, 0.06);
+    apron.material = airportGravelMaterial(q.w - 4, q.h - 4);
+    apron.name = 'AirportGravelApron';
+    apron.userData.gravel = true;
     buildAirportChainLinkFence(g, site);
     const runway = getMat('runway', 0x3b3d40);
     const paintWhite = getMat('runwayPaint', 0xf0f0e8);
@@ -5770,42 +5859,6 @@
       g.add(model);
       Details.waterTowerModel = model;
     }
-    function towerText(yaw) {
-      const c = document.createElement('canvas');
-      c.width = 1024; c.height = 512;
-      const ctx = c.getContext('2d');
-      ctx.clearRect(0, 0, c.width, c.height);
-      // The tank is dark and heavily textured, so black text alone disappears
-      // at gameplay distance. A weathered off-white backing preserves the
-      // requested black lettering while keeping every word legible.
-      ctx.fillStyle = '#eee8d5';
-      ctx.fillRect(18, 14, 988, 456);
-      ctx.fillStyle = '#000000';
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'center';
-      ctx.font = 'italic 150px Arial, sans-serif';
-      ctx.fillText('The Harbor', 512, 88);
-      ctx.font = 'italic 68px Arial, sans-serif';
-      ctx.fillText('Incorporated 2034', 512, 258);
-      ctx.textAlign = 'right';
-      ctx.fillText('Mayor K. Johnson', 972, 386);
-      const tex = new THREE.CanvasTexture(c);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      const mat = new THREE.MeshBasicMaterial({
-        map: tex, transparent: true, depthWrite: false,
-        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
-      });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 4.7), mat);
-      mesh.name = 'WaterTowerHarborLettering';
-      mesh.position.set(Math.sin(yaw) * 6.7, 20.2, Math.cos(yaw) * 6.7);
-      mesh.rotation.y = yaw;
-      mesh.renderOrder = 3;
-      g.add(mesh);
-    }
-    towerText(0);
-    towerText(Math.PI);
     serviceObstacle(site, 0, 0, 8);
     Details.waterTower = true;
     serviceDone(site);
@@ -6657,11 +6710,17 @@
     const g = site.g, q = site.q;
     servicePad(g, q.w - 4, q.h - 4, 0x7c8386, 0.06);
 
-    const blue = getMat('walmartBlue', 0x0b5ca8);
+    const blue = CC.PSXBuildings
+      ? CC.PSXBuildings.wallMaterial('corrugated', 0x0b5ca8)
+      : getMat('walmartBlue', 0x0b5ca8);
     const white = getMat('walmartWhite', 0xf5f8fb);
-    const roof = getMat('walmartRoof', 0x2b628f);
+    const roof = CC.PSXBuildings
+      ? CC.PSXBuildings.roofMaterial('concrete', 0x2b628f)
+      : getMat('walmartRoof', 0x2b628f);
     const glass = getMat('walmartGlass', 0x9fc4d4, { emissive: 0x183440 });
     const yellow = getMat('walmartYellow', 0xffd414, { emissive: 0x6b4d00 });
+    const dockDoor = getMat('walmartDockDoor', 0xb9c0c2);
+    const roofUnit = getMat('walmartRoofUnit', 0x6d747a);
     const poleMat = getMat('walmartPole', 0x555d63);
     const camBodyMat = getMat('walmartCamBody', 0x272d33);
     const camTrimMat = getMat('walmartCamTrim', 0xd9dee2);
@@ -6689,6 +6748,47 @@
     });
     g.add(box(bw + 1.5, 0.5, 3.2, white, 0, 5.1, front + 1.6));
     g.add(box(2.4, 0.34, 0.22, yellow, 0, 6.9, front + 0.45));
+    // Canopy support posts, side-wall display windows, loading bays and
+    // rooftop HVAC units break up the large blue shell into a real big-box
+    // storefront rather than a plain blue box.
+    [-17, -8.5, 8.5, 17].forEach(function (x) {
+      g.add(box(0.42, 5.0, 0.42, white, x, 2.5, front + 2.85));
+      g.add(box(0.62, 0.28, 0.62, yellow, x, 0.16, front + 2.85));
+    });
+    [-1, 1].forEach(function (side) {
+      const wx = side * (bw * 0.5 + 0.07);
+      [-12.5, -6.5, -0.5, 5.5, 10.5].forEach(function (dz) {
+        g.add(box(0.18, 2.8, 4.6, glass, wx, 3.5, bz + dz));
+        g.add(box(0.22, 0.22, 5.1, white, wx, 5.02, bz + dz));
+        g.add(box(0.22, 0.22, 5.1, white, wx, 1.98, bz + dz));
+      });
+      g.add(box(0.22, 0.38, bd + 0.4, yellow, side * (bw * 0.5 + 0.08), 6.3, bz));
+      g.add(box(0.65, bh - 0.5, 0.8, white, side * bw * 0.5, bh * 0.5 + 0.1, bz + bd * 0.5 + 0.25));
+      g.add(box(0.65, bh - 0.5, 0.8, white, side * bw * 0.5, bh * 0.5 + 0.1, bz - bd * 0.5 - 0.25));
+    });
+    // Rear loading docks under the back wall sign.
+    [-24, 0, 24].forEach(function (x) {
+      const dz = bz - bd * 0.5 - 0.1;
+      g.add(box(8.8, 5.2, 0.2, white, x, 2.8, dz));
+      g.add(box(8.0, 4.5, 0.18, dockDoor, x, 2.55, dz - 0.06));
+      g.add(box(8.4, 0.24, 0.2, yellow, x, 0.55, dz - 0.14));
+      for (let k = 0; k < 4; k++) {
+        g.add(box(7.6, 0.12, 0.12, getMat('walmartDockSlat', 0x8c9496), x, 1.0 + k * 0.9, dz - 0.16));
+      }
+    });
+    g.add(box(bw + 0.4, 0.38, 0.24, yellow, 0, 6.3, bz - bd * 0.5 - 0.12));
+    // Rooftop plant: HVAC boxes, fans and vent stacks.
+    [[-22, -8, 8, 4.6, 2.2], [4, -4, 6.5, 4.0, 1.9], [24, -11, 7, 5.0, 2.0]].forEach(function (u) {
+      g.add(box(u[2], u[4], u[3], roofUnit, u[0], bh + 0.85 + u[4] * 0.5, bz + u[1]));
+      g.add(box(u[2] - 1.2, 0.18, u[3] - 1.0, getMat('walmartHvacTop', 0x3b4247), u[0], bh + 0.9 + u[4], bz + u[1]));
+      const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.22, 10),
+        getMat('walmartFan', 0x30363a));
+      fan.position.set(u[0], bh + 1.06 + u[4], bz + u[1]);
+      g.add(fan);
+    });
+    for (let i = 0; i < 5; i++) {
+      g.add(cylinder(0.22, 0.28, 1.8, 6, roofUnit, -30 + i * 15, bh + 1.3, bz - 11));
+    }
     walmartSign(g, 43, 5.6, 0, 9.0, front + 0.35, 0);
     walmartSign(g, 43, 5.6, 0, 9.0, bz - bd * 0.5 - 0.35, Math.PI);
 
@@ -8720,8 +8820,12 @@
       g.position.set(cx, baseY + 0.03, cz);
       g.rotation.y = yaw;
       scene.add(g);
-      const wood = getMat('gazeboWood', 0xb28c61);
-      const roof = getMat('gazeboRoof', 0x536d76);
+      const woodTex = harborWoodTexture();
+      const wood = getMat('gazeboWood', 0xffffff, { map: woodTex });
+      const woodDark = getMat('gazeboWoodDark', 0x6a573f);
+      const roof = CC.PSXBuildings
+        ? CC.PSXBuildings.roofMaterial('shingle', 0x536d76)
+        : getMat('gazeboRoof', 0x536d76);
       const r = 2.7;
       const deck = cylinder(3.15, 3.15, 0.18, 8, wood, 0, 0.09, 0);
       deck.rotation.y = Math.PI / 8;
@@ -8731,6 +8835,9 @@
         const a = Math.PI / 8 + i * Math.PI / 4;
         const px = Math.cos(a) * r, pz = Math.sin(a) * r;
         g.add(cylinder(0.11, 0.13, 2.9, 6, wood, px, 1.55, pz));
+        // Decorative post base plinths and caps.
+        g.add(cylinder(0.19, 0.21, 0.22, 6, woodDark, px, 0.22, pz));
+        g.add(cylinder(0.17, 0.15, 0.18, 6, woodDark, px, 2.98, pz));
         posts.push([px, pz]);
       }
       for (let i = 0; i < 8; i++) {
@@ -8738,13 +8845,35 @@
         [0.78, 2.86].forEach(function (y) {
           beamBetween(g, a[0], y, a[1], n[0], y, n[1], 0.065, wood);
         });
+        // Slim balusters and lower cross-brace on every side except the
+        // front entrance (midpoint facing +z).
+        const mz = (a[1] + n[1]) * 0.5;
+        if (mz < 2.25) {
+          [0.33, 0.67].forEach(function (t) {
+            const bx = a[0] + (n[0] - a[0]) * t;
+            const bz = a[1] + (n[1] - a[1]) * t;
+            g.add(cylinder(0.035, 0.04, 2.06, 4, wood, bx, 1.82, bz));
+          });
+          beamBetween(g, a[0], 1.42, a[1], n[0], 1.42, n[1], 0.055, woodDark);
+          beamBetween(g, a[0], 0.34, a[1], n[0], 0.34, n[1], 0.045, woodDark);
+        }
       }
       g.add(box(3.7, 0.16, 0.5, wood, 0, 0.72, 2.35));
+      g.add(box(3.9, 0.14, 0.62, woodDark, 0, 0.15, 2.35));
+      // Small hexagonal picnic table and benches inside the gazebo.
+      g.add(cylinder(1.05, 1.05, 0.12, 6, wood, 0, 0.92, 0));
+      g.add(cylinder(0.16, 0.2, 0.78, 6, woodDark, 0, 0.49, 0));
+      [-1.35, 1.35].forEach(function (z) {
+        g.add(box(1.9, 0.12, 0.38, wood, 0, 0.52, z));
+      });
       const cap = new THREE.Mesh(new THREE.ConeGeometry(3.9, 1.9, 8), roof);
       cap.position.y = 3.55;
       cap.rotation.y = Math.PI / 8;
       cap.castShadow = true;
       g.add(cap);
+      const eave = cylinder(3.9, 3.9, 0.16, 8, woodDark, 0, 2.72, 0);
+      eave.rotation.y = Math.PI / 8;
+      g.add(eave);
       g.add(cylinder(0.12, 0.12, 0.65, 6, roof, 0, 4.75, 0));
       const finial = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6),
         getMat('gazeboFinial', 0xd8c477));
@@ -8916,7 +9045,10 @@
         const c = backyardCenter(b, sx, sz, alongX, 2, d * 0.5, U.randRange(rng, -1.2, 1.2));
         const halfX = (alongX ? w : d) * 0.5 + 1.1;
         const halfZ = (alongX ? d : w) * 0.5 + 1.1;
-        if (yardSpotClear(c.x, c.z, halfX, halfZ, b)) {
+        // The bright rectangular pool beside Burger Bay was removed per
+        // request (skip that home's pool while keeping its yard/other detail).
+        const besideBurgerBay = U.distance2D(c.x, c.z, 23.8, -104.8) < 8;
+        if (!besideBurgerBay && yardSpotClear(c.x, c.z, halfX, halfZ, b)) {
           makePool(b, c.x, c.z, yawFront, CC.heightAt(c.x, c.z), w, d);
         }
       } else if (featureRoll < 0.34) {
@@ -9449,10 +9581,8 @@
     [-1.4, 0, 1.4].forEach(function (oz) {
       g.add(box(0.16, 1.5, 0.55, getMat('satVent', 0x60686b), 8.48, 1.8, oz));
     });
-    // Sketchfab satellite dishes: one on the equipment cabinet roof and one on
-    // a ground mount beside the pad.
+    // Sketchfab satellite dish on the equipment cabinet roof.
     addSketchfabDetail(g, 'sk_satellite_dish', 'satellite_dish', 6, 3.54, 0, 0.45, 1.0);
-    addSketchfabDetail(g, 'sk_satellite_dish', 'satellite_dish', 11.2, 0.12, 5.7, -0.9, 1.25);
     // Three windowless faces carry the supplied logo; the east vent face is
     // intentionally left clear for airflow and service access.
     const skyTapLogoTex = new THREE.TextureLoader().load(CC.SkyTapLogoTexture);

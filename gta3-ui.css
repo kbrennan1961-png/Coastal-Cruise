@@ -384,8 +384,7 @@
   text-shadow: 1px 1px 0 #000;
 }
 .fpsHud { color: rgba(168, 220, 255, 0.6); -webkit-text-stroke: 0; text-shadow: 1px 1px 0 #000; }
-.padStatus { display: none; color: rgba(168, 220, 255, 0.6); }
-.padStatus.on { display: inline; color: rgba(82, 196, 98, 0.9); }
+.padStatus { display: none !important; }
 
 /* ------------------------------------------------------------------ */
 /* Lower-right: telemetry + live coordinates + vehicle/zone popups     */
@@ -882,6 +881,10 @@
   text-transform: uppercase;
 }
 .settingBtn:hover { background: rgba(88, 180, 232, 0.34); }
+.settingBtn.active,
+.resBtn.active { background: rgba(88, 180, 232, 0.42); border-color: #a8dcff; color: #fff; }
+.resChoices { display: flex; flex: 1; gap: 6px; flex-wrap: wrap; }
+.resBtn { flex: 1 1 42px; padding: 4px 6px; }
 .settingsControls { border-top: 1px solid rgba(88, 180, 232, 0.35); }
 .settingsNote { font-family: var(--g3-tech); color: #cfe6f7; opacity: 0.8; }
 .settingsNote b { color: var(--g3-cyan); }

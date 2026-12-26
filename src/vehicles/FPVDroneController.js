@@ -29,8 +29,12 @@
 
   function rawPads() {
     if (typeof navigator === 'undefined' || !navigator.getGamepads) return [];
-    try { return Array.prototype.slice.call(navigator.getGamepads()).filter(Boolean); }
-    catch (err) { return []; }
+    try {
+      return Array.prototype.slice.call(navigator.getGamepads()).filter(function (pad) {
+        if (!pad || pad.connected === false) return false;
+        return !!((pad.buttons && pad.buttons.length) || (pad.axes && pad.axes.length));
+      });
+    } catch (err) { return []; }
   }
   function padAxis(v, dead) {
     const d = dead == null ? 0.12 : dead;

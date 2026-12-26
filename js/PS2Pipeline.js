@@ -41,6 +41,7 @@
   const RENDER_MODES = [
     { id: 'ps2', label: 'PS2 MODE · 480p', height: 480 },
     { id: 'ps1', label: 'PS1 MODE · 240p', height: 240 },
+    { id: '720', label: 'HD MODE · 720p', height: 720 },
     { id: 'hd', label: 'NATIVE HD', height: 0 }
   ];
   const ATMOS = [
@@ -218,7 +219,7 @@
       let w, h;
       if (mode.height > 0) {
         h = mode.height;
-        w = Math.max(1, Math.round(mode.height * vw / vh));
+        w = Math.max(1, Math.round(h * vw / vh));
       } else {
         w = vw; h = vh;
       }
@@ -244,7 +245,8 @@
 
     /** PS1 vertex snapping: on only in PS1 mode (uniform-gated, chained). */
     _applyJitterState() {
-      const ps1 = this.mode().id === 'ps1';
+      const lowEnd = !!(CC.perfLowEnd || (this.game && this.game.lowEnd));
+      const ps1 = this.mode().id === 'ps1' && !lowEnd;
       const gw = Math.max(16, Math.round(this.bufferW / 2));
       const gh = Math.max(16, Math.round(this.bufferH / 2));
       this.jitterUniform.value = ps1 ? 1 : 0;
@@ -723,10 +725,13 @@
       const step = Number(dt) || 0;
       this._updateAtmosphere(step, Game);
       // Catch textures / materials created after boot (NPC cars, markers...).
+      // Low-end mode skips the periodic full-scene sweep (finalize() already
+      // processed the boot scene); traversing 16k objects every second was a
+      // visible periodic hitch in the software renderer.
       this._texTimer -= step;
       if (this._texTimer <= 0) {
         this._texTimer = 1.0;
-        this.applyTextures();
+        if (!(CC.perfLowEnd || (Game && Game.lowEnd))) this.applyTextures();
       }
     },
 

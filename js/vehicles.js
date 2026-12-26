@@ -21,59 +21,6 @@
     color: 0xfff3c4, emissive: 0xffdf9a, emissiveIntensity: 0.8
   });
 
-  let russianFlagTexture = null;
-  let shadowFleetTexture = null;
-  function russianFlagMat() {
-    if (!russianFlagTexture) {
-      const c = document.createElement('canvas');
-      c.width = 192; c.height = 96;
-      const g = c.getContext('2d');
-      g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 192, 32);
-      g.fillStyle = '#2450a4'; g.fillRect(0, 32, 192, 32);
-      g.fillStyle = '#c63b36'; g.fillRect(0, 64, 192, 32);
-      russianFlagTexture = new THREE.CanvasTexture(c);
-      if (THREE.SRGBColorSpace) russianFlagTexture.colorSpace = THREE.SRGBColorSpace;
-    }
-    return new THREE.MeshLambertMaterial({ map: russianFlagTexture, side: THREE.DoubleSide });
-  }
-  function shadowFleetMat() {
-    if (!shadowFleetTexture) {
-      const c = document.createElement('canvas');
-      c.width = 1024; c.height = 256;
-      const g = c.getContext('2d');
-      g.clearRect(0, 0, c.width, c.height);
-      g.font = '900 148px Arial Black, Anton, Impact, sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineJoin = 'round'; g.lineWidth = 18; g.strokeStyle = '#0a1822';
-      g.strokeText('SHADOW FLEET', 512, 132);
-      g.fillStyle = '#f2f4ed';
-      g.fillText('SHADOW FLEET', 512, 132);
-      shadowFleetTexture = new THREE.CanvasTexture(c);
-      if (THREE.SRGBColorSpace) shadowFleetTexture.colorSpace = THREE.SRGBColorSpace;
-    }
-    return new THREE.MeshBasicMaterial({
-      map: shadowFleetTexture, transparent: true, side: THREE.DoubleSide,
-      depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
-    });
-  }
-  function addSubmarineDressing(tilt) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 2.2, 7), trimMat);
-    pole.position.set(0, 1.55, -1.0);
-    tilt.add(pole);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.85), russianFlagMat());
-    flag.name = 'RussianFlag';
-    flag.position.set(0.82, 2.30, -1.0);
-    tilt.add(flag);
-    [-1, 1].forEach(function (side) {
-      const letters = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), shadowFleetMat());
-      letters.name = 'ShadowFleetLetters';
-      letters.position.set(side * 1.43, 0.10, 0.15);
-      letters.rotation.y = side * Math.PI / 2;
-      letters.renderOrder = 2;
-      tilt.add(letters);
-    });
-  }
-
   // Ground height on the rendered terrain: road surfaces follow the mesh
   // exactly, off-road surfaces use the mesh when it agrees with analytic.
   function groundedY(x, z, surfaceType) {
@@ -700,7 +647,6 @@
           spin.prop.add(box(1.1, 0.12, 0.10, trimMat, 0, 0, 0));
           spin.prop.position.set(0, 0, -6.18);
           tilt.add(spin.prop);
-          addSubmarineDressing(tilt);
           brakeMat = new THREE.MeshStandardMaterial({ color: 0x7a2018, emissive: 0x000000, roughness: 0.4 });
           headMat = sharedHeadMat;
           const groundOffset = groundOffsetFor(group);
