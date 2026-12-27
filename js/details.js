@@ -4419,7 +4419,7 @@
     { name: 'BAY HARDWARE', sub: 'TOOLS & SUPPLIES', x: 258, z: 115, w: 22, l: 14, color: 0xd8dfd2, roof: 0x9a5e3c, stalls: 6, noFrontFence: true,
       style: 'brick', roofStyle: 'shingle', kind: 'hardware', awning1: '#8a5a34', awning2: '#e6d6b8',
       signBg: '#4c3623', signFg: '#ffe3a6', doorColor: 0x5b3e2c },
-    { name: 'DRIFTWOOD MOTEL', sub: 'VACANCY', x: -205, z: 212, w: 24, l: 12, color: 0xe6d9c4, roof: 0x6a5a72, stalls: 7,
+    { name: 'DRIFTWOOD MOTEL', sub: 'VACANCY', x: -150, z: 135, w: 24, l: 12, color: 0xe6d9c4, roof: 0x6a5a72, stalls: 7,
       style: 'stucco', roofStyle: 'shingle', kind: 'motel', awning1: '#6a4d74', awning2: '#e6d9c4',
       signBg: '#48112f', signFg: '#ffd166', doorColor: 0x4b3941 }
   ];
@@ -4481,7 +4481,7 @@
       const checkFx = checkLotW * 0.5 + 2, checkBack = -b.l * 0.5 - 3, checkFrontZ = checkFront + 24;
       // Check the building AND the whole fenced yard, not just the centre, so
       // no rail or parking bay can end up on the asphalt.
-      function compoundClear(cx, cz, rot) {
+      function compoundClearBase(cx, cz, rot) {
         const cos = Math.cos(rot), sin = Math.sin(rot);
         function world(lx, lz) {
           // Three.js Y-rotation convention (matches the rendered group):
@@ -4511,19 +4511,41 @@
           if (o.type === 'tree' || o.type === 'bush') continue;
           if (U.distance2D(cx, cz, o.x, o.z) < o.r + 11) return false;
         }
-        // Reject any candidate whose whole fenced lot (30 m in front) would
-        // swallow a baked home: centre-only checks let a home sit inside
-        // the parking lot even when it clears the building by 11 m.
-        const lotHomes = CC.World.imageBuildings || [];
-        for (let i = 0; i < lotHomes.length; i++) {
-          const h = lotHomes[i];
+        return true;
+      }
+      // Baked homes that would sit inside the fenced lot (30 m in front).
+      // Centre-only checks let a home sit inside the parking lot even when it
+      // clears the building by 11 m.
+      function lotHomesAt(cx, cz, rot) {
+        const cos = Math.cos(rot), sin = Math.sin(rot);
+        const homes = CC.World.imageBuildings || [];
+        const hits = [];
+        for (let i = 0; i < homes.length; i++) {
+          const h = homes[i];
           if (!h || !isFinite(h.x) || !isFinite(h.z)) continue;
           const dx = h.x - cx, dz = h.z - cz;
           const lx = dx * cos - dz * sin;
           const lz2 = dx * sin + dz * cos;
-          if (Math.abs(lx) < checkFx + 5 && lz2 > checkBack - 4 && lz2 < checkFrontZ + 4) return false;
+          if (Math.abs(lx) < checkFx + 5 && lz2 > checkBack - 4 && lz2 < checkFrontZ + 4) hits.push(h);
         }
-        return true;
+        return hits;
+      }
+      // A home in the lot: nudge the whole site over by one lot width along the
+      // frontage until the fenced yard clears every baked home, instead of
+      // dropping the building.
+      function shiftOverOneLot(cx, cz, rot) {
+        const cos = Math.cos(rot), sin = Math.sin(rot);
+        const step = checkLotW + 4;
+        for (let s = 0; s < 2; s++) {
+          const dir = s === 0 ? -1 : 1;
+          const sx = cx + dir * step * cos;
+          const sz = cz - dir * step * sin;
+          if (!dry(sx, sz) || isRoad(sx, sz)) continue;
+          if (!compoundClearBase(sx, sz, rot)) continue;
+          if (lotHomesAt(sx, sz, rot).length) continue;
+          return { x: sx, z: sz, rot: rot };
+        }
+        return null;
       }
       let x = b.x, z = b.z, rot = 0, ok = false;
       for (let attempt = 0; attempt < 64 && !ok; attempt++) {
@@ -4535,7 +4557,11 @@
         const base = Math.atan2(-tx, -tz) + Math.PI;
         const rotations = [base, base + Math.PI * 0.5, base - Math.PI * 0.5, base + Math.PI];
         for (let r = 0; r < rotations.length && !ok; r++) {
-          if (compoundClear(tx, tz, rotations[r])) {
+          if (!compoundClearBase(tx, tz, rotations[r])) continue;
+          if (lotHomesAt(tx, tz, rotations[r]).length) {
+            const shifted = shiftOverOneLot(tx, tz, rotations[r]);
+            if (shifted) { x = shifted.x; z = shifted.z; rot = shifted.rot; ok = true; }
+          } else {
             x = tx; z = tz; rot = rotations[r]; ok = true;
           }
         }
