@@ -4419,7 +4419,7 @@
     { name: 'BAY HARDWARE', sub: 'TOOLS & SUPPLIES', x: 258, z: 115, w: 22, l: 14, color: 0xd8dfd2, roof: 0x9a5e3c, stalls: 6, noFrontFence: true,
       style: 'brick', roofStyle: 'shingle', kind: 'hardware', awning1: '#8a5a34', awning2: '#e6d6b8',
       signBg: '#4c3623', signFg: '#ffe3a6', doorColor: 0x5b3e2c },
-    { name: 'DRIFTWOOD MOTEL', sub: 'VACANCY', x: -150, z: 135, w: 24, l: 12, color: 0xe6d9c4, roof: 0x6a5a72, stalls: 7,
+    { name: 'DRIFTWOOD MOTEL', sub: 'VACANCY', x: -205, z: 212, w: 24, l: 12, color: 0xe6d9c4, roof: 0x6a5a72, stalls: 7,
       style: 'stucco', roofStyle: 'shingle', kind: 'motel', awning1: '#6a4d74', awning2: '#e6d9c4',
       signBg: '#48112f', signFg: '#ffd166', doorColor: 0x4b3941 }
   ];
