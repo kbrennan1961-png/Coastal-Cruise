@@ -9142,6 +9142,9 @@
       // River port cleanup: no sand dunes, dune props or terrain stamps inside
       // the port footprint; its ground stays flat industrial pavement.
       if (CC.inRiverPortZone && CC.inRiverPortZone(x, z, 5)) continue;
+      // Bay Liquor (x 214, z -176, w 40, h 32): no sand dunes crowding the
+      // storefront or its parking forecourt.
+      if (x >= 184 && x <= 244 && z >= -202 && z <= -150) continue;
       dunes.push([x, z, U.randRange(rng, 1.6, 4.2)]);
     }
     function inst(geo, material, spots, placeFn, colors) {
