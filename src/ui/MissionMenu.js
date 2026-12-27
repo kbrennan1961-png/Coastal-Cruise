@@ -82,7 +82,7 @@
           '</div>' +
           '<div class="missionMenuFoot">' +
             '<span><b>&uarr;/&darr; W/S</b> HIGHLIGHT</span>' +
-            '<span><b>ENTER / SPACE</b> START</span>' +
+            '<span><b>CLICK / ENTER / SPACE</b> PLAY BRIEFING</span>' +
             '<span><b>ESC / M</b> CLOSE</span>' +
             '<span class="mmPadHint"><b>D-PAD / L-STICK</b> SELECT &nbsp;·&nbsp; <b>A / CROSS</b> START &nbsp;·&nbsp; <b>B / CIRCLE / START / Y</b> CLOSE</span>' +
           '</div>' +
@@ -224,8 +224,25 @@
       if (item.locked) {
         const names = item.lock && item.lock.titles && item.lock.titles.length
           ? item.lock.titles.join(', ') : 'the previous mission';
-        if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('LOCKED — complete ' + names + ' first', 2.6);
+        const G = CC.Game;
         if (CC.Audio && CC.Audio.uiClick) { try { CC.Audio.uiClick(); } catch (e) {} }
+        // Clicking a locked job still plays its briefing cutscene as a
+        // preview, then returns to the job board with the lock reminder.
+        const self = this;
+        const played = this.manager && this.manager.playBriefing
+          ? this.manager.playBriefing(item.index, { onComplete: function () {
+            if (G && G.showMessage) G.showMessage('LOCKED — complete ' + names + ' first', 2.6);
+            self.lastSelected = item.index;
+            if (self.canOpen()) {
+              if (self.open()) {
+                self.selected = Math.min(item.index, Math.max(0, self.items().length - 1));
+                self.render();
+              }
+            }
+          } })
+          : false;
+        if (played) return;
+        if (G && G.showMessage) G.showMessage('LOCKED — complete ' + names + ' first', 2.6);
         return;
       }
       // Close first so the manager starts from a clean unpaused state.
@@ -368,7 +385,7 @@
         const reqTitles = locked && item.lock && item.lock.titles ? item.lock.titles : [];
         const lockWarn = locked
           ? '<div class="mmDetailWarn">LOCKED — complete <b>' + escHtml(reqTitles.join(', ')) +
-            '</b> first to unlock this job.</div>'
+            '</b> first to unlock this job. Clicking still plays its briefing preview.</div>'
           : '';
         const hasBriefing = !!(CC.CutsceneManager && CC.CutsceneManager.definitions &&
           CC.CutsceneManager.definitions[m.id]);

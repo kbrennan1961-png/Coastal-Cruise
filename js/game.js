@@ -460,6 +460,47 @@
       src.connect(low); low.connect(g); g.connect(this.sfxGain);
       src.start(now); src.stop(now + 1.55);
     },
+    /** Crackling electrical arc at the power station; volume 0..1 from distance. */
+    powerArc(volume) {
+      if (!this.ready || !this.noiseBuffer) return;
+      const level = U.clamp(Number(volume) || 0, 0, 1) * 0.32;
+      if (level < 0.002) return;
+      const ctx = this.ctx, now = ctx.currentTime;
+      const dur = 0.16 + Math.random() * 0.2;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer; src.loop = true;
+      src.playbackRate.value = 0.85 + Math.random() * 0.55;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 700 + Math.random() * 500;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 2200 + Math.random() * 1600; bp.Q.value = 0.75;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      const pops = 5 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < pops; i++) {
+        const t = now + (i / pops) * dur * 0.9 + Math.random() * 0.012;
+        const p = level * (0.4 + Math.random() * 0.6);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(Math.max(0.001, p), t + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.012 + Math.random() * 0.024);
+      }
+      g.gain.setValueAtTime(0.0001, now + dur + 0.02);
+      src.connect(hp); hp.connect(bp); bp.connect(g); g.connect(this.sfxGain);
+      src.start(now); src.stop(now + dur + 0.05);
+      // Low buzzing hum under the crackle.
+      const buzz = ctx.createOscillator();
+      buzz.type = 'sawtooth';
+      buzz.frequency.setValueAtTime(90 + Math.random() * 55, now);
+      buzz.frequency.exponentialRampToValueAtTime(45 + Math.random() * 25, now + dur);
+      const bf = ctx.createBiquadFilter();
+      bf.type = 'bandpass'; bf.frequency.value = 420; bf.Q.value = 1.5;
+      const bg = ctx.createGain();
+      bg.gain.setValueAtTime(0.0001, now);
+      bg.gain.exponentialRampToValueAtTime(Math.max(0.001, level * 0.32), now + 0.012);
+      bg.gain.exponentialRampToValueAtTime(0.0001, now + dur * 0.95);
+      buzz.connect(bf); bf.connect(bg); bg.connect(this.sfxGain);
+      buzz.start(now); buzz.stop(now + dur + 0.02);
+    },
     honk(vol) { /* beeps removed per request */ },
     radioStatic(duration) {
       if (!this.ready || !this.noiseBuffer) return;

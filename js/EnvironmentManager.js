@@ -286,6 +286,9 @@
     });
 
     (CC.Details && CC.Details.junctions || []).forEach(function (j) {
+      // Paved junction aprons get clean crossings placed by Details; the
+      // faded interior scuffs/stop skids would just smear across the pad.
+      if (j._apron) return;
       j.arms.forEach(function (arm) {
         const startS = arm.road._cum ? arm.road._cum[arm.seg.segIndex] : 0;
         const t = (arm.s - startS) / (arm.seg.len || 1);

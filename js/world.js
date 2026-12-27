@@ -2941,6 +2941,7 @@
       World._detailsTimer = 0.1;
     }
     if (CC.RetroWater) CC.RetroWater.updateRetroWater(dt, time);
+    if (CC.Details && CC.Details.updatePowerArcs) CC.Details.updatePowerArcs(dt, time);
     if (CC.Details && CC.Details.updateChannelBuoys) CC.Details.updateChannelBuoys(time);
     if (CC.OilRefinery && CC.OilRefinery.update) CC.OilRefinery.update(time);
     if (CC.PSXGrass && CC.PSXGrass.ready) {

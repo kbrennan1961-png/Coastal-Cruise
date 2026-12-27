@@ -1334,7 +1334,42 @@
       rt.vehicle = null;
     },
 
+    /** Play a mission's briefing cutscene without starting the job (used for
+     *  locked-job previews from the Mission Menu). Returns true if it played. */
+    playBriefing(index, opts) {
+      const G = CC.Game;
+      if (!G || !G.started) return false;
+      const i = clamp(Math.floor(Number(index) || 0), 0, this.missions.length - 1);
+      const cfg = this.missions[i];
+      if (!cfg) return false;
+      const id = cfg.cutscene === false ? null : (cfg.cutscene || cfg.id);
+      if (!id || !CC.CutsceneManager || !CC.CutsceneManager.definitions ||
+          !CC.CutsceneManager.definitions[id]) return false;
+      if (!this.initialized) this.init(G.scene);
+      if (CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+        try { CC.CutsceneManager.stop(); } catch (e) {}
+      }
+      if (CC.MissionMenu && CC.MissionMenu.isOpen && CC.MissionMenu.isOpen()) CC.MissionMenu.close(true);
+      if (G.mapOpen) G.toggleFullMap(false);
+      if (CC.InteriorSystem && CC.InteriorSystem.current) CC.InteriorSystem.leave();
+      G.keys = {};
+      const self = this;
+      this._briefingPreview = cfg.id;
+      let played = false;
+      played = CC.CutsceneManager.play(id, { onComplete: function (info) {
+        self._briefingPreview = null;
+        if (opts && typeof opts.onComplete === 'function') {
+          try { opts.onComplete(info); } catch (err) {
+            if (window.console && console.error) console.error('[MissionManager] briefing callback failed', err);
+          }
+        }
+      } });
+      if (!played) this._briefingPreview = null;
+      return !!played;
+    },
+
     resetForTitle() {
+      this._briefingPreview = null;
       if (CC.MissionMenu && CC.MissionMenu.forceClose) CC.MissionMenu.forceClose();
       if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
         try { CC.CutsceneManager.stop(); } catch (e) {}
@@ -1363,6 +1398,18 @@
       this.updateFx(delta);
       if (!this.initialized && G && G.started) this.init(G.scene);
       this.harborCooldown = Math.max(0, this.harborCooldown - delta);
+
+      // A locked-job briefing preview is playing: freeze any active mission
+      // clock/HUD until the cutscene finishes and restores the world.
+      if (this._briefingPreview) {
+        if (!CC.CutsceneManager || !CC.CutsceneManager.isPlaying || !CC.CutsceneManager.isPlaying()) {
+          this._briefingPreview = null;
+        } else {
+          if (this.harborMarker) this.harborMarker.setVisible(false);
+          if (this.hud) this.hud.root.classList.add('hidden');
+          return;
+        }
+      }
 
       const rt = this.active;
       if (rt && rt.phase === 'cutscene') {

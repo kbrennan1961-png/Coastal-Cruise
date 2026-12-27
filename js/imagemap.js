@@ -712,7 +712,13 @@
 
       const mask = (this.roadMask = new Uint8Array(n));
       const bridges = (this.bridgeMask = new Uint8Array(n));
-      roads.forEach(function (road) {
+      // Paint causeway-textured underlays first so regular grey asphalt wins
+      // where the two road types overlap at a junction; otherwise the tan
+      // gravel underlay overwrites the dark asphalt around the junction.
+      const underlayRoads = roads.slice().sort(function (a, b) {
+        return (a.causewayTex ? 0 : 1) - (b.causewayTex ? 0 : 1);
+      });
+      underlayRoads.forEach(function (road) {
         const half = road.width * 0.5;
         for (let s = 0; s < road.points.length - 1; s++) {
           const a = road.points[s], b = road.points[s + 1];

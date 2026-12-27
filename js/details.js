@@ -177,6 +177,7 @@
     luckyStopSign: null,
     marina: null,
     junctions: [],
+    junctionAprons: 0,
     signals: [],
     signalStates: ['green', 'red']
   });
@@ -693,6 +694,368 @@
     });
   }
 
+  /* ---------- paved junction aprons ----------
+     Where a causeway-textured road (gravel deck with baked yellow edge
+     lines) meets regular town asphalt, its ribbon used to end in a raw flat
+     cut across the middle of the intersection. Drop a clean plain-asphalt
+     apron over the junction core instead: a rounded centre with short
+     straight mouths along each approach. The gravel road's yellow lines and
+     texture now terminate neatly at the apron edge, and the town roads flow
+     into one continuous paved surface. */
+  const JUNCTION_APRON = {
+    radius: 7.5,
+    cutoff: 9.2,
+    mouthGap: 0.8,
+    lift: 0.05,
+    shoulderPad: 1.8
+  };
+  let junctionApronMat = null;
+  function junctionApronMaterial() {
+    if (junctionApronMat) return junctionApronMat;
+    const tex = CC.TextureGenerator ? CC.TextureGenerator.asphaltPlain() : null;
+    junctionApronMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: tex, roughness: 0.96, metalness: 0,
+      side: THREE.DoubleSide
+    });
+    junctionApronMat.name = 'junctionApron';
+    junctionApronMat.polygonOffset = true;
+    junctionApronMat.polygonOffsetFactor = -3;
+    junctionApronMat.polygonOffsetUnits = -3;
+    return junctionApronMat;
+  }
+  function apronBaseHeight(x, z) {
+    let base = CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(x, z) : CC.heightAt(x, z);
+    if (CC.meshGroundHeightAt && !(CC.inUnderpassZone && CC.inUnderpassZone(x, z))) {
+      const mg = CC.meshGroundHeightAt(x, z);
+      if (mg != null) base = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
+    }
+    return base;
+  }
+  function junctionApronSpec(junction) {
+    const cwDefs = (CC.NortheastExpansion && CC.NortheastExpansion.userCauseways) || [];
+    const arms = junction.arms || [];
+    let causewayRibbons = 0, asphaltArms = 0;
+    arms.forEach(function (arm) {
+      const road = arm.road;
+      if (!road) return;
+      const deck = cwDefs.some(function (c) {
+        return c.def === road || (c.def && c.def.name === road.name);
+      });
+      if (road.causewayTex && !deck) causewayRibbons++;
+      else if (!road.causewayTex) asphaltArms++;
+    });
+    if (!causewayRibbons || !asphaltArms) return null;
+    const legs = [];
+    arms.forEach(function (arm) {
+      const road = arm.road;
+      if (!road || !road.points || road.points.length < 2) return;
+      const seg = arm.seg;
+      let fdx = seg ? seg.dx : arm.dx, fdz = seg ? seg.dz : arm.dz;
+      const len = road._length || 0;
+      const atStart = arm.s <= 1.0;
+      const atEnd = arm.s >= len - 1.0;
+      const addLeg = function (ux, uz) {
+        const l = Math.hypot(ux, uz) || 1;
+        ux /= l; uz /= l;
+        // Every road ribbon carries a shoulder skirt 1.8 m wider than its
+        // pavement. Cover the full corridor (pavement + shoulder) at each
+        // mouth so no dark shoulder strip or raw tan gravel wing pokes out
+        // beside the clean asphalt apron. The apron mouth then aligns flush
+        // with the shoulder edges.
+        legs.push({
+          ux: ux, uz: uz,
+          ang: Math.atan2(uz, ux),
+          halfWidth: (arm.width || road.width || 10) * 0.5 + JUNCTION_APRON.shoulderPad,
+          road: road
+        });
+      };
+      if (road.closed || (!atStart && !atEnd)) {
+        addLeg(fdx, fdz);
+        addLeg(-fdx, -fdz);
+      } else if (atStart) {
+        addLeg(fdx, fdz);
+      } else {
+        addLeg(-fdx, -fdz);
+      }
+    });
+    if (legs.length < 2) return null;
+    const unique = [];
+    legs.forEach(function (leg) {
+      const dup = unique.some(function (o) {
+        return o.road === leg.road && (o.ux * leg.ux + o.uz * leg.uz) > 0.999;
+      });
+      if (!dup) unique.push(leg);
+    });
+    let radius = JUNCTION_APRON.radius;
+    unique.forEach(function (leg) {
+      if (leg.halfWidth + 0.4 > radius) radius = leg.halfWidth + 0.4;
+    });
+    const cutoff = Math.max(JUNCTION_APRON.cutoff, radius + 1.2);
+    const spec = {
+      junction: junction,
+      radius: radius,
+      cutoff: cutoff,
+      legs: unique,
+      crosswalkCenter: cutoff + JUNCTION_APRON.mouthGap + 2.1,
+      lineGap: cutoff + 0.45
+    };
+    spec.contains = function (x, z, margin) {
+      const m = margin || 0;
+      const dx = x - junction.x, dz = z - junction.z;
+      const disk = radius + m;
+      if (dx * dx + dz * dz <= disk * disk) return true;
+      for (let i = 0; i < unique.length; i++) {
+        const leg = unique[i];
+        const along = dx * leg.ux + dz * leg.uz;
+        if (along <= 0 || along > cutoff + m) continue;
+        const lat = Math.abs(-dx * leg.uz + dz * leg.ux);
+        if (lat <= leg.halfWidth + m) return true;
+      }
+      return false;
+    };
+    return spec;
+  }
+
+  // Smooth height envelope of the road ribbons near a junction. The apron
+  // rides just above this so the underlying ribbons can never poke through,
+  // even where a road ribbon chords across the sloped terrain mesh. Each
+  // ribbon is reconstructed as path rows (same sampling as World.buildRoads)
+  // and extended slightly past its edges/ends before fading to terrain, which
+  // keeps the apron surface continuous instead of stepping at ribbon borders.
+  function junctionRibbonHeightProbe(scene, junction, spec) {
+    const strips = [];
+    const scan = spec.cutoff + 8;
+    const offs = [-1, -0.6, -0.25, 0.25, 0.6, 1];
+    const addStrip = function (road, halfWidth, lift) {
+      if (!road || !(halfWidth > 0)) return;
+      const path = CC.roadFilletPath ? CC.roadFilletPath(road) : road.points;
+      if (!path || path.length < 2) return;
+      const stepLen = road._hillExpansion ? 1 : 2;
+      const rows = [];
+      for (let i = 0; i < path.length - 1; i++) {
+        const a = path[i], b = path[i + 1];
+        const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / stepLen));
+        for (let k = 0; k < steps; k++) {
+          const t = k / steps;
+          rows.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      rows.push(path[path.length - 1]);
+      let lo = rows.length, hi = -1;
+      for (let i = 0; i < rows.length; i++) {
+        const p = rows[i];
+        if (Math.hypot(p[0] - junction.x, p[1] - junction.z) <= scan + halfWidth + 2) {
+          if (i < lo) lo = i;
+          if (i > hi) hi = i;
+        }
+      }
+      if (hi < 0) return;
+      lo = Math.max(0, lo - 2);
+      hi = Math.min(rows.length - 1, hi + 2);
+      const lvlHalf = ((road.width || 10) * 0.5) + 0.9;
+      const levelAcross = !!road._levelAcross;
+      const rowData = [];
+      for (let i = lo; i <= hi; i++) {
+        const p = rows[i];
+        const prev = rows[Math.max(0, i - 1)];
+        const next = rows[Math.min(rows.length - 1, i + 1)];
+        let dx = next[0] - prev[0], dz = next[1] - prev[1];
+        const len = Math.hypot(dx, dz) || 1;
+        dx /= len; dz /= len;
+        const nx = dz, nz = -dx;
+        let yL, yR;
+        if (levelAcross) {
+          let m = apronBaseHeight(p[0], p[1]);
+          for (let q = 0; q < 6; q++) {
+            const ofs = offs[q] * lvlHalf;
+            const h = apronBaseHeight(p[0] + nx * ofs, p[1] + nz * ofs);
+            if (h > m) m = h;
+          }
+          yL = yR = m + lift;
+        } else {
+          yL = apronBaseHeight(p[0] + nx * halfWidth, p[1] + nz * halfWidth) + lift;
+          yR = apronBaseHeight(p[0] - nx * halfWidth, p[1] - nz * halfWidth) + lift;
+        }
+        rowData.push({ x: p[0], z: p[1], yL: yL, yR: yR, idx: i });
+      }
+      const segs = [];
+      for (let j = 0; j < rowData.length - 1; j++) {
+        const A = rowData[j], B = rowData[j + 1];
+        const dx = B.x - A.x, dz = B.z - A.z;
+        const len2 = dx * dx + dz * dz;
+        if (len2 < 1e-8) continue;
+        segs.push({
+          ax: A.x, az: A.z, bx: B.x, bz: B.z, dx: dx, dz: dz, len2: len2,
+          yL0: A.yL, yR0: A.yR, yL1: B.yL, yR1: B.yR,
+          halfWidth: halfWidth,
+          first: A.idx === 0, last: B.idx === rows.length - 1
+        });
+      }
+      if (segs.length) strips.push(segs);
+    };
+    const roads = [];
+    (junction.arms || []).forEach(function (arm) {
+      const road = arm && arm.road;
+      if (road && roads.indexOf(road) === -1) roads.push(road);
+    });
+    roads.forEach(function (road) {
+      const hill = !!road._hillExpansion;
+      addStrip(road, (road.width || 10) * 0.5 + (hill ? 0.9 : 0), 0.11);
+      addStrip(road, (road.width || 10) * 0.5 + 1.8, 0.05);
+    });
+    if (!strips.length) return null;
+    const PAD = 1.5, FADE = 2.5;
+    return function (x, z) {
+      const ground = apronBaseHeight(x, z);
+      let best = -Infinity;
+      for (let s = 0; s < strips.length; s++) {
+        const segs = strips[s];
+        let bestD2 = Infinity, bg = null, bt = 0, bpx = 0, bpz = 0;
+        for (let i = 0; i < segs.length; i++) {
+          const g = segs[i];
+          let t = ((x - g.ax) * g.dx + (z - g.az) * g.dz) / g.len2;
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          const px = g.ax + g.dx * t, pz = g.az + g.dz * t;
+          const ex = x - px, ez = z - pz;
+          const d2 = ex * ex + ez * ez;
+          if (d2 < bestD2) {
+            bestD2 = d2; bg = g; bt = t; bpx = px; bpz = pz;
+          }
+        }
+        if (!bg) continue;
+        const yL = bg.yL0 + (bg.yL1 - bg.yL0) * bt;
+        const yR = bg.yR0 + (bg.yR1 - bg.yR0) * bt;
+        const inv = 1 / Math.sqrt(bg.len2);
+        const tx = bg.dx * inv, tz = bg.dz * inv;
+        const nx = tz, nz = -tx;
+        const lat = (x - bpx) * nx + (z - bpz) * nz;
+        const absLat = Math.abs(lat);
+        const hw = bg.halfWidth;
+        const frac = Math.max(-1, Math.min(1, lat / hw));
+        const edgeH = ((1 + frac) * 0.5) * yL + ((1 - frac) * 0.5) * yR;
+        let distOut = Math.max(0, absLat - hw);
+        if (bg.first && bt <= 0) {
+          const over = -((x - bg.ax) * tx + (z - bg.az) * tz);
+          if (over > distOut) distOut = over;
+        } else if (bg.last && bt >= 1) {
+          const over = (x - bg.bx) * tx + (z - bg.bz) * tz;
+          if (over > distOut) distOut = over;
+        }
+        let h;
+        if (distOut <= PAD) h = edgeH;
+        else if (distOut < PAD + FADE) {
+          const tt = (distOut - PAD) / FADE;
+          const sm = tt * tt * (3 - 2 * tt);
+          h = edgeH + (ground - edgeH) * sm;
+        } else continue;
+        if (h > best) best = h;
+      }
+      return best;
+    };
+  }
+
+  function buildJunctionAprons(scene, junctions) {
+    let count = 0;
+    junctions.forEach(function (junction) {
+      const spec = junctionApronSpec(junction);
+      if (!spec) return;
+      junction._apron = spec;
+      count++;
+      const R = spec.radius, L = spec.cutoff;
+      // Build the union of a central disk and the capped approach corridors as
+      // a radial polygon around the junction centre. Key boundary angles keep
+      // the straight mouths crisp and the corner arcs smooth.
+      const rawAngles = [];
+      const N = 192;
+      for (let i = 0; i < N; i++) rawAngles.push((i / N) * Math.PI * 2);
+      spec.legs.forEach(function (leg) {
+        const sideAlong = Math.sqrt(Math.max(0, R * R - leg.halfWidth * leg.halfWidth));
+        const aSide = Math.atan2(leg.halfWidth, sideAlong);
+        const aCorner = Math.atan2(leg.halfWidth, L);
+        [leg.ang, leg.ang + aSide, leg.ang - aSide, leg.ang + aCorner, leg.ang - aCorner]
+          .forEach(function (a) {
+            rawAngles.push(((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2));
+          });
+      });
+      rawAngles.sort(function (a, b) { return a - b; });
+      const angles = [];
+      for (let i = 0; i < rawAngles.length; i++) {
+        if (!angles.length || rawAngles[i] - angles[angles.length - 1] > 1e-4) {
+          angles.push(rawAngles[i]);
+        }
+      }
+      if (angles.length > 1 && angles[0] + Math.PI * 2 - angles[angles.length - 1] < 1e-4) {
+        angles.pop();
+      }
+      const radiusAt = function (theta) {
+        let r = R;
+        for (let i = 0; i < spec.legs.length; i++) {
+          const leg = spec.legs[i];
+          const d = theta - leg.ang;
+          const along = Math.cos(d);
+          if (along <= 1e-6) continue;
+          const aLat = Math.abs(Math.sin(d));
+          let exit;
+          if (aLat < 1e-7) exit = L;
+          else {
+            const side = leg.halfWidth / aLat;
+            exit = (side * along <= L) ? side : L / along;
+          }
+          if (exit > r) r = exit;
+        }
+        return r;
+      };
+      const radii = angles.map(radiusAt);
+      const rings = [0.2, 0.4, 0.6, 0.8, 1];
+      const pos = [], uv = [], idx = [];
+      const probe = junctionRibbonHeightProbe(scene, junction, spec);
+      const apronHeight = function (x, z) {
+        let base = apronBaseHeight(x, z);
+        if (probe) {
+          const ribbon = probe(x, z);
+          if (ribbon > base) base = ribbon;
+        }
+        return base + JUNCTION_APRON.lift;
+      };
+      pos.push(junction.x, apronHeight(junction.x, junction.z), junction.z);
+      uv.push(junction.x / 8, junction.z / 8);
+      const n = angles.length;
+      for (let ri = 0; ri < rings.length; ri++) {
+        const f = rings[ri];
+        for (let k = 0; k < n; k++) {
+          const a = angles[k];
+          const rr = radii[k] * f;
+          const x = junction.x + Math.cos(a) * rr;
+          const z = junction.z + Math.sin(a) * rr;
+          pos.push(x, apronHeight(x, z), z);
+          uv.push(x / 8, z / 8);
+        }
+      }
+      const vid = function (ri, k) { return 1 + ri * n + ((k % n) + n) % n; };
+      for (let k = 0; k < n; k++) idx.push(0, vid(0, k + 1), vid(0, k));
+      for (let ri = 1; ri < rings.length; ri++) {
+        for (let k = 0; k < n; k++) {
+          const a = vid(ri - 1, k), b = vid(ri - 1, k + 1);
+          const c = vid(ri, k), d = vid(ri, k + 1);
+          idx.push(a, b, c, b, d, c);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, junctionApronMaterial());
+      mesh.name = 'junction-apron';
+      mesh.receiveShadow = true;
+      mesh.castShadow = false;
+      mesh.renderOrder = 1;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+    });
+    Details.junctionAprons = count;
+  }
+
   function buildRoadGaps(junctions, skip) {
     const gaps = CC.roadDefs.map(function () { return []; });
     junctions.forEach(function (j) {
@@ -700,7 +1063,8 @@
       // run right through it instead of leaving a bare break in the asphalt.
       if (skip && skip.indexOf(j) !== -1) return;
       j.arms.forEach(function (a) {
-        gaps[a.roadIndex].push({ s: a.s, r: Math.max(5.5, a.width * 0.5 + 1.5) });
+        const r = j._apron ? j._apron.lineGap : Math.max(5.5, a.width * 0.5 + 1.5);
+        gaps[a.roadIndex].push({ s: a.s, r: r });
       });
     });
     return gaps;
@@ -742,8 +1106,8 @@
   }
 
   // One zebra crossing on a specific approach of a junction.
-  function addCrosswalk(buf, arm, sign) {
-    const d = arm.width * 0.5 + 3.7;
+  function addCrosswalk(buf, arm, sign, centerDist) {
+    const d = centerDist != null ? centerDist : arm.width * 0.5 + 3.7;
     const s = arm.s + sign * d;
     if (s < 1 || s > arm.road._length - 1) return false;
     const p = CC.sampleRoad(arm.road, s);
@@ -1142,11 +1506,12 @@
       // terminal junction near (266, 293).
       const noCrosswalk = noFurniture || Math.hypot(junction.x - 266, junction.z - 293) < 24;
       let nameSignPlaced = false;
+      const crosswalkDist = junction._apron ? junction._apron.crosswalkCenter : null;
       junction.arms.forEach(function (arm, ai) {
         [-1, 1].forEach(function (sign) {
           const ap = approachPoint(arm, sign, 3.7);
           if (!ap) return;
-          if (!noCrosswalk && addCrosswalk(white, arm, sign)) Details.crosswalks++;
+          if (!noCrosswalk && addCrosswalk(white, arm, sign, crosswalkDist)) Details.crosswalks++;
 
           // Signalised junctions use lights instead of STOP signs. Other
           // approaches get a STOP on the right-hand corner only.
@@ -6453,23 +6818,140 @@
     const porcelain = getMat('powerPorcelain', 0xe2dfd2);
     const wireMat = getMat('powerWire', 0x3b4245);
 
-    // Large transformer banks with cooling fins and porcelain bushings.
-    [-24, -8, 8, 24].forEach(function (bx) {
-      g.add(box(12, 0.8, 9, concrete, bx, 0.4, 9));
+    // Two rows of large transformer banks with cooling fins and porcelain
+    // bushings: the original row at z=9 and a second row at z=-5.
+    const transformerRows = [
+      { z: 9, banks: [-24, -8, 8, 24] },
+      { z: -5, banks: [-24, -8, 8, 24] }
+    ];
+    const unitTopXsByRow = {};
+    function addTransformerBank(bx, bz) {
+      g.add(box(12, 0.8, 9, concrete, bx, 0.4, bz));
       for (let i = -1; i <= 1; i++) {
         const x = bx + i * 3.4;
-        g.add(cylinder(1.35, 1.35, 4.6, 14, steel, x, 3.1, 9));
-        g.add(cylinder(1.45, 1.45, 0.35, 14, copper, x, 5.3, 9));
+        g.add(cylinder(1.35, 1.35, 4.6, 14, steel, x, 3.1, bz));
+        g.add(cylinder(1.45, 1.45, 0.35, 14, copper, x, 5.3, bz));
         for (let f = 0; f < 4; f++) {
-          g.add(box(0.18, 3.2, 1.6, steel, x + 1.5, 3.0, 6.5 + f * 1.7));
+          g.add(box(0.18, 3.2, 1.6, steel, x + 1.5, 3.0, bz - 2.5 + f * 1.7));
         }
         [0, 1, 2].forEach(function (j) {
-          g.add(cylinder(0.3, 0.36, 1.5 - j * 0.25, 8, porcelain, x, 6.2 + j * 1.1, 9));
+          g.add(cylinder(0.3, 0.36, 1.5 - j * 0.25, 8, porcelain, x, 6.2 + j * 1.1, bz));
         });
-        beamBetween(g, x, 7.4, 9, x, 8.6, 9, 0.12, copper);
+        beamBetween(g, x, 7.4, bz, x, 8.6, bz, 0.12, copper);
       }
-      serviceObstacle(site, bx, 9, 7);
+      serviceObstacle(site, bx, bz, 7);
+    }
+    transformerRows.forEach(function (row) {
+      const tops = [];
+      row.banks.forEach(function (bx) {
+        addTransformerBank(bx, row.z);
+        for (let i = -1; i <= 1; i++) tops.push(bx + i * 3.4);
+      });
+      tops.sort(function (a, b) { return a - b; });
+      unitTopXsByRow[row.z] = tops;
     });
+
+    function sagWire(ax, ay, az, bx, by, bz, sag, steps, wireMaterial, thickness) {
+      let prev = null;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const p = {
+          x: U.lerp(ax, bx, t),
+          y: U.lerp(ay, by, t) - Math.sin(t * Math.PI) * sag,
+          z: U.lerp(az, bz, t)
+        };
+        if (prev) beamBetween(g, prev.x, prev.y, prev.z, p.x, p.y, p.z, thickness || 0.06, wireMaterial || wireMat);
+        prev = p;
+      }
+    }
+
+    // Overhead bus conductors linking every transformer in each row.
+    transformerRows.forEach(function (row) {
+      const tops = unitTopXsByRow[row.z];
+      for (let i = 0; i < tops.length - 1; i++) {
+        sagWire(tops[i], 8.68, row.z, tops[i + 1], 8.68, row.z, 0.2, 3, copper, 0.075);
+      }
+    });
+    // Cross-row jumpers tie the original transformer row into the new row.
+    [-24, -8, 8, 24].forEach(function (x) {
+      sagWire(x, 8.68, 9, x, 8.68, -5, 0.75, 7, wireMat, 0.065);
+    });
+    // Three-phase taps connect the new row to the high-tension lines on
+    // the lattice towers (z=-13, -18 and -23 conductors).
+    function highLineY(x, baseY) {
+      const halfSpan = 30;
+      const t = x <= 0 ? (x + halfSpan) / halfSpan : x / halfSpan;
+      return baseY - 1.6 - Math.sin(U.clamp(t, 0, 1) * Math.PI) * 1.9;
+    }
+    [
+      { x: -24, phaseZ: -13 },
+      { x: -8, phaseZ: -18 },
+      { x: 8, phaseZ: -23 }
+    ].forEach(function (tap) {
+      sagWire(tap.x, 8.68, -5, tap.x, highLineY(tap.x, 19.5), tap.phaseZ, 0.55, 10, wireMat, 0.07);
+    });
+
+    // Electrical arcs jumping between transformer bushings, casings and the
+    // ground. Lines and glow sprites are animated by Details.updatePowerArcs.
+    const arcGroup = new THREE.Group();
+    arcGroup.name = 'PowerStationArcs';
+    g.add(arcGroup);
+    const glowCanvas = document.createElement('canvas');
+    glowCanvas.width = glowCanvas.height = 64;
+    const glowCtx = glowCanvas.getContext('2d');
+    const glowGrad = glowCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glowGrad.addColorStop(0, 'rgba(255,255,255,1)');
+    glowGrad.addColorStop(0.25, 'rgba(180,232,255,0.85)');
+    glowGrad.addColorStop(0.55, 'rgba(90,180,255,0.35)');
+    glowGrad.addColorStop(1, 'rgba(60,140,255,0)');
+    glowCtx.fillStyle = glowGrad;
+    glowCtx.fillRect(0, 0, 64, 64);
+    const glowTex = new THREE.CanvasTexture(glowCanvas);
+    const arcSpecs = [
+      { x: -27.4, z: 9 }, { x: -8, z: 9 }, { x: 24, z: 9 },
+      { x: -20.6, z: -5 }, { x: 8, z: -5 }, { x: 27.4, z: -5 }
+    ];
+    const arcEmitters = [];
+    arcSpecs.forEach(function (spec, idx) {
+      const sx = spec.x, sy = 8.95, sz = spec.z;
+      const targets = [];
+      (unitTopXsByRow[spec.z] || []).forEach(function (u) {
+        if (Math.abs(u - sx) > 0.2 && Math.abs(u - sx) < 7.2) {
+          targets.push({ x: u, y: 8.55, z: sz });
+        }
+      });
+      targets.push({ x: sx + 1.35, y: 4.9, z: sz + 0.55 });
+      targets.push({ x: sx + 1.9, y: 3.1, z: sz - 1.6 });
+      targets.push({ x: sx + 2.2, y: 0.85, z: sz + 1.8 });
+      targets.push({ x: sx - 2.1, y: 0.85, z: sz - 1.4 });
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((8 + 1) * 3), 3));
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0xd6f2ff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      });
+      const line = new THREE.Line(lineGeo, lineMat);
+      line.frustumCulled = false;
+      line.visible = false;
+      line.renderOrder = 6;
+      arcGroup.add(line);
+      const glowMat = new THREE.SpriteMaterial({
+        map: glowTex, color: 0x9fdcff, transparent: true, opacity: 0,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+      });
+      const glow = new THREE.Sprite(glowMat);
+      glow.visible = false;
+      glow.renderOrder = 5;
+      arcGroup.add(glow);
+      arcEmitters.push({
+        sx: sx, sy: sy, sz: sz, targets: targets, line: line, glow: glow,
+        life: 0, duration: 0.2, timer: 0.15 + idx * 0.37 + Math.random() * 0.5,
+        flicker: 0, target: targets[0]
+      });
+    });
+    Details.powerArcState = {
+      group: arcGroup, emitters: arcEmitters, x: q.x, z: q.z
+    };
 
     function latticeTower(tx) {
       const tz = -18;
@@ -6545,7 +7027,7 @@
     Details.powerStationGate = { x: q.x, z: q.z + q.h * 0.5 - 2, halfWidth: 6 };
     Details.powerStation = true;
     Details.powerTowers = 3;
-    Details.powerTransformers = 12;
+    Details.powerTransformers = 24;
     serviceDone(site);
   }
 
@@ -7134,6 +7616,97 @@
     }
     return guard;
   }
+
+  function setPowerArcLine(e) {
+    const pos = e.line.geometry.attributes.position;
+    const count = pos.count;
+    const sx = e.sx, sy = e.sy, sz = e.sz;
+    const tx = e.target.x, ty = e.target.y, tz = e.target.z;
+    const dx = tx - sx, dy = ty - sy, dz = tz - sz;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    for (let i = 0; i < count; i++) {
+      const f = i / (count - 1);
+      const fade = Math.sin(Math.PI * f);
+      const amp = (0.25 + len * 0.075) * fade;
+      const jx = i === 0 || i === count - 1 ? 0 : (Math.random() - 0.5) * amp * 2;
+      const jy = i === 0 || i === count - 1 ? 0 : Math.random() * amp * 0.75;
+      const jz = i === 0 || i === count - 1 ? 0 : (Math.random() - 0.5) * amp * 2;
+      pos.setXYZ(i, sx + dx * f + jx, sy + dy * f + jy, sz + dz * f + jz);
+    }
+    pos.needsUpdate = true;
+    e.line.geometry.computeBoundingSphere();
+    e.glow.position.set(sx + dx * 0.28, sy + dy * 0.28 + 0.15, sz + dz * 0.28);
+    const sc = 1.7 + Math.random() * 1.7;
+    e.glow.scale.set(sc, sc, 1);
+  }
+
+  function updatePowerArcs(dt, time) {
+    const st = Details.powerArcState;
+    if (!st || !st.emitters || !st.group) return;
+    const player = CC.Game && CC.Game.vehicles ? CC.Game.vehicles[CC.Game.activeKey] : null;
+    if (!player || !player.pos) {
+      if (st.group.visible) st.group.visible = false;
+      return;
+    }
+    const px = player.pos.x, pz = player.pos.z;
+    const dx = px - st.x, dz = pz - st.z;
+    if (dx * dx + dz * dz > 235 * 235) {
+      if (st.group.visible) {
+        st.group.visible = false;
+        for (let i = 0; i < st.emitters.length; i++) {
+          const e = st.emitters[i];
+          e.life = 0;
+          e.line.visible = false;
+          e.glow.visible = false;
+          e.timer = 0.2 + Math.random() * 0.8;
+        }
+      }
+      return;
+    }
+    st.group.visible = true;
+    const step = Math.min(0.05, Math.max(0, Number(dt) || 0));
+    if (step <= 0) return;
+    for (let i = 0; i < st.emitters.length; i++) {
+      const e = st.emitters[i];
+      if (e.life > 0) {
+        e.life -= step;
+        if (e.life <= 0) {
+          e.line.visible = false;
+          e.glow.visible = false;
+          e.line.material.opacity = 0;
+          e.glow.material.opacity = 0;
+          e.timer = 0.65 + Math.random() * 2.1;
+          continue;
+        }
+        e.flicker -= step;
+        if (e.flicker <= 0) {
+          e.flicker = 0.025 + Math.random() * 0.035;
+          const lit = Math.random() < 0.78;
+          e.line.visible = lit;
+          e.glow.visible = lit;
+          if (lit) {
+            setPowerArcLine(e);
+            e.line.material.opacity = 0.55 + Math.random() * 0.45;
+            const fade = U.clamp((e.life / e.duration) * 1.4, 0.2, 1);
+            e.glow.material.opacity = (0.25 + Math.random() * 0.35) * fade;
+          }
+        }
+      } else {
+        e.timer -= step;
+        if (e.timer <= 0) {
+          e.duration = 0.14 + Math.random() * 0.24;
+          e.life = e.duration;
+          e.flicker = 0;
+          e.target = e.targets[Math.floor(Math.random() * e.targets.length)];
+          const wx = st.x + e.sx, wz = st.z + e.sz;
+          const dist = Math.hypot(wx - px, wz - pz);
+          const vol = U.clamp(1 - dist / 190, 0, 1);
+          if (vol > 0.015 && CC.Audio && CC.Audio.powerArc) CC.Audio.powerArc(vol);
+        }
+      }
+    }
+  }
+  Details.updatePowerArcs = updatePowerArcs;
 
   function updateEnergyGuards(dt, time) {
     const guards = Details.energyGuards || [];
@@ -10221,6 +10794,7 @@
         junctions = findJunctions();
         Details.junctions = junctions;
       }),
+      stage('junctionAprons', function () { buildJunctionAprons(scene, junctions); }),
       stage('roadMarkings', function () { buildRoadMarkings(scene, junctions); }),
       stage('intersectionFurniture', function () { buildIntersectionFurniture(scene, junctions); }),
       stage('drawbridgeLights', function () { buildDrawbridgeLights(scene); }),
