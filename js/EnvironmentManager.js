@@ -522,6 +522,42 @@
       }
     }
 
+    // Trash visibly stuffed in / overflowing the cans: a tied dark bag
+    // mound proud of the rim plus a couple of loose paper scraps at the
+    // base, for every bin regardless of which can model was used above.
+    if (trash.length) {
+      const bagGeo = new THREE.IcosahedronGeometry(0.34, 1);
+      const bagSpots = trash.map(function (s, i) {
+        return { x: s.x, y: s.y, z: s.z, r: s.r, k: i };
+      });
+      const bagMesh = instanced(bagGeo, new THREE.MeshStandardMaterial({
+        color: 0x2f3631, roughness: 0.95, metalness: 0.02, flatShading: true
+      }), bagSpots, function (d, s) {
+        const h = Math.sin((s.k + 1) * 12.9898) * 0.5 + 0.5;
+        d.position.set(s.x, s.y + 1.02, s.z);
+        d.rotation.set(0.3 * h, s.r + h, 0.2 * h);
+        d.scale.set(0.95 + h * 0.3, 0.72 + h * 0.25, 0.95 + h * 0.3);
+      });
+      if (bagMesh) {
+        bagMesh.name = 'TrashBagsInCans';
+        counts.trashBags = bagSpots.length;
+      }
+      const paperGeo = new THREE.BoxGeometry(0.24, 0.045, 0.18);
+      const paperSpots = [];
+      trash.forEach(function (s, i) {
+        const h1 = Math.sin((i + 1) * 78.233) * 0.5 + 0.5;
+        const h2 = Math.sin((i + 1) * 39.425) * 0.5 + 0.5;
+        paperSpots.push({ x: s.x + 0.42 + h1 * 0.25, y: s.y + 0.04, z: s.z + 0.18 * (h2 - 0.5), r: h1 * 3.1 });
+        paperSpots.push({ x: s.x - 0.36 - h2 * 0.2, y: s.y + 0.04, z: s.z - 0.22 * (h1 - 0.5), r: h2 * 3.7 });
+      });
+      const paperMesh = instanced(paperGeo, new THREE.MeshStandardMaterial({
+        color: 0xd8d2bd, roughness: 0.95, metalness: 0, flatShading: true
+      }), paperSpots, function (d, s) {
+        d.position.set(s.x, s.y, s.z); d.rotation.y = s.r;
+      });
+      if (paperMesh) paperMesh.name = 'TrashCanPaperScraps';
+    }
+
     counts.lamps = lamps.length;
     counts.palms = palms.length;
     counts.hydrants = hydrants.length;
@@ -571,6 +607,20 @@
     });
 
     const litter = [];
+    // Loose litter in the streets themselves: gutter/parking-lane scraps
+    // along paved roads, the same decal texture as the bin clusters.
+    paving.forEach(function (road) {
+      for (let s = 10; s < road._length - 8; s += 17) {
+        if (rand() > 0.34) continue;
+        const p = CC.sampleRoad(road, s + rand() * 6);
+        const side = rand() < 0.5 ? -1 : 1;
+        const lane = side * (0.3 + rand() * 0.16) * road.width;
+        const x = p.x + p.dz * lane, z = p.z - p.dx * lane;
+        if (!dryGround(x, z)) continue;
+        litter.push({ x: x, y: roadY(x, z, road) + 0.149, z: z,
+          r: rand() * Math.PI * 2, s: 0.45 + rand() * 0.55 });
+      }
+    });
     litterClusters.forEach(function (c) {
       const pieces = 3 + Math.floor(rand() * 3);
       for (let i = 0; i < pieces; i++) {

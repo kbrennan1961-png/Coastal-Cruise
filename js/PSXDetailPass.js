@@ -791,6 +791,14 @@
       b.addBox(0xc4553f, 0.11, 0.08, 0.14, -0.12, 1.02, -0.14, 0, 0.7, 0.1);
       b.addBox(0xd4cfbd, 0.15, 0.05, 0.19, 0.1, 1.08, 0.13, 0, 0.3, 0.2);
       G.trashCan = b.build();
+      // Visible trash bag mound that sits proud of the Sketchfab can rim.
+      b = new GeoBuilder();
+      b.addIco(0x232a27, 0.3, 0, 0, 0.12, 0, 1.05, 0.8, 1);
+      b.addIco(0x3a4540, 0.22, 0, 0.1, 0.22, 0, 0.9, 0.8, 1);
+      b.addBox(0xd5cfbb, 0.16, 0.05, 0.2, 0.14, 0.3, 0.1, 0, 0.5, 0.15);
+      b.addBox(0xc4553f, 0.12, 0.07, 0.15, -0.18, 0.28, -0.12, 0, 0.8, 0.1);
+      b.addCyl(0x8fa3ad, 0.05, 0.05, 0.22, 6, 0.2, 0.32, -0.08, 0, 0, 0.9);
+      G.trashBag = b.build();
   
       // newspaper vending box
       b = new GeoBuilder();
@@ -1394,7 +1402,7 @@
       builders: null, lampAnims: [], newObstacles: [], shoreClutterTotal: 0
     };
     [
-      'hydrant', 'parkingMeter', 'trashCan', 'newspaperBox', 'payphone', 'bench',
+      'hydrant', 'parkingMeter', 'trashCan', 'trashBag', 'newspaperBox', 'payphone', 'bench',
       'bikeRack', 'mailBox', 'sandwichFrame', 'sandwichFace', 'busShelter',
       'jerseyBarrier', 'cobraLamp', 'coastalLamp', 'lampBulb', 'lampPool',
       'utilityPole', 'turbineHousing', 'turbineSpinner', 'radarDish', 'aviationBeacon',
@@ -1518,6 +1526,15 @@
               type === 'bench' ? sc * 0.88 : sc)) {
           ctx.occupancy.add(pt.x, pt.z, rad);
           ctx.propCount++;
+          if (type === 'trashCan') {
+            // The Sketchfab can reads as clean/closed: stuff it with a
+            // visible procedural trash bag spilling over the rim.
+            ctx.lists.trashBag.push({
+              x: pt.x, y: groundHeightAt(pt.x, pt.z), z: pt.z,
+              ry: rand() * Math.PI * 2, sx: sc, sy: sc, sz: sc
+            });
+            ctx.propCount++;
+          }
           continue;
         }
         addProp(ctx, type, pt.x, pt.z, yaw, rad, sc);
@@ -1545,20 +1562,23 @@
     let placed = 0;
     for (let i = 0; i < spots.length; i++) {
       const s = spots[i];
-      if (rrand() > 0.46) continue;
-      const sign = rrand() < 0.5 ? -1 : 1;
-      const along = 0.9 + rrand() * 0.35;
-      const out = 0.16 + rrand() * 0.42;
-      const x = s.x + s.tanX * along * sign + s.outX * out;
-      const z = s.z + s.tanZ * along * sign + s.outZ * out;
-      if (!clearForProp(x, z, 0.16, { roadPad: 0.02, minClearance: 0.04, waterMargin: 1.5 })) continue;
-      const id = ids[Math.floor(rrand() * ids.length) % ids.length];
-      const sc = 0.9 + rrand() * 0.28;
-      if (CC.ModelAdapter.queueInstance(id, {
-        x: x, y: groundHeightAt(x, z), z: z,
-        rotation: rrand() * Math.PI * 2, scale: sc
-      })) {
-        placed++;
+      if (rrand() > 0.8) continue;
+      const pieces = rrand() < 0.4 ? 2 : 1;
+      for (let pk = 0; pk < pieces; pk++) {
+        const sign = rrand() < 0.5 ? -1 : 1;
+        const along = 0.7 + rrand() * 0.6;
+        const out = 0.16 + rrand() * 0.5;
+        const x = s.x + s.tanX * along * sign + s.outX * out;
+        const z = s.z + s.tanZ * along * sign + s.outZ * out;
+        if (!clearForProp(x, z, 0.16, { roadPad: 0.02, minClearance: 0.04, waterMargin: 1.5 })) continue;
+        const id = ids[Math.floor(rrand() * ids.length) % ids.length];
+        const sc = 0.9 + rrand() * 0.28;
+        if (CC.ModelAdapter.queueInstance(id, {
+          x: x, y: groundHeightAt(x, z), z: z,
+          rotation: rrand() * Math.PI * 2, scale: sc
+        })) {
+          placed++;
+        }
       }
     }
     if (placed) {
@@ -2612,6 +2632,11 @@
           [-5.6, 5.6].forEach(function (dz) {
             const x = px - 1.9, z = zc + dz;
             if (!CC.coast || !CC.coast.isWater(x, z)) return;
+            // Keep the boat spawn slip clear: no mooring piling may rise
+            // through the player boat when it is selected at the marina.
+            const sp = CC.marinaSpawn;
+            if (sp && x > sp.x - 6.5 && x < sp.x + 6.5 && z > sp.z - 3.2 && z < sp.z + 3.2) return;
+            if (x > -326 && x < -313 && z > 106 && z < 112) return;
             ctx.lists.mooringPiling.push({ x: x, y: C.SEA_LEVEL || 0, z: z, ry: rand() * 6.28, sx: 1.05, sy: 1.1, sz: 1.05 });
             ctx.lists.foamBelt.push({ x: x, y: (C.SEA_LEVEL || 0) + 0.14, z: z, ry: 0, sx: 1.9, sy: 1, sz: 1.4 });
             ctx.shoreClutterTotal++;
@@ -2806,7 +2831,7 @@
 
     const rows = [
       ['hydrant', 'hydrant', 'prop'], ['parkingMeter', 'parkingMeter', 'prop'],
-      ['trashCan', 'trashCan', 'prop'], ['newspaperBox', 'newspaperBox', 'prop'],
+      ['trashCan', 'trashCan', 'prop'], ['trashBag', 'trashBag', 'prop'], ['newspaperBox', 'newspaperBox', 'prop'],
       ['payphone', 'payphone', 'prop'], ['bench', 'bench', 'prop'],
       ['bikeRack', 'bikeRack', 'prop'], ['mailBox', 'mailBox', 'prop'],
       ['sandwichFrame', 'sandwichFrame', 'prop'], ['sandwichFace', 'sandwichFace', 'sandwich'],

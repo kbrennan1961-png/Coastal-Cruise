@@ -537,6 +537,30 @@
       const tg = CC.tunnelGroundAt(x, z, opts.y);
       if (tg != null) return tg;
     }
+    // Aircraft floor: terrain only. Bridge-deck lift and raised surface
+    // patches must not snap a plane/heli/drone that is flying *below* a
+    // deck up onto it (the classic invisible wall under bridges and over
+    // open drawbridge channels). A deck/pad only becomes the floor when
+    // the aircraft is already at or above its level, so landings on
+    // bridges and pads still work.
+    if (opts.mode === 'aircraft' || opts.aircraft) {
+      const terrain = CC.groundHeightAt ? CC.groundHeightAt(x, z)
+        : (CC.heightAt ? CC.heightAt(x, z) : 0);
+      let base = terrain;
+      const mg = CC.meshGroundHeightAt ? CC.meshGroundHeightAt(x, z) : null;
+      if (mg != null && isFinite(mg)) base = mg;
+      if (CC.bridgeLiftAt) {
+        const lift = CC.bridgeLiftAt(x, z, terrain);
+        if (lift > 0) {
+          const deckY = terrain + lift;
+          if (opts.y != null && opts.y >= deckY - 1.2 && deckY > base) base = deckY;
+        }
+      }
+      const apatch = CC.surfacePatchHeightAt ? CC.surfacePatchHeightAt(x, z) : null;
+      if (apatch != null && apatch > base &&
+          (opts.y == null || opts.y >= apatch - 2.0)) base = apatch;
+      return base;
+    }
     const inUnder = !!(CC.inUnderpassZone && CC.inUnderpassZone(x, z));
     const heading = opts.heading;
     const lowerUnder = inUnder &&
@@ -2390,14 +2414,16 @@
     // police station) for a clean safety barrier. North Cross is fixed and
     // needs full guard rails.
     const spanRoad = (CC.roadDefs && CC.roadDefs[span.roadIndex]) || {};
+    // Whitelisted crossings always carry continuous rails, even if an
+    // editor edit widens the road beyond the declared span width.
+    if (spanRoad.name === 'South Cross' || spanRoad.name === 'Main Street' ||
+        spanRoad.name === 'North Cross' || spanRoad.name === 'MAIN STREET BRIDGE') {
+      return { gaps: [], intervals: [[0, len]] };
+    }
     // If the road is wider than the bridge, leave a full gap at the connection
     // point so guardrails don't overlap the bridge structure.
     if (spanRoad.width && spanRoad.width > span.width) {
       return { gaps: [[0, len]], intervals: [] };
-    }
-    if (spanRoad.name === 'South Cross' || spanRoad.name === 'Main Street' ||
-        spanRoad.name === 'North Cross' || spanRoad.name === 'MAIN STREET BRIDGE') {
-      return { gaps: [], intervals: [[0, len]] };
     }
     const centers = [];
     (CC.roadSegments || []).forEach(function (other) {
@@ -2527,6 +2553,28 @@
         const sw = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, segLen + 0.1), concrete);
         sw.position.set(side * (s.width * 0.5 + 0.8), (y0 + y1) * 0.5 + 0.08, (z0 + z1) * 0.5);
         sw.rotation.x = slab.rotation.x; g.add(sw);
+        // Continuous double guardrails with posts, matching the generic
+        // bridge treatment (MAIN STREET BRIDGE by the police station) over
+        // the whole span instead of only above the moving leaves.
+        const railOff = s.width * 0.5 + 0.7;
+        [[1.08, 0.18], [0.62, 0.18]].forEach(function (railDef) {
+          const railMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(railDef[1], railDef[1], segLen + 0.14), rail);
+          railMesh.name = 'bridgeRail';
+          railMesh.userData.bridgeSpan = s;
+          railMesh.position.set(side * railOff, (y0 + y1) * 0.5 + railDef[0], (z0 + z1) * 0.5);
+          railMesh.rotation.x = slab.rotation.x;
+          railMesh.castShadow = false; railMesh.receiveShadow = true;
+          g.add(railMesh);
+        });
+        const postCount = Math.max(1, Math.round(segLen / 4));
+        for (let pi = 0; pi <= postCount; pi++) {
+          const tt = t0 + (t1 - t0) * pi / postCount;
+          const wx = s.ax + dx * tt * len, wz = s.az + dz * tt * len;
+          const post = box(0.14, 1.2, 0.14, steel,
+            side * railOff, deckYAt(tt) + 0.5, (tt - 0.5) * len);
+          g.add(post);
+        }
       });
       // pylons under fixed approaches
       const n = Math.max(1, Math.floor(segLen / 8));
@@ -2565,15 +2613,20 @@
       top.position.set(0, 0.04, dir * L * 0.5); top.receiveShadow = true; leaf.add(top);
       const line = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, L * 0.7), stripe);
       line.position.set(0, 0.08, dir * L * 0.5); leaf.add(line);
-      // truss railings
+      // truss railings — same offset/height as the fixed approaches and the
+      // generic police-station bridge so the whole span reads as one rail.
       [-1,1].forEach(function(side){
-        const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, L), rail);
-        railTop.position.set(side * (s.width * 0.5 + 0.45), 1.05, dir * L * 0.5); leaf.add(railTop);
-        const railBot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, L), rail);
-        railBot.position.set(side * (s.width * 0.5 + 0.45), 0.55, dir * L * 0.5); leaf.add(railBot);
+        const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, L), rail);
+        railTop.name = 'bridgeRail';
+        railTop.userData.bridgeSpan = s;
+        railTop.position.set(side * (s.width * 0.5 + 0.7), 1.08, dir * L * 0.5); leaf.add(railTop);
+        const railBot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, L), rail);
+        railBot.name = 'bridgeRail';
+        railBot.userData.bridgeSpan = s;
+        railBot.position.set(side * (s.width * 0.5 + 0.7), 0.62, dir * L * 0.5); leaf.add(railBot);
         for (let i=0;i<=4;i++){
           const pz = dir * L * i / 4;
-          leaf.add(box(0.12,1.2,0.12, steel, side*(s.width*0.5+0.45), 0.45, pz));
+          leaf.add(box(0.14,1.2,0.14, steel, side*(s.width*0.5+0.7), 0.5, pz));
         }
       });
       // counterweight / pivot housing - keep clear of roadway

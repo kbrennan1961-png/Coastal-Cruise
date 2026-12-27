@@ -2098,7 +2098,7 @@
 
       const tunF = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
       const floorSurf = CC.getSurfaceHeight
-        ? CC.getSurfaceHeight(this.pos.x, this.pos.z, { y: this.pos.y, mode: 'vehicle' })
+        ? CC.getSurfaceHeight(this.pos.x, this.pos.z, { y: this.pos.y, mode: 'aircraft' })
         : (tunF != null ? tunF : CC.heightAt(this.pos.x, this.pos.z));
       const floor = floorSurf + spec.minAltitude;
       if (this.pos.y < floor) {
@@ -2466,7 +2466,7 @@
       this.pos.y += this.vy * dt;
       const tunF = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
       const floorSurf = CC.getSurfaceHeight
-        ? CC.getSurfaceHeight(this.pos.x, this.pos.z, { y: this.pos.y, mode: 'vehicle' })
+        ? CC.getSurfaceHeight(this.pos.x, this.pos.z, { y: this.pos.y, mode: 'aircraft' })
         : (tunF != null ? tunF : CC.heightAt(this.pos.x, this.pos.z));
       const floor = floorSurf + spec.minAltitude;
       if (this.pos.y < floor) {

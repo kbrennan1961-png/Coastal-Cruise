@@ -4484,7 +4484,9 @@
       function compoundClear(cx, cz, rot) {
         const cos = Math.cos(rot), sin = Math.sin(rot);
         function world(lx, lz) {
-          return { x: cx + lx * cos - lz * sin, z: cz + lx * sin + lz * cos };
+          // Three.js Y-rotation convention (matches the rendered group):
+          // local +X -> (cos, -sin), local +Z -> (sin, cos) in world XZ.
+          return { x: cx + lx * cos + lz * sin, z: cz - lx * sin + lz * cos };
         }
         const samples = [];
         [[-checkFx, checkBack], [checkFx, checkBack], [-checkFx, checkFrontZ], [checkFx, checkFrontZ],
@@ -4508,6 +4510,18 @@
           const o = CC.World.obstacles[i];
           if (o.type === 'tree' || o.type === 'bush') continue;
           if (U.distance2D(cx, cz, o.x, o.z) < o.r + 11) return false;
+        }
+        // Reject any candidate whose whole fenced lot (30 m in front) would
+        // swallow a baked home: centre-only checks let a home sit inside
+        // the parking lot even when it clears the building by 11 m.
+        const lotHomes = CC.World.imageBuildings || [];
+        for (let i = 0; i < lotHomes.length; i++) {
+          const h = lotHomes[i];
+          if (!h || !isFinite(h.x) || !isFinite(h.z)) continue;
+          const dx = h.x - cx, dz = h.z - cz;
+          const lx = dx * cos - dz * sin;
+          const lz2 = dx * sin + dz * cos;
+          if (Math.abs(lx) < checkFx + 5 && lz2 > checkBack - 4 && lz2 < checkFrontZ + 4) return false;
         }
         return true;
       }
@@ -4657,6 +4671,73 @@
         name: b.name, x: x, z: z, rot: rot,
         fx: fx, fzBack: fzBack, fzFront: fzFront
       });
+      // Seaside Diner: neat connecting driveway from the lot, through the
+      // 8 m fence entrance gap, straight to the nearest paved road centre.
+      if (b.name === 'SEASIDE DINER' && CC.nearestRoad) {
+        const dCos = Math.cos(rot), dSin = Math.sin(rot);
+        const toWorld = function (lx, lz) {
+          return { x: x + lx * dCos + lz * dSin, z: z - lx * dSin + lz * dCos };
+        };
+        const dStart = toWorld(0, fzFront - 2);
+        const nr = CC.nearestRoad(dStart.x, dStart.z, 'paved');
+        if (nr && isFinite(nr.x) && isFinite(nr.z)) {
+          const dEnd = { x: nr.x, z: nr.z };
+          const ddx = dEnd.x - dStart.x, ddz = dEnd.z - dStart.z;
+          const dLen = Math.hypot(ddx, ddz) || 1;
+          if (dLen > 4 && dLen < 48) {
+            const ux = ddx / dLen, uz = ddz / dLen;
+            const nx = uz, nz = -ux;
+            const surfAt = function (px, pz) {
+              return CC.getSurfaceHeight
+                ? CC.getSurfaceHeight(px, pz, { surface: 'paved', mode: 'vehicle' })
+                : CC.heightAt(px, pz);
+            };
+            const buildRibbon = function (offset, halfWidth, material, lift, name) {
+              const posArr = [], uvArr = [], idxArr = [];
+              const steps = Math.max(2, Math.ceil(dLen / 2));
+              for (let si = 0; si <= steps; si++) {
+                const t = si / steps;
+                const cxr = dStart.x + ddx * t, czr = dStart.z + ddz * t;
+                [offset - halfWidth, offset + halfWidth].forEach(function (off) {
+                  const vx = cxr + nx * off, vz = czr + nz * off;
+                  posArr.push(vx, surfAt(vx, vz) + lift, vz);
+                  uvArr.push(vx / 8, vz / 8);
+                });
+                if (si > 0) {
+                  const a0 = (si - 1) * 2;
+                  idxArr.push(a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3);
+                }
+              }
+              const geo = new THREE.BufferGeometry();
+              geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+              geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+              geo.setIndex(idxArr);
+              geo.computeVertexNormals();
+              const mesh = new THREE.Mesh(geo, material);
+              mesh.name = name;
+              mesh.receiveShadow = true;
+              mesh.castShadow = false;
+              mesh.userData.paved = true;
+              scene.add(mesh);
+              return mesh;
+            };
+            const driveMat = (typeof junctionApronMaterial === 'function')
+              ? junctionApronMaterial() : getMat('bizDriveAsphalt', 0x565a5e);
+            buildRibbon(0, 3.8, driveMat, 0.08, 'SeasideDinerDriveway');
+            const edgeMat = getMat('dinerDriveEdge', 0xf0eee2, {
+              polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
+            });
+            buildRibbon(-3.45, 0.09, edgeMat, 0.11, 'SeasideDinerDrivewayEdgeL');
+            buildRibbon(3.45, 0.09, edgeMat, 0.11, 'SeasideDinerDrivewayEdgeR');
+            const midX = (dStart.x + dEnd.x) * 0.5, midZ = (dStart.z + dEnd.z) * 0.5;
+            const topY = Math.max(surfAt(dStart.x, dStart.z), surfAt(dEnd.x, dEnd.z)) + 0.08;
+            addSurfacePatchRect(midX, midZ, 3.8, dLen * 0.5, topY, Math.atan2(ddx, ddz));
+            Details.dinerDriveway = {
+              x0: dStart.x, z0: dStart.z, x1: dEnd.x, z1: dEnd.z, len: dLen
+            };
+          }
+        }
+      }
       CC.World.obstacles.push({ x: x, z: z, r: Math.max(b.w, b.l) * 0.52, type: 'landmark' });
       Details.businesses = (Details.businesses || 0) + 1;
     });
@@ -7411,7 +7492,7 @@
     Details.clubEntranceSpots.length = 0;
     const zones = (CC.ImageMap && CC.ImageMap.zones) || {};
     (Details.businessSites || []).forEach(function (b) {
-      const fx = b.x - Math.sin(b.rot) * (b.fzFront + 3);
+      const fx = b.x + Math.sin(b.rot) * (b.fzFront + 3);
       const fz = b.z + Math.cos(b.rot) * (b.fzFront + 3);
       Details.businessCrowdSpots.push({ name: b.name, x: fx, z: fz, spread: 9 });
       if (!/GRILL|DINER|TAVERN|LOUNGE|MOTEL|BAR/i.test(b.name)) return;
@@ -8679,6 +8760,11 @@
         scene.add(cylinder(0.22, 0.26, 2.5, 6, postMat, x, 0.05, z0 + dz));
       });
     }
+    // Player boat spawn pose, computed before the finger piers so no post
+    // can rise through the boat hull when the boat vehicle is selected.
+    let marinaSpawnX = shoreX - 22;
+    while (marinaSpawnX > shoreX - 60 && !CC.coast.isWater(marinaSpawnX, z0 + 14)) marinaSpawnX -= 4;
+    const marinaSpawnZ = z0 + 14;
     const slipsX = [shoreX - 9, shoreX - 18, shoreX - 27, shoreX - 36];
     slipsX.forEach(function (x) {
       [-1, 1].forEach(function (side) {
@@ -8686,7 +8772,9 @@
         scene.add(box(1.6, 0.28, 11, darkWood, x, 1.05, zc));
         addSurfacePatchRect(x, zc, 0.8, 5.5, 1.05 + 0.14, 0);
         [-5, 5].forEach(function (dz) {
-          scene.add(cylinder(0.18, 0.22, 2.4, 6, postMat, x, 0.05, zc + dz));
+          const postX = x, postZ = zc + dz;
+          if (Math.abs(postX - marinaSpawnX) < 5.4 && Math.abs(postZ - marinaSpawnZ) < 3.4) return;
+          scene.add(cylinder(0.18, 0.22, 2.4, 6, postMat, postX, 0.05, postZ));
         });
       });
     });
@@ -8714,9 +8802,7 @@
     sign.rotation.y = Math.PI / 2;
     scene.add(sign);
 
-    let spawnX = shoreX - 22;
-    while (spawnX > shoreX - 60 && !CC.coast.isWater(spawnX, z0 + 14)) spawnX -= 4;
-    CC.marinaSpawn = { x: spawnX, z: z0 + 14, heading: -Math.PI / 2 };
+    CC.marinaSpawn = { x: marinaSpawnX, z: marinaSpawnZ, heading: -Math.PI / 2 };
     CC.launchSpawn = { x: launch.x + 5, z: z0, heading: Math.PI / 2 };
     Details.marina = { x: shoreX, z: z0, slips: n };
   }
