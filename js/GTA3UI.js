@@ -91,7 +91,7 @@
     ready: false,
     health: 100,
     armor: 100,
-    pause: { open: false, index: 0 },
+    pause: { open: false, index: 0, focus: 'nav', paneIndex: 0 },
 
     init() {
       if (this.ready) return this;
@@ -521,6 +521,8 @@
         const rows = nav.querySelectorAll('.pauseRow');
         for (let i = 0; i < rows.length; i++) rows[i].classList.toggle('selected', i === this.pause.index);
       }
+      this.pause.focus = 'nav';
+      this.pause.paneIndex = 0;
       this.renderPane();
     },
     movePause(delta) {
@@ -536,7 +538,81 @@
       else if (row.id === 'map') this._paneAction('open-map');
       else if (row.id === 'controls') this._paneAction('open-help');
       else if (row.id === 'menu') this._paneAction('main-menu');
-      // WEATHER / TIME, AUDIO and STATS are live panes — selection shows them.
+      else if (row.id === 'weather' || row.id === 'display' || row.id === 'audio') this.enterPane();
+      // STATS is a read-only live pane.
+    },
+    paneControls() {
+      const pane = this.el.pausePane;
+      if (!pane) return [];
+      return Array.prototype.slice.call(
+        pane.querySelectorAll('.paneBtn:not([disabled]), .paneSliderRow input[type="range"]:not([disabled])')
+      );
+    },
+    updatePaneFocus() {
+      const pane = this.el.pausePane;
+      if (!pane) return;
+      const controls = this.paneControls();
+      pane.querySelectorAll('.padFocus').forEach(function (el) { el.classList.remove('padFocus'); });
+      if (this.pause.focus !== 'pane' || !controls.length) return;
+      this.pause.paneIndex = ((this.pause.paneIndex || 0) % controls.length + controls.length) % controls.length;
+      const active = controls[this.pause.paneIndex];
+      if (!active) return;
+      active.classList.add('padFocus');
+      const row = active.closest ? active.closest('.paneSliderRow') : null;
+      if (row) row.classList.add('padFocus');
+      if (active.scrollIntoView) {
+        try { active.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+      }
+    },
+    enterPane() {
+      const controls = this.paneControls();
+      if (!controls.length) return false;
+      this.pause.focus = 'pane';
+      this.pause.paneIndex = ((this.pause.paneIndex || 0) % controls.length + controls.length) % controls.length;
+      this.updatePaneFocus();
+      return true;
+    },
+    backToNav() {
+      this.pause.focus = 'nav';
+      this.updatePaneFocus();
+    },
+    movePane(delta) {
+      const controls = this.paneControls();
+      if (!controls.length) return;
+      this.pause.focus = 'pane';
+      this.pause.paneIndex = ((this.pause.paneIndex + delta) % controls.length + controls.length) % controls.length;
+      this.updatePaneFocus();
+    },
+    adjustFocusedSlider(dir) {
+      const controls = this.paneControls();
+      const active = controls[this.pause.paneIndex];
+      if (!active || !active.matches || !active.matches('input[type="range"]')) return false;
+      const min = isFinite(Number(active.min)) ? Number(active.min) : 0;
+      const max = isFinite(Number(active.max)) ? Number(active.max) : 100;
+      const step = Number(active.dataset && active.dataset.padStep) ||
+        (active.id === 'pauseTimeSlider' ? 1 : 5);
+      const old = Number(active.value) || 0;
+      const next = clamp(old + dir * step, min, max);
+      if (next === old) return false;
+      active.value = next;
+      active.dispatchEvent(new Event('input', { bubbles: true }));
+      this.updatePaneFocus();
+      return true;
+    },
+    activatePaneControl() {
+      const controls = this.paneControls();
+      const active = controls[this.pause.paneIndex];
+      if (!active) return;
+      if (active.matches && active.matches('input[type="range"]')) {
+        // Sliders are adjusted with left/right; A just keeps them focused.
+        this.updatePaneFocus();
+        return;
+      }
+      active.click();
+      if (this.pause.open) {
+        this.refreshPauseLive();
+        this.updatePaneFocus();
+      }
     },
     _paneAction(act) {
       const Game = CC.Game;
@@ -584,7 +660,9 @@
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       if (this.el.pause) this.el.pause.classList.remove('hidden');
       this.pause.index = 0;
-      this._padNavAt = 0;
+      this.pause.focus = 'nav';
+      this.pause.paneIndex = 0;
+      this._padRepeat = {};
       this.applyPauseSelection();
       this.refreshPauseLive();
       return true;
@@ -592,15 +670,47 @@
     closePause() {
       if (!this.pause.open) return;
       this.pause.open = false;
+      this.pause.focus = 'nav';
       if (this.el.pause) this.el.pause.classList.add('hidden');
       const Game = CC.Game;
       if (Game) { Game.paused = false; Game.keys = {}; }
     },
     pauseKey(action) {
       if (!this.pause.open) return;
+      if (this.pause.focus === 'pane') {
+        if (action === 'up') this.movePane(-1);
+        else if (action === 'down') this.movePane(1);
+        else if (action === 'left' || action === 'right') {
+          const controls = this.paneControls();
+          const active = controls[this.pause.paneIndex];
+          const dir = action === 'left' ? -1 : 1;
+          if (active && active.matches && active.matches('input[type="range"]')) this.adjustFocusedSlider(dir);
+          else this.movePane(dir);
+        } else if (action === 'enter') this.activatePaneControl();
+        else if (action === 'back') this.backToNav();
+        return;
+      }
       if (action === 'up') this.movePause(-1);
       else if (action === 'down') this.movePause(1);
       else if (action === 'enter') this.activateRow();
+      else if (action === 'right') this.enterPane();
+      else if (action === 'back') this.closePause();
+    },
+    _padDir(key, dir, now, firstDelay, repeatDelay) {
+      if (!this._padRepeat) this._padRepeat = {};
+      let st = this._padRepeat[key];
+      if (!st) st = this._padRepeat[key] = { dir: 0, next: 0 };
+      if (!dir) { st.dir = 0; return 0; }
+      if (st.dir !== dir) {
+        st.dir = dir;
+        st.next = now + (firstDelay == null ? 180 : firstDelay);
+        return dir;
+      }
+      if (now >= st.next) {
+        st.next = now + (repeatDelay == null ? 95 : repeatDelay);
+        return dir;
+      }
+      return 0;
     },
     pauseTick(dt) {
       // Called from the game loop while paused: gamepad navigation + live panes.
@@ -609,23 +719,30 @@
       const pad = CC.Gamepad && CC.Gamepad.read ? CC.Gamepad.read() : null;
       if (pad) {
         const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
-        // B / Circle, Start / Options and Back / Share all close the pause menu.
-        if (pad.pause || pad.cancel || pad.map) {
+        // Start / Options and Back / Share close the pause menu. B steps back
+        // from the pane controls to the section list, then closes from the list.
+        if (pad.pause || pad.map) {
           this.togglePause(false);
+          return;
+        }
+        if (pad.cancel) {
+          if (this.pause.focus === 'pane') this.backToNav();
+          else this.togglePause(false);
           return;
         }
         if (pad.confirm) {
           this.pauseKey('enter');
           if (!this.pause.open) return;
-        } else if (pad.menuUp || pad.menuDown) {
-          // Held D-pad / stick repeats at a comfortable menu pace; releasing
-          // resets so the next press responds immediately.
-          if (now - (this._padNavAt || 0) >= 180) {
-            this.pauseKey(pad.menuUp ? 'up' : 'down');
-            this._padNavAt = now;
-          }
-        } else {
-          this._padNavAt = 0;
+        }
+        const vdir = this._padDir('v', pad.menuUp ? -1 : (pad.menuDown ? 1 : 0), now, 210, 95);
+        if (vdir) {
+          this.pauseKey(vdir < 0 ? 'up' : 'down');
+          if (!this.pause.open) return;
+        }
+        const hdir = this._padDir('h', pad.menuLeft ? -1 : (pad.menuRight ? 1 : 0), now, 210, 85);
+        if (hdir) {
+          this.pauseKey(hdir < 0 ? 'left' : 'right');
+          if (!this.pause.open) return;
         }
       }
       this._liveTimer -= dt || 0;
@@ -643,7 +760,7 @@
       let html = '';
       if (row.id === 'resume') {
         html = '<h3 class="paneTitle">PAUSED</h3>' +
-          '<p class="paneText">The streets of Coastal Cruise are on hold. Pick a section on the left, or press <b>ESC</b> / <b>ENTER</b> (gamepad <b>A</b> to select, <b>B</b> / <b>Start</b> to close) to get straight back behind the wheel.</p>' +
+          '<p class="paneText">The streets of Coastal Cruise are on hold. Pick a section on the left, or press <b>ESC</b> / <b>ENTER</b> (gamepad <b>A</b> to select, <b>right</b> to open a pane\'s buttons/sliders, <b>left/right</b> to adjust, <b>B</b> to go back or close) to get straight back behind the wheel.</p>' +
           '<p class="paneText"><span class="cy">MISSIONS</span> — Open the job board from the <b>MISSIONS</b> row, press <b>M</b> in free roam, gamepad <b>Y / Triangle</b>, or tap <b>★ MISSIONS</b> beside the radar.</p>' +
           '<p class="paneText"><span class="cy">TIP</span> — Press <b>V</b> to cycle weather, <b>K</b> to summon a nor\'easter, <b>H</b> for the full control sheet.</p>';
       } else if (row.id === 'missions') {
@@ -668,7 +785,7 @@
           '<span>V / K</span><span>Cycle weather / storm cycle</span>' +
           '<span>Shift+F2 / F3 / F4</span><span>480p / 240p / 720p / HD mode · RGB565 dither · sunset / day / original lighting</span>' +
           '<span>B / N</span><span>Next station / radio on-off</span>' +
-          '<span>ESC / P / Start</span><span>Pause menu (gamepad Start opens/closes; D-pad or stick navigates; A selects)</span>' +
+          '<span>ESC / P / Start</span><span>Pause menu (gamepad Start opens/closes; D-pad or stick navigates; A selects; left/right adjusts sliders and chooses buttons)</span>' +
           '<span>Q</span><span>Return to title</span>' +
           '</div>' +
           '<div class="paneRow"><button class="paneBtn" data-act="open-help" type="button">Open Control Sheet (H)</button></div>';
@@ -680,7 +797,7 @@
             return '<button class="paneBtn" type="button" data-weather="' + w[0] + '">' + esc(w[1]) + '</button>';
           }).join('') +
           '</div>' +
-          '<div class="paneSliderRow"><span>Time of day</span><input id="pauseTimeSlider" type="range" min="0" max="100" step="1" value="34" /><output id="pauseTimeVal">08:09</output></div>' +
+          '<div class="paneSliderRow"><span>Time of day</span><input id="pauseTimeSlider" type="range" min="0" max="100" step="1" data-pad-step="1" value="34" /><output id="pauseTimeVal">08:09</output></div>' +
           '<p class="paneText">Natural storms build and clear over 20–40 seconds; clicking a preset changes the weather immediately. Heavy weather pulls the fog in, darkens the sky and whips up big surf along the beach.</p>';
       } else if (row.id === 'display') {
         const RES = [['ps1', '240p'], ['ps2', '480p'], ['720', '720p'], ['hd', 'HD / NATIVE']];
@@ -695,9 +812,9 @@
           '<p class="paneText">720p and HD use more pixels and need more GPU/CPU time. Resolution can also be cycled in-game with Shift+F2 (480p / 240p / 720p / Native HD).</p>';
       } else if (row.id === 'audio') {
         html = '<h3 class="paneTitle">AUDIO</h3>' +
-          '<div class="paneSliderRow"><span>Master sound</span><input id="pauseMasterVol" type="range" min="0" max="100" /><output id="pauseMasterVal">85%</output></div>' +
-          '<div class="paneSliderRow"><span>Music level</span><input id="pauseMusicVol" type="range" min="0" max="100" /><output id="pauseMusicVal">70%</output></div>' +
-          '<div class="paneSliderRow"><span>Game sounds</span><input id="pauseSfxVol" type="range" min="0" max="100" /><output id="pauseSfxVal">85%</output></div>' +
+          '<div class="paneSliderRow"><span>Master sound</span><input id="pauseMasterVol" type="range" min="0" max="100" data-pad-step="5" /><output id="pauseMasterVal">85%</output></div>' +
+          '<div class="paneSliderRow"><span>Music level</span><input id="pauseMusicVol" type="range" min="0" max="100" data-pad-step="5" /><output id="pauseMusicVal">70%</output></div>' +
+          '<div class="paneSliderRow"><span>Game sounds</span><input id="pauseSfxVol" type="range" min="0" max="100" data-pad-step="5" /><output id="pauseSfxVal">85%</output></div>' +
           '<div class="paneRow"><button class="paneBtn" data-act="toggle-music" type="button" id="pauseMusicBtn">Music On / Off</button>' +
           '<button class="paneBtn" data-act="next-station" type="button">Next Station</button></div>' +
           '<p class="paneText">Mission-passed chimes, the PULL UP cockpit warning and all other effects follow the <b>Game sounds</b> and <b>Master</b> levels.</p>';
@@ -769,6 +886,7 @@
           slider.addEventListener('change', function () { if (slider.blur) slider.blur(); });
         });
       }
+      this.updatePaneFocus();
       this.refreshPauseLive();
     },
     setResolution(id) {

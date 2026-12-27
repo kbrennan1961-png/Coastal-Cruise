@@ -785,11 +785,21 @@
 }
 .paneBtn:hover, .paneBtn:focus-visible { background: rgba(88, 180, 232, 0.4); outline: none; }
 .paneBtn.active { background: rgba(88, 180, 232, 0.42); color: #fff; border-color: #a8dcff; }
+.paneBtn.padFocus {
+  background: rgba(88, 180, 232, 0.55);
+  border-color: var(--g3-ice);
+  color: #ffffff;
+  outline: 2px solid var(--g3-ice);
+  outline-offset: 2px;
+  box-shadow: 0 0 14px rgba(88, 180, 232, 0.45);
+}
 .paneSliderRow {
   display: grid;
   grid-template-columns: 118px minmax(0, 1fr) 46px;
   align-items: center;
   gap: 10px;
+  padding: 3px 4px;
+  margin: -3px -4px;
   font-family: var(--g3-tech);
   font-size: 12.5px;
   font-weight: 600;
@@ -797,7 +807,14 @@
   color: var(--g3-ice);
   text-transform: uppercase;
 }
+.paneSliderRow.padFocus {
+  background: rgba(88, 180, 232, 0.18);
+  outline: 2px solid var(--g3-ice);
+  outline-offset: 2px;
+  color: #ffffff;
+}
 .paneSliderRow input[type="range"] { width: 100%; accent-color: var(--g3-cyan); cursor: pointer; }
+.paneSliderRow input[type="range"].padFocus { outline: none; }
 .paneSliderRow output { text-align: right; color: #ffffff; font-weight: 700; font-variant-numeric: tabular-nums; }
 .paneStatGrid {
   display: grid;
@@ -883,6 +900,49 @@
 .settingBtn:hover { background: rgba(88, 180, 232, 0.34); }
 .settingBtn.active,
 .resBtn.active { background: rgba(88, 180, 232, 0.42); border-color: #a8dcff; color: #fff; }
+.padFocus {
+  outline: 2px solid var(--g3-ice);
+  outline-offset: 2px;
+  box-shadow: 0 0 14px rgba(88, 180, 232, 0.42);
+}
+.settingRow.padFocusRow {
+  background: rgba(88, 180, 232, 0.16);
+  outline: 1px solid rgba(88, 180, 232, 0.6);
+  outline-offset: 3px;
+  border-radius: 0;
+}
+.settingRow.padFocusRow > label,
+.settingRow.padFocusRow > span:first-child { color: #ffffff; }
+.settingRow input[type="range"].padFocus { outline-offset: 3px; }
+#settings .settingBtn.padFocus { background: rgba(88, 180, 232, 0.5); color: #ffffff; }
+.vehBtn.padFocus {
+  background: rgba(88, 180, 232, 0.5);
+  border-color: var(--g3-ice);
+  color: #ffffff;
+  outline: 2px solid var(--g3-ice);
+  outline-offset: 1px;
+}
+.iconBtn.padFocus {
+  background: rgba(88, 180, 232, 0.45);
+  border-color: #ffffff;
+  outline: 2px solid var(--g3-ice);
+  outline-offset: 2px;
+  box-shadow: 0 0 16px rgba(88, 180, 232, 0.55);
+}
+.iconBtn.padFocus::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+.volumePopup input[type="range"].padFocus { outline-offset: 1px; }
+.settingsPadHint {
+  margin: 6px 0 0;
+  font-family: var(--g3-tech);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--g3-amber);
+}
 .resChoices { display: flex; flex: 1; gap: 6px; flex-wrap: wrap; }
 .resBtn { flex: 1 1 42px; padding: 4px 6px; }
 .settingsControls { border-top: 1px solid rgba(88, 180, 232, 0.35); }

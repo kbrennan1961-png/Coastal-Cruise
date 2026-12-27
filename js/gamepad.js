@@ -185,7 +185,8 @@
         confirm: false, cancel: false, menuOpen: false, pause: false,
         weaponWheel: false, weaponPrev: false, weaponNext: false,
         leftX: 0, leftY: 0, rightX: 0, rightY: 0,
-        leftTrigger: 0, rightTrigger: 0, jump: false
+        leftTrigger: 0, rightTrigger: 0, jump: false,
+        bothBumpers: false
       };
 
       const pad = Gamepad.refreshConnection();
@@ -253,6 +254,8 @@
       out.handbrake = pressed(0) || pressed(13) || pressed(2); // A / D-down / X as fallback
       out.jump = pressed(0);                                   // A / Cross (land only)
       out.boost = pressed(1) || pressed(5);                     // B / RB as fallback
+      // Both bumpers together toggles HUD quick-control focus (menus/game JS).
+      out.bothBumpers = pressed(4) && pressed(5);
 
       const cameraEdge = edge(2);  // X / Square
       const yEdge = edge(3);       // Y / Triangle

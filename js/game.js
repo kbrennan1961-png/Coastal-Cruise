@@ -840,6 +840,13 @@
     mapPanX: 0,
     mapPanZ: 0,
     mapFocus: 0,
+    // Gamepad UI focus for the HUD quick-control dock, settings and vehicles.
+    hudDockFocus: false,
+    hudDockIndex: 0,
+    settingsFocus: 0,
+    vehPanelFocus: 0,
+    _padRepeat: {},
+    _dockChordPrev: false,
     waypoint: null,
     waypointMode: 'roads',
     route: [],
@@ -1759,14 +1766,443 @@
     updateWorldUI();
   }
 
+  function isPanelOpen(id) {
+    const el = $(id);
+    return !!(el && !el.classList.contains('hidden'));
+  }
+
+  function stepRepeat(key, now, dir, firstDelay, repeatDelay) {
+    if (!Game._padRepeat) Game._padRepeat = {};
+    let st = Game._padRepeat[key];
+    if (!st) st = Game._padRepeat[key] = { dir: 0, next: 0 };
+    if (!dir) { st.dir = 0; return 0; }
+    if (st.dir !== dir) {
+      st.dir = dir;
+      st.next = now + (firstDelay == null ? 200 : firstDelay);
+      return dir;
+    }
+    if (now >= st.next) {
+      st.next = now + (repeatDelay == null ? 95 : repeatDelay);
+      return dir;
+    }
+    return 0;
+  }
+
+  function clearPadFocus(container) {
+    if (!container) return;
+    container.querySelectorAll('.padFocus').forEach(function (el) { el.classList.remove('padFocus'); });
+    container.querySelectorAll('.padFocusRow').forEach(function (el) { el.classList.remove('padFocusRow'); });
+  }
+
+  function applyPadFocus(container, elements, index, rowSelector, scroll) {
+    if (container) clearPadFocus(container);
+    if (!elements || !elements.length) return null;
+    const i = ((index % elements.length) + elements.length) % elements.length;
+    const el = elements[i];
+    if (!el) return null;
+    el.classList.add('padFocus');
+    if (rowSelector && el.closest) {
+      const row = el.closest(rowSelector);
+      if (row) row.classList.add('padFocusRow');
+    }
+    if (scroll && el.scrollIntoView) {
+      try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+    }
+    return el;
+  }
+
+  function adjustRangeValue(input, dir, stepOverride) {
+    if (!input) return false;
+    const min = isFinite(Number(input.min)) ? Number(input.min) : 0;
+    const max = isFinite(Number(input.max)) ? Number(input.max) : 100;
+    let step = Number(stepOverride);
+    if (!isFinite(step) || step <= 0) {
+      step = Number(input.dataset && input.dataset.padStep) || 5;
+    }
+    const old = Number(input.value) || 0;
+    const next = U.clamp(old + dir * step, min, max);
+    if (next === old) return false;
+    input.value = next;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  }
+
+  function closeVolumePopup() {
+    const pop = $('volumePopup'), btn = $('musicBtn');
+    if (pop) pop.classList.add('hidden');
+    if (btn) {
+      btn.classList.remove('active');
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
   function toggleSettings(force) {
     const panel = $('settings');
     if (!panel) return;
     const show = force == null ? panel.classList.contains('hidden') : !!force;
     panel.classList.toggle('hidden', !show);
     if (show) {
+      Game.settingsFocus = 0;
+      Game._padRepeat = {};
       updateAudioUI();
       updateWorldUI();
+      applySettingsFocus(false);
+    } else {
+      clearPadFocus(panel);
+    }
+  }
+
+  /* ---------- Gamepad focus for Settings, Vehicle panel, HUD dock ---------- */
+  function settingsPanelControls() {
+    const panel = $('settings');
+    if (!panel) return [];
+    return Array.prototype.slice.call(
+      panel.querySelectorAll('input[type="range"], button')
+    ).filter(function (el) { return !el.disabled && !el.classList.contains('hidden'); });
+  }
+
+  function applySettingsFocus(scroll) {
+    const panel = $('settings');
+    const controls = settingsPanelControls();
+    if (!panel || !controls.length) return null;
+    Game.settingsFocus = ((Game.settingsFocus || 0) % controls.length + controls.length) % controls.length;
+    return applyPadFocus(panel, controls, Game.settingsFocus, '.settingRow', scroll !== false);
+  }
+
+  function handleSettingsGamepad(pad) {
+    const panel = $('settings');
+    const controls = settingsPanelControls();
+    if (!panel || !controls.length) { toggleSettings(false); return; }
+    if (pad.cancel || pad.map || pad.pause) { toggleSettings(false); return; }
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    if (pad.confirm) {
+      const cur = controls[Math.max(0, Math.min(Game.settingsFocus || 0, controls.length - 1))];
+      if (cur && cur.tagName === 'BUTTON' && !cur.disabled) cur.click();
+      if (!isPanelOpen('settings')) { clearPadFocus(panel); return; }
+      applySettingsFocus();
+    }
+    const vdir = stepRepeat('settingsV', now, pad.menuUp ? -1 : (pad.menuDown ? 1 : 0), 200, 95);
+    if (vdir) {
+      Game.settingsFocus = ((Game.settingsFocus || 0) + vdir + controls.length) % controls.length;
+      applySettingsFocus();
+    }
+    const hdir = stepRepeat('settingsH', now, pad.menuLeft ? -1 : (pad.menuRight ? 1 : 0), 200, 80);
+    if (hdir) {
+      const cur = controls[Math.max(0, Math.min(Game.settingsFocus || 0, controls.length - 1))];
+      if (cur && cur.tagName === 'INPUT' && cur.type === 'range') {
+        adjustRangeValue(cur, hdir);
+        applySettingsFocus();
+      } else {
+        Game.settingsFocus = ((Game.settingsFocus || 0) + hdir + controls.length) % controls.length;
+        applySettingsFocus();
+      }
+    }
+  }
+
+  function vehiclePanelControls() {
+    const panel = $('vehiclePanel');
+    if (!panel) return [];
+    return Array.prototype.slice.call(panel.querySelectorAll('.vehBtn'));
+  }
+
+  function applyVehiclePanelFocus(scroll) {
+    const panel = $('vehiclePanel');
+    const controls = vehiclePanelControls();
+    if (!panel || !controls.length) return null;
+    Game.vehPanelFocus = Math.max(0, Math.min(controls.length - 1, Game.vehPanelFocus || 0));
+    return applyPadFocus(panel, controls, Game.vehPanelFocus, null, scroll !== false);
+  }
+
+  function resetVehiclePanelFocus() {
+    const controls = vehiclePanelControls();
+    if (!controls.length) return;
+    let idx = 0;
+    for (let i = 0; i < controls.length; i++) {
+      if (controls[i].dataset.key === Game.activeKey) { idx = i; break; }
+    }
+    Game.vehPanelFocus = idx;
+    Game._padRepeat = {};
+    applyVehiclePanelFocus(false);
+  }
+
+  function vehiclePanelColumns(panel) {
+    const list = panel && panel.querySelector ? panel.querySelector('.vehList') : null;
+    if (list && typeof window !== 'undefined' && window.getComputedStyle) {
+      try {
+        const cols = window.getComputedStyle(list).gridTemplateColumns;
+        if (cols && cols !== 'none') {
+          const n = cols.trim().split(/\s+/).length;
+          if (n > 0) return n;
+        }
+      } catch (e) {}
+    }
+    return (typeof window !== 'undefined' && window.innerWidth <= 760) ? 3 : 4;
+  }
+
+  function handleVehiclePanelGamepad(pad) {
+    const panel = $('vehiclePanel');
+    const controls = vehiclePanelControls();
+    if (!panel || !controls.length) { if (panel) panel.classList.add('hidden'); return; }
+    if (pad.cancel || pad.map) {
+      panel.classList.add('hidden');
+      clearPadFocus(panel);
+      return;
+    }
+    if (pad.pause) {
+      panel.classList.add('hidden');
+      clearPadFocus(panel);
+      if (CC.GTA3UI && CC.GTA3UI.togglePause) CC.GTA3UI.togglePause();
+      return;
+    }
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const cols = vehiclePanelColumns(panel);
+    if (pad.confirm) {
+      const cur = controls[Math.max(0, Math.min(controls.length - 1, Game.vehPanelFocus || 0))];
+      if (cur) cur.click();
+      if (!isPanelOpen('vehiclePanel')) { clearPadFocus(panel); return; }
+      applyVehiclePanelFocus();
+    }
+    const vdir = stepRepeat('vehV', now, pad.menuUp ? -1 : (pad.menuDown ? 1 : 0), 200, 95);
+    if (vdir) {
+      Game.vehPanelFocus = Math.max(0, Math.min(controls.length - 1, (Game.vehPanelFocus || 0) + vdir * cols));
+      applyVehiclePanelFocus();
+    }
+    const hdir = stepRepeat('vehH', now, pad.menuLeft ? -1 : (pad.menuRight ? 1 : 0), 200, 95);
+    if (hdir) {
+      Game.vehPanelFocus = Math.max(0, Math.min(controls.length - 1, (Game.vehPanelFocus || 0) + hdir));
+      applyVehiclePanelFocus();
+    }
+  }
+
+  const HUD_DOCK_IDS = ['missionsBtn', 'musicBtn', 'radioBtn', 'settingsBtn', 'vehiclesBtn'];
+  function hudDockButtons() {
+    return HUD_DOCK_IDS.map(function (id) { return $(id); }).filter(Boolean);
+  }
+
+  function applyHudDockFocus() {
+    const bar = $('audioBar');
+    if (!bar) return;
+    if (!Game.hudDockFocus) { clearPadFocus(bar); return; }
+    const btns = hudDockButtons();
+    if (!btns.length) return;
+    Game.hudDockIndex = ((Game.hudDockIndex || 0) % btns.length + btns.length) % btns.length;
+    applyPadFocus(bar, btns, Game.hudDockIndex, null, false);
+    const btn = btns[Game.hudDockIndex];
+    const pop = $('volumePopup'), quick = $('quickMusicVol');
+    if (quick) {
+      if (btn && btn.id === 'musicBtn' && pop && !pop.classList.contains('hidden')) quick.classList.add('padFocus');
+      else quick.classList.remove('padFocus');
+    }
+  }
+
+  function setHudDockFocus(on) {
+    const bar = $('audioBar');
+    Game.hudDockFocus = !!on;
+    Game._padRepeat = {};
+    if (on) {
+      if (CC.WeaponWheel && CC.WeaponWheel.forceClose) CC.WeaponWheel.forceClose();
+      Game.hudDockIndex = Math.max(0, Math.min(HUD_DOCK_IDS.length - 1, Game.hudDockIndex || 0));
+      applyHudDockFocus();
+      toast('HUD buttons — D-pad choose · A activate · B back', 2.2);
+    } else {
+      clearPadFocus(bar);
+      closeVolumePopup();
+    }
+  }
+
+  function handleHudDockGamepad(pad) {
+    const btns = hudDockButtons();
+    if (!btns.length) { setHudDockFocus(false); return; }
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const cur = btns[Game.hudDockIndex] || btns[0];
+    const pop = $('volumePopup');
+    const popOpen = !!(pop && !pop.classList.contains('hidden'));
+    if (pad.cancel) {
+      if (popOpen) { closeVolumePopup(); applyHudDockFocus(); }
+      else setHudDockFocus(false);
+      return;
+    }
+    if (pad.map) { setHudDockFocus(false); toggleFullMap(true); return; }
+    if (pad.pause) {
+      setHudDockFocus(false);
+      if (CC.GTA3UI && CC.GTA3UI.togglePause) CC.GTA3UI.togglePause();
+      return;
+    }
+    // The music popup's vertical slider is adjusted directly while it is open.
+    if (cur && cur.id === 'musicBtn' && popOpen) {
+      const dir = (pad.menuRight || pad.menuUp) ? 1 : ((pad.menuLeft || pad.menuDown) ? -1 : 0);
+      const d = stepRepeat('dockAdjust', now, dir, 160, 75);
+      if (d) {
+        const quick = $('quickMusicVol');
+        if (quick) {
+          adjustRangeValue(quick, d, 5);
+          updateVolumeUI();
+        }
+      }
+      if (pad.confirm) { closeVolumePopup(); applyHudDockFocus(); }
+      return;
+    }
+    stepRepeat('dockAdjust', now, 0, 0, 0);
+    const hdir = pad.menuLeft ? -1 : (pad.menuRight ? 1 : 0);
+    const vdir = pad.menuUp ? -1 : (pad.menuDown ? 1 : 0);
+    let move = 0;
+    if (hdir) { const d = stepRepeat('dockH', now, hdir, 200, 95); if (d) move = d; }
+    else stepRepeat('dockH', now, 0, 0, 0);
+    if (vdir) { const d = stepRepeat('dockV', now, vdir, 200, 95); if (d) move = d; }
+    else stepRepeat('dockV', now, 0, 0, 0);
+    if (move) {
+      const oldId = cur ? cur.id : '';
+      Game.hudDockIndex = ((Game.hudDockIndex + move) % btns.length + btns.length) % btns.length;
+      const newBtn = btns[Game.hudDockIndex];
+      if (oldId === 'musicBtn' && newBtn && newBtn.id !== 'musicBtn') closeVolumePopup();
+      applyHudDockFocus();
+    }
+    if (pad.confirm && cur) {
+      if (cur.id === 'missionsBtn' || cur.id === 'settingsBtn' || cur.id === 'vehiclesBtn') {
+        setHudDockFocus(false);
+        cur.click();
+        return;
+      }
+      if (cur.id === 'musicBtn') {
+        cur.click();
+        applyHudDockFocus();
+        return;
+      }
+      if (cur.id === 'radioBtn') {
+        cur.click();
+        applyHudDockFocus();
+        return;
+      }
+    }
+  }
+
+  function handleMapGamepad(pad) {
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const last = Game._mapPadAt || now;
+    Game._mapPadAt = now;
+    const dt = U.clamp((now - last) / 1000, 0, 0.05) || 0.016;
+    if (pad.map || pad.cancel) { toggleFullMap(false); return; }
+    if (pad.pause || pad.help || pad.spawn) { spawnAtWaypoint(mapCursor()); return; }
+    // RT / LT or right stick up/down smoothly enlarge the map around the crosshair.
+    const zoomAxis = (pad.rightTrigger || 0) - (pad.leftTrigger || 0) - (Number(pad.rightY) || 0) * 0.75;
+    if (Math.abs(zoomAxis) > 0.12) {
+      const mag = U.clamp(Math.abs(zoomAxis), 0, 1);
+      const cur = U.clamp(Game.mapZoom || 1, 1, 5);
+      const factor = Math.pow(1 + 1.9 * mag, dt);
+      const next = U.clamp(zoomAxis > 0 ? cur * factor : cur / factor, 1, 5);
+      if (Math.abs(next - cur) > 0.0005) setMapZoom(next, mapCursor());
+    }
+    // Left stick / D-pad pans the enlarged map and carries the crosshair with it.
+    const lx = Number(pad.leftX) || 0;
+    const ly = Number(pad.leftY) || 0;
+    let vx = Math.abs(lx) >= 0.18 ? U.clamp(lx / 0.85, -1, 1) : 0;
+    let vy = Math.abs(ly) >= 0.18 ? U.clamp(ly / 0.85, -1, 1) : 0;
+    if (pad.menuLeft) vx = -1;
+    else if (pad.menuRight) vx = 1;
+    if (pad.menuUp) vy = -1;
+    else if (pad.menuDown) vy = 1;
+    if (vx || vy) {
+      const world = C.WORLD;
+      const zoom = U.clamp(Game.mapZoom || 1, 1, 5);
+      const spanX = (world.maxX - world.minX) / zoom;
+      const spanZ = (world.maxZ - world.minZ) / zoom;
+      panMapView(vx * spanX * 0.55 * dt, vy * spanZ * 0.55 * dt);
+    }
+    // Right stick left/right cycles the map action buttons; A activates one.
+    const rx = pad.rightX != null ? pad.rightX : (pad.flightRoll || pad.lookX || 0);
+    if (Math.abs(rx) > 0.55 && (!Game._mapUiAt || now - Game._mapUiAt > 220)) {
+      Game.mapFocus = (Game.mapFocus || 0) + (rx > 0 ? 1 : -1);
+      updateMapFocus();
+      Game._mapUiAt = now;
+    }
+    if (pad.confirm) {
+      const btns = mapActionButtons();
+      const btn = btns[Game.mapFocus || 0];
+      if (btn) runMapAction(btn.dataset.mapAction);
+    }
+  }
+
+  function handleGamepadActions(pad) {
+    if (!Game.started) {
+      // Any button / trigger / stick press starts from the splash, so even
+      // controllers with unusual face-button numbering can begin the game.
+      if (pad.start || pad.pause || pad.confirm || pad.cancel || pad.camera ||
+          pad.menuOpen || pad.reset || pad.map || pad.radio || pad.horn || pad.music || pad.exit ||
+          Math.abs(pad.throttle || 0) > 0.4 || Math.abs(pad.steer || 0) > 0.6 || Math.abs(pad.lift || 0) > 0.6) {
+        startOrSkip();
+      }
+      return;
+    }
+    if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
+      if (pad.cancel || pad.confirm || pad.menuOpen || pad.pause) CC.CutsceneManager.skip();
+      return;
+    }
+    // Full-screen map is modal: zoom/pan/waypoint controls consume everything.
+    if (Game.mapOpen) { handleMapGamepad(pad); return; }
+    if (isPanelOpen('settings')) { handleSettingsGamepad(pad); return; }
+    if (isPanelOpen('vehiclePanel')) { handleVehiclePanelGamepad(pad); return; }
+
+    // LB + RB together toggles HUD quick-control dock focus (missions, music,
+    // radio, settings, vehicles). Holding the chord cannot re-toggle.
+    const both = !!pad.bothBumpers;
+    if (both !== Game._dockChordPrev) {
+      Game._dockChordPrev = both;
+      if (both) setHudDockFocus(!Game.hudDockFocus);
+    }
+    if (both) return;
+    if (Game.hudDockFocus) { handleHudDockGamepad(pad); return; }
+
+    // LB opens the radial weapon wheel. While it is open its tick consumes
+    // navigation/confirm/cancel, so vehicle cycling and other actions stop.
+    if (CC.WeaponWheel) {
+      if (CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen()) {
+        // Start / Options closes the wheel and opens pause in one press.
+        if (pad.pause && CC.GTA3UI && CC.GTA3UI.togglePause) CC.GTA3UI.togglePause();
+        return;
+      }
+      if (pad.weaponWheel && CC.WeaponSystem && CC.WeaponSystem.canOpenWheel &&
+          CC.WeaponSystem.canOpenWheel()) return;
+    }
+    // Y / Triangle opens the Mission Menu anywhere in free roam.
+    if (pad.menuOpen && CC.MissionMenu && CC.MissionMenu.canOpen) {
+      if (!CC.MissionMenu.canOpen() && Game.mapOpen) toggleFullMap(false);
+      if (CC.MissionMenu.canOpen() && CC.MissionMenu.open()) return;
+    }
+    const missionActive = !!(CC.MissionManager && CC.MissionManager.hasActive && CC.MissionManager.hasActive());
+    const missionFpv = !!(CC.MissionManager && CC.MissionManager.isFpvControlActive && CC.MissionManager.isFpvControlActive());
+    const missionOwnsCamera = !!(CC.MissionManager && CC.MissionManager.ownsGamepadCameraAction && CC.MissionManager.ownsGamepadCameraAction());
+    // A gamepad button counts as a user gesture on browsers that allow it.
+    if (pad.camera || pad.reset || pad.prevVehicle || pad.nextVehicle || pad.help || pad.spawn || pad.map || pad.music || pad.radio || pad.horn || pad.exit || pad.menuOpen || pad.pause) {
+      if (Audio && Audio.unlock) Audio.unlock(); else Audio.init();
+    }
+    // Start / Options opens the pause menu in gameplay.
+    if (pad.pause) {
+      if (CC.GTA3UI && CC.GTA3UI.togglePause) {
+        if (CC.GTA3UI.togglePause()) return;
+      }
+      // Pause cannot open (e.g. FPV goggles): fall back to settings so Start
+      // still gives the player a usable menu.
+      toggleSettings();
+      return;
+    }
+    if (pad.music) Audio.toggleMusic();
+    if (pad.radio) Audio.cycleStation(1);
+    if (pad.horn && !missionFpv) Game.horn();
+    if (pad.exit && !missionFpv) toggleOnFoot();
+    if (pad.camera && CC.RocketTelSite && CC.RocketTelSite.activate && CC.RocketTelSite.activate()) return;
+    if (pad.camera && !missionOwnsCamera) cycleCamera();
+    if (pad.reset) {
+      if (!missionActive && !missionFpv) {
+        Game.vehicles[Game.activeKey].reset(CC.World);
+        toast('Vehicle reset', 1.2);
+      }
+    }
+    if (pad.prevVehicle && !missionActive && !missionFpv) selectVehicleByDelta(-1);
+    if (pad.nextVehicle && !missionActive && !missionFpv) selectVehicleByDelta(1);
+    if (pad.map) {
+      if (missionFpv) return;
+      if (isPanelOpen('settings')) toggleSettings(false);
+      else toggleFullMap();
     }
   }
 
@@ -1972,6 +2408,9 @@
     window.addEventListener('keyup', function (e) { Game.keys[e.key.toLowerCase()] = false; });
     window.addEventListener('pointerdown', function (e) {
       if (Audio && Audio.unlock) Audio.unlock(); else Audio.init();
+      if (Game.hudDockFocus && !(e.target && e.target.closest && e.target.closest('#audioBar'))) {
+        setHudDockFocus(false);
+      }
       if (e.button === 0 && Game.renderer && e.target === Game.renderer.domElement &&
           CC.WeaponSystem && CC.WeaponSystem.canUseWeapons && CC.WeaponSystem.canUseWeapons() &&
           !(CC.WeaponWheel && CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen())) {
@@ -2021,7 +2460,10 @@
         Audio.init();
         if (btn.dataset.key !== Game.activeKey) selectVehicle(btn.dataset.key);
         const panel = $('vehiclePanel');
-        if (panel) panel.classList.add('hidden');
+        if (panel) {
+          panel.classList.add('hidden');
+          clearPadFocus(panel);
+        }
         btn.blur();
       });
     });
@@ -2071,12 +2513,19 @@
     if (vehiclesBtn) vehiclesBtn.addEventListener('click', function () {
       closeVolumePopup();
       const panel = $('vehiclePanel');
-      if (panel) panel.classList.toggle('hidden');
+      if (panel) {
+        const willOpen = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden');
+        if (willOpen) resetVehiclePanelFocus();
+        else clearPadFocus(panel);
+      }
       vehiclesBtn.blur();
     });
     const settingsBtn = $('settingsBtn');
     if (settingsBtn) settingsBtn.addEventListener('click', function () {
       closeVolumePopup();
+      const vp = $('vehiclePanel');
+      if (vp && !vp.classList.contains('hidden')) { vp.classList.add('hidden'); clearPadFocus(vp); }
       toggleSettings();
       settingsBtn.blur();
     });
@@ -2087,7 +2536,10 @@
       const help = $('help');
       if (help) help.classList.add('hidden');
       const settings = $('settings');
-      if (settings) settings.classList.add('hidden');
+      if (settings) { settings.classList.add('hidden'); clearPadFocus(settings); }
+      const vehiclePanel = $('vehiclePanel');
+      if (vehiclePanel) { vehiclePanel.classList.add('hidden'); clearPadFocus(vehiclePanel); }
+      if (Game.hudDockFocus) setHudDockFocus(false);
       if (Game.mapOpen) toggleFullMap(false);
       if (CC.GTA3UI && CC.GTA3UI.pause && CC.GTA3UI.pause.open) CC.GTA3UI.closePause();
       if (CC.MissionMenu) {
@@ -2154,7 +2606,8 @@
       };
     }
     const k = Game.keys || {};
-    const p = pad || {};
+    const uiFocus = !!(Game.hudDockFocus || isPanelOpen('settings') || isPanelOpen('vehiclePanel'));
+    const p = uiFocus ? {} : (pad || {});
     const isAircraft = !!(v && v.isAircraft);
     const isHover = isAircraft && (v.key === 'fpv' || !!v.spec.hover);
     const keyThrottle = (k['w'] || k['arrowup'] ? 1 : 0) - (k['s'] || k['arrowdown'] ? 1 : 0);
@@ -2228,105 +2681,6 @@
   function updateSplashFocus() {
     const btn = $('startBtn');
     if (btn) { btn.classList.add('focused'); btn.focus({ preventScroll: true }); }
-  }
-
-  function handleGamepadActions(pad) {
-    if (!Game.started) {
-      // Any button / trigger / stick press starts from the splash, so even
-      // controllers with unusual face-button numbering can begin the game.
-      if (pad.start || pad.pause || pad.confirm || pad.cancel || pad.camera ||
-          pad.menuOpen || pad.reset || pad.map || pad.radio || pad.horn || pad.music || pad.exit ||
-          Math.abs(pad.throttle || 0) > 0.4 || Math.abs(pad.steer || 0) > 0.6 || Math.abs(pad.lift || 0) > 0.6) {
-        startOrSkip();
-      }
-      return;
-    }
-    if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
-      if (pad.cancel || pad.confirm || pad.menuOpen || pad.pause) CC.CutsceneManager.skip();
-      return;
-    }
-    // LB opens the radial weapon wheel. While it is open its tick consumes
-    // navigation/confirm/cancel, so vehicle cycling and other actions stop.
-    if (CC.WeaponWheel) {
-      if (CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen()) {
-        // Start / Options closes the wheel and opens pause in one press.
-        if (pad.pause && CC.GTA3UI && CC.GTA3UI.togglePause) CC.GTA3UI.togglePause();
-        return;
-      }
-      if (pad.weaponWheel && CC.WeaponSystem && CC.WeaponSystem.canOpenWheel &&
-          CC.WeaponSystem.canOpenWheel()) return;
-    }
-    // Y / Triangle opens the Mission Menu anywhere in free roam.
-    if (pad.menuOpen && CC.MissionMenu && CC.MissionMenu.canOpen) {
-      if (!CC.MissionMenu.canOpen() && Game.mapOpen) toggleFullMap(false);
-      if (CC.MissionMenu.canOpen() && CC.MissionMenu.open()) return;
-    }
-    const missionActive = !!(CC.MissionManager && CC.MissionManager.hasActive && CC.MissionManager.hasActive());
-    const missionFpv = !!(CC.MissionManager && CC.MissionManager.isFpvControlActive && CC.MissionManager.isFpvControlActive());
-    const missionOwnsCamera = !!(CC.MissionManager && CC.MissionManager.ownsGamepadCameraAction && CC.MissionManager.ownsGamepadCameraAction());
-    // A gamepad button counts as a user gesture on browsers that allow it.
-    if (pad.camera || pad.reset || pad.prevVehicle || pad.nextVehicle || pad.help || pad.spawn || pad.map || pad.music || pad.radio || pad.horn || pad.exit || pad.menuOpen || pad.pause) {
-      if (Audio && Audio.unlock) Audio.unlock(); else Audio.init();
-    }
-    // Start / Options opens the pause menu in gameplay. In the full-screen map
-    // planner it keeps the older shortcut that spawns on foot at the crosshair.
-    if (pad.pause) {
-      if (Game.mapOpen) { spawnAtWaypoint(mapCursor()); return; }
-      if (CC.GTA3UI && CC.GTA3UI.togglePause) {
-        if (CC.GTA3UI.togglePause()) return;
-      }
-      // Pause cannot open (e.g. FPV goggles): fall back to settings so Start
-      // still gives the player a usable menu.
-      const settings = $('settings');
-      if (settings && !settings.classList.contains('hidden')) toggleSettings(false);
-      else toggleSettings();
-      return;
-    }
-    if (pad.music) Audio.toggleMusic();
-    if (pad.radio) Audio.cycleStation(1);
-    if (pad.horn && !missionFpv) Game.horn();
-    if (pad.exit && !missionFpv) toggleOnFoot();
-    if (pad.camera && CC.RocketTelSite && CC.RocketTelSite.activate && CC.RocketTelSite.activate()) return;
-    if (pad.camera && !missionOwnsCamera) cycleCamera();
-    if (pad.reset) {
-      if (!missionActive && !missionFpv) {
-        Game.vehicles[Game.activeKey].reset(CC.World);
-        toast('Vehicle reset', 1.2);
-      }
-    }
-    if (pad.prevVehicle && !missionActive && !missionFpv) selectVehicleByDelta(-1);
-    if (pad.nextVehicle && !missionActive && !missionFpv) selectVehicleByDelta(1);
-    if (Game.mapOpen) {
-      const now = Game.time || 0;
-      const step = (pad.boost ? 30 : 10);
-      if (!Game.mapMoveAt || now - Game.mapMoveAt > 0.11) {
-        let moved = false;
-        if (pad.menuLeft) { moveMapCursor(-step, 0); moved = true; }
-        if (pad.menuRight) { moveMapCursor(step, 0); moved = true; }
-        if (pad.menuUp) { moveMapCursor(0, -step); moved = true; }
-        if (pad.menuDown) { moveMapCursor(0, step); moved = true; }
-        if (moved) Game.mapMoveAt = now;
-      }
-      const rx = pad.flightRoll || pad.lookX || 0;
-      if (!Game.mapUiMoveAt || now - Game.mapUiMoveAt > 0.22) {
-        if (rx < -0.55) { Game.mapFocus = (Game.mapFocus || 0) - 1; updateMapFocus(); Game.mapUiMoveAt = now; }
-        else if (rx > 0.55) { Game.mapFocus = (Game.mapFocus || 0) + 1; updateMapFocus(); Game.mapUiMoveAt = now; }
-      }
-      if (pad.confirm) {
-        const btns = mapActionButtons();
-        const btn = btns[Game.mapFocus || 0];
-        if (btn) runMapAction(btn.dataset.mapAction);
-      }
-      if (pad.help || pad.spawn) spawnAtWaypoint(mapCursor());
-      if (pad.map) toggleFullMap(false);
-      return;
-    }
-    if (pad.map) {
-      if (missionFpv) return;
-      const settings = $('settings');
-      if (settings && !settings.classList.contains('hidden')) toggleSettings(false);
-      else toggleFullMap();
-    }
   }
 
   function showAirportDisplays(usedSpawn) {
@@ -4880,7 +5234,7 @@
       g.fillRect(capX, capY, capW, 20);
       g.font = 'bold 11px Arial'; g.textAlign = 'left'; g.textBaseline = 'middle';
       g.fillStyle = '#cdefff';
-      g.fillText('NORTH UP · CROSSHAIRS MOVE WITH D-PAD/ARROWS · RIGHT STICK SELECTS BUTTON · MODE: ' + String(Game.waypointMode || 'roads').toUpperCase(), capX + 6, capY + 10);
+      g.fillText('NORTH UP · D-PAD / LEFT STICK PAN · RT/LT OR R-STICK Y ZOOM · R-STICK X SELECTS BUTTON · MODE: ' + String(Game.waypointMode || 'roads').toUpperCase(), capX + 6, capY + 10);
     } else {
       g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 1;
       g.beginPath();
@@ -4987,6 +5341,15 @@
     Game.mapPanZ = U.clamp(Game.mapPanZ || 0, -maxZ, maxZ);
   }
 
+  function panMapView(dx, dz) {
+    Game.mapPanX = (Game.mapPanX || 0) + dx;
+    Game.mapPanZ = (Game.mapPanZ || 0) + dz;
+    clampMapPan();
+    const c = mapCursor();
+    setMapCursor(c.x + dx, c.z + dz);
+    if (Game.mapOpen) Game.mapDirty = true;
+  }
+
   function setMapZoom(next, center) {
     const prev = U.clamp(Game.mapZoom || 1, 1, 5);
     Game.mapZoom = U.clamp(next, 1, 5);
@@ -5019,9 +5382,10 @@
       // Update the footer hint before measuring the canvas so the map stage
       // settles at its final height on the very first draw.
       const hint = $('mapHint');
-      if (hint) hint.textContent = 'D-pad/arrows move crosshairs · right stick selects button · A/Enter activate · wheel/+/- zoom · drag pan';
+      if (hint) hint.textContent = 'D-pad / left stick pan · RT / LT or R-stick up/down zoom · R-stick left/right choose button · A/Enter activate · B/Back close · Start go on foot';
       setMapCursor((Game.waypoint || mapCursor()).x, (Game.waypoint || mapCursor()).z);
       clampMapPan();
+      updateMapFocus();
       drawFullMap(Game.vehicles[Game.activeKey]);
     } else if (Game.waypoint) {
       rebuildRoute();
@@ -5143,6 +5507,7 @@
   Game.drawMinimap = drawMinimap;
   Game.drawFpvHud = drawFpvHud;
   Game.updateCamera = updateCamera;
+  Game.handleGamepadActions = handleGamepadActions;
   Game.readInput = readInput;
   Game.startOrSkip = startOrSkip;
   Game.finishStart = finishStart;
@@ -5398,7 +5763,7 @@
       CC.CrimeSystem.update(dt);
       if (CC.DeliverySystem) CC.DeliverySystem.update(dt, v);
       updatePrivateMoment(dt, v);
-      updateCamera(dt, v, pad);
+      updateCamera(dt, v, (Game.hudDockFocus || isPanelOpen('settings') || isPanelOpen('vehiclePanel')) ? null : pad);
       if (CC.WeaponSystem && CC.WeaponSystem.update) CC.WeaponSystem.update(dt, pad);
       if (CC.RocketTelSite && CC.RocketTelSite.update) CC.RocketTelSite.update(dt, v);
       if (CC.MissionManager && CC.MissionManager.update) CC.MissionManager.update(dt, v);

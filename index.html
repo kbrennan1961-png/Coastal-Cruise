@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Coastal Cruise — The Harbor</title>
+  <title>Coastal Cruise The Harbor</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=9" />
-  <link rel="stylesheet" href="gta3-ui.css?v=13" />
+  <link rel="stylesheet" href="gta3-ui.css?v=14" />
   <link rel="stylesheet" href="src/weapons/weapon-wheel.css?v=2" />
 </head>
 <body>
@@ -244,8 +244,9 @@
         <span>LB / RB</span><span>Weapon wheel on foot / previous / next vehicle; RB / D-pad rotates an open wheel</span>
         <span>D-pad ↑ / ↓</span><span>Next radio station / horn &amp; pickups; D-pad navigates menus and the map</span>
         <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
-        <span>Start / Options</span><span>Pause menu (open/close; D-pad/stick navigate, A select, B close); starts the game from the splash screen; skips cutscenes</span>
-        <span>Back / Share</span><span>Toggle the full-screen waypoint map; Start in the map spawns on foot at the crosshair</span>
+        <span>Start / Options</span><span>Pause menu (open/close; D-pad/stick navigate sections and controls, A select, left/right adjust sliders, B back/close); starts the game from the splash screen; skips cutscenes</span>
+        <span>LB + RB</span><span>Toggle HUD quick-control dock focus (Missions, Music, Radio, Settings, Vehicles) — D-pad chooses, A activates, B exits; when Music is open left/right or up/down adjust volume</span>
+        <span>Back / Share</span><span>Toggle the full-screen waypoint map; D-pad/left stick pan, RT/LT or right-stick Y zoom, right-stick X selects action button, A activates, Start spawns on foot at the crosshair</span>
       </div>
       <div class="helpNote">Explore the coast at your own pace. Hitting pedestrians or police cars, or stealing any nearby vehicle, starts a chase and earns wanted stars. More stars send more cruisers; four stars bring police helicopters. Cruisers can only ram your car; cops arrest you only after you bail out, and you can mash <b>A/D</b> or <b>W/S</b> to resist for a few seconds. Stay out of sight for three minutes to lose the heat, or duck into a teal-marked <b>safe house</b>. Roving gangs rob people and steal cars; the air-defense battery near the river shoots down hostile drones. The first few crashes only damage the car; later impacts make it smoke heavily, catch fire and explode — only that explosion can waste you. Press <b>R</b> to reset or <b>E</b> to bail out. Stop at a restaurant pickup window to start a <b>food delivery</b> gig, follow the GPS marker to the numbered home, then stop at the porch to hand the order to the resident and collect the fare. Teen motorcycle crews tear donuts through parks and lawns by day; after dark they burglarize homes and steal cars, and cruisers chase them until they are caught. Press <b>Q</b> or <b>Esc</b> from gameplay to return to the main menu. Downloaded character models are credited in <a href="ATTRIBUTION.md" target="_blank" rel="noopener">ATTRIBUTION.md</a>.</div>
     </div>
@@ -292,10 +293,12 @@
           <span>LB / RB</span><span>Weapon wheel on foot / previous / next vehicle</span>
           <span>D-pad ↑ / ↓</span><span>Next station / horn; D-pad navigates menus and the map</span>
           <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
-          <span>Start / Back</span><span>Pause menu (D-pad/stick navigate, A select, B/Start close) / full-screen waypoint map</span>
+          <span>Start / Back</span><span>Pause menu (D-pad/stick navigate, A select, left/right adjust sliders, B/Start close) / full-screen waypoint map (pan, zoom, choose actions with gamepad)</span>
+          <span>LB + RB</span><span>Toggle HUD dock focus: Missions, Music, Radio, Settings, Vehicles — D-pad chooses, A activates, B exits</span>
         </div>
       </div>
       <div class="settingsNote">Press <b>P</b> or the <b>⚙ SETTINGS</b> button any time. Use <b>⛶ FULL SCREEN</b> to fill the display, or check <b>Full screen on start</b> to remember that choice. <b>Q</b> or <b>Esc</b> returns to the main menu. Station files are optional — edit <b>js/radiodata.js</b> to point a station at your own audio files. Cycle past the last station to <b>RADIO OFF</b>; pick any station to start listening again. The radio also goes quiet in pedestrian mode and resumes when you get back into a vehicle.</div>
+      <p class="settingsPadHint">GAMEPAD: D-PAD / STICK HIGHLIGHT &nbsp;·&nbsp; LEFT / RIGHT ADJUST SLIDERS OR CHOOSE BUTTONS &nbsp;·&nbsp; A SELECT &nbsp;·&nbsp; B CLOSE</p>
       <div class="modeRow"><button id="menuBtn" class="settingsClose" type="button">Main Menu</button><button id="settingsClose" class="settingsClose" type="button">Close</button></div>
     </div>
 
@@ -334,7 +337,7 @@
   <div id="pauseMenu" class="pauseMenu hidden" role="dialog" aria-modal="true" aria-label="Pause menu">
     <div class="pauseCard">
       <div class="pauseTop">
-        <div class="pauseTopTitle">COASTAL CRUISE <span>III</span> — PAUSE MENU</div>
+        <div class="pauseTopTitle">COASTAL CRUISE <span>THE HARBOR</span> — PAUSE MENU</div>
         <div class="pauseTopSub">ESC / P — RESUME</div>
       </div>
       <div class="pauseBody">
@@ -345,9 +348,9 @@
                 <text x="320" y="112" font-size="142" textLength="524" lengthAdjust="spacingAndGlyphs" fill="url(#g3Metal)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">COASTAL</text>
                 <text x="320" y="226" font-size="142" textLength="524" lengthAdjust="spacingAndGlyphs" fill="url(#g3Metal)" stroke="#000000" stroke-width="24" stroke-linejoin="round" paint-order="stroke fill">CRUISE</text>
                 <g transform="translate(320 316)">
-                  <path d="M-122 -34 H122 L106 38 H-106 Z" fill="url(#g3Badge)" stroke="#000000" stroke-width="9" stroke-linejoin="miter" />
-                  <path d="M-106 -22 H106 L94 26 H-94 Z" fill="#06111d" stroke="#a8dcff" stroke-width="3" />
-                  <text x="0" y="19" font-size="52" textLength="104" lengthAdjust="spacingAndGlyphs" fill="#ffffff" stroke="#000000" stroke-width="8" stroke-linejoin="round" paint-order="stroke fill">III</text>
+                  <path d="M-188 -34 H188 L172 38 H-172 Z" fill="url(#g3Badge)" stroke="#000000" stroke-width="9" stroke-linejoin="miter" />
+                  <path d="M-170 -22 H170 L156 26 H-156 Z" fill="#06111d" stroke="#a8dcff" stroke-width="3" />
+                  <text x="0" y="16" font-size="40" textLength="236" lengthAdjust="spacingAndGlyphs" fill="#ffffff" stroke="#000000" stroke-width="8" stroke-linejoin="round" paint-order="stroke fill">THE HARBOR</text>
                 </g>
               </g>
             </svg>
@@ -356,21 +359,21 @@
         </div>
         <div id="pausePane" class="pausePane"></div>
       </div>
-      <div class="pauseFoot">↑ ↓ NAVIGATE &nbsp;·&nbsp; ENTER SELECT &nbsp;·&nbsp; ESC RESUME &nbsp;·&nbsp; P PAUSE</div>
+      <div class="pauseFoot">↑ ↓ NAVIGATE &nbsp;·&nbsp; → CONTROLS &nbsp;·&nbsp; ← → ADJUST / CHOOSE &nbsp;·&nbsp; ENTER / A SELECT &nbsp;·&nbsp; ESC / B BACK</div>
     </div>
   </div>
 
   <div id="mapOverlay" class="mapOverlay hidden">
     <div class="mapDialog">
       <div class="mapHead">
-        <div><b>COASTAL CRUISE MAP</b><span class="dim">North-up live playable map · whole town · D-pad/arrows move crosshairs</span></div>
+        <div><b>COASTAL CRUISE MAP</b><span class="dim">North-up live playable map · whole town · D-pad/left stick pans · triggers zoom</span></div>
         <button id="mapCloseBtn" class="mapBtn">✕ CLOSE (M)</button>
       </div>
       <div class="mapStage">
         <canvas id="fullMap" width="1200" height="1033"></canvas>
       </div>
       <div class="mapFoot">
-        <span id="mapHint" class="dim">D-pad/arrows move crosshairs · right stick selects buttons · A/Enter activates</span>
+        <span id="mapHint" class="dim">D-pad / left stick pan · RT / LT or R-stick up/down zoom · R-stick left/right choose button · A/Enter activate · B/Back close</span>
         <div class="mapFootBtns">
           <button id="mapSetRoadBtn" class="mapBtn" data-map-action="setRoad">SET WAYPOINT ROADS</button>
           <button id="mapSetStraightBtn" class="mapBtn" data-map-action="setStraight">SET WAYPOINT STRAIGHT</button>
@@ -453,8 +456,8 @@
   <script src="js/CrimeSystem.js?v=8"></script>
   <script src="js/DeliverySystem.js?v=5"></script>
   <script src="js/radiodata.js"></script>
-  <script src="js/gamepad.js?v=7"></script>
-  <script src="js/weather.js?v=9"></script>
+  <script src="js/gamepad.js?v=8"></script>
+  <script src="js/weather.js?v=10"></script>
   <script src="js/PSXDetailPass.js?v=11"></script>
   <script src="js/ShellBeachBillboardTextures.js?v=1"></script>
   <script src="js/ShellBeachBillboards.js?v=1"></script>
@@ -462,7 +465,7 @@
   <script src="js/LukoilBillboard.js?v=1"></script>
   <script src="createLighthouseComplex.js?v=5"></script>
   <script src="js/PS2Pipeline.js?v=6"></script>
-  <script src="js/GTA3UI.js?v=11"></script>
+  <script src="js/GTA3UI.js?v=12"></script>
   <script src="src/ui/MissionMenu.js?v=8"></script>
   <script src="src/vehicles/FPVDroneController.js?v=3"></script>
   <script src="src/vehicles/SubmarineFleet.js?v=2"></script>
@@ -482,7 +485,7 @@
   <script src="src/missions/MissionManager.js?v=7"></script>
   <script src="src/weapons/WeaponSystem.js?v=3"></script>
   <script src="src/weapons/WeaponWheel.js?v=4"></script>
-  <script src="js/game.js?v=48"></script>
+  <script src="js/game.js?v=49"></script>
   <script src="js/NeonCityPortal.js?v=3"></script>
 </body>
 </html>

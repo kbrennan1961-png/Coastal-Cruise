@@ -58,7 +58,7 @@
   const Weather = (CC.Weather = {
     ready: false,
     timeOfDay: 0.34,          // 0 = midnight, 0.5 = noon
-    dayLength: 960,           // seconds for a full day/night cycle (doubled: longer daylight)
+    dayLength: 7200,          // seconds for a full day/night cycle (1 game minute every 5 seconds)
     weather: 'clear',
     rain: 0,
     rainTarget: 0,
