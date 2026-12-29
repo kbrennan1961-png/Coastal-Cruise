@@ -81,8 +81,8 @@ The live game is hosted on **Deplexo** at
 <https://coastal-cruise.de.deplexo.com>, connected to
 `kbrennan1961-png/Coastal-Cruise` on GitHub. Pushes to `main` trigger an
 automatic rebuild and redeploy. The site is fully static; nginx serves the
-files from a Docker image that pulls the Git LFS media at build time. Netlify
-is no longer the active host. The Dockerfile uses GitHub's commit API as a
+files from a Docker image that pulls the Git LFS media at build time. The
+Dockerfile uses GitHub's commit API as a
 cache buster so the source clone is rebuilt on every push. `nginx.conf` serves
 `index.html`, `map-editor.html`, `neon-city-1.html`, `style.css`, `js/MapEditor.js`,
 `js/MapEdits.js`, `js/NeonCityPortal.js`, `js/NeonCityIsland.js` and `js/CommunityAssets.js` with
