@@ -1309,6 +1309,54 @@
 .mmDetailCloseRow { margin-top: 12px; display: flex; justify-content: flex-end; }
 .mmCloseBtn { padding: 6px 14px; border: 1px solid var(--g3-cyan); background: rgba(88, 180, 232, 0.14); color: var(--g3-ice); font-family: var(--g3-tech); font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; pointer-events: auto; }
 .mmCloseBtn:hover { background: rgba(88, 180, 232, 0.34); color: #ffffff; }
+.mmActionRow {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.mmActionBtn {
+  padding: 8px 14px;
+  border: 1px solid var(--g3-cyan);
+  background: rgba(88, 180, 232, 0.14);
+  color: var(--g3-ice);
+  font-family: var(--g3-tech);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.mmActionBtn:hover:not([disabled]) { background: rgba(88, 180, 232, 0.34); color: #ffffff; }
+.mmActionBtn[disabled] { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.4); }
+.mmStartBtn:not([disabled]) { border-color: #52c462; background: rgba(82, 196, 98, 0.18); color: #a9ffb8; }
+.mmStartBtn:hover:not([disabled]) { background: rgba(82, 196, 98, 0.38); color: #ffffff; }
+.mmCutsceneBtn { border-color: #ffd166; background: rgba(255, 209, 102, 0.16); color: #ffe8ad; }
+.mmCutsceneBtn:hover:not([disabled]) { background: rgba(255, 209, 102, 0.36); color: #ffffff; }
+.mmAbortBtn { border-color: #ff8f84; background: rgba(255, 143, 132, 0.16); color: #ffd2cd; }
+.mmAbortBtn:hover { background: rgba(255, 143, 132, 0.34); color: #ffffff; }
+.mmActionStatus {
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border-left: 3px solid #ff8f84;
+  background: rgba(255, 143, 132, 0.14);
+  color: #ffd2cd;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+}
+.mmActionHint {
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  color: #8fb9d0;
+  line-height: 1.4;
+  text-align: right;
+}
 .missionMenuFoot {
   display: flex;
   align-items: center;

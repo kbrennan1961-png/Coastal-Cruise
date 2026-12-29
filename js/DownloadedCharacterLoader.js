@@ -218,9 +218,22 @@
       const model = (THREE.SkeletonUtils && typeof THREE.SkeletonUtils.clone === 'function')
         ? THREE.SkeletonUtils.clone(template.source)
         : template.source.clone(true);
+      const humanoid = template.kind !== 'creature';
       const scaleMul = Number(opts.scale) || 1;
-      model.scale.setScalar(template.scale * scaleMul);
-      model.position.y = template.offsetY * scaleMul;
+      let normResult = null;
+      if (humanoid && typeof CC.normalizeVisualMesh === 'function') {
+        // All humanoid pedestrians/NPCs share the 1.75 m real-world height and
+        // rest with their feet on the entity origin (y = 0).
+        const targetH = (CC.ModelNormalization && CC.ModelNormalization.TARGETS &&
+          CC.ModelNormalization.TARGETS.PEDESTRIAN_HEIGHT) || 1.75;
+        normResult = CC.normalizeVisualMesh(model, {
+          targetSize: targetH, mode: 'height', targetBottom: 0
+        });
+      }
+      if (!normResult) {
+        model.scale.setScalar(template.scale * scaleMul);
+        model.position.y = template.offsetY * scaleMul;
+      }
       group.add(model);
       patchPlaceholderTextures(model, opts.texture || template.texture, template.pixelTextures);
 
@@ -272,6 +285,7 @@
         group: group,
         mixer: mixer,
         actions: actions,
+        normalization: normResult,
         radius: Math.max(0.12, template.radius * scaleMul),
         clipNames: Object.keys(clips),
         label: template.label,

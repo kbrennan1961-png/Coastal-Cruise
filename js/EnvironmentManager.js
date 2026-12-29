@@ -368,12 +368,14 @@
         lamps.push({ x: x, y: CC.heightAt(x, z), z: z, r: yaw });
         const hx = x + p.dx * 2.4, hz = z + p.dz * 2.4;
         if (!crowded(hx, hz, 0.7) &&
-            (!CC.roadsideHasHome || CC.roadsideHasHome(road, hx, hz, 80))) {
+            (!CC.roadsideHasHome || CC.roadsideHasHome(road, hx, hz, 80)) &&
+            (!CC.claimStreetProp || CC.claimStreetProp('hydrant', hx, hz, 18))) {
           hydrants.push({ x: hx, y: CC.heightAt(hx, hz), z: hz, r: yaw });
         }
-        if (!crowded(x - p.dx * 2.8, z - p.dz * 2.8, 0.8)) {
-          trash.push({ x: x - p.dx * 2.8, y: CC.heightAt(x - p.dx * 2.8, z - p.dz * 2.8),
-            z: z - p.dz * 2.8, r: yaw });
+        const tx = x - p.dx * 2.8, tz = z - p.dz * 2.8;
+        if (!crowded(tx, tz, 0.8) &&
+            (!CC.claimStreetProp || CC.claimStreetProp('trash', tx, tz, 3.8))) {
+          trash.push({ x: tx, y: CC.heightAt(tx, tz), z: tz, r: yaw });
         }
       }
     });

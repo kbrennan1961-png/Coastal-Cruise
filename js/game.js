@@ -501,7 +501,32 @@
       buzz.connect(bf); bf.connect(bg); bg.connect(this.sfxGain);
       buzz.start(now); buzz.stop(now + dur + 0.02);
     },
-    honk(vol) { /* beeps removed per request */ },
+    honk(vol) {
+      if (!this.ready || !this.ctx || !this.sfxGain) return;
+      const ctx = this.ctx, now = ctx.currentTime;
+      const level = 0.085 * U.clamp(Number(vol) || 1, 0, 1) * (this.volumes && this.volumes.sfx != null ? this.volumes.sfx : 1);
+      if (level <= 0.0005) return;
+      const out = ctx.createGain();
+      out.gain.setValueAtTime(0.0001, now);
+      out.gain.exponentialRampToValueAtTime(level, now + 0.012);
+      out.gain.setValueAtTime(level, now + 0.24);
+      out.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 620;
+      band.Q.value = 0.85;
+      // Two slightly detuned square/saw voices give a cheap PSX car horn.
+      [0, 1].forEach(function (i) {
+        const o = ctx.createOscillator();
+        o.type = i ? 'square' : 'sawtooth';
+        o.frequency.setValueAtTime(i ? 523.25 : 392.0, now);
+        const g = ctx.createGain();
+        g.gain.value = i ? 0.38 : 0.62;
+        o.connect(g); g.connect(band);
+        o.start(now); o.stop(now + 0.38);
+      });
+      band.connect(out); out.connect(this.sfxGain);
+    },
     radioStatic(duration) {
       if (!this.ready || !this.noiseBuffer) return;
       if (this.spec && this.spec.pedestrian) return;
@@ -1494,7 +1519,148 @@
   Game.updateAmusementRide = updateAmusementRide;
   Game.finishAmusementRide = finishAmusementRide;
 
+  /* ---------- door-entry animation (steal / enter vehicles on foot) ---------- */
+  function easeEntry(t) {
+    t = U.clamp(Number(t) || 0, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+  function cancelVehicleEntry(hideTarget) {
+    const E = Game.entryAnim;
+    if (!E) return;
+    try { if (E.vehicle && E.vehicle.setDriverDoor) E.vehicle.setDriverDoor(0); } catch (e) {}
+    if (hideTarget !== false && E.vehicle && E.vehicle !== Game.vehicles[Game.activeKey]) {
+      E.vehicle.setVisible(false);
+    }
+    const ped = Game.vehicles.pedestrian;
+    if (ped) {
+      ped.entryArmAmount = 0;
+      ped.setVisible(Game.activeKey === 'pedestrian');
+    }
+    Game.entryAnim = null;
+  }
+  function canAnimateVehicleEntry(v) {
+    return !!(v && v.visual && v.visual.door && !v.isAircraft &&
+      v.spec && !v.spec.flying && !v.spec.fpv && !v.spec.jetpack &&
+      !v.spec.water && !v.spec.submarine);
+  }
+  function beginVehicleEntry(key, pose, aircraftSpawn, appearance) {
+    if (Game.entryAnim) cancelVehicleEntry();
+    const old = Game.vehicles[Game.activeKey];
+    const next = Game.vehicles[key];
+    if (!old || !old.isPedestrian || !pose || !canAnimateVehicleEntry(next)) return false;
+    if (next.applyStolenAppearance) next.applyStolenAppearance(appearance || null);
+    next.setPose(pose.x, pose.z, pose.h || 0, 0);
+    next.setDriverDoor(0);
+    next.setVisible(true);
+    const d = next.visual.door;
+    const h = pose.h || 0;
+    const cosH = Math.cos(h), sinH = Math.sin(h);
+    const vx = pose.x, vz = pose.z;
+    function localToWorld(lx, lz) {
+      return { x: vx + lx * cosH + lz * sinH, z: vz - lx * sinH + lz * cosH };
+    }
+    const standLocal = { x: d.sideX - 1.12, z: d.hingeZ - d.length * 0.68 };
+    const handleLocal = { x: d.sideX - 0.10, z: d.hingeZ - d.length * 0.80 };
+    const standWorld = localToWorld(standLocal.x, standLocal.z);
+    const handleWorld = localToWorld(handleLocal.x, handleLocal.z);
+    const standHeading = Math.atan2(handleWorld.x - standWorld.x, handleWorld.z - standWorld.z);
+    Game.entryAnim = {
+      key: key,
+      pose: { x: pose.x, z: pose.z, h: h, s: 0 },
+      aircraftSpawn: aircraftSpawn || null,
+      appearance: appearance || null,
+      vehicle: next,
+      door: d,
+      t: 0,
+      localToWorld: localToWorld,
+      standLocal: standLocal,
+      seatLocal: { x: (d.seatX != null ? d.seatX : 0.10), z: d.hingeZ - d.length * 0.45 },
+      standHeading: standHeading,
+      start: { x: old.pos.x, z: old.pos.z, heading: old.heading }
+    };
+    old.speed = 0;
+    old.isSwimming = false;
+    old.swimDepth = 0;
+    old.setVisible(true);
+    return true;
+  }
+  function finishVehicleEntry() {
+    const E = Game.entryAnim;
+    if (!E) return;
+    const ped = Game.vehicles.pedestrian;
+    if (ped) ped.entryArmAmount = 0;
+    try { E.vehicle.setDriverDoor(0); } catch (e) {}
+    Game.entryAnim = null;
+    selectVehicle(E.key, E.pose, E.aircraftSpawn || null, E.appearance || null);
+  }
+  function updateVehicleEntry(dt) {
+    const E = Game.entryAnim;
+    if (!E) return;
+    const ped = Game.vehicles.pedestrian;
+    const V = E.vehicle;
+    if (!ped || !V || !V.visual || !V.visual.door) { finishVehicleEntry(); return; }
+    E.t += dt;
+    const t = E.t;
+    const duration = 1.48;
+    if (t >= duration) { finishVehicleEntry(); return; }
+    let wx = ped.pos.x, wz = ped.pos.z, heading = E.standHeading;
+    let arm = 0, doorOpen = 0, visible = true;
+    if (t < 0.30) {
+      const u = easeEntry(t / 0.30);
+      const sw = E.localToWorld(E.standLocal.x, E.standLocal.z);
+      wx = U.lerp(E.start.x, sw.x, u);
+      wz = U.lerp(E.start.z, sw.z, u);
+      const dx = sw.x - E.start.x, dz = sw.z - E.start.z;
+      const moveHeading = Math.hypot(dx, dz) > 0.25 ? Math.atan2(dx, dz) : E.standHeading;
+      heading = U.angleLerp(E.start.heading, moveHeading, u);
+    } else if (t < 0.46) {
+      arm = easeEntry((t - 0.30) / 0.16);
+      const q = E.localToWorld(E.standLocal.x, E.standLocal.z);
+      wx = q.x; wz = q.z;
+    } else if (t < 0.78) {
+      const u = easeEntry((t - 0.46) / 0.32);
+      arm = 1;
+      doorOpen = u;
+      const q = E.localToWorld(E.standLocal.x - 0.40 * u, E.standLocal.z + 0.08 * u);
+      wx = q.x; wz = q.z;
+    } else if (t < 1.14) {
+      const u = easeEntry((t - 0.78) / 0.36);
+      doorOpen = 1;
+      arm = 1 - u * 0.8;
+      const lx = U.lerp(E.standLocal.x - 0.40, E.seatLocal.x, u);
+      const lz = U.lerp(E.standLocal.z + 0.08, E.seatLocal.z, u);
+      const q = E.localToWorld(lx, lz);
+      wx = q.x; wz = q.z;
+      visible = t < 1.07;
+    } else {
+      const u = easeEntry((t - 1.14) / 0.26);
+      doorOpen = 1 - Math.min(1, u);
+      arm = 0;
+      visible = false;
+    }
+    V.setDriverDoor(doorOpen);
+    ped.heading = heading;
+    ped.speed = 0;
+    ped.isSwimming = false;
+    ped.swimDepth = 0;
+    if (visible) {
+      const surface = CC.surfaceAt ? CC.surfaceAt(wx, wz) : 'paved';
+      const gy = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(wx, wz, { surface: surface, mode: 'pedestrian' })
+        : (CC.heightAt ? CC.heightAt(wx, wz) : 0);
+      ped.pos.set(wx, gy + (ped.footOffset || 0), wz);
+      ped.setVisible(true);
+      ped.syncMesh(dt, false);
+      ped.applyVehicleEntryReach(arm);
+    } else {
+      ped.pos.x = wx;
+      ped.pos.z = wz;
+      ped.setVisible(false);
+    }
+  }
+
   function toggleOnFoot() {
+    if (Game.entryAnim) return;
     if (Game.ride) { Game.showMessage('Enjoy the ride — you get off at the station', 1.8); return; }
     if (CC.MissionManager && CC.MissionManager.tryBoardVehicle && CC.MissionManager.tryBoardVehicle()) return;
     if (CC.MissionManager && CC.MissionManager.shouldBlockExit && CC.MissionManager.shouldBlockExit()) return;
@@ -1527,6 +1693,8 @@
             Game.activeStolenCar = stolen;
             // Aircraft keep their exact spawn so the right parked craft is
             // hidden and its altitude is applied when the player boards it.
+            // Land vehicles with doors play the brief door-pull entry first.
+            if (beginVehicleEntry(stolen.key, stolen.pose, null, stolen.appearance)) return;
             const entered = target.type === 'aircraft'
               ? selectVehicle(stolen.key, stolen.pose, target.source)
               : selectVehicle(stolen.key, stolen.pose, null, stolen.appearance);
@@ -1543,6 +1711,9 @@
         const car = N.stealNearest(ped.pos);
         if (car) {
           Game.activeStolenCar = car;
+          if (beginVehicleEntry(car.kind, {
+            x: car.pose.x, z: car.pose.z, h: car.pose.h, s: 0
+          }, null, car.appearance)) return;
           selectVehicle(car.kind, {
             x: car.pose.x, z: car.pose.z, h: car.pose.h, s: 0
           }, null, car.appearance);
@@ -1550,7 +1721,12 @@
         }
       }
       const target = Game.lastVehicle;
-      if (target && Game.vehicles[target]) selectVehicle(target);
+      if (target && Game.vehicles[target]) {
+        if (beginVehicleEntry(target, {
+          x: ped.pos.x, z: ped.pos.z, h: ped.heading, s: 0
+        }, null, null)) return;
+        selectVehicle(target);
+      }
       return;
     }
     if (Game.vehicles.pedestrian) selectVehicle('pedestrian');
@@ -1568,12 +1744,17 @@
     }
     let nextMode = (Game.camMode + 1) % Game.camModes.length;
     Game.camMode = nextMode;
+    if (Game.resetCameraLook) Game.resetCameraLook();
     if (active && active.isFpv) setFpvMode(nextMode === 1, active);
     const label = active && active.isFpv && nextMode === 1
       ? 'FPV' : Game.camModes[nextMode];
     const camEl = $('camMode');
     if (camEl) camEl.textContent = label;
-    toast('Camera: ' + label, 1.4);
+    if (nextMode === 1 && active && !active.isFpv && !active.isPedestrian && !active.isAircraft) {
+      toast('Camera: Hood — hold , / . or right stick to look out the sides', 2.6);
+    } else {
+      toast('Camera: ' + label, 1.4);
+    }
   }
 
   function updateMusicButton() {
@@ -2175,6 +2356,11 @@
     if (pad.camera || pad.reset || pad.prevVehicle || pad.nextVehicle || pad.help || pad.spawn || pad.map || pad.music || pad.radio || pad.horn || pad.exit || pad.menuOpen || pad.pause) {
       if (Audio && Audio.unlock) Audio.unlock(); else Audio.init();
     }
+    // While a hooker waits at the passenger door, D-pad Right lets her in for
+    // the date without stealing the press from the next-vehicle binding or
+    // from Start / Options, which always opens the pause menu.
+    const hookerAccepted = !!(pad.dpadRight && CC.NPCSystem && CC.NPCSystem.acceptHookerStart &&
+      CC.NPCSystem.acceptHookerStart(Game.vehicles[Game.activeKey]));
     // Start / Options opens the pause menu in gameplay.
     if (pad.pause) {
       if (CC.GTA3UI && CC.GTA3UI.togglePause) {
@@ -2198,7 +2384,7 @@
       }
     }
     if (pad.prevVehicle && !missionActive && !missionFpv) selectVehicleByDelta(-1);
-    if (pad.nextVehicle && !missionActive && !missionFpv) selectVehicleByDelta(1);
+    if (pad.nextVehicle && !hookerAccepted && !missionActive && !missionFpv) selectVehicleByDelta(1);
     if (pad.map) {
       if (missionFpv) return;
       if (isPanelOpen('settings')) toggleSettings(false);
@@ -2385,9 +2571,23 @@
         const key = CC.vehicleOrder[Number(k) - 1];
         if (key && key !== Game.activeKey) selectVehicle(key);
       }
-      if (k === 'e') toggleOnFoot();
+      if (k === 'e') {
+        const activeBoat = Game.vehicles[Game.activeKey];
+        const fuelSys = CC.Details && CC.Details.marinaFuelSystem;
+        if (fuelSys && activeBoat && fuelSys.isInZone && fuelSys.isInZone(activeBoat) &&
+            activeBoat.fuel < activeBoat.maxFuel) {
+          // Hold E in the fuel zone instead of bailing out of the boat.
+        } else {
+          toggleOnFoot();
+        }
+      }
       if (k === 'u') selectVehicle('bus');
-      if (k === 'x') Game.horn();
+      if (k === 'enter' && CC.NPCSystem && CC.NPCSystem.acceptHookerStart &&
+          CC.NPCSystem.acceptHookerStart(Game.vehicles[Game.activeKey])) {
+        e.preventDefault();
+        return;
+      }
+      if (k === 'x' && !e.repeat) Game.horn();
       if (k === 'n') Audio.toggleMusic();
       if (k === 'b') Audio.cycleStation(1);
       if (k === 'p') {
@@ -2728,6 +2928,7 @@
     const old = Game.vehicles[Game.activeKey];
     const next = Game.vehicles[key];
     if (!next) return false;
+    if (Game.entryAnim) cancelVehicleEntry();
     // When the goggles come off, the pedestrian/car left at the launch point
     // must disappear unless it is the vehicle we are returning to. Otherwise
     // switching from FPV straight to another car leaves a duplicate bystander.
@@ -2959,23 +3160,21 @@
       if (CC.CrimeSystem && CC.CrimeSystem.attack(v.pos)) return;
     }
     Audio.honk(1);
-    if (v.isPedestrian || v.isAircraft || (v.spec && v.spec.water)) return;
-    if (Game.privateMoment) return;
+    if (v.isPedestrian || v.isAircraft || (v.spec && (v.spec.water || v.spec.submarine))) return;
+    if (Game.privateMoment || Game.entryAnim) return;
     const npc = CC.NPCSystem;
-    if (npc.companion) {
-      if (npc.companionReady(v.pos)) {
-        Game.privateMoment = { timer: 4.5, duration: 4.5 };
-        const fade = $('privateFade');
-        if (fade) fade.classList.add('show');
-        toast('Pulling into a quiet spot…', 2.2);
-      } else {
-        toast('Too public — drive well away from roads, cars and buildings', 3);
-      }
+    if (!npc || !npc.callHooker) return;
+    if (npc.hookerState && npc.hookerState.phase === 'waiting' && npc.hookerState.vehicle === v) {
+      npc.showHookerLine('are you looking for a good time?');
       return;
     }
-    if (!npc.tryPickupEscort(v)) {
-      toast('No one nearby to pick up — try outside a bar or in a neighborhood', 3);
+    if (!npc.callHooker(v)) {
+      toast('No one nearby — try outside the club, bar, massage parlor or motel', 3);
     }
+  };
+  Game.hookerStart = function () {
+    const v = Game.vehicles[Game.activeKey];
+    return !!(CC.NPCSystem && CC.NPCSystem.acceptHookerStart && CC.NPCSystem.acceptHookerStart(v));
   };
 
   function updatePrivateMoment(dt, v) {
@@ -3677,8 +3876,34 @@
     const gp = pad || {};
     const lookX = flying ? 0 : (gp.lookX || 0);
     const lookY = flying ? 0 : (gp.lookY || 0);
-    if (Math.abs(lookX) > 0.02) {
-      Game.lookYaw = U.clamp(Game.lookYaw + lookX * Game.lookSensitivity * dt,
+    // Hood view gets a fast shoulder-check: hold comma/period (or [ / ]) on
+    // the keyboard, or push the right stick left/right on a controller, to
+    // swing the view out over either side of the vehicle. Releasing eases the
+    // view back ahead so normal driving is never left looking sideways.
+    const hoodDrive = Game.camMode === 1 && !ped && !flying;
+    const keys = Game.keys || {};
+    let hoodKeyLook = 0;
+    if (hoodDrive) {
+      if (keys[','] || keys['[']) hoodKeyLook -= 1;
+      if (keys['.'] || keys[']']) hoodKeyLook += 1;
+    }
+    // Positive lookYaw turns the view LEFT in the north=-Z world convention,
+    // so physical left / negative right-stick X maps to positive yaw.
+    const HOOD_SIDE_YAW = Math.min(Game.lookMaxYaw, 1.48); // ~85 degrees each way
+    if (hoodDrive) {
+      if (hoodKeyLook !== 0) {
+        Game.lookYaw = U.damp(Game.lookYaw, -hoodKeyLook * HOOD_SIDE_YAW, 9, dt);
+      } else if (Math.abs(lookX) > 0.4) {
+        Game.lookYaw = U.damp(Game.lookYaw, -Math.sign(lookX) * HOOD_SIDE_YAW, 8.5, dt);
+      } else if (Math.abs(lookX) > 0.02) {
+        Game.lookYaw = U.clamp(
+          Game.lookYaw - lookX * Game.lookSensitivity * 1.35 * dt,
+          -HOOD_SIDE_YAW, HOOD_SIDE_YAW);
+      } else {
+        Game.lookYaw = U.damp(Game.lookYaw, 0, 5.5, dt);
+      }
+    } else if (Math.abs(lookX) > 0.02) {
+      Game.lookYaw = U.clamp(Game.lookYaw - lookX * Game.lookSensitivity * dt,
         -Game.lookMaxYaw, Game.lookMaxYaw);
     } else {
       Game.lookYaw = U.damp(Game.lookYaw, 0, 2.4, dt);
@@ -3687,7 +3912,7 @@
       Game.lookPitch = U.clamp(Game.lookPitch - lookY * Game.lookSensitivity * 0.8 * dt,
         -Game.lookMaxPitch, Game.lookMaxPitch);
     } else {
-      Game.lookPitch = U.damp(Game.lookPitch, 0, 2.4, dt);
+      Game.lookPitch = U.damp(Game.lookPitch, 0, hoodDrive ? 4.0 : 2.4, dt);
     }
     const desired = camDesired, look = camLook;
     if (flying) {
@@ -3843,6 +4068,19 @@
       if (!o || Math.abs(o.x - v.pos.x) > 40 || Math.abs(o.z - v.pos.z) > 40) continue;
       const height = o.type === 'tree' ? 12 :
         o.type === 'home' || o.type === 'landmark' ? 10 : 3;
+      if (o.box && o.hx > 0 && o.hz > 0) {
+        const ex = o.hx + r, ez = o.hz + r;
+        for (let s = 0; s <= 4; s++) {
+          const t = s / 4;
+          const sx = U.lerp(v.prevPos.x, v.pos.x, t);
+          const sz = U.lerp(v.prevPos.z, v.pos.z, t);
+          if (Math.abs(sx - o.x) <= ex && Math.abs(sz - o.z) <= ez) {
+            const y = U.lerp(v.prevPos.y, v.pos.y, t);
+            if (y <= CC.heightAt(o.x, o.z) + height + r) return true;
+          }
+        }
+        continue;
+      }
       const hit = fpvSweep(v, o.x, o.z, (o.r || 1) + r);
       if (!hit) continue;
       const y = U.lerp(v.prevPos.y, v.pos.y, hit.t);
@@ -3865,7 +4103,7 @@
   const FPV_AIR_GROUPS = ['birds', 'aircraft', 'policeHelicopters'];
   const FPV_GROUND_GROUPS = [
     'traffic', 'parkedCars', 'policeCars', 'buses', 'gangCars',
-    'pedestrians', 'soldiers', 'ducks', 'watercraft'
+    'pedestrians', 'soldiers', 'ducks', 'watercraft', 'policeBoats'
   ];
   function fpvNpcHit(v, agl) {
     const N = CC.NPCSystem;
@@ -5731,9 +5969,22 @@
       input.steer = 0;
       input.handbrake = true;
     }
+    if (CC.NPCSystem && CC.NPCSystem.hookerLocksInput && CC.NPCSystem.hookerLocksInput()) {
+      input.throttle = 0;
+      input.steer = 0;
+      input.boost = false;
+      input.handbrake = true;
+      input.dive = false;
+      input.jump = false;
+    }
     if (Game.ride && v.isPedestrian) {
       input.throttle = 0; input.steer = 0;
       input.boost = false; input.handbrake = false; input.dive = false;
+    }
+    if (Game.entryAnim) {
+      input.throttle = 0; input.steer = 0; input.yaw = 0; input.pitch = 0; input.roll = 0;
+      input.lift = 0; input.boost = false; input.handbrake = false;
+      input.jump = false; input.dive = false; input.climb = false; input.descend = false;
     }
     let surface = 'paved';
     if (Game.mapOpen) {
@@ -5742,8 +5993,26 @@
       input.throttle = 0; input.steer = 0; input.handbrake = true; input.boost = false;
       Audio.update(0, 0, false, surface);
     } else {
-      surface = v.update(dt, input, CC.World, Game.time);
+      if (Game.entryAnim) {
+        updateVehicleEntry(dt);
+        surface = 'paved';
+      } else {
+        surface = v.update(dt, input, CC.World, Game.time);
+      }
       if (Game.ride && v.isPedestrian) updateAmusementRide(dt, v);
+      if (CC.Details && CC.Details.marinaDock && CC.Details.marinaDock.userData &&
+          CC.Details.marinaDock.userData.update) {
+        CC.Details.marinaDock.userData.update(Game.time, dt);
+      }
+      if (CC.Details && CC.Details.mcdonaldFarmSign &&
+          CC.Details.mcdonaldFarmSign.update) {
+        CC.Details.mcdonaldFarmSign.update(dt, Game.time);
+      }
+      if (CC.Details && CC.Details.marinaFuelSystem) {
+        CC.Details.marinaFuelSystem.update(dt, v, {
+          keys: Game.keys, holdE: !!(Game.keys && Game.keys.e)
+        });
+      }
       CC.World.update(dt, Game.time);
       if (CC.updateMapEditAnimations) CC.updateMapEditAnimations(dt);
       CC.NPCSystem.update(dt, v, CC.World, Audio);
@@ -5806,14 +6075,26 @@
         const fpvPos = CC.MissionManager.getViewPosition(v);
         if (fpvPos) viewPos = fpvPos;
       }
-      if (!Game.lowEnd) {
-        if (CC.StaticBatcher && CC.StaticBatcher.update) {
-          const staticRadius = (q >= 1 ? 560 : q >= 0.75 ? 400 : 280) + Math.round(airK * 520);
-          CC.StaticBatcher.update(viewPos, dt, staticRadius);
+      // Cutscenes can stage the camera anywhere on the map while the player
+      // actor stays at its saved position. Cull static batches around the
+      // active cutscene camera so docks, buildings and props in frame stay
+      // visible instead of disappearing into the ocean.
+      const cutsceneView = !!(CC.CutsceneManager && CC.CutsceneManager.isPlaying &&
+        CC.CutsceneManager.isPlaying() && Game.camera && Game.camera.position);
+      const cullPos = cutsceneView ? Game.camera.position : viewPos;
+      const cullDt = cutsceneView ? 1 : dt;
+      if (CC.StaticBatcher && CC.StaticBatcher.update) {
+        if (!Game.lowEnd || cutsceneView) {
+          const staticRadius = (q >= 1 ? 560 : q >= 0.75 ? 400 : 280) + Math.round(airK * 520) +
+            (cutsceneView ? 260 : 0);
+          CC.StaticBatcher.update(cullPos, cullDt, staticRadius);
         }
-        if (CC.AssetLoader && CC.AssetLoader.updateBatches) {
-          const assetRadius = (q >= 1 ? 520 : q >= 0.75 ? 380 : 260) + Math.round(airK * 480);
-          CC.AssetLoader.updateBatches(viewPos, dt, assetRadius);
+      }
+      if (CC.AssetLoader && CC.AssetLoader.updateBatches) {
+        if (!Game.lowEnd || cutsceneView) {
+          const assetRadius = (q >= 1 ? 520 : q >= 0.75 ? 380 : 260) + Math.round(airK * 480) +
+            (cutsceneView ? 220 : 0);
+          CC.AssetLoader.updateBatches(cullPos, cullDt, assetRadius);
         }
       }
 
@@ -5862,16 +6143,9 @@
           else if (Game.lastVehicle && Game.vehicles[Game.lastVehicle]) {
             action = 'E / R3 &nbsp;•&nbsp; ENTER ' + Game.vehicles[Game.lastVehicle].spec.label.toUpperCase();
           }
-        } else if (CC.NPCSystem && CC.NPCSystem.companion) {
-          action = CC.NPCSystem.companionReady(v.pos)
-            ? 'X / D-pad ↓ &nbsp;•&nbsp; PRIVATE MOMENT'
-            : 'Drive off-road to a quiet spot';
-        } else if (!v.isAircraft && !(v.spec && v.spec.water)) {
-          const nearby = (CC.NPCSystem.pedestrians || []).some(function (p) {
-            return p.isEscort && !p.inVehicle &&
-              U.distance2D(p.position.x, p.position.z, v.pos.x, v.pos.z) < 5.2;
-          });
-          if (nearby) action = 'X / D-pad ↓ &nbsp;•&nbsp; BEEP HORN';
+        } else if (CC.NPCSystem && CC.NPCSystem.hookerHint) {
+          const hookerAction = CC.NPCSystem.hookerHint(v);
+          if (hookerAction) action = hookerAction;
         }
         if (!action && CC.DeliverySystem && CC.DeliverySystem.currentHint) {
           action = CC.DeliverySystem.currentHint(v.pos, v);

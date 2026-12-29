@@ -184,7 +184,7 @@
     const fx = new THREE.Group();
     const smoke = [], flames = [];
     const smokeGeo = new THREE.SphereGeometry(0.8, 7, 6);
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 5; i++) {
       const m = new THREE.Mesh(smokeGeo, new THREE.MeshBasicMaterial({
         color: i % 3 === 0 ? 0x777a78 : 0x3d4042,
         transparent: true, opacity: 0, depthWrite: false
@@ -455,10 +455,27 @@
 
       mergeStaticCharacter(staticGroup);
 
-      if (characterFootOffsetCache == null) {
+      // Wrap the procedural body in a child visual group and normalize it to
+      // the shared 1.75 m pedestrian height with feet resting on y = 0. The
+      // outer entity group stays untouched for movement/collision logic.
+      const visual = new THREE.Group();
+      visual.name = 'CharacterVisual';
+      while (group.children.length) visual.add(group.children[0]);
+      group.add(visual);
+      let normResult = null;
+      if (typeof CC.normalizeVisualMesh === 'function') {
+        const targetH = (CC.ModelNormalization && CC.ModelNormalization.TARGETS &&
+          CC.ModelNormalization.TARGETS.PEDESTRIAN_HEIGHT) || 1.75;
+        normResult = CC.normalizeVisualMesh(visual, {
+          targetSize: targetH, mode: 'height', targetBottom: 0
+        });
+      }
+      if (!normResult) {
         group.updateMatrixWorld(true);
         const footBox = new THREE.Box3().setFromObject(group, true);
         characterFootOffsetCache = isFinite(footBox.min.y) ? -footBox.min.y : 0;
+      } else {
+        characterFootOffsetCache = 0;
       }
       const footOffset = characterFootOffsetCache;
       CC.CharacterFactory.footOffset = footOffset;
@@ -553,6 +570,205 @@
     }
   }
 
+  // Road vehicles with enclosed cabs get a working driver-side door. The
+  // visible models are single textured body meshes, so the door is a slim
+  // shaped panel (painted in the body's dominant paint colour, with a dark
+  // glass opening and handle) hinged on the left-front pillar. While it
+  // swings open a dark doorway backing covers the body side so the opening
+  // reads as an entry rather than a panel stuck on the outside.
+  const DRIVER_DOOR_KEYS = {
+    car:      { hinge: 0.31, len: 0.24, bottom: 0.23, top: 0.83 },
+    truck:    { hinge: 0.17, len: 0.24, bottom: 0.25, top: 0.86 },
+    coupe:    { hinge: 0.30, len: 0.23, bottom: 0.23, top: 0.83 },
+    muscleCar:{ hinge: 0.31, len: 0.23, bottom: 0.24, top: 0.82 },
+    taxi:     { hinge: 0.31, len: 0.24, bottom: 0.23, top: 0.83 },
+    limo:     { hinge: 0.30, len: 0.15, bottom: 0.23, top: 0.82 },
+    bus:      { hinge: 0.16, len: 0.11, bottom: 0.20, top: 0.74 },
+    offroad:  { hinge: 0.28, len: 0.24, bottom: 0.25, top: 0.82 },
+    compact:  { hinge: 0.29, len: 0.23, bottom: 0.23, top: 0.83 },
+    cart:     { hinge: 0.16, len: 0.24, bottom: 0.28, top: 0.76 }
+  };
+  const _doorMatCache = new Map();
+  function dominantMapColor(map) {
+    if (!map || !map.image) return null;
+    const img = map.image;
+    try {
+      const size = 32;
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0, size, size);
+      const d = g.getImageData(0, 0, size, size).data;
+      const buckets = new Map();
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 96) continue;
+        const r = d[i], gg = d[i + 1], bb = d[i + 2];
+        if (r < 24 && gg < 24 && bb < 24) continue;
+        const key = ((r >> 4) << 8) | ((gg >> 4) << 4) | (bb >> 4);
+        let e = buckets.get(key);
+        if (!e) { e = { n: 0, r: 0, g: 0, b: 0 }; buckets.set(key, e); }
+        e.n++; e.r += r; e.g += gg; e.b += bb;
+      }
+      let best = null;
+      buckets.forEach(function (e) { if (!best || e.n > best.n) best = e; });
+      if (!best) return null;
+      return new THREE.Color(best.r / best.n / 255, best.g / best.n / 255, best.b / best.n / 255);
+    } catch (e) { return null; }
+  }
+  function doorSolidMaterial(srcMat, fallbackColor, cacheKey) {
+    if (srcMat && !srcMat.map) return srcMat;
+    const key = cacheKey || (srcMat ? ('map:' + srcMat.uuid) : ('col:' + (fallbackColor == null ? 0 : fallbackColor)));
+    if (_doorMatCache.has(key)) return _doorMatCache.get(key);
+    let col = dominantMapColor(srcMat && srcMat.map);
+    if (!col) col = new THREE.Color(fallbackColor == null ? 0x8b9094 : fallbackColor);
+    if (srcMat && srcMat.color) col.multiply(srcMat.color);
+    const m = new THREE.MeshLambertMaterial({ color: col });
+    m.name = 'driverDoorSolid';
+    _doorMatCache.set(key, m);
+    return m;
+  }
+  function attachDriverDoor(visual) {
+    if (!visual || !visual.tilt) return;
+    const cfg = DRIVER_DOOR_KEYS[visual.key];
+    if (!cfg) return;
+    const tilt = visual.tilt;
+    visual.group.updateMatrixWorld(true);
+    function visibleChain(o) {
+      let p = o;
+      while (p && p !== visual.group) {
+        if (p.visible === false) return false;
+        p = p.parent;
+      }
+      return true;
+    }
+    const b = new THREE.Box3();
+    const tmpBox = new THREE.Box3();
+    let bestVerts = -1;
+    let bodyMat = paint(visual.color);
+    tilt.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      if (!visibleChain(o)) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      if (o.geometry.boundingBox && isFinite(o.geometry.boundingBox.min.x)) {
+        tmpBox.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
+        if (isFinite(tmpBox.min.x) && isFinite(tmpBox.max.x)) b.union(tmpBox);
+      }
+      if (!Array.isArray(o.material) && o.material && !o.material.transparent) {
+        const count = o.geometry.attributes.position.count;
+        if (count > bestVerts) { bestVerts = count; bodyMat = o.material; }
+      }
+    });
+    if (b.isEmpty()) return;
+    const w = b.max.x - b.min.x, h = b.max.y - b.min.y, l = b.max.z - b.min.z;
+    if (!(w > 0.5 && h > 0.4 && l > 1)) return;
+    const solid = doorSolidMaterial(bodyMat, visual.color, 'door:' + visual.key);
+    const glass = new THREE.MeshLambertMaterial({ color: 0x1b2731 });
+    glass.name = 'driverDoorGlassMat';
+    const dark = new THREE.MeshLambertMaterial({ color: 0x14181a });
+    dark.name = 'driverDoorOpeningMat';
+    // Shape axes: sx = distance rearward from hinge (0..L), sy = height.
+    function shapeFrom(pts) {
+      const sh = new THREE.Shape();
+      sh.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+      sh.closePath();
+      return sh;
+    }
+    function buildDoor(spec) {
+      const sideX = spec.side < 0 ? b.min.x + 0.005 : b.max.x - 0.005;
+      const hingeZ = b.max.z - l * cfg.hinge;
+      const doorL = Math.max(0.55, l * cfg.len);
+      const bottom = b.min.y + h * cfg.bottom;
+      const top = b.min.y + h * cfg.top;
+      const doorH = Math.max(0.45, top - bottom);
+      const pivot = new THREE.Group();
+      pivot.name = spec.name + 'Pivot';
+      pivot.position.set(sideX, bottom, hingeZ);
+      if (spec.side > 0) pivot.scale.x = -1;
+
+      // Outer door: vertical front edge, raked A-pillar, level roof, vertical
+      // rear edge. Extruded a few centimetres inboard.
+      const outer = shapeFrom([
+        [0, 0], [doorL, 0], [doorL, doorH * 0.94],
+        [doorL * 0.24, doorH * 0.94], [0, doorH * 0.58]
+      ]);
+      const winHole = new THREE.Path();
+      const wpts = [
+        [doorL * 0.09, doorH * 0.63], [doorL * 0.88, doorH * 0.63],
+        [doorL * 0.86, doorH * 0.88], [doorL * 0.31, doorH * 0.88]
+      ];
+      winHole.moveTo(wpts[0][0], wpts[0][1]);
+      for (let i = 1; i < wpts.length; i++) winHole.lineTo(wpts[i][0], wpts[i][1]);
+      winHole.closePath();
+      outer.holes.push(winHole);
+      const thickness = 0.052;
+      const panelGeo = new THREE.ExtrudeGeometry(outer, { depth: thickness, bevelEnabled: false, curveSegments: 1 });
+      // Map shape (sx, sy, sz) to door-local (-0.018 + sz, sy, -sx): outward
+      // is -X so the shape's front edge stays at the hinge.
+      const mapDoor = new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(0, 0, -1),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(1, 0, 0)
+      );
+      mapDoor.setPosition(-0.018, 0, 0);
+      panelGeo.applyMatrix4(mapDoor);
+      const panel = new THREE.Mesh(panelGeo, solid);
+      panel.name = spec.name + 'Lower';
+      panel.castShadow = true; panel.receiveShadow = true;
+      panel.userData.dynamic = true;
+      pivot.add(panel);
+
+      const glassShape = shapeFrom([
+        [doorL * 0.10, doorH * 0.64], [doorL * 0.87, doorH * 0.64],
+        [doorL * 0.85, doorH * 0.87], [doorL * 0.32, doorH * 0.87]
+      ]);
+      const glassGeo = new THREE.ExtrudeGeometry(glassShape, { depth: 0.014, bevelEnabled: false, curveSegments: 1 });
+      const mapGlass = new THREE.Matrix4().makeBasis(
+        new THREE.Vector3(0, 0, -1),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(1, 0, 0)
+      );
+      mapGlass.setPosition(-0.002, 0, 0);
+      glassGeo.applyMatrix4(mapGlass);
+      const glassMesh = new THREE.Mesh(glassGeo, glass);
+      glassMesh.name = spec.name + 'Glass';
+      glassMesh.userData.dynamic = true;
+      pivot.add(glassMesh);
+
+      const handle = box(0.045, 0.055, Math.min(0.24, doorL * 0.24), chromeMat,
+        -0.045, doorH * 0.55, -doorL * 0.80);
+      handle.name = spec.name + 'Handle';
+      handle.userData.dynamic = true;
+      pivot.add(handle);
+
+      // Dark doorway backing shown only while the door is open.
+      const opening = box(0.012, doorH * 0.90, doorL * 0.94, dark,
+        spec.side < 0 ? b.min.x - 0.008 : b.max.x + 0.008,
+        bottom + doorH * 0.5, hingeZ - doorL * 0.5);
+      opening.name = spec.name + 'Opening';
+      opening.userData.dynamic = true;
+      opening.visible = false;
+      tilt.add(opening);
+
+      pivot.visible = false;
+      pivot.traverse(function (o) { o.userData.dynamic = true; });
+      tilt.add(pivot);
+      return {
+        pivot: pivot, sideX: sideX, side: spec.side,
+        hingeZ: hingeZ, length: doorL, height: doorH, bottom: bottom,
+        seatX: spec.side < 0 ? b.min.x + w * 0.34 : b.max.x - w * 0.34,
+        seatZ: hingeZ - doorL * 0.45,
+        opening: opening,
+        openAngle: spec.openAngle, amount: 0
+      };
+    }
+    // Driver door on the left side and matching passenger door on the right.
+    // Both stay hidden while closed so no spare slab hangs off parked cars;
+    // they only appear during entry / exit animation.
+    visual.door = buildDoor({ name: 'DriverDoor', side: -1, openAngle: 1.02 });
+    visual.passengerDoor = buildDoor({ name: 'PassengerDoor', side: 1, openAngle: -1.02 });
+  }
+
   // Supplied War Thunder strike drone, normalized once per visual instance.
   // The source is a complete textured quad with an underslung kinetic payload;
   // keep its own materials rather than repainting it like a road vehicle.
@@ -580,6 +796,30 @@
     return root;
   }
   CC.BuildStrikeDroneModel = buildStrikeDroneModel;
+
+  function assignVehicleCollision(visual, group, spec) {
+    let colW = 0, colH = 0, colL = 0;
+    const norm = visual.modelAdapter && visual.modelAdapter.normalization;
+    if (norm && norm.after && norm.after.size && norm.after.size.length === 3) {
+      colW = Math.abs(norm.after.size[0]) || 0;
+      colH = Math.abs(norm.after.size[1]) || 0;
+      colL = Math.abs(norm.after.size[2]) || 0;
+    }
+    if (!(colW > 0.1 && colL > 0.4)) {
+      const r = Number(spec && spec.radius) || 1.2;
+      colW = r * 1.42;
+      colL = r * 2.55;
+      colH = r * 1.5;
+    }
+    const collision = {
+      width: colW, height: colH, length: colL,
+      halfWidth: Math.max(0.32, colW * 0.46),
+      halfLength: Math.max(0.65, colL * 0.47)
+    };
+    visual.collision = collision;
+    if (group) group.userData.vehicleCollision = collision;
+    return collision;
+  }
 
   const Factory = (CC.VehicleFactory = {
     /** @type {number} Count of built vehicle assets. */
@@ -652,12 +892,14 @@
           const groundOffset = groundOffsetFor(group);
           Factory.builtAssets++;
           Factory.assetNames.submarine = (Factory.assetNames.submarine || 0) + 1;
-          return {
+          const subVisual = {
             group: group, tilt: tilt, wheels: wheels, brakeMat: brakeMat,
             headMat: headMat, beams: beams, blob: null, spec: spec, key: key,
             spin: spin, assetModel: 'submarine', groundOffset: groundOffset,
             factoryKey: key, color: color, variant: variant || null
           };
+          assignVehicleCollision(subVisual, group, spec);
+          return subVisual;
         }
       }
 
@@ -704,6 +946,8 @@
             variant: variant || null
           };
           applySketchfabVehicleVisual(visual, key, color, variant);
+          attachDriverDoor(visual);
+          assignVehicleCollision(visual, group, spec);
           return visual;
         }
       }
@@ -1064,6 +1308,10 @@
       const visual = { group, tilt, wheels, brakeMat, headMat, beams, blob, spec, key, spin, groundOffset,
         factoryKey: key, color: color, variant: variant || null };
       applySketchfabVehicleVisual(visual, key, color, variant);
+      attachDriverDoor(visual);
+      // Store a consistent collision footprint in metres (visible body size)
+      // for vehicle-vs-vehicle contact and spawn overlap checks.
+      assignVehicleCollision(visual, group, spec);
       return visual;
     }
   });
@@ -1085,6 +1333,10 @@
     constructor(key, scene) {
       this.key = key;
       this.spec = CC.vehicleSpecs[key];
+      this.isWaterVehicle = !!this.spec.water;
+      this.maxFuel = this.spec.maxFuel != null ? Number(this.spec.maxFuel)
+        : (this.isWaterVehicle ? 100 : 0);
+      this.fuel = this.spec.fuel != null ? Number(this.spec.fuel) : this.maxFuel;
       this.visual = Factory.build(key);
       this.assetModel = this.visual.assetModel || null;
       this.groundOffset = this.visual.groundOffset || 0;
@@ -1126,6 +1378,23 @@
      * @param {boolean} v - Whether the vehicle should be visible.
      */
     setVisible(v) { this.group.visible = v; }
+
+    _setDoorAmount(door, amount) {
+      if (!door || !door.pivot) return;
+      const a = U.clamp(Number(amount) || 0, 0, 1);
+      door.amount = a;
+      door.pivot.visible = a > 0.015;
+      door.pivot.rotation.y = a * door.openAngle;
+      if (door.opening) door.opening.visible = a > 0.06;
+    }
+
+    setDriverDoor(amount) {
+      this._setDoorAmount(this.visual && this.visual.door, amount);
+    }
+
+    setPassengerDoor(amount) {
+      this._setDoorAmount(this.visual && this.visual.passengerDoor, amount);
+    }
 
     /**
      * Rebuilds the body visual with another factory spec (used when the player
@@ -1181,6 +1450,8 @@
       this.tilt = nextVisual.tilt;
       this.wheels = nextVisual.wheels;
       this.brakeMat = nextVisual.brakeMat;
+      this.setDriverDoor(0);
+      this.setPassengerDoor(0);
       if (CC.PSXDetailPass && CC.PSXDetailPass.replaceVehicleVisual) {
         CC.PSXDetailPass.replaceVehicleVisual(oldVisual, nextVisual, this.key);
       }
@@ -1290,9 +1561,9 @@
         m.visible = showSmoke;
         if (!showSmoke) return;
         m.position.set(d.bx + Math.sin(time * 1.4 + d.phase) * 0.25,
-          1.05 + rise * 1.8, d.bz + Math.cos(time * 1.1 + d.phase) * 0.2);
-        m.scale.setScalar(d.base * (0.6 + rise * 0.9));
-        m.material.opacity = smokeAmt * Math.max(0, 0.42 - rise * 0.18);
+          1.05 + rise * 1.6, d.bz + Math.cos(time * 1.1 + d.phase) * 0.2);
+        m.scale.setScalar(d.base * (0.4 + rise * 0.5));
+        m.material.opacity = smokeAmt * Math.max(0, 0.2 - rise * 0.085);
       });
       const showFlames = fireAmt > 0;
       this.damageFx.flames.forEach(function (m) {
@@ -1308,12 +1579,12 @@
           !(CC.PSXDetailPass && CC.PSXDetailPass.pureStaticMode)) {
         this.exhaustTimer -= dt;
         if (this.exhaustTimer <= 0) {
-          this.exhaustTimer = 0.06 + Math.random() * 0.08;
+          this.exhaustTimer = 0.38 + Math.random() * 0.25;
           const f = this.forward();
           world.particles.spawn(
             this.pos.x - f.x * this.spec.length * 0.55,
             this.pos.y + 0.5, this.pos.z - f.z * this.spec.length * 0.55,
-            1, stage >= 2 ? 0x2a2c2d : 0x666a6d, 0.7
+            1, stage >= 2 ? 0x3a3d3f : 0x7a7f82, 0.35
           );
         }
       }
@@ -1401,6 +1672,7 @@
     update(dt, input, world, time) {
       const spec = this.spec;
       const boat = !!spec.water;
+      this._solidDampCd = Math.max(0, (this._solidDampCd || 0) - dt);
       const surface = boat ? 'water' : CC.surfaceAt(this.pos.x, this.pos.z);
       this.inWater = boat;
       let offFactor = 1;
@@ -1451,7 +1723,7 @@
       const fwd = this.forward();
       const right = this._right || (this._right = { x: 0, z: 0 });
       right.x = Math.cos(this.heading); right.z = -Math.sin(this.heading);
-      const prevX = this.pos.x, prevZ = this.pos.z;
+      const prevX = this.pos.x, prevZ = this.pos.z, prevY = this.pos.y;
       this.pos.x += (fwd.x * this.speed + right.x * this.latVel) * dt;
       this.pos.z += (fwd.z * this.speed + right.z * this.latVel) * dt;
 
@@ -1471,6 +1743,41 @@
       }
 
       if (boat) {
+        // Solid world layer: moored vessels, docks, buildings, bridges and
+        // shore structures. Sub-stepped so fast boats cannot tunnel through.
+        if (CC.Solid) {
+          const col = this.visual && this.visual.collision;
+          const hw = col ? col.halfWidth : (spec.radius || 1.5) * 0.7;
+          const hl = col ? col.halfLength : (spec.radius || 2.2);
+          const hgt = col ? col.height : 3.2;
+          const solidHit = CC.Solid.resolveBox(
+            this.pos, this.heading, hw, hl, -0.5, Math.max(2.4, hgt - 0.3),
+            'water', { x: prevX, y: prevY, z: prevZ }, dt
+          );
+          if (solidHit && !(this._solidDampCd > 0)) {
+            this._solidDampCd = 0.3;
+            this.speed *= 0.25;
+            this.latVel *= 0.3;
+          }
+        } else {
+          // Legacy moored-boat hull collider fallback when the solid layer is absent.
+          const marinaDock = CC.Details && CC.Details.marinaDock;
+          const hulls = marinaDock && marinaDock.userData && marinaDock.userData.boatColliders;
+          if (hulls && hulls.length) {
+            const pad = 1.0;
+            for (let hi = 0; hi < hulls.length; hi++) {
+              const hb = hulls[hi];
+              if (!hb || hb.isEmpty || hb.isEmpty()) continue;
+              if (this.pos.x > hb.min.x - pad && this.pos.x < hb.max.x + pad &&
+                  this.pos.z > hb.min.z - pad && this.pos.z < hb.max.z + pad) {
+                this.pos.x = prevX; this.pos.z = prevZ;
+                this.speed *= -0.25;
+                this.latVel *= -0.3;
+                break;
+              }
+            }
+          }
+        }
         // Boats stay on the waterline and bounce off the shore instead of
         // falling through the terrain or being teleported by the land safety net.
         // Keep a few metres of depth under the hull so boats cannot beach
@@ -1562,6 +1869,7 @@
           this._terrainRoll = 0;
         }
 
+        this._prevX = prevX; this._prevZ = prevZ;
         this.handleCollisions(world, speedAbs, surface);
         if (this.needReset) { this.reset(world); this.needReset = false; }
 
@@ -1634,7 +1942,20 @@
     handleCollisions(world, impact, surface) {
       if (!world) return;
       const r = this.spec.radius;
-      const oldX = this.pos.x, oldZ = this.pos.z;
+      const oldX = this._prevX != null ? this._prevX : this.pos.x;
+      const oldZ = this._prevZ != null ? this._prevZ : this.pos.z;
+      // Smash through wooden/chain-link fence panels first; solid scenery
+      // (trees, buildings, rocks, signs) stays impassable below.
+      if (CC.FenceSystem && CC.FenceSystem.smashBetween) {
+        const smashed = CC.FenceSystem.smashBetween(oldX, oldZ, this.pos.x, this.pos.z, r, this);
+        if (smashed) {
+          this.speed *= this.spec.bulldoze ? 0.92 : 0.84;
+          this.latVel *= 0.7;
+          if (world.particles && impact > 3) {
+            world.particles.spawn(this.pos.x, this.pos.y + 0.45, this.pos.z, 5, 0xcbb897, 0.6);
+          }
+        }
+      }
       // Cars never pass through scenery, even in the woods; slide along the
       // surface so they steer around buildings, rocks, signs and trees.
       const slide = CC.resolveObstacleSlide && CC.resolveObstacleSlide(
@@ -1844,7 +2165,7 @@
       if (!world || !world.particles || this.exploded || this.spec.water) return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
-      const interval = heavy ? 0.12 : 0.28;
+      const interval = heavy ? 0.42 : 0.85;
       if (this.exhaustTimer > 0) return;
       this.exhaustTimer = interval;
       const f = this.forward();
@@ -1852,8 +2173,8 @@
       const moving = Math.abs(this.speed || 0) > 0.5;
       const throttle = (input && input.throttle > 0) ? 1.15 : 1;
       const count = 1;
-      const strength = (heavy ? 0.16 : 0.07) * throttle;
-      const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
+      const strength = (heavy ? 0.05 : 0.02) * throttle;
+      const color = heavy ? 0x9ea3a7 : 0xb6babe;
       // Tailpipe: rear center-low, slightly offset to avoid spawning inside bumper.
       const bx = this.pos.x - f.x * (this.spec.length * 0.52) + right.x * (this.spec.width * 0.18);
       const by = this.pos.y + Math.max(0.32, this.spec.wheelRadius * 1.15);
@@ -1861,10 +2182,10 @@
       const backVel = -0.45 - Math.min(1.2, Math.abs(this.speed || 0) * 0.04);
       const opts = this._exhaustOpts || (this._exhaustOpts = {});
       opts.spread = 0.06; opts.rise = 0.1; opts.vy = 0.22; opts.vxz = 0.1;
-      opts.life = heavy ? 0.6 : 0.38; opts.vx = f.x * backVel; opts.vz = f.z * backVel; opts.baseVy = 0.02;
+      opts.life = heavy ? 0.42 : 0.26; opts.vx = f.x * backVel; opts.vz = f.z * backVel; opts.baseVy = 0.02;
       world.particles.spawn(bx, by, bz, count, color, strength, opts);
-      if (heavy && moving && Math.random() < 0.3) {
-        world.particles.spawn(bx - f.x * 0.05, by + 0.02, bz - f.z * 0.05, 1, 0xd2d8dc, strength * 0.55, opts);
+      if (heavy && moving && Math.random() < 0.1) {
+        world.particles.spawn(bx - f.x * 0.05, by + 0.02, bz - f.z * 0.05, 1, 0x9a9fa3, strength * 0.55, opts);
       }
     }
   }
@@ -2022,6 +2343,9 @@
     update(dt, input, world, time) {
       const spec = this.spec;
       const heli = !!spec.hover;
+      this._solidDampCd = Math.max(0, (this._solidDampCd || 0) - dt);
+      const prevPos = this._solidPrev || (this._solidPrev = { x: 0, y: 0, z: 0 });
+      prevPos.x = this.pos.x; prevPos.y = this.pos.y; prevPos.z = this.pos.z;
       const pitchIn = U.clamp(input.pitch != null ? input.pitch :
         (input.fpvPitch || 0), -1, 1);
       const rollIn = U.clamp(input.roll != null ? input.roll :
@@ -2118,6 +2442,30 @@
         this.vy = Math.min(0, this.vy);
       }
 
+      // Solid collision against buildings, trees, fences, bridges and moored
+      // vessels. Sub-stepping prevents fast jets clipping through thin props.
+      if (CC.Solid) {
+        const col = this.visual && this.visual.collision;
+        const hw = col ? col.halfWidth : (spec.radius || 4) * 0.7;
+        const hl = col ? col.halfLength : (spec.radius || 4) * 0.9;
+        const hgt = col ? col.height : (spec.radius || 4) * 1.5;
+        const yMin = spec.jetpack ? -0.4 : (heli ? -1.1 : -1.4);
+        const yMax = spec.jetpack ? Math.max(1.2, hgt)
+          : (heli ? Math.max(3.2, hgt - 1.1) : Math.max(2.8, hgt - 1.4));
+        const solidHit = CC.Solid.resolveBox(
+          this.pos, this.heading, hw, hl, yMin, yMax, 'air', prevPos, dt
+        );
+        if (solidHit && !(this._solidDampCd > 0)) {
+          this._solidDampCd = 0.3;
+          if (heli || spec.jetpack) {
+            this.vx *= 0.3; this.vz *= 0.3;
+          } else {
+            this.speed *= 0.5;
+          }
+          if (this.vy > 0) this.vy *= 0.4;
+        }
+      }
+
       const W = C.OUTER_BOUNDS || C.WORLD, m = 40;
       if (this.pos.x > W.maxX + m) this.pos.x = W.minX - m;
       if (this.pos.x < W.minX - m) this.pos.x = W.maxX + m;
@@ -2140,22 +2488,22 @@
       if (!world || !world.particles || this.spec.jetpack) return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
-      const interval = heavy ? 0.1 : 0.22;
+      const interval = heavy ? 0.36 : 0.72;
       if (this.exhaustTimer > 0) return;
       this.exhaustTimer = interval;
       const f = this.forward();
       const moving = Math.abs(speed || this.speed || 0) > 0.5;
       const count = 1;
-      const strength = heavy ? 0.28 : 0.14;
-      const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
+      const strength = heavy ? 0.08 : 0.035;
+      const color = heavy ? 0x9ea3a7 : 0xb6babe;
       const bx = this.pos.x - f.x * (this.spec.length || 6) * 0.45;
       const by = this.pos.y + (this.spec.hover ? 0.1 : 0.35);
       const bz = this.pos.z - f.z * (this.spec.length || 6) * 0.45;
       const opts = this._exhaustOpts || (this._exhaustOpts = {});
       opts.spread = 0.12; opts.rise = 0.14; opts.vy = 0.35; opts.vxz = 0.18;
-      opts.life = heavy ? 0.8 : 0.55; opts.vx = -f.x * 1.2; opts.vz = -f.z * 1.2; opts.baseVy = 0.02;
+      opts.life = heavy ? 0.5 : 0.32; opts.vx = -f.x * 1.2; opts.vz = -f.z * 1.2; opts.baseVy = 0.02;
       world.particles.spawn(bx, by, bz, count, color, strength, opts);
-      if (heavy && moving && Math.random() < 0.5) world.particles.spawn(bx - f.x * 0.12, by + 0.04, bz - f.z * 0.12, 1, 0xd2d8dc, strength * 0.6, opts);
+      if (heavy && moving && Math.random() < 0.15) world.particles.spawn(bx - f.x * 0.12, by + 0.04, bz - f.z * 0.12, 1, 0x9a9fa3, strength * 0.6, opts);
     }
 
     /**
@@ -3010,6 +3358,49 @@
       pose('upper_arm_R', -0.42);
       pose('forearm_L', -0.22);
       pose('forearm_R', -0.22);
+    }
+
+    applyEntryArmRig(rig) {
+      if (!rig || !this.ensureSwimRig) return;
+      var cache = this.ensureSwimRig(rig);
+      var bones = cache.bones, base = cache.base;
+      var q = this._swimQuat, xAxis = this._swimAxisX;
+      var amount = U.clamp(this.entryArmAmount || 0, 0, 1);
+      function pose(name, angle) {
+        var b = bones[name];
+        if (!b) return;
+        q.setFromAxisAngle(xAxis, angle);
+        b.quaternion.copy(base[name]).multiply(q);
+      }
+      // Right arm reaches forward to the handle, then pulls back as the door
+      // swings open. The left arm counterbalances slightly.
+      pose('upper_arm_R', -0.18 - 1.22 * amount);
+      pose('forearm_R', -0.12 - 0.42 * amount);
+      pose('upper_arm_L', -0.04 - 0.18 * amount);
+      pose('forearm_L', -0.08 - 0.12 * amount);
+    }
+
+    /** Pose the walker's arm at a vehicle door during the entry sequence. */
+    applyVehicleEntryReach(amount) {
+      this.entryArmAmount = U.clamp(Number(amount) || 0, 0, 1);
+      const a = this.entryArmAmount;
+      if (this.armR) {
+        this.armR.rotation.x = -0.16 - 1.22 * a;
+        this.armR.rotation.z = 0.04 * a;
+      }
+      if (this.armRElbow) this.armRElbow.rotation.x = -0.16 - 0.42 * a;
+      if (this.armL) {
+        this.armL.rotation.x = -0.05 - 0.18 * a;
+        this.armL.rotation.z = -0.04 * a;
+      }
+      if (this.armLElbow) this.armLElbow.rotation.x = -0.18 - 0.12 * a;
+      if (this.downloaded) this.applyEntryArmRig(this.downloaded);
+      if (this.modelAdapter && this.modelAdapter.root && this.modelAdapter.root.getObjectByName) {
+        const upper = this.modelAdapter.root.getObjectByName('upper_arm_R');
+        const fore = this.modelAdapter.root.getObjectByName('forearm_R');
+        if (upper) upper.rotation.x = (upper.userData._entryBaseX || 0) - 1.05 * a;
+        if (fore) fore.rotation.x = (fore.userData._entryBaseX || 0) - 0.35 * a;
+      }
     }
 
     /**

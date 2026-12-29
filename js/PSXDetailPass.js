@@ -1506,6 +1506,10 @@
         if ((type === 'hydrant' || type === 'mailBox') &&
             CC.roadsideHasHome && !CC.roadsideHasHome(road, pt.x, pt.z, 80)) continue;
         if (!clearForProp(pt.x, pt.z, rad, { roadPad: 0.1, minClearance: 0.12, waterMargin: 1.9 })) continue;
+        if ((type === 'hydrant' || type === 'trashCan') && CC.claimStreetProp) {
+          const claimType = type === 'hydrant' ? 'hydrant' : 'trash';
+          if (!CC.claimStreetProp(claimType, pt.x, pt.z, claimType === 'hydrant' ? 18 : 3.8)) continue;
+        }
         const sc = 0.94 + rand() * 0.14;
         if (type === 'trashCan') {
           // Remember bin positions so the later street-litter pass can drop
@@ -2438,12 +2442,16 @@
         const w = def.w, l = def.l, rot = site.rot || 0;
         addTurbineAtLocal(site.x, site.z, rot, base, -w * 0.3, -l * 0.26, 5.1);
         addTurbineAtLocal(site.x, site.z, rot, base, w * 0.3, -l * 0.26, 5.1);
-        const nl = transformLocal(site.x, site.z, rot, w * 0.5 - 1.15, l * 0.5 + 0.16);
-        addNeonSign(ctx, 0, nl.x, base + 5.95, nl.z, rot, 1.65, 0.88, rand() * 6);
-        [-0.55, 0.55].forEach(function (dx) {
-          const pp = transformLocal(site.x, site.z, rot, w * 0.5 - 1.15 + dx, l * 0.5 - 0.02);
-          ctx.builders.staticPosts.addBox(0x242b2c, 0.1, 1.05, 0.1, pp.x, base + 5.56, pp.z, 0, rot, 0);
-        });
+        // The Seaside Diner's old rooftop corner sign is removed; its new
+        // dedicated rooftop neon sign module replaces it.
+        if (site.name !== 'SEASIDE DINER') {
+          const nl = transformLocal(site.x, site.z, rot, w * 0.5 - 1.15, l * 0.5 + 0.16);
+          addNeonSign(ctx, 0, nl.x, base + 5.95, nl.z, rot, 1.65, 0.88, rand() * 6);
+          [-0.55, 0.55].forEach(function (dx) {
+            const pp = transformLocal(site.x, site.z, rot, w * 0.5 - 1.15 + dx, l * 0.5 - 0.02);
+            ctx.builders.staticPosts.addBox(0x242b2c, 0.1, 1.05, 0.1, pp.x, base + 5.56, pp.z, 0, rot, 0);
+          });
+        }
       });
     }
     const zones = CC.serviceZones ? CC.serviceZones() : {};

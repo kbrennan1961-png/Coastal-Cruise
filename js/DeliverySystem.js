@@ -50,6 +50,8 @@
     deliveriesStarted: 0,
     deliveries: 0,
     earnings: 0,
+    productDeliveries: 0,
+    productEarnings: 0,
 
     init: function (scene) {
       this.scene = scene || (CC.Game && CC.Game.scene) || null;
@@ -151,11 +153,18 @@
       if (!address) return false;
       const route = U.distance2D(restaurant.x, restaurant.z, address.x, address.z);
       const payout = Math.round(20 + route * 0.14 + Math.random() * 14);
+      // Every third food delivery doubles as a front for a Pine Market
+      // Dispensary product packet, adding a contraband distribution bonus.
+      const orderNumber = this.deliveriesStarted + 1;
+      const front = (orderNumber % 3 === 0);
+      const productBonus = front ? Math.round(95 + route * 0.05 + Math.random() * 45) : 0;
       this.active = {
         restaurant: restaurant,
         address: address,
         payout: payout,
         route: route,
+        front: front,
+        productBonus: productBonus,
         startedAt: (CC.Game && CC.Game.time) || 0
       };
       this.lastAddressKey = address.key;
@@ -167,8 +176,13 @@
       this.spawnResident(address);
       if (CC.Game && CC.Game.setWaypoint) CC.Game.setWaypoint(address.x, address.z);
       if (CC.Game && CC.Game.showMessage) {
-        CC.Game.showMessage('Order picked up — deliver to ' + address.label +
-          ' · $' + payout, 4);
+        if (front) {
+          CC.Game.showMessage('Order + product packet loaded — deliver to ' + address.label +
+            ' · food $' + payout + ' + product $' + productBonus, 4.6);
+        } else {
+          CC.Game.showMessage('Order picked up — deliver to ' + address.label +
+            ' · $' + payout, 4);
+        }
       }
       return true;
     },
@@ -210,9 +224,15 @@
     completeOrder: function () {
       const order = this.active;
       if (!order) return;
-      if (CC.CrimeSystem && CC.CrimeSystem.addMoney) CC.CrimeSystem.addMoney(order.payout);
+      const productBonus = order.front ? Math.max(0, Number(order.productBonus) || 0) : 0;
+      const total = order.payout + productBonus;
+      if (CC.CrimeSystem && CC.CrimeSystem.addMoney) CC.CrimeSystem.addMoney(total);
       this.deliveries++;
-      this.earnings += order.payout;
+      this.earnings += total;
+      if (order.front) {
+        this.productDeliveries++;
+        this.productEarnings += productBonus;
+      }
       this.removeResident();
       this.active = null;
       this.deliveryDwell = 0;
@@ -223,11 +243,20 @@
       if (CC.Game && CC.Game.clearWaypoint) CC.Game.clearWaypoint(true);
       // Classic GTA III "mission passed" banner + chime, payout stacked below.
       const showBanner = CC.showGTA3Banner || (CC.Game && CC.Game.showGTA3Banner);
-      if (showBanner) showBanner('DELIVERY PASSED!', '+$' + order.payout);
+      if (showBanner) {
+        showBanner('DELIVERY PASSED!', '+$' + total +
+          (order.front ? ' · PRODUCT PACKET MOVED' : ''));
+      }
       if (CC.Game && CC.Game.showMessage) {
         const cash = CC.CrimeSystem ? CC.CrimeSystem.money : this.earnings;
-        CC.Game.showMessage('Delivered to ' + order.address.label + ' — +$' +
-          order.payout + ' · cash $' + cash, 3.2);
+        if (order.front) {
+          CC.Game.showMessage('Delivered to ' + order.address.label + ' — food +$' +
+            order.payout + ', Pine Market product packet +$' + productBonus +
+            ' · cash $' + cash, 3.8);
+        } else {
+          CC.Game.showMessage('Delivered to ' + order.address.label + ' — +$' +
+            order.payout + ' · cash $' + cash, 3.2);
+        }
       }
     },
 
@@ -318,8 +347,8 @@
             ? 'AT THE PORCH &nbsp;•&nbsp; HANDING OVER THE ORDER'
             : 'SLOW DOWN TO DELIVER &nbsp;•&nbsp; ' + this.active.address.label;
         }
-        return 'FOOD DELIVERY &nbsp;•&nbsp; ' + this.active.address.label +
-          ' &nbsp;·&nbsp; ' + Math.round(d) + 'm';
+        return (this.active.front ? 'FOOD FRONT + PRODUCT PACKET &nbsp;•&nbsp; ' : 'FOOD DELIVERY &nbsp;•&nbsp; ') +
+          this.active.address.label + ' &nbsp;·&nbsp; ' + Math.round(d) + 'm';
       }
       const r = this.nearestRestaurant(pos, 10, false);
       if (!r) return '';

@@ -1,0 +1,228 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 3774 >>
+stream
+BT
+/F1 9 Tf
+12 TL
+40 752 Td
+(Editor Improvements \(Coastal Cruise / Standalone World Editor\)) Tj
+T*
+() Tj
+T*
+(Where your editor is already strong \(good base\)) Tj
+T*
+(- Hybrid 2D/3D workflow in one tool \(map-editor.html / js/MapEditor.js\): 2D layout + 3D) Tj
+T*
+(   preview, which is the right direction for a standalone world tool.) Tj
+T*
+(- Data-driven patch/export \(js/MapEdits.js, js/MapEditsRuntime.js\): edits are portable/runtime-) Tj
+T*
+(   appliable instead of baked into code.) Tj
+T*
+(- Mixed content types: roads, terrain polygons, assets/models, elevation/hills,) Tj
+T*
+(   missions/trailer shots, import/reset/apply flows.) Tj
+T*
+(- Recent good additions: terrain paint/magic-select fill, hill tool, polygon merge, editor-to-) Tj
+T*
+(   game apply.) Tj
+T*
+() Tj
+T*
+(What top-tier editors do well \(patterns worth borrowing\)) Tj
+T*
+(- Tiled / LDtk \(2D/data-driven\): layers with visibility/lock/opacity, named object) Tj
+T*
+(   types/entities with custom properties, tile/terrain autotiling rules, reusable) Tj
+T*
+(   prefabs/templates, robust import/export \(JSON/TMX/CSV\), undo/redo history panel, multi-) Tj
+T*
+(   select + transform gizmos, grid/snap presets.) Tj
+T*
+(- Godot / Unity / Unreal \(world building\): hierarchy/outliner, inspector with typed components,) Tj
+T*
+(   gizmos \(move/rotate/scale\), snapping \(grid/angle/surface\), prefab/scene instances, terrain) Tj
+T*
+(   sculpt/paint layers, brush falloff/size/strength, LOD/performance views, play-in-) Tj
+T*
+(   editor/test-from-camera, non-destructive layers.) Tj
+T*
+(- TrenchBroom \(3D blockout ergonomics\): fast keyboard-driven workflow, precise numeric) Tj
+T*
+(   transforms, clip/cut/merge geometry tools, entity/property editing, strong undo and) Tj
+T*
+(   reliability.) Tj
+T*
+() Tj
+T*
+(High-value improvements for this editor \(prioritized\)) Tj
+T*
+() Tj
+T*
+(Quick wins \(high impact, low risk\)) Tj
+T*
+(1. Layer panel + locking \(roads, terrain, buildings, assets, hills, missions, labels\)) Tj
+T*
+(   - Toggle visibility/lock per layer; prevents accidental edits \(you already have some layer) Tj
+T*
+(   flags\).) Tj
+T*
+(2. Selection upgrades) Tj
+T*
+(   - Marquee multi-select, Shift-add/remove, duplicate \(Ctrl+D\), align/distribute, numeric) Tj
+T*
+(   nudge \(arrow keys / Shift+arrow\).) Tj
+T*
+(3. Snapping controls) Tj
+T*
+(   - Grid snap size, angle snap, road-vertex snap, asset-to-road snap toggle; show snap status) Tj
+T*
+(   in HUD.) Tj
+T*
+(4. Inspector/properties panel cleanup) Tj
+T*
+(   - Typed fields per object \(terrain type, hill radius/height/falloff, asset tags/metadata\),) Tj
+T*
+(   with "apply to selected".) Tj
+T*
+(5. Undo/redo history UI) Tj
+T*
+(   - List of actions \(not just buttons\) and named operations \("Merge terrain polygons", "Place) Tj
+T*
+(   hill"\).) Tj
+T*
+(6. Non-destructive terrain workflow) Tj
+T*
+(   - Terrain layers/masks \(water/grass/beach/land/roads\) with order; merge as an explicit) Tj
+T*
+(   action \(you added it\) + "revert merge".) Tj
+T*
+() Tj
+T*
+(Terrain/world-building features \(fits your current needs\)) Tj
+T*
+(7. Better terrain sculpting) Tj
+T*
+(   - Raise/lower/smooth/flatten brushes with radius + falloff + strength; hill tool becomes one) Tj
+T*
+(   brush mode.) Tj
+T*
+(   - Edge falloff for terrain polygons \(fixes the "wedge/step at border" problem cleanly\).) Tj
+T*
+(8. Terrain texture/biome painting) Tj
+T*
+(   - Brush presets \(grass/dirt/sand/rock/wet sand\), opacity, and auto-blend at borders.) Tj
+T*
+(9. Water/shore tools) Tj
+T*
+(   - Shoreline distance mask, river/sea level controls, "no-water bleed" debug overlay \(shows) Tj
+T*
+(   mask vs terrain class\).) Tj
+T*
+(10. Spline/road improvements) Tj
+T*
+(    - Bezier/curved roads, width handles, sidewalk/shoulder profiles, intersection cleanup,) Tj
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 1795 >>
+stream
+BT
+/F1 9 Tf
+12 TL
+40 752 Td
+(   road snapping.) Tj
+T*
+() Tj
+T*
+(Standalone "game dev tool" features \(bigger bets\)) Tj
+T*
+(11. Entity/prefab system \(LDtk-style\)) Tj
+T*
+(    - Reusable prefabs \(house/tree/prop/NPC spawn/trigger\) with custom properties; place) Tj
+T*
+(   instances, edit master.) Tj
+T*
+(12. Scene outliner + hierarchy) Tj
+T*
+(    - Search/filter objects, group/parent transforms, hide/isolate selection.) Tj
+T*
+(13. Import/export pipeline) Tj
+T*
+(    - Standard formats: GeoJSON/OSM \(you have some\), glTF/glb asset placement metadata,) Tj
+T*
+(   heightmap/PNG masks, JSON schema versioning + migration.) Tj
+T*
+(14. Validation/debug overlays) Tj
+T*
+(    - Missing textures/models, overlapping/colliding objects, unreachable roads, water/terrain) Tj
+T*
+(   conflicts, "why is this underwater?" probe.) Tj
+T*
+(15. Performance/scalability) Tj
+T*
+(    - Chunked terrain/props, LOD preview, culling toggles, async loading/progress, bake/cache) Tj
+T*
+(   heavy masks \(you hit this with terrain lookups\).) Tj
+T*
+(16. Play/test mode) Tj
+T*
+(    - Drop player/spawn point, "test here" camera, quick mission/trigger simulation, save test) Tj
+T*
+(   snapshots.) Tj
+T*
+() Tj
+T*
+(Suggested next steps \(most relevant to issues you've seen\)) Tj
+T*
+(- Border blend/falloff for editor terrain areas \(fixes the north-expansion wedge without) Tj
+T*
+(   raising the whole map\).) Tj
+T*
+(- Terrain debug overlay \(show terrain type/class + water mask + elevation value under cursor\)) Tj
+T*
+(   to diagnose "water showing through" fast.) Tj
+T*
+(- Layer lock/visibility panel and multi-select/duplicate \(big usability jump for manual map) Tj
+T*
+(   expansion\).) Tj
+T*
+(- Prefab/object templates for repeated assets \(trees/buildings/signs\) before adding more map) Tj
+T*
+(   content.) Tj
+ET
+endstream
+endobj
+4 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 6 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 3 0 R >>
+endobj
+6 0 obj
+<< /Type /Pages /Kids [4 0 R 5 0 R] /Count 2 >>
+endobj
+7 0 obj
+<< /Type /Catalog /Pages 6 0 R >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000015 00000 n 
+0000000085 00000 n 
+0000003911 00000 n 
+0000005758 00000 n 
+0000005884 00000 n 
+0000006010 00000 n 
+0000006073 00000 n 
+trailer
+<< /Size 8 /Root 7 0 R >>
+startxref
+6122
+%%EOF

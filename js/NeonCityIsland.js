@@ -654,6 +654,39 @@
     });
   }
 
+  var runwayAsphaltFallbackMat = null;
+  function runwayAsphaltMaterial() {
+    if (CC.Details && CC.Details.roadwayAsphaltMaterial) return CC.Details.roadwayAsphaltMaterial();
+    if (runwayAsphaltFallbackMat) return runwayAsphaltFallbackMat;
+    runwayAsphaltFallbackMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: CC.TextureGenerator ? CC.TextureGenerator.asphaltPlain() : null,
+      roughness: 0.96, metalness: 0, side: THREE.DoubleSide
+    });
+    runwayAsphaltFallbackMat.name = 'roadwayAsphalt';
+    return runwayAsphaltFallbackMat;
+  }
+  function tileRunwayAsphaltUV(geo) {
+    if (CC.Details && CC.Details.tileAsphaltUV) return CC.Details.tileAsphaltUV(geo, 8);
+    var t = 8, pos = geo.attributes.position, uv = geo.attributes.uv;
+    if (!uv) {
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.count * 2), 2));
+      uv = geo.attributes.uv;
+    }
+    var norm = geo.attributes.normal;
+    for (var i = 0; i < pos.count; i++) {
+      var x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      var nx = norm ? Math.abs(norm.getX(i)) : 0;
+      var ny = norm ? Math.abs(norm.getY(i)) : 1;
+      var nz = norm ? Math.abs(norm.getZ(i)) : 0;
+      if (ny >= nx && ny >= nz) uv.setXY(i, z / t, x / t);
+      else if (nx >= nz) uv.setXY(i, z / t, y / t);
+      else uv.setXY(i, x / t, y / t);
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
   function addBox(scene, name, x, y, z, sx, sy, sz, material, obstacle) {
     var mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), material);
     mesh.name = name;
@@ -986,6 +1019,25 @@
     g.position.set(AERODROME.x, gy + AERODROME.yOffset, AERODROME.z);
     g.rotation.y = AERODROME.rotationY;
     g.add(model);
+    // Worn roadway asphalt across the baked runway strip (local z
+    // -39.5..-23.4, full 230 m length). Sits just above part 0's flat black
+    // runway surface and below the separate white/yellow painted markings.
+    (function () {
+      var x0 = -115.03, x1 = 115.03, z0 = -39.53, z1 = -23.38, y = 0.438;
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([
+        x0, y, z0, x1, y, z0, x1, y, z1, x0, y, z1
+      ], 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute([
+        z0 / 8, x0 / 8, z0 / 8, x1 / 8, z1 / 8, x1 / 8, z1 / 8, x0 / 8
+      ], 2));
+      geo.setIndex([0, 2, 1, 0, 3, 2]);
+      geo.computeVertexNormals();
+      var runwayAsphalt = new THREE.Mesh(geo, runwayAsphaltMaterial());
+      runwayAsphalt.name = 'AERODROME_RUNWAY_ASPHALT';
+      runwayAsphalt.receiveShadow = true;
+      model.add(runwayAsphalt);
+    })();
     g.traverse(function (o) {
       o.userData = o.userData || {};
       o.userData.dynamic = true;
@@ -1162,11 +1214,7 @@
     group.rotation.y = yaw;
     scene.add(group);
 
-    var deckMat = new THREE.MeshStandardMaterial({
-      color: 0x9aa0a4,
-      map: CC.TextureGenerator ? CC.TextureGenerator.asphalt() : null,
-      roughness: 0.95, metalness: 0.05
-    });
+    var deckMat = runwayAsphaltMaterial();
     var wallMat = new THREE.MeshStandardMaterial({
       color: 0xb8b6b0,
       map: CC.TextureGenerator ? CC.TextureGenerator.concrete() : null,
@@ -1174,8 +1222,10 @@
     });
     var stripeMat = new THREE.MeshBasicMaterial({ color: 0xf2f2ea });
 
-    // Sloped deck.
-    var deck = new THREE.Mesh(new THREE.BoxGeometry(L, 0.8, W), deckMat);
+    // Sloped deck with the same tiled roadway asphalt texture.
+    var deckGeo = new THREE.BoxGeometry(L, 0.8, W);
+    tileRunwayAsphaltUV(deckGeo);
+    var deck = new THREE.Mesh(deckGeo, deckMat);
     deck.position.set(0, midY, 0);
     deck.rotation.z = slope;
     deck.receiveShadow = true;
@@ -1793,13 +1843,16 @@
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 2.24, 0.4); g.add(barrel);
     g.add(boxMesh(0.25, 0.3, 0.35, mat(0x4a4f2e), 0.25, 2.05, -1.0));
-    // Iranian flag with Arabic writing.
+    // Iranian flag with Arabic writing: hoist at the rear staff, cloth
+    // streaming backward (-Z) with the truck's travel direction.
     var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 6), mat(0x8a8f92));
     pole.position.set(-0.86, 2.4, -2.25); g.add(pole);
-    var flag = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.2),
+    var truckFlagGeo = new THREE.PlaneGeometry(1.9, 1.2);
+    truckFlagGeo.translate(0.95, 0, 0);
+    var flag = new THREE.Mesh(truckFlagGeo,
       new THREE.MeshLambertMaterial({ map: makeTruckFlagTexture(), side: THREE.DoubleSide }));
     flag.rotation.y = Math.PI / 2;
-    flag.position.set(-0.86, 3.3, -1.35);
+    flag.position.set(-0.86, 3.3, -2.25);
     g.add(flag);
     CC.World.ringTruck = g;
     CC.World.ringTruckFlag = flag;
@@ -1818,7 +1871,8 @@
     tr.position.set(tx, ty, tz);
     tr.rotation.y = Math.atan2(-Math.sin(th) * a, Math.cos(th) * b);
     if (CC.World.ringTruckFlag) {
-      CC.World.ringTruckFlag.rotation.z = Math.sin(time * 5.3) * 0.08;
+      CC.World.ringTruckFlag.rotation.y = Math.PI / 2 + Math.sin(time * 3.8) * 0.14;
+      CC.World.ringTruckFlag.rotation.z = Math.sin(time * 5.3) * 0.055;
     }
   }
 
@@ -1846,7 +1900,7 @@
     var A = paradeAssets();
     var g = new THREE.Group();
     var out = {
-      group: g, rig: null, rigClip: '', rigPending: false, rigHeight: height || 2.1
+      group: g, rig: null, rigClip: '', rigPending: false, rigHeight: height || 1.75
     };
     out.onSoldierRigReady = function () {
       if (!flag) rigApi.addSlungRifle(out, weaponStyle || 'tactical', out.rigHeight);
@@ -1855,16 +1909,20 @@
       if (g.parent) g.parent.remove(g);
     };
     rigApi.load(out, rigKey, {
-      height: out.rigHeight, scale: scale == null ? 1 : scale, clip: 'Idle'
+      height: out.rigHeight, scale: 1, clip: 'Idle'
     });
     if (flag) {
       var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 3.2, 6), A.gun);
       pole.position.set(0.34, 1.8, 0.1);
       g.add(pole);
-      var flagMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.88),
+      var soldierFlagGeo = new THREE.PlaneGeometry(1.4, 0.88);
+      soldierFlagGeo.translate(0.7, 0, 0);
+      var flagMesh = new THREE.Mesh(soldierFlagGeo,
         new THREE.MeshLambertMaterial({ map: makeTruckFlagTexture(), side: THREE.DoubleSide }));
-      flagMesh.position.set(0.34, 3.0, 0.8);
+      flagMesh.position.set(0.34, 3.0, 0.1);
+      flagMesh.rotation.y = Math.PI / 2;
       g.add(flagMesh);
+      out.flagMesh = flagMesh;
     }
     return out;
   }
@@ -1872,7 +1930,7 @@
   function makeParadeSoldier(flag) {
     var rigApi = CC.SoldierRigs;
     var roboKey = rigApi && rigApi.keys ? rigApi.keys.robo : 'robo_soldier';
-    return makeRiggedSoldier(roboKey, flag, 'tactical', 2.1, 1.105);
+    return makeRiggedSoldier(roboKey, flag, 'tactical', 1.75, 1);
   }
 
   // Shared per-frame delta for the animated island soldier rigs; the parade,
@@ -2052,6 +2110,10 @@
       target.rotation.y = Math.atan2(p.dx, p.dz);
       if (un.kind === 'soldier') {
         if (un.soldier.rig) updateIslandSoldierRig(un.soldier, 'Walk', rigDt);
+        if (un.soldier.flagMesh) {
+          un.soldier.flagMesh.rotation.y = Math.PI / 2 + Math.sin(time * 3.6 + i * 0.7) * 0.16;
+          un.soldier.flagMesh.rotation.z = Math.sin(time * 2.5 + i * 0.5) * 0.045;
+        }
       } else {
         var roll = s / 0.55;
         for (var w = 0; w < un.truck.wheels.length; w++) {
@@ -2749,12 +2811,15 @@
           sb.add(nose);
         });
       });
-      // Flying Iranian flag on a stern staff.
+      // Flying Iranian flag on a stern staff, trailing aft (-Z).
       var staff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 2.25, 5), darkMetal);
       staff.position.set(-0.98, 2.18, -2.72);
       sb.add(staff);
-      var flag = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 0.94), iranFlagMat);
-      flag.position.set(-0.26, 2.76, -2.72);
+      var boatFlagGeo = new THREE.PlaneGeometry(1.42, 0.94);
+      boatFlagGeo.translate(0.71, 0, 0);
+      var flag = new THREE.Mesh(boatFlagGeo, iranFlagMat);
+      flag.rotation.y = Math.PI / 2;
+      flag.position.set(-0.98, 2.76, -2.72);
       sb.add(flag);
       anim.flags.push({ mesh: flag, phase: anim.flags.length * 1.7 });
       sb.traverse(function (o) {
@@ -3146,8 +3211,8 @@
     if (anim.flags) {
       for (var fi = 0; fi < anim.flags.length; fi++) {
         var fl = anim.flags[fi];
-        fl.mesh.rotation.y = Math.sin(time * 4.2 + fl.phase) * 0.24;
-        fl.mesh.rotation.z = Math.sin(time * 2.6 + fl.phase * 0.7) * 0.06;
+        fl.mesh.rotation.y = Math.PI / 2 + Math.sin(time * 4.2 + fl.phase) * 0.16;
+        fl.mesh.rotation.z = Math.sin(time * 2.6 + fl.phase * 0.7) * 0.055;
       }
     }
     var loop = { x0: px - 62, x1: px + 62, z0: pz - 62, z1: pz + 62 };
@@ -4504,8 +4569,15 @@
     shore.scale.set(ISLAND.rx, ISLAND.rz, 1);
     scene.add(shore);
 
-    // Runway and launch pads.
-    addBox(scene, 'SHAHED_136_RUNWAY', cx, groundY + 0.08, cz, RUNWAY.length, 0.14, RUNWAY.width, mat(0x252a2d, { roughness: 0.9 }), false);
+    // Runway and launch pads. The main runway wears the same tiled roadway
+    // asphalt surface as the paved roads.
+    var shahedRunwayGeo = new THREE.BoxGeometry(RUNWAY.length, 0.14, RUNWAY.width);
+    tileRunwayAsphaltUV(shahedRunwayGeo);
+    var shahedRunway = new THREE.Mesh(shahedRunwayGeo, runwayAsphaltMaterial());
+    shahedRunway.name = 'SHAHED_136_RUNWAY';
+    shahedRunway.position.set(cx, groundY + 0.08, cz);
+    shahedRunway.receiveShadow = true;
+    scene.add(shahedRunway);
     addBox(scene, 'SHAHED_136_LAUNCH_AREA', SHAHED_ORIGIN.x, baseIslandHeight(SHAHED_ORIGIN.x, SHAHED_ORIGIN.z) + 0.1, SHAHED_ORIGIN.z, 30, 0.14, 24, mat(0x34393c), false);
     addBox(scene, 'TRIANGLE_UFO_LAUNCH_AREA', UFO_ORIGIN.x, baseIslandHeight(UFO_ORIGIN.x, UFO_ORIGIN.z) + 0.1, UFO_ORIGIN.z, 32, 0.14, 24, mat(0x171b24, { emissive: 0x4f8bff, emissiveIntensity: 0.22 }), false);
     addBox(scene, 'NEON_CITY_PORTAL_AIRBASE_PAD', PORTAL.x, baseIslandHeight(PORTAL.x, PORTAL.z) + 0.05, PORTAL.z, PORTAL.radius * 2, 0.12, PORTAL.radius * 2, mat(0x090014, { emissive: 0x9a5cff, emissiveIntensity: 0.18 }), false);

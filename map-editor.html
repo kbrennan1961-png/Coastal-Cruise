@@ -806,6 +806,19 @@
   </div>
 
   <script src="js/vendor/three.min.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "./js/vendor/three-esm-shim.js?v=2" } }
+  </script>
+  <script type="module">
+    import { createMarinaDock } from './js/MarinaDock.js';
+    import { createMarinaBoat, populateDockSlips } from './js/createMarinaBoats.js';
+    import { MarinaFuelSystem } from './js/MarinaFuelSystem.js';
+    window.CC = window.CC || {};
+    window.CC.createMarinaDock = createMarinaDock;
+    window.CC.createMarinaBoat = createMarinaBoat;
+    window.CC.populateDockSlips = populateDockSlips;
+    window.CC.MarinaFuelSystem = MarinaFuelSystem;
+  </script>
   <script src="js/config.js?v=5"></script>
   <script src="js/mapdata.js"></script>
   <script src="js/MapEdits.js?v=4"></script>
@@ -836,6 +849,6 @@
   <script src="js/editor/EditorValidation.js"></script>
   <script src="js/editor/EditorInspector.js"></script>
   <script src="js/editor/EditorHistory.js"></script>
-  <script src="js/MapEditor.js?v=6"></script>
+  <script src="js/MapEditor.js?v=8"></script>
 </body>
 </html>

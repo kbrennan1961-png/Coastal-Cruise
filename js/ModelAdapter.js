@@ -113,6 +113,52 @@
     });
   }
 
+  // Keep embedded pack metadata aligned with the normalized animal scale and
+  // shared quad walk clips. Pack metadata normally wins over the JSON manifest,
+  // so these canonical overrides are applied to both sources at load time.
+  const ANIMAL_ENTRY_FIXES = {
+    psx_dog_shepherd: { target: { height: 0.62 }, fit: 'height' },
+    psx_dog_black: { target: { height: 0.55 }, fit: 'height' },
+    psx_gull: { target: { height: 0.45 }, fit: 'height' },
+    psx_duck: { target: { height: 0.32 }, fit: 'height' },
+    psx_alligator: { target: { height: 0.62 }, fit: 'height' },
+    psx_rabbit: { target: { height: 0.36 }, fit: 'height' },
+    psx_fox: { target: { height: 0.32 }, fit: 'height' },
+    itch_farm_cow: { target: { height: 1.45 }, fit: 'height' },
+    itch_farm_horse: { target: { height: 1.65 }, fit: 'height' },
+    itch_farm_llama: {
+      target: { height: 1.70 }, fit: 'height',
+      animationSource: 'itch_farm_cow', idleFromSelf: true,
+      clips: { Idle: 'Idle', Walk: 'Walk', Run: 'Run' }
+    },
+    itch_farm_sheep: {
+      target: { height: 0.95 }, fit: 'height',
+      animationSource: 'itch_farm_cow', idleFromSelf: true,
+      clips: { Idle: 'Idle', Walk: 'Walk', Run: 'Run' }
+    },
+    itch_farm_pig: {
+      target: { height: 0.82 }, fit: 'height',
+      animationSource: 'itch_farm_cow', idleFromSelf: true,
+      clips: { Idle: 'Idle', Walk: 'Walk', Run: 'Run' }
+    },
+    itch_farm_pug: {
+      target: { height: 0.35 }, fit: 'height',
+      animationSource: 'itch_farm_cow', idleFromSelf: true,
+      clips: { Idle: 'Idle', Walk: 'Walk', Run: 'Run' }
+    }
+  };
+  function applyAnimalEntryFix(e) {
+    if (!e || !e.id) return e;
+    const fix = ANIMAL_ENTRY_FIXES[e.id];
+    if (!fix) return e;
+    if (fix.target) e.target = Object.assign({}, fix.target);
+    if (fix.fit) e.fit = fix.fit;
+    if (fix.animationSource) e.animationSource = fix.animationSource;
+    if (fix.idleFromSelf) e.idleFromSelf = true;
+    if (fix.clips) e.clips = Object.assign({}, fix.clips);
+    return e;
+  }
+
   function normalizeManifest(json) {
     const raw = Array.isArray(json) ? json : ((json && json.models) || []);
     const out = [];
@@ -127,6 +173,7 @@
         : (e.frontYawOffset != null ? e.frontYawOffset : 0);
       e.yRotationOffset = Number(yaw) || 0;
       e.frontYawOffset = Number(e.frontYawOffset != null ? e.frontYawOffset : e.yRotationOffset) || 0;
+      applyAnimalEntryFix(e);
       out.push(e);
     }
     return out;
@@ -889,6 +936,106 @@
     return new THREE.AnimationClip(clip.name, clip.duration, tracks);
   }
 
+  function isAnimalModelEntry(entry, options) {
+    const id = String((entry && entry.id) || (options && options.modelId) || '');
+    const roles = entry && Array.isArray(entry.roles) ? entry.roles.join(' ') : '';
+    const role = String((options && options.modelRole) || (entry && entry.modelRole) || roles || '');
+    return /(dog|cat|rabbit|fox|gull|duck|alligator|farm|animal|pigeon)/i.test(id + ' ' + role);
+  }
+
+  // Some animal GLBs (the low-poly fox and alligator) ship a fully skinned
+  // skeleton with no animation clips. Drive their limb bones procedurally so
+  // they articulate while walking instead of sliding rigidly across the ground.
+  function buildProceduralQuadruped(root) {
+    if (!root || !THREE) return null;
+    root.updateMatrixWorld(true);
+    const bones = [];
+    root.traverse(function (o) { if (o && o.isBone) bones.push(o); });
+    if (!bones.length) return null;
+    const _cands = [
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(0, 0, 1)
+    ];
+    function worldAlignedAxis(bone, comp) {
+      const wq = new THREE.Quaternion();
+      bone.getWorldQuaternion(wq);
+      let best = null, bestScore = -1;
+      for (let i = 0; i < _cands.length; i++) {
+        const dir = _cands[i].clone().applyQuaternion(wq);
+        const score = Math.abs(dir[comp]);
+        if (score > bestScore) {
+          bestScore = score;
+          best = _cands[i].clone();
+          best.__dot = dir[comp];
+        }
+      }
+      if (!best) best = new THREE.Vector3(1, 0, 0);
+      if (best.__dot < 0) best.negate();
+      return best.normalize();
+    }
+    const legs = [];
+    const tails = [];
+    bones.forEach(function (bone, idx) {
+      const raw = String(bone.name || '');
+      const clean = raw.replace(/\.\d+$/, '').replace(/_\d+$/, '');
+      const low = clean.toLowerCase();
+      if (/tail\d*/.test(low)) {
+        const rest = bone.quaternion.clone();
+        tails.push({
+          bone: bone, rest: rest, axis: worldAlignedAxis(bone, 'y'),
+          phase: idx * 0.57, amp: 0.16
+        });
+        return;
+      }
+      if (/(spine|torso|neck|head|shoulder|pelvis|breast|waist|root)/i.test(low)) return;
+      if (!/(thigh|shin|foot|toe|upperarm|forearm|hand|leg|arm)/i.test(low)) return;
+      let side = 0;
+      if (/(?:^|[._-])l(?:$|[._-])/i.test(raw) || /l$/i.test(clean)) side = -1;
+      else if (/(?:^|[._-])r(?:$|[._-])/i.test(raw) || /r$/i.test(clean)) side = 1;
+      if (!side) return;
+      const front = /front|arm|hand/i.test(low) && !/back/i.test(low);
+      const upper = /upperarm|thigh/i.test(low);
+      const lower = /forearm|shin|foot|toe|hand/i.test(low);
+      if (!upper && !lower) return;
+      let phase = (front ? 0 : Math.PI) + (side > 0 ? Math.PI : 0);
+      if (lower) phase += Math.PI * 0.45;
+      legs.push({
+        bone: bone, rest: bone.quaternion.clone(),
+        axis: worldAlignedAxis(bone, 'x'),
+        phase: phase,
+        amp: upper ? 0.56 : 0.30,
+        lower: lower
+      });
+    });
+    if (!legs.length && !tails.length) return null;
+    return { legs: legs, tails: tails, phase: 0, speed: 0 };
+  }
+
+  const _procQ = new THREE.Quaternion();
+  function updateProceduralQuadruped(rig, dt) {
+    if (!rig) return;
+    const speed = Math.max(0, Number(rig.speed) || 0);
+    const moving = speed > 0.15;
+    rig.phase += dt * (moving ? (2.5 + speed * 2.0) : 0.8);
+    const blend = moving ? Math.min(1, Math.max(0.35, speed / 1.3)) : 0.10;
+    for (let i = 0; i < rig.legs.length; i++) {
+      const leg = rig.legs[i];
+      const s = Math.sin(rig.phase + leg.phase);
+      const angle = leg.lower ? Math.max(0, s) * leg.amp * blend :
+        s * leg.amp * blend + Math.sin(rig.phase * 0.5 + i) * 0.015;
+      _procQ.setFromAxisAngle(leg.axis, angle);
+      leg.bone.quaternion.copy(leg.rest).multiply(_procQ);
+    }
+    for (let i = 0; i < rig.tails.length; i++) {
+      const tail = rig.tails[i];
+      const angle = Math.sin(rig.phase * 0.72 + tail.phase) *
+        tail.amp * (0.45 + 0.55 * blend);
+      _procQ.setFromAxisAngle(tail.axis, angle);
+      tail.bone.quaternion.copy(tail.rest).multiply(_procQ);
+    }
+  }
+
   function resolveNpcActions(entry, template, mixer) {
     // Some rigs ship as separate idle/walk GLBs with an identical skeleton;
     // allow walk/run clips to be borrowed from another cached template while
@@ -1018,7 +1165,8 @@
           y: Number(t.y) || 0,
           z: Number(t.z) || 0,
           rotation: Number(t.rotation != null ? t.rotation : t.rotationY) || 0,
-          scale: t.scale == null ? 1 : t.scale
+          scale: t.scale == null ? 1 : t.scale,
+          fencePanel: t.fencePanel || null
         };
       }
     } else {
@@ -1198,6 +1346,7 @@
       const tiles = new Map();
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
+        let pPos = null, pQuat = null, pScale = null;
         if (item.matrix) {
           _instPlace.copy(item.matrix);
         } else {
@@ -1205,21 +1354,39 @@
           _instQuat.setFromAxisAngle(_instYAxis, item.rotation || 0);
           normalizeScaleArg(item.scale);
           _instPlace.compose(_instPos, _instQuat, _instScale);
+          if (item.fencePanel) {
+            pPos = _instPos.clone();
+            pQuat = _instQuat.clone();
+            pScale = _instScale.clone();
+          }
         }
         const px = _instPlace.elements[12];
         const pz = _instPlace.elements[14];
         const key = Math.floor(px / TILE) + '|' + Math.floor(pz / TILE);
         let bucket = tiles.get(key);
         if (!bucket) { bucket = []; tiles.set(key, bucket); }
-        bucket.push(_instPlace.clone());
+        bucket.push({
+          matrix: _instPlace.clone(), item: item,
+          pos: pPos, quat: pQuat, scale: pScale
+        });
       }
       tiles.forEach(function (placements, tileKey) {
         for (let pi = 0; pi < prepared.parts.length; pi++) {
           const part = prepared.parts[pi];
           const mesh = new THREE.InstancedMesh(part.geometry, part.material, placements.length);
           for (let i = 0; i < placements.length; i++) {
-            _instFinal.multiplyMatrices(placements[i], part.matrix);
+            const pl = placements[i];
+            _instFinal.multiplyMatrices(pl.matrix, part.matrix);
             mesh.setMatrixAt(i, _instFinal);
+            const panel = pl.item && pl.item.fencePanel;
+            if (panel && pl.pos && pl.quat && pl.scale) {
+              if (!panel.instances) panel.instances = [];
+              panel.instances.push({
+                mesh: mesh, index: i,
+                pos: pl.pos, quat: pl.quat, scale: pl.scale,
+                partMatrix: part.matrix.clone()
+              });
+            }
           }
           mesh.instanceMatrix.needsUpdate = true;
           mesh.castShadow = false;
@@ -1273,66 +1440,90 @@
       orient.rotation.y = entry.yRotationOffset || 0;
       orient.updateMatrixWorld(true);
 
-      // 2) Measure and auto-scale the Box3 to the manifest target / collider.
-      const rawBox = new THREE.Box3().setFromObject(orient, type === 'npc');
-      if (rawBox.isEmpty() || !isFinite(rawBox.min.x) || !isFinite(rawBox.min.y)) {
-        throw new Error('ModelAdapter: invalid bounding box for ' + entry.id);
-      }
-      const rawSize = rawBox.getSize(new THREE.Vector3());
-      const target = Object.assign({}, entry.target || {}, options.target || {});
-      const fit = options.fit || entry.fit || (isNpc ? 'height' : 'stretch');
-      let sx = 1, sy = 1, sz = 1;
-      if (fit === 'height' && target.height) {
-        sy = Number(target.height) / Math.max(1e-6, rawSize.y);
-        sx = sy; sz = sy;
-      } else if (fit === 'length' && target.length) {
-        sz = Number(target.length) / Math.max(1e-6, rawSize.z);
-        sx = sz; sy = sz;
-      } else if (fit === 'width' && target.width) {
-        sx = Number(target.width) / Math.max(1e-6, rawSize.x);
-        sy = sx; sz = sx;
-      } else {
-        if (target.width) sx = Number(target.width) / Math.max(1e-6, rawSize.x);
-        if (target.height) sy = Number(target.height) / Math.max(1e-6, rawSize.y);
-        if (target.length) sz = Number(target.length) / Math.max(1e-6, rawSize.z);
-      }
-      if (!isFinite(sx) || !isFinite(sy) || !isFinite(sz) || sx <= 0 || sy <= 0 || sz <= 0) {
-        throw new Error('ModelAdapter: invalid scale for ' + entry.id);
-      }
-      const scaleMul = Number(options.scale != null ? options.scale : entry.scale);
-      if (isFinite(scaleMul) && scaleMul > 0 && scaleMul !== 1) {
-        sx *= scaleMul; sy *= scaleMul; sz *= scaleMul;
-      }
-
-      const fitGroup = new THREE.Group();
-      fitGroup.name = 'ModelAdapterFit';
-      fitGroup.add(orient);
-      fitGroup.scale.set(sx, sy, sz);
-      fitGroup.updateMatrixWorld(true);
-      // fitGroup only scales rawBox uniformly per axis about the origin, so the
-      // scaled bounds can be derived directly without a second full-mesh pass.
-      const scaleVec = new THREE.Vector3(sx, sy, sz);
-      const scaledMin = rawBox.min.clone().multiply(scaleVec);
-      const scaledMax = rawBox.max.clone().multiply(scaleVec);
-      const center = scaledMin.clone().add(scaledMax).multiplyScalar(0.5);
+      // 2) Normalize actor visuals through the shared 1 unit = 1 m utility.
+      //    Pedestrians/NPCs become 1.75 m tall; standard cars 4.5 m long and
+      //    larger trucks/vans/SUVs 5.5 m long. Physics groups stay untouched.
       const bottomY = (options.bottomY != null && isFinite(options.bottomY))
         ? Number(options.bottomY) : 0;
-      // 3) Align the Box3 bottom to bottomY (0 by default; callers preserving an
-      // existing ground offset pass -offset). XZ is centred by default; anchored
-      // props such as the pole-based streetlamp keep their authored XZ origin.
       const centerXZ = options.centerXZ != null
         ? !!options.centerXZ
         : entry.centerXZ !== false;
-      fitGroup.position.set(
-        centerXZ ? -center.x : 0,
-        bottomY - scaledMin.y,
-        centerXZ ? -center.z : 0
-      );
+      const normApi = CC.ModelNormalization;
+      const normSpec = normApi && normApi.resolveTarget ? normApi.resolveTarget(type, entry, options) : null;
+      let fitGroup = null;
+      let normResult = null;
+
+      if (normSpec && typeof CC.normalizeVisualMesh === 'function') {
+        // Wrap the authored Y-rotation in an unrotated fit group so per-axis
+        // vehicle dimension targets scale along world width/height/length
+        // instead of the model's pre-rotated local axes.
+        fitGroup = new THREE.Group();
+        fitGroup.name = 'ModelAdapterFit';
+        fitGroup.add(orient);
+        normResult = CC.normalizeVisualMesh(fitGroup, {
+          targetSize: normSpec.targetSize,
+          mode: normSpec.mode,
+          targetDims: normSpec.targetDims,
+          targetBottom: bottomY,
+          centerXZ: centerXZ
+        });
+        if (!normResult) throw new Error('ModelAdapter: normalization failed for ' + entry.id);
+      } else {
+        const rawBox = new THREE.Box3().setFromObject(orient, type === 'npc');
+        if (rawBox.isEmpty() || !isFinite(rawBox.min.x) || !isFinite(rawBox.min.y)) {
+          throw new Error('ModelAdapter: invalid bounding box for ' + entry.id);
+        }
+        const rawSize = rawBox.getSize(new THREE.Vector3());
+        const target = Object.assign({}, entry.target || {}, options.target || {});
+        const fit = options.fit || entry.fit || (isNpc ? 'height' : 'stretch');
+        let sx = 1, sy = 1, sz = 1;
+        if (fit === 'height' && target.height) {
+          sy = Number(target.height) / Math.max(1e-6, rawSize.y);
+          sx = sy; sz = sy;
+        } else if (fit === 'length' && target.length) {
+          sz = Number(target.length) / Math.max(1e-6, rawSize.z);
+          sx = sz; sy = sz;
+        } else if (fit === 'width' && target.width) {
+          sx = Number(target.width) / Math.max(1e-6, rawSize.x);
+          sy = sx; sz = sx;
+        } else {
+          if (target.width) sx = Number(target.width) / Math.max(1e-6, rawSize.x);
+          if (target.height) sy = Number(target.height) / Math.max(1e-6, rawSize.y);
+          if (target.length) sz = Number(target.length) / Math.max(1e-6, rawSize.z);
+        }
+        if (!isFinite(sx) || !isFinite(sy) || !isFinite(sz) || sx <= 0 || sy <= 0 || sz <= 0) {
+          throw new Error('ModelAdapter: invalid scale for ' + entry.id);
+        }
+        const scaleMul = Number(options.scale != null ? options.scale : entry.scale);
+        if (isFinite(scaleMul) && scaleMul > 0 && scaleMul !== 1) {
+          sx *= scaleMul; sy *= scaleMul; sz *= scaleMul;
+        }
+
+        fitGroup = new THREE.Group();
+        fitGroup.name = 'ModelAdapterFit';
+        fitGroup.add(orient);
+        fitGroup.scale.set(sx, sy, sz);
+        fitGroup.updateMatrixWorld(true);
+        // fitGroup only scales rawBox uniformly per axis about the origin, so the
+        // scaled bounds can be derived directly without a second full-mesh pass.
+        const scaleVec = new THREE.Vector3(sx, sy, sz);
+        const scaledMin = rawBox.min.clone().multiply(scaleVec);
+        const scaledMax = rawBox.max.clone().multiply(scaleVec);
+        const center = scaledMin.clone().add(scaledMax).multiplyScalar(0.5);
+        // 3) Align the Box3 bottom to bottomY (0 by default; callers preserving an
+        // existing ground offset pass -offset). XZ is centred by default; anchored
+        // props such as the pole-based streetlamp keep their authored XZ origin.
+        fitGroup.position.set(
+          centerXZ ? -center.x : 0,
+          bottomY - scaledMin.y,
+          centerXZ ? -center.z : 0
+        );
+      }
 
       container = new THREE.Group();
       container.name = 'ModelAdapter_' + entry.id;
       container.userData.modelAdapter = { id: entry.id, type: type, path: entry.path };
-      container.add(fitGroup);
+      container.add(fitGroup || orient);
       mount.add(container);
       mount.updateMatrixWorld(true);
 
@@ -1353,8 +1544,11 @@
       }
 
       // 5) NPC rig: clone skeleton, attach AnimationMixer with Idle/Walk/Run.
+      // Animal rigs without authored animation clips receive a lightweight
+      // procedural limb-bone walk driver so they still articulate.
       let mixer = null;
       let actions = null;
+      let procRig = null;
       let currentState = null;
       let current = null;
       if (isNpc) {
@@ -1367,6 +1561,9 @@
           actions = resolveNpcActions(entry, template, mixer);
           const hasActions = actions && (actions.Idle || actions.Walk || actions.Run);
           if (!hasActions) { mixer = null; actions = null; }
+        }
+        if (!mixer && isAnimalModelEntry(entry, options)) {
+          procRig = buildProceduralQuadruped(clone);
         }
       }
 
@@ -1383,10 +1580,12 @@
         steerPivots: steerPivots,
         mixer: mixer,
         actions: actions,
+        _procRig: procRig,
         current: null,
         speed: 0,
         runThreshold: options.runThreshold != null ? Number(options.runThreshold) : 3.2,
         entity: options.entity || null,
+        normalization: normResult || null,
         enabled: true,
         _hidden: [],
         _stateName: null
@@ -1433,7 +1632,13 @@
       handle.setSpeed = function (speed) {
         const s = Math.abs(Number(speed) || 0);
         handle.speed = s;
-        if (!mixer || !actions) return;
+        if (!mixer || !actions) {
+          if (procRig) {
+            procRig.speed = s;
+            handle._stateName = s <= 0.15 ? 'Idle' : (s > handle.runThreshold ? 'Run' : 'Walk');
+          }
+          return;
+        }
         const stateName = s <= 0.15 ? 'Idle' : (s > handle.runThreshold ? 'Run' : 'Walk');
         applyAction(stateName, s);
       };
@@ -1485,8 +1690,10 @@
         }
         mixer = null;
         actions = null;
+        procRig = null;
         handle.mixer = null;
         handle.actions = null;
+        handle._procRig = null;
         handle.current = null;
         handle._stateName = null;
         if (container && container.parent) container.parent.remove(container);
@@ -1503,6 +1710,7 @@
       handle.update = function (dt) {
         if (!handle.attached || !handle.enabled) return;
         if (mixer && rootGroup.visible) mixer.update(dt);
+        else if (procRig && rootGroup.visible) updateProceduralQuadruped(procRig, dt);
         if (steerPivots && steerPivots.length && handle.entity &&
             typeof handle.entity.steerSmoothed === 'number') {
           const steer = -handle.entity.steerSmoothed * 0.42;

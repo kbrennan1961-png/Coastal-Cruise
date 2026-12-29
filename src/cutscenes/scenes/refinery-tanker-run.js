@@ -8,11 +8,10 @@
   const ID = 'refinery-tanker-run';
   const DURATION = 26.5;
 
-  function haulRoute(c, p) {
-    return M.sample([
-      [c.vehiclePose.x, c.vehiclePose.z], [278, -365], [286, -330],
-      [260, -270], [174, -168], [36, -32], [-132, 62], [c.dock.x, c.dock.z]
-    ], p);
+  function haulPose(ctx, distance, t, duration) {
+    const len = M.routeLength(ctx.route);
+    const d = M.lerp(distance[0], distance[1], M.smooth(t / duration));
+    return M.roadDrive(ctx.route, Math.min(len, d));
   }
 
   function makeTank(stage, x, z, color) {
@@ -34,7 +33,12 @@
     },
     init: function (api) {
       const ctx = api.ctx, c = ctx.cfg = M.mission(ID);
+      M.suppressTraffic(api);
       const stage = ctx.stage = M.stage(api, 'TankerRunBriefing');
+      ctx.route = M.roadRoute([
+        [c.vehiclePose.x, c.vehiclePose.z],
+        [c.dock.x, c.dock.z]
+      ]);
       ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'MissionFuelTanker');
       M.place(ctx.hero, c.vehiclePose, 0);
       ctx.tanks = [
@@ -93,9 +97,9 @@
         id: 'tankerDeparture', start: 8.5, end: 13.0,
         enter: function (ctx) { K.hidePed(ctx); ctx.valve.visible = false; },
         update: function (t, dt, ctx) {
-          const pose = haulRoute(ctx.cfg, M.lerp(0, 0.28, M.smooth(t / 4.5)));
+          const pose = haulPose(ctx, [0, 88], t, 4.5);
           M.place(ctx.hero, pose, ctx.time, { tiltRoll: Math.sin(t * 2.1) * 0.025 });
-          M.animateVehicle(ctx.hero, ctx.time, 11);
+          M.animateVehicle(ctx.hero, ctx.time, 14);
         },
         camera: function (t, shot, ctx) {
           return M.tracking(ctx.hero, 14, 5.4, -4.5, 9, 56);
@@ -105,9 +109,9 @@
         id: 'volatileHaul', start: 13.0, end: 17.7,
         enter: function (ctx) { K.hidePed(ctx); },
         update: function (t, dt, ctx) {
-          const pose = haulRoute(ctx.cfg, M.lerp(0.28, 0.83, M.smooth(t / 4.7)));
+          const pose = haulPose(ctx, [350, 460], t, 4.7);
           M.place(ctx.hero, pose, ctx.time, { tiltRoll: Math.sin(t * 2.8) * 0.045 });
-          M.animateVehicle(ctx.hero, ctx.time, 19);
+          M.animateVehicle(ctx.hero, ctx.time, 22);
         },
         camera: function (t, shot, ctx) {
           return M.tracking(ctx.hero, 24, 16, 8, 16, 61);
@@ -120,9 +124,9 @@
           ctx.dockBoat.visible = true;
         },
         update: function (t, dt, ctx) {
-          const pose = haulRoute(ctx.cfg, M.lerp(0.83, 1, M.smooth(t / 4.3)));
+          const pose = haulPose(ctx, [960, 1056], t, 4.3);
           M.place(ctx.hero, pose, ctx.time);
-          M.animateVehicle(ctx.hero, ctx.time, 6 * (1 - t / 4.3));
+          M.animateVehicle(ctx.hero, ctx.time, 12 * (1 - t / 4.3));
           M.placeWater(ctx.dockBoat, {
             x: ctx.cfg.dock.x - 12, z: ctx.cfg.dock.z + 4, h: 0.25
           }, ctx.time, 0.12, Math.sin(ctx.time * 1.7) * 0.08, 0, Math.sin(ctx.time) * 0.025);

@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""vision-agent — inspect screenshots/renders through the local vision model.
+
+This is a small standalone CLI for the same local gateway OpenCode uses
+(FreeLLMAPI / any OpenAI-compatible vision endpoint). It sends one or more
+images plus a prompt to a vision-capable model and prints the text reply.
+
+Examples:
+    vision-agent screenshot.png "What is wrong with the UI?"
+    vision-agent -m auto -i before.png -i after.png -p "Compare these renders"
+    vision-agent --json shot.png -p "List every visible text label"
+
+The gateway URL/key are read from ~/.config/opencode/opencode.json (or
+VISION_AGENT_URL / VISION_AGENT_API_KEY / OPENAI_BASE_URL / OPENAI_API_KEY).
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import mimetypes
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Any
+
+DEFAULT_SYSTEM = (
+    "You are a read-only visual inspection specialist. Analyze the attached "
+    "image, screenshot, render, or PDF and return concise, actionable technical "
+    "details so the primary coding agent can fix any issues."
+)
+DEFAULT_PROMPT = (
+    "Inspect this screenshot carefully. Describe what is visible, any visible "
+    "text, and any visual bugs or layout problems you notice."
+)
+
+
+def load_opencode_config() -> dict[str, Any]:
+    candidates = [
+        Path.home() / ".config" / "opencode" / "opencode.json",
+        Path.home() / ".config" / "opencode" / "opencode.jsonc",
+    ]
+    for path in candidates:
+        try:
+            raw = path.read_text(encoding="utf-8")
+            return json.loads(raw)
+        except Exception:
+            continue
+    return {}
+
+
+def discover_endpoint(cfg: dict[str, Any]) -> tuple[str, str, str, str]:
+    """Return (base_url, api_key, default_model, system_prompt)."""
+    base_url = os.environ.get("VISION_AGENT_URL") or os.environ.get("OPENAI_BASE_URL")
+    api_key = os.environ.get("VISION_AGENT_API_KEY") or os.environ.get("OPENAI_API_KEY")
+
+    providers = cfg.get("provider") or {}
+    preferred = ["freellmapi"]
+    preferred += [k for k in providers.keys() if k not in preferred]
+    if not base_url or not api_key:
+        for name in preferred:
+            p = providers.get(name) or {}
+            opts = p.get("options") or {}
+            if not base_url and opts.get("baseURL"):
+                base_url = str(opts["baseURL"])
+            if not api_key and opts.get("apiKey"):
+                api_key = str(opts["apiKey"])
+            if base_url and api_key:
+                break
+
+    # Sensible local fallback for this machine.
+    if not base_url:
+        base_url = "http://127.0.0.1:3001/v1"
+    if not api_key:
+        # Read the local FreeLLMAPI unified key directly as a last resort.
+        for p in (
+            Path.home() / ".claude" / "profiles" / "freellmapi" / "settings.json",
+            Path.home() / ".claude" / "settings.json",
+        ):
+            try:
+                env = (json.loads(p.read_text()) or {}).get("env") or {}
+                tok = env.get("ANTHROPIC_AUTH_TOKEN") or env.get("ANTHROPIC_API_KEY")
+                if tok:
+                    api_key = str(tok)
+                    break
+            except Exception:
+                pass
+    if not api_key:
+        api_key = ""
+
+    # `auto` lets the gateway pick a vision-capable model for image requests.
+    model = os.environ.get("VISION_AGENT_MODEL") or "auto"
+    vision_agent = (cfg.get("agent") or {}).get("vision") or {}
+    system = str(vision_agent.get("prompt") or DEFAULT_SYSTEM)
+    return base_url.rstrip("/"), api_key, model, system
+
+
+def image_data_url(path_or_url: str) -> str:
+    if path_or_url.startswith(("http://", "https://", "data:")):
+        return path_or_url
+    path = Path(path_or_url).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(f"image not found: {path_or_url}")
+    mime, _ = mimetypes.guess_type(str(path))
+    if not mime or not mime.startswith("image/"):
+        ext = path.suffix.lower()
+        mime = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".gif": "image/gif",
+            ".bmp": "image/bmp",
+        }.get(ext)
+        if not mime:
+            raise ValueError(
+                f"unsupported attachment type {ext or '(none)'}: only images "
+                "are accepted (png, jpg, jpeg, webp, gif, bmp)"
+            )
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{data}"
+
+
+def chat_completions_url(base_url: str) -> str:
+    if base_url.endswith("/chat/completions"):
+        return base_url
+    if base_url.endswith("/v1"):
+        return base_url + "/chat/completions"
+    return base_url + "/v1/chat/completions"
+
+
+def main(argv: list[str]) -> int:
+    cfg = load_opencode_config()
+    default_url, default_key, default_model, default_system = discover_endpoint(cfg)
+
+    ap = argparse.ArgumentParser(
+        prog="vision-agent",
+        description="Analyze images with a vision-capable model via the local OpenAI-compatible gateway.",
+    )
+    ap.add_argument("items", nargs="*", help="image paths/URLs and/or the prompt text")
+    ap.add_argument("-i", "--image", action="append", default=[], help="image path/URL (repeatable)")
+    ap.add_argument("-p", "--prompt", help="question / instruction for the vision model")
+    ap.add_argument("-m", "--model", default=default_model, help=f"model id (default: {default_model})")
+    ap.add_argument("--system", default=default_system, help="system prompt")
+    ap.add_argument("--url", default=default_url, help="gateway base URL (default from OpenCode config)")
+    ap.add_argument("--api-key", default=default_key, help="gateway API key (default from OpenCode config)")
+    ap.add_argument("--max-tokens", type=int, default=700, help="max response tokens (default: 700)")
+    ap.add_argument("--temperature", type=float, default=0.1, help="sampling temperature (default: 0.1)")
+    ap.add_argument("--timeout", type=float, default=120.0, help="HTTP timeout seconds (default: 120)")
+    ap.add_argument("--json", action="store_true", dest="as_json", help="print the raw JSON response")
+    args = ap.parse_args(argv)
+
+    images: list[str] = list(args.image)
+    text_parts: list[str] = []
+    for item in args.items:
+        p = Path(item).expanduser()
+        if p.is_file() or item.startswith(("http://", "https://", "data:")):
+            images.append(item)
+        else:
+            text_parts.append(item)
+    prompt = args.prompt if args.prompt is not None else " ".join(text_parts).strip()
+    if not prompt:
+        prompt = DEFAULT_PROMPT
+    if not images:
+        ap.error("at least one image is required (pass a path, URL, or -i path)")
+
+    try:
+        urls = [image_data_url(x) for x in images]
+    except Exception as exc:
+        print(f"vision-agent: {exc}", file=sys.stderr)
+        return 2
+
+    content: list[dict[str, Any]] = [{"type": "text", "text": prompt}]
+    for url in urls:
+        content.append({"type": "image_url", "image_url": {"url": url}})
+
+    payload: dict[str, Any] = {
+        "model": args.model,
+        "messages": [
+            {"role": "system", "content": args.system},
+            {"role": "user", "content": content},
+        ],
+        "max_tokens": args.max_tokens,
+        "temperature": args.temperature,
+    }
+    headers = {"Content-Type": "application/json"}
+    if args.api_key:
+        headers["Authorization"] = "Bearer " + args.api_key
+
+    req = urllib.request.Request(
+        chat_completions_url(args.url),
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=args.timeout) as resp:
+            body = resp.read().decode("utf-8", errors="replace")
+            routed = resp.headers.get("X-Routed-Via")
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        print(f"vision-agent: HTTP {exc.code} {exc.reason}", file=sys.stderr)
+        if err_body:
+            print(err_body[:2000], file=sys.stderr)
+        return 1
+    except Exception as exc:
+        print(f"vision-agent: request failed: {exc}", file=sys.stderr)
+        return 1
+
+    if args.as_json:
+        print(body)
+        return 0
+    try:
+        data = json.loads(body)
+        msg = (data.get("choices") or [{}])[0].get("message") or {}
+        text = msg.get("content")
+        if isinstance(text, list):
+            text = "\n".join(
+                str(part.get("text", part)) if isinstance(part, dict) else str(part)
+                for part in text
+            )
+        if text is None:
+            text = json.dumps(data, indent=2)
+        if routed:
+            print(f"[{routed}]")
+        print(str(text).strip())
+        return 0
+    except Exception:
+        print(body)
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

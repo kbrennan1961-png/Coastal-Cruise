@@ -239,15 +239,21 @@
       const flagMat = new THREE.MeshBasicMaterial({
         map: iranFlagTexture(), side: THREE.DoubleSide, fog: false
       });
-      const topFlag = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 3.6), flagMat);
-      topFlag.rotation.x = -Math.PI / 2;
-      topFlag.position.set(0, 0.92, -2.4);
+      // Two large banners trail aft (-Z) along the craft's flight axis.
+      const topFlagGeo = new THREE.PlaneGeometry(6.4, 3.6);
+      topFlagGeo.translate(3.2, 0, 0);
+      const topFlag = new THREE.Mesh(topFlagGeo, flagMat);
+      topFlag.rotation.y = Math.PI / 2;
+      topFlag.position.set(-3.4, 2.35, -2.4);
       this.group.add(topFlag);
-      const rearFlag = new THREE.Mesh(new THREE.PlaneGeometry(7, 3.9), flagMat);
-      rearFlag.position.set(0, 0.55, -9.12);
-      rearFlag.rotation.y = Math.PI;
+      const rearFlagGeo = new THREE.PlaneGeometry(7, 3.9);
+      rearFlagGeo.translate(3.5, 0, 0);
+      const rearFlag = new THREE.Mesh(rearFlagGeo, flagMat);
+      rearFlag.rotation.y = Math.PI / 2;
+      rearFlag.position.set(3.4, 2.15, -2.2);
       this.group.add(rearFlag);
       this.flag = topFlag;
+      this.rearFlag = rearFlag;
       this.flagMaterial = flagMat;
     }
 
@@ -284,6 +290,8 @@
       }
       this.bluePoint.intensity = 1.8 + 1.2 * (0.5 + 0.5 * Math.sin(time * 6 + this.phase));
       this.rimMat.opacity = 0.35 + 0.25 * (0.5 + 0.5 * Math.sin(time * 3 + this.phase));
+      if (this.flag) this.flag.rotation.y = Math.PI / 2 + Math.sin(time * 3.2 + this.phase) * 0.12;
+      if (this.rearFlag) this.rearFlag.rotation.y = Math.PI / 2 + Math.sin(time * 2.7 + this.phase + 1.7) * 0.10;
     }
 
     moveToward(target, dt) {

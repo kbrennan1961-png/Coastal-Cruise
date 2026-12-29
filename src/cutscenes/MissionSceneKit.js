@@ -185,6 +185,276 @@
     });
   }
 
+  /* ---------- road-following cutscene driving ---------- */
+  const ROAD_TYPE_WEIGHT = { paved: 1.0, gravel: 1.12, dirt: 1.2, boardwalk: 1.65 };
+  function typeWeight(type) { return ROAD_TYPE_WEIGHT[type] || 1.08; }
+
+  function nearestSegmentTo(x, z) {
+    const segs = CC.roadSegments || [];
+    let best = null;
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i];
+      if (s.type === 'boardwalk') continue;
+      const sx = s.bx - s.ax, sz = s.bz - s.az;
+      const l2 = sx * sx + sz * sz;
+      const t = l2 > 1e-6 ? clamp(((x - s.ax) * sx + (z - s.az) * sz) / l2, 0, 1) : 0;
+      const px = s.ax + sx * t, pz = s.az + sz * t;
+      const dist = Math.hypot(x - px, z - pz);
+      const cost = dist * typeWeight(s.type);
+      if (!best || cost < best.cost) {
+        best = { seg: s, segIndex: i, t: t, x: px, z: pz, dist: dist, cost: cost };
+      }
+    }
+    return best;
+  }
+
+  // Build a split-node road graph from CC.roadSegments. Segment endpoints are
+  // merged at junctions, anchor points split their host segment so a route
+  // never doubles back to a segment end, and T-junctions connect where a node
+  // sits just off another street's centreline.
+  function buildRouteGraph(anchors, mergeDistance) {
+    const segs = CC.roadSegments || [];
+    const mergeDist = mergeDistance || 12;
+    const nodes = [];
+    const adj = [];
+    const grid = new Map();
+    const cell = mergeDist;
+    function keyOf(gx, gz) { return gx + ',' + gz; }
+    function addNode(x, z, radius) {
+      const r = radius == null ? mergeDist : radius;
+      const gx = Math.floor(x / cell), gz = Math.floor(z / cell);
+      let best = -1, bestD = r;
+      for (let ix = gx - 1; ix <= gx + 1; ix++) {
+        for (let iz = gz - 1; iz <= gz + 1; iz++) {
+          const bucket = grid.get(keyOf(ix, iz));
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k++) {
+            const ni = bucket[k], n = nodes[ni];
+            const d = Math.hypot(n.x - x, n.z - z);
+            if (d < bestD) { bestD = d; best = ni; }
+          }
+        }
+      }
+      if (best >= 0) return best;
+      const id = nodes.length;
+      nodes.push({ x: x, z: z });
+      adj.push([]);
+      const bkey = keyOf(gx, gz);
+      let bucket = grid.get(bkey);
+      if (!bucket) { bucket = []; grid.set(bkey, bucket); }
+      bucket.push(id);
+      return id;
+    }
+    function addEdge(a, b, cost) {
+      if (a === b || !isFinite(cost) || cost < 0) return;
+      adj[a].push({ to: b, cost: cost });
+      adj[b].push({ to: a, cost: cost });
+    }
+    function projectToSeg(seg, x, z) {
+      const sx = seg.bx - seg.ax, sz = seg.bz - seg.az;
+      const l2 = sx * sx + sz * sz;
+      const t = l2 > 1e-6 ? clamp(((x - seg.ax) * sx + (z - seg.az) * sz) / l2, 0, 1) : 0;
+      const px = seg.ax + sx * t, pz = seg.az + sz * t;
+      return { t: t, x: px, z: pz, dist: Math.hypot(x - px, z - pz) };
+    }
+
+    // Keep every segment's endpoints in the graph and remember which node each
+    // endpoint maps to.
+    const segEnds = segs.map(function (s) {
+      return [addNode(s.ax, s.az), addNode(s.bx, s.bz)];
+    });
+    const baseNodeCount = nodes.length;
+
+    const splits = segs.map(function (s, si) {
+      const e = segEnds[si];
+      return [
+        { t: 0, node: e[0] },
+        { t: 1, node: e[1] }
+      ];
+    });
+
+    // Split streets at T-junctions where another street's endpoint lies on or
+    // just beside this centreline.
+    for (let ni = 0; ni < baseNodeCount; ni++) {
+      const n = nodes[ni];
+      for (let si = 0; si < segs.length; si++) {
+        const s = segs[si];
+        const pr = projectToSeg(s, n.x, n.z);
+        if (pr.dist > 10 || pr.t < 0.025 || pr.t > 0.975) continue;
+        // Skip the node's own segment endpoints / collinear duplicates.
+        const e = segEnds[si];
+        if (Math.hypot(n.x - s.ax, n.z - s.az) < 2 ||
+            Math.hypot(n.x - s.bx, n.z - s.bz) < 2) continue;
+        const splitNode = addNode(pr.x, pr.z, 3.5);
+        splits[si].push({ t: pr.t, node: splitNode });
+        if (splitNode !== ni && pr.dist > 0.15) {
+          addEdge(ni, splitNode, pr.dist);
+        }
+        // Also connect the original endpoint node directly in case addNode
+        // reused a nearby intersection node.
+        if (splitNode !== ni) addEdge(ni, splitNode, Math.min(pr.dist + 0.4, 2.5));
+      }
+    }
+
+    // Project each requested anchor onto its closest street and split there.
+    const anchorNodes = [];
+    anchors.forEach(function (a) {
+      const hit = nearestSegmentTo(a.x, a.z);
+      if (!hit) { anchorNodes.push(-1); return; }
+      const si = hit.segIndex;
+      const node = addNode(hit.x, hit.z, 3.5);
+      splits[si].push({ t: hit.t, node: node });
+      anchorNodes.push(node);
+    });
+
+    // Build a chain of edges along each segment between consecutive split
+    // points, weighted by surface type so routes favour paved streets.
+    segs.forEach(function (s, si) {
+      const parts = splits[si].sort(function (a, b) { return a.t - b.t; });
+      const w = typeWeight(s.type);
+      const len = s.len || Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
+      for (let i = 1; i < parts.length; i++) {
+        const prev = parts[i - 1], cur = parts[i];
+        const dt = cur.t - prev.t;
+        if (dt <= 0.0005) continue;
+        addEdge(prev.node, cur.node, dt * len * w);
+      }
+    });
+
+    return { nodes: nodes, adj: adj, anchorNodes: anchorNodes };
+  }
+
+  function roadRoute(anchors, opts) {
+    const pts = pathPoints(anchors);
+    if (pts.length < 2 || !(CC.roadSegments && CC.roadSegments.length)) return pts;
+    const graph = buildRouteGraph(pts, opts && opts.mergeDistance);
+    const { nodes, adj, anchorNodes } = graph;
+    const n = nodes.length;
+    const dist = new Array(n), prev = new Array(n), used = new Array(n);
+    function leg(fromNode, toNode) {
+      if (fromNode < 0 || toNode < 0) return null;
+      if (fromNode === toNode) return [{ x: nodes[fromNode].x, z: nodes[fromNode].z }];
+      dist.fill(Infinity); prev.fill(-1); used.fill(false);
+      dist[fromNode] = 0;
+      for (let k = 0; k < n; k++) {
+        let u = -1;
+        for (let i = 0; i < n; i++) {
+          if (!used[i] && (u < 0 || dist[i] < dist[u])) u = i;
+        }
+        if (u < 0 || u === toNode || dist[u] === Infinity) break;
+        used[u] = true;
+        const edges = adj[u];
+        for (let j = 0; j < edges.length; j++) {
+          const e = edges[j];
+          const nd = dist[u] + e.cost;
+          if (nd < dist[e.to]) { dist[e.to] = nd; prev[e.to] = u; }
+        }
+      }
+      if (dist[toNode] === Infinity) return null;
+      const out = [];
+      for (let at = toNode; at >= 0; at = prev[at]) out.push({ x: nodes[at].x, z: nodes[at].z });
+      out.reverse();
+      return out;
+    }
+    const route = [];
+    function push(p) {
+      const last = route[route.length - 1];
+      if (!last || Math.hypot(last.x - p.x, last.z - p.z) > 0.35) route.push({ x: p.x, z: p.z });
+    }
+    for (let i = 0; i < anchorNodes.length - 1; i++) {
+      const path = leg(anchorNodes[i], anchorNodes[i + 1]);
+      if (path) path.forEach(push);
+      else {
+        // Fallback between anchor projections if the graph is disconnected.
+        const hitA = nearestSegmentTo(pts[i].x, pts[i].z);
+        const hitB = nearestSegmentTo(pts[i + 1].x, pts[i + 1].z);
+        if (hitA) push({ x: hitA.x, z: hitA.z });
+        if (hitB) push({ x: hitB.x, z: hitB.z });
+      }
+    }
+    return route.length >= 2 ? route : pts;
+  }
+
+  function routeMetrics(route) {
+    if (!route || !route.length) return { cum: [0], total: 0 };
+    if (route._cum && route._cum.length === route.length) {
+      return { cum: route._cum, total: route._total || 0 };
+    }
+    const cum = [0];
+    let total = 0;
+    for (let i = 1; i < route.length; i++) {
+      total += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
+      cum.push(total);
+    }
+    route._cum = cum;
+    route._total = total;
+    return { cum: cum, total: total };
+  }
+
+  function routeLength(route) {
+    return routeMetrics(route).total;
+  }
+
+  // Sample a road route by metres and shift into the right-hand travel lane so
+  // oncoming traffic and road edges stay clear.
+  function roadDrive(route, distance, opts) {
+    if (!route || !route.length) return { x: 0, z: 0, h: 0 };
+    if (route.length === 1) return { x: route[0].x, z: route[0].z, h: 0 };
+    const m = routeMetrics(route);
+    const cum = m.cum;
+    const d = clamp(Number(distance) || 0, 0, m.total);
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < d) i++;
+    const a = route[i - 1], b = route[i];
+    const segLen = Math.max(0.0001, cum[i] - cum[i - 1]);
+    const t = clamp((d - cum[i - 1]) / segLen, 0, 1);
+    const cx = lerp(a.x, b.x, t), cz = lerp(a.z, b.z, t);
+    const h = Math.atan2(b.x - a.x, b.z - a.z);
+    let lane = opts && opts.lane != null ? opts.lane : 2.0;
+    if (opts && opts.lane === 'auto') lane = null;
+    if (lane == null) {
+      const nr = CC.nearestRoad ? CC.nearestRoad(cx, cz) : null;
+      const width = (nr && nr.width) || 10;
+      lane = clamp(width * 0.22, 1.1, 2.5);
+    }
+    if (opts && opts.lane === false) lane = 0;
+    // Right-hand travel lane: for +Z forward (h = 0), right is -X. The old
+    // +X offset put cutscene traffic on the oncoming side of the centreline.
+    return {
+      x: cx - Math.cos(h) * lane,
+      z: cz + Math.sin(h) * lane,
+      h: h,
+      lane: lane,
+      cx: cx,
+      cz: cz
+    };
+  }
+
+  // Cutscenes drive through the live world, so move ambient traffic out of the
+  // shot temporarily and restore every car when the briefing ends.
+  function suppressTraffic(api) {
+    const N = CC.NPCSystem;
+    if (!N) return;
+    const lists = [N.traffic, N.buses, N.policeCars, N.gangCars];
+    const hidden = [];
+    lists.forEach(function (list) {
+      if (!Array.isArray(list)) return;
+      for (let i = 0; i < list.length; i++) {
+        const car = list[i];
+        const g = car && (car.group || (car.visual && car.visual.group));
+        if (g && g.visible !== false) {
+          g.visible = false;
+          hidden.push(g);
+        }
+      }
+    });
+    if (api && typeof api.onRestore === 'function') {
+      api.onRestore(function () {
+        for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
+      });
+    }
+  }
+
   function sample(points, fraction) {
     const pts = pathPoints(points);
     if (!pts.length) return { x: 0, z: 0, h: 0 };
@@ -359,6 +629,8 @@
     surfaceAt: surfaceAt, waterAt: waterAt, groundOrWaterAt: groundOrWaterAt,
     free: free, place: place, placeWater: placeWater, placeGround: placeGround,
     animateVehicle: animateVehicle, sample: sample, cam: cam, orbit: orbit, tracking: tracking,
+    roadRoute: roadRoute, roadDrive: roadDrive, routeLength: routeLength,
+    suppressTraffic: suppressTraffic,
     blendCam: blendCam, normalChase: normalChase, vehicleCamera: vehicleCamera, pedCamera: pedCamera,
     captureCurrent: captureCurrent, holdCurrent: holdCurrent, currentCamera: currentCamera,
     box: box, cylinder: cylinder, beacon: beacon, finish: finish,

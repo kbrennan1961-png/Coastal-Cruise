@@ -8,13 +8,10 @@
   const ID = 'harbor-grill-hot-dash';
   const DURATION = 26.0;
 
-  function roadPose(c, p) {
-    const route = [
-      [c.vehiclePose.x, c.vehiclePose.z], [-116, -232], [-126, -174],
-      [c.drops[0].x, c.drops[0].z], [c.drops[1].x, c.drops[1].z],
-      [c.drops[2].x, c.drops[2].z]
-    ];
-    return M.sample(route, p);
+  function drivePose(ctx, distance, t, duration) {
+    const len = M.routeLength(ctx.route);
+    const d = M.lerp(distance[0], distance[1], M.smooth(t / duration));
+    return M.roadDrive(ctx.route, Math.min(len, d));
   }
 
   const def = {
@@ -26,7 +23,14 @@
     },
     init: function (api) {
       const ctx = api.ctx, c = ctx.cfg = M.mission(ID);
+      M.suppressTraffic(api);
       const stage = ctx.stage = M.stage(api, 'HotDashBriefing');
+      ctx.route = M.roadRoute([
+        [c.vehiclePose.x, c.vehiclePose.z],
+        [c.drops[0].x, c.drops[0].z],
+        [c.drops[1].x, c.drops[1].z],
+        [c.drops[2].x, c.drops[2].z]
+      ]);
       ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'HotDashDeliveryCoupe');
       M.place(ctx.hero, c.vehiclePose, 0);
 
@@ -87,9 +91,9 @@
         id: 'coupeDeparture', start: 8.4, end: 13.0,
         enter: function (ctx) { K.hidePed(ctx); ctx.order.visible = false; },
         update: function (t, dt, ctx) {
-          const pose = roadPose(ctx.cfg, M.smooth(t / 4.6));
+          const pose = drivePose(ctx, [0, 90], t, 4.6);
           M.place(ctx.hero, pose, ctx.time, { tiltRoll: Math.sin(t * 2.2) * 0.025 });
-          M.animateVehicle(ctx.hero, ctx.time, 15);
+          M.animateVehicle(ctx.hero, ctx.time, 18);
         },
         camera: function (t, shot, ctx) {
           return M.tracking(ctx.hero, 11.5, 4.2, 3.2, 8, 57);
@@ -102,9 +106,9 @@
           ctx.dropMarkers.forEach(function (m) { m.visible = true; });
         },
         update: function (t, dt, ctx) {
-          const pose = roadPose(ctx.cfg, M.lerp(0.54, 0.91, M.smooth(t / 4.8)));
+          const pose = drivePose(ctx, [145, 255], t, 4.8);
           M.place(ctx.hero, pose, ctx.time, { tiltRoll: Math.sin(t * 2.6) * 0.04 });
-          M.animateVehicle(ctx.hero, ctx.time, 13);
+          M.animateVehicle(ctx.hero, ctx.time, 16);
           ctx.dropMarkers.forEach(function (m, i) {
             m.rotation.y = ctx.time * (i % 2 ? -0.45 : 0.45);
           });
@@ -117,9 +121,9 @@
         id: 'lastDoorstep', start: 17.8, end: 22.0,
         enter: function (ctx) { K.hidePed(ctx); },
         update: function (t, dt, ctx) {
-          const pose = roadPose(ctx.cfg, M.lerp(0.91, 1, M.smooth(t / 4.2)));
+          const pose = drivePose(ctx, [600, 695], t, 4.2);
           M.place(ctx.hero, pose, ctx.time);
-          M.animateVehicle(ctx.hero, ctx.time, 8 * (1 - t / 4.2));
+          M.animateVehicle(ctx.hero, ctx.time, 12 * (1 - t / 4.2));
         },
         camera: function (t, shot, ctx) {
           const p = M.smooth(t / 4.2);

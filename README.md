@@ -404,7 +404,7 @@ geometry and placement are in `js/NeonCityIsland.js`.
 | `H` | Toggle controls help |
 | `M` | Open / close the large north-up map drawn from the live game world (click the map or minimap to enlarge it, then click to set a waypoint) |
 | `G` | Spawn on foot at the chosen waypoint (works after clicking the big map; also available as a button in the map footer) |
-| `Enter` | Start the game from the splash screen |
+| `Enter` | Start the game from the splash screen; during gameplay, lets a waiting companion into the passenger seat |
 | `F` | Start in / toggle **Free Roam** (hides the rings and timer) |
 
 ### Gamepad (standard mapping — Xbox / PlayStation / generic)
@@ -425,7 +425,7 @@ geometry and placement are in `js/NeonCityIsland.js`.
 | LB + RB | Toggle HUD dock focus (Missions, Music, Radio, Settings, Vehicles): D-pad chooses, A activates, B exits; with Music open, left/right or up/down adjust volume |
 | D-pad ↑ | Next radio station |
 | D-pad ↓ | Horn / pick up companions |
-| D-pad ← → | Previous / next vehicle; navigate menus and the full-screen map |
+| D-pad ← → | Previous / next vehicle (D-pad → also lets a waiting companion into the passenger seat when prompted); navigate menus and the full-screen map |
 | L3 / R3 | Toggle music / exit or enter vehicles (steal any nearby vehicle on foot) |
 | A / Start | Start the game from the splash screen; A also confirms menu choices / skips cutscenes |
 | Start / Options | Open / close the pause menu (D-pad or left stick navigates sections and controls, A selects, left/right adjusts sliders or chooses buttons, B goes back/closes); skips cutscenes; inside the full-screen map, Start spawns on foot at the crosshair |

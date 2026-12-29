@@ -878,23 +878,25 @@
     if (o.parapet !== false) {
       addParapet(group, { w: w, l: l, bz: bz, h: h, trim: trim, roofY: roofY, hgt: o.parapetH });
     }
-    // fascia sign board + support frame
+    // fascia sign board + support frame (optional: replaced by custom signs)
     const signW = Math.min(w - 2.2, o.signW || 12.5);
     const signH = o.signH == null ? 1.35 : o.signH;
     const signY = o.signY == null ? h + 1.45 : o.signY;
-    addBox(group, trimMaterial(0x262e2f), signW + 0.35, signH + 0.2, 0.14, 0, signY, front + 0.05);
-    addSign(group, o.name || 'COASTAL SHOP', signW, signH, 0, signY, front + 0.15, 0, {
-      sub: o.sub, bg: o.signBg || '#1f4e67', fg: o.signFg || '#fff6df',
-      neon: o.neon !== false
-    });
-    // sign posts rising from the roof slab when the fascia sits above the roof
-    if (signY - signH * 0.5 > roofY + 0.05) {
-      const postMat = trimMaterial(0x202829);
-      const top = signY + signH * 0.5 + 0.08;
-      const ph = Math.max(0.2, top - roofY);
-      [-signW * 0.34, signW * 0.34].forEach(function (sx) {
-        addBox(group, postMat, 0.16, ph, 0.12, sx, roofY + ph * 0.5, front - 0.05);
+    if (o.noSign !== true) {
+      addBox(group, trimMaterial(0x262e2f), signW + 0.35, signH + 0.2, 0.14, 0, signY, front + 0.05);
+      addSign(group, o.name || 'COASTAL SHOP', signW, signH, 0, signY, front + 0.15, 0, {
+        sub: o.sub, bg: o.signBg || '#1f4e67', fg: o.signFg || '#fff6df',
+        neon: o.neon !== false
       });
+      // sign posts rising from the roof slab when the fascia sits above the roof
+      if (signY - signH * 0.5 > roofY + 0.05) {
+        const postMat = trimMaterial(0x202829);
+        const top = signY + signH * 0.5 + 0.08;
+        const ph = Math.max(0.2, top - roofY);
+        [-signW * 0.34, signW * 0.34].forEach(function (sx) {
+          addBox(group, postMat, 0.16, ph, 0.12, sx, roofY + ph * 0.5, front - 0.05);
+        });
+      }
     }
     // sill lights + pools
     [-w * 0.36, w * 0.36].forEach(function (sx, i) {
@@ -955,21 +957,24 @@
         if (tier === 0 || o.acAll) addAC(group, winX, paneY - 0.85, front + 0.14, 0);
       }
     }
-    // fascia / roof sign
+    // fascia / roof sign (can be suppressed when a dedicated sign module
+    // replaces it, e.g. the No Tell Motel's roadside-style roof sign).
     const roofY = o.roofY == null ? h + 0.5 : o.roofY;
-    const signW = Math.min(w - 2.5, o.signW || 14);
-    const signY = o.signY == null ? h + 1.45 : o.signY;
-    addBox(group, trimMaterial(0x2b2426), signW + 0.4, 1.45, 0.16, 0, signY, front + 0.06);
-    addSign(group, o.name || 'MOTEL', signW, 1.25, 0, signY, front + 0.17, 0, {
-      sub: o.sub, bg: o.signBg || '#48112f', fg: o.signFg || '#ffd166', neon: true
-    });
-    if (signY - 0.625 > roofY + 0.05) {
-      const postMat = trimMaterial(0x242326);
-      const top = signY + 0.76;
-      const ph = Math.max(0.2, top - roofY);
-      [-signW * 0.34, signW * 0.34].forEach(function (sx) {
-        addBox(group, postMat, 0.16, ph, 0.12, sx, roofY + ph * 0.5, front - 0.05);
+    if (!o.noSign) {
+      const signW = Math.min(w - 2.5, o.signW || 14);
+      const signY = o.signY == null ? h + 1.45 : o.signY;
+      addBox(group, trimMaterial(0x2b2426), signW + 0.4, 1.45, 0.16, 0, signY, front + 0.06);
+      addSign(group, o.name || 'MOTEL', signW, 1.25, 0, signY, front + 0.17, 0, {
+        sub: o.sub, bg: o.signBg || '#48112f', fg: o.signFg || '#ffd166', neon: true
       });
+      if (signY - 0.625 > roofY + 0.05) {
+        const postMat = trimMaterial(0x242326);
+        const top = signY + 0.76;
+        const ph = Math.max(0.2, top - roofY);
+        [-signW * 0.34, signW * 0.34].forEach(function (sx) {
+          addBox(group, postMat, 0.16, ph, 0.12, sx, roofY + ph * 0.5, front - 0.05);
+        });
+      }
     }
     // retro VACANCY neon on the roof edge
     const vacX = w * 0.31;
@@ -1069,7 +1074,7 @@
     addBox(group, plainMaterial('psxMeter', 0x8d9290), 0.55, 0.72, 0.24, bx - w * 0.5 + 1.45, baseY + 1.7, front + 0.12);
     addBox(group, plainMaterial('psxMeterGlass', 0x283236), 0.28, 0.2, 0.04, bx - w * 0.5 + 1.45, baseY + 1.82, front + 0.26);
     const roofY = o.roofY == null ? baseY + h + 0.18 : o.roofY;
-    if (o.name) {
+    if (o.name && o.noSign !== true) {
       const sw = Math.min(w - 1.6, o.signW || 10.5);
       const signH = o.signH == null ? 1.2 : o.signH;
       const signY = o.signY == null ? baseY + h + 1.45 : o.signY;

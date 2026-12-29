@@ -826,11 +826,18 @@
     // terrain mesh: a single ruled strip lets diagonal mesh triangles bulge
     // through at crests/bends (green poke-through); per-vertex draping with
     // centre rows keeps the pavement glued to the visible surface.
-    const cols = road._hillExpansion ? [1, 0.8, 0.6, 0.4, 0.2, 0, -0.2, -0.4, -0.6, -0.8, -1] : [1, -1];
+    // Causeway-textured connector roads (harbor bridge and the Playback FM
+    // garage road) hug the terrain mesh at the shared waterfront junction.
+    // Keeping them as plain two-column ribbons pinned to the mesh height
+    // avoids each width picking a different level-across maximum and opening
+    // a stepped seam where the two road caps meet.
+    const flatRibbon = !!road.causewayTex;
+    const cols = flatRibbon ? [1, 0.5, 0, -0.5, -1]
+      : (road._hillExpansion ? [1, 0.8, 0.6, 0.4, 0.2, 0, -0.2, -0.4, -0.6, -0.8, -1] : [1, -1]);
     // Expanded-section roads are level across: the whole cross-section
     // takes the centreline grade (the terrain is carved to match), so the
     // carriageway never tilts sideways on a hill slope.
-    const levelAcross = !!road._levelAcross;
+    const levelAcross = !!road._levelAcross && !flatRibbon;
     const baseAt = function (x, z) {
       let base = CC.roadSurfaceHeightAt
         ? CC.roadSurfaceHeightAt(x, z, road)
@@ -1038,6 +1045,7 @@
       });
     }
 
+    const playbackRoadSurfaces = {};
     CC.roadDefs.forEach(function (road) {
       if (road.type === 'boardwalk') {
         // Plank deck.
@@ -1113,7 +1121,168 @@
       surface.receiveShadow = true;
       surface.name = 'road-surface:' + road.name;
       scene.add(surface);
+      if (road.name === 'HARBOR BRIDGE ROAD' || road.name === 'PLAYBACK FM GARAGE ROAD') {
+        playbackRoadSurfaces[road.name] = surface;
+      }
     });
+
+    // Playback FM harbor bridge junction fill.
+    // The bridge road and the garage road both start at (188,-648) at an acute
+    // angle; their two ribbon start-caps leave an uncovered ocean-side wedge
+    // between their edges. Fill it with matching causeway asphalt, carry the
+    // yellow shoulder line continuously around the ocean edge, and register a
+    // persistent sloped surface provider so it is solid on foot and in cars.
+    (function buildPlaybackBridgeJunctionFill() {
+      const bridge = (CC.roadDefs || []).find(function (r) { return r.name === 'HARBOR BRIDGE ROAD'; });
+      const garage = (CC.roadDefs || []).find(function (r) { return r.name === 'PLAYBACK FM GARAGE ROAD'; });
+      if (!bridge || !garage || bridge.points.length < 2 || garage.points.length < 2) return;
+      const A = { x: bridge.points[0][0], z: bridge.points[0][1] };
+      function tangent(road) {
+        const p0 = road.points[0], p1 = road.points[1];
+        const dx = p1[0] - p0[0], dz = p1[1] - p0[1];
+        const l = Math.hypot(dx, dz) || 1;
+        return { x: dx / l, z: dz / l };
+      }
+      function normal(t) { return { x: -t.z, z: t.x }; }
+      const tb = tangent(bridge), tg = tangent(garage);
+      const nb = normal(tb), ng = normal(tg);
+      // The two roads leave the shared node in a narrow V. Their start caps
+      // meet at A, leaving the outer (ocean-side) wedge between the two
+      // seaward shoulders uncovered. Find that seaward side from the V's
+      // outer bisector and use the matching edge corner on each road.
+      let ox = -(tb.x + tg.x), oz = -(tb.z + tg.z);
+      const ol = Math.hypot(ox, oz);
+      if (ol < 1e-4) { ox = 0; oz = -1; } else { ox /= ol; oz /= ol; }
+      function seawardCorner(n, half) {
+        const s = (n.x * ox + n.z * oz) >= 0 ? 1 : -1;
+        return { n: { x: n.x * s, z: n.z * s }, p: { x: A.x + n.x * s * half, z: A.z + n.z * s * half } };
+      }
+      const hb = bridge.width * 0.5, hg = garage.width * 0.5;
+      const cb = seawardCorner(nb, hb);
+      const cg = seawardCorner(ng, hg);
+      const B = cb.p, C = cg.p;
+      const originals = [A, B, C];
+      const cx = (A.x + B.x + C.x) / 3, cz = (A.z + B.z + C.z) / 3;
+      const roadMeshes = [];
+      if (playbackRoadSurfaces['HARBOR BRIDGE ROAD']) roadMeshes.push(playbackRoadSurfaces['HARBOR BRIDGE ROAD']);
+      if (playbackRoadSurfaces['PLAYBACK FM GARAGE ROAD']) roadMeshes.push(playbackRoadSurfaces['PLAYBACK FM GARAGE ROAD']);
+      const raycaster = new THREE.Raycaster();
+      const down = new THREE.Vector3(0, -1, 0);
+      function surfaceHeightNear(x, z) {
+        let top = -Infinity;
+        if (roadMeshes.length) {
+          const offs = [0, 0.18, -0.18];
+          for (let i = 0; i < offs.length; i++) {
+            for (let j = 0; j < offs.length; j++) {
+              raycaster.set(new THREE.Vector3(x + offs[i], 120, z + offs[j]), down);
+              const hits = raycaster.intersectObjects(roadMeshes, false);
+              if (hits.length && hits[0].point.y > top) top = hits[0].point.y;
+            }
+          }
+        }
+        if (isFinite(top)) return top;
+        let base = CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(x, z)
+          : (CC.heightAt ? CC.heightAt(x, z) : 0);
+        if (CC.meshGroundHeightAt) {
+          const mg = CC.meshGroundHeightAt(x, z);
+          if (mg != null) base = mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
+        }
+        return base + 0.11;
+      }
+      const heights = [];
+      for (let i = 0; i < 3; i++) {
+        const p = originals[i];
+        const analytic = CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(p.x, p.z)
+          : (CC.heightAt ? CC.heightAt(p.x, p.z) : 0);
+        const base = CC.roadMeshGround ? CC.roadMeshGround(p.x, p.z, analytic, 'paved') : analytic;
+        heights.push(base + 0.13);
+      }
+      const yVerts = [heights[0], heights[1], heights[2]];
+      // Planar UVs kept inside the centre band of the causeway texture so
+      // the shared texture's baked yellow shoulder lines never appear as
+      // stray interior stripes on the wedge.
+      let chx = C.x - B.x, chz = C.z - B.z;
+      const chl = Math.hypot(chx, chz) || 1;
+      chx /= chl; chz /= chl;
+      const px = -chz, pz = chx;
+      const posArr = [], uvArr = [];
+      for (let i = 0; i < 3; i++) {
+        const p = originals[i];
+        posArr.push(p.x, yVerts[i], p.z);
+        const lat = (p.x - A.x) * px + (p.z - A.z) * pz;
+        const along = (p.x - A.x) * chx + (p.z - A.z) * chz;
+        // Stay in the plain centre band (u 0.4..0.6) between the texture's
+        // two dark tyre-track strips so the wedge reads as clean gravel.
+        uvArr.push(0.5 + Math.max(-0.1, Math.min(0.1, lat / 24)), 0.25 + along / 10);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+      geo.setIndex([0, 1, 2]);
+      geo.computeVertexNormals();
+      const fillMat = causewayMat || getMat('playbackJunctionFill', 0x857a68, { side: THREE.DoubleSide });
+      const fill = new THREE.Mesh(geo, fillMat);
+      fill.name = 'PlaybackFM_JunctionFill';
+      fill.receiveShadow = false;
+      fill.userData.paved = true;
+      fill.userData.dynamic = true;
+      scene.add(fill);
+
+      // Sloped height provider matching the visible fill triangle (barycentric).
+      const x0 = A.x, z0 = A.z, x1 = B.x, z1 = B.z, x2 = C.x, z2 = C.z;
+      const den = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2) || 1;
+      function fillHeight(x, z) {
+        const w0 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / den;
+        const w1 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / den;
+        const w2 = 1 - w0 - w1;
+        if (w0 < -0.02 || w1 < -0.02 || w2 < -0.02) return null;
+        return w0 * yVerts[0] + w1 * yVerts[1] + w2 * yVerts[2];
+      }
+      CC.registerSurfaceProvider(fillHeight, true);
+
+      // Continuous yellow shoulder line around the outer corner. The baked
+      // causeway edge lines sit 24.5/256 of the width in from each road edge;
+      // match that inset and stripe width so both ribbons flow into it.
+      const INSET = 1 - 2 * (24.5 / 256);
+      const BL = { x: A.x + cb.n.x * (hb * INSET), z: A.z + cb.n.z * (hb * INSET) };
+      const CL = { x: A.x + cg.n.x * (hg * INSET), z: A.z + cg.n.z * (hg * INSET) };
+      const mid = { x: (BL.x + CL.x) * 0.5 + ox * 0.9, z: (BL.z + CL.z) * 0.5 + oz * 0.9 };
+      const curve = [];
+      const STEPS = 10;
+      for (let i = 0; i <= STEPS; i++) {
+        const t = i / STEPS, u = 1 - t;
+        curve.push({
+          x: u * u * BL.x + 2 * u * t * mid.x + t * t * CL.x,
+          z: u * u * BL.z + 2 * u * t * mid.z + t * t * CL.z,
+          hw: (bridge.width * (1 - t) + garage.width * t) * (9 / 512)
+        });
+      }
+      const stripeMat = getMat('causewayEdgeLine', 0xd8a838, { side: THREE.DoubleSide });
+      const linePos = [], lineIdx = [];
+      for (let i = 0; i < curve.length; i++) {
+        const a = curve[Math.max(0, i - 1)], b = curve[Math.min(curve.length - 1, i + 1)];
+        const tdx = b.x - a.x, tdz = b.z - a.z, tl = Math.hypot(tdx, tdz) || 1;
+        const nx = tdz / tl, nz = -tdx / tl;
+        for (let s = -1; s <= 1; s += 2) {
+          const sx = curve[i].x + nx * curve[i].hw * s, sz = curve[i].z + nz * curve[i].hw * s;
+          const fy = fillHeight(sx, sz);
+          const sy = (fy != null ? fy : surfaceHeightNear(sx, sz)) + 0.035;
+          linePos.push(sx, sy, sz);
+        }
+        if (i > 0) {
+          const base = (i - 1) * 2;
+          lineIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+        }
+      }
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+      lineGeo.setIndex(lineIdx);
+      lineGeo.computeVertexNormals();
+      const stripe = new THREE.Mesh(lineGeo, stripeMat);
+      stripe.name = 'PlaybackFM_JunctionEdgeLine';
+      stripe.userData.dynamic = true;
+      scene.add(stripe);
+    })();
     buildGuardrails(scene);
 
     // Dashed center lines for paved roads, batched into one InstancedMesh.
@@ -1368,25 +1537,29 @@
     const wireMat = getMat('chainWire', 0xc3cbcc, {
       map: chainTexture(), transparent: true, alphaTest: 0.28, side: THREE.DoubleSide
     });
-    const n = Math.max(2, Math.round(length / 2.4));
-    for (let i = 0; i <= n; i++) {
-      const p = box(0.12, 1.85, 0.12, postMat, -length / 2 + (length / n) * i, 0.95, 0);
-      group.add(p);
-    }
-    const wire = new THREE.Mesh(new THREE.PlaneGeometry(length, 1.7), wireMat);
-    wire.position.y = 1.05;
-    group.add(wire);
     group.position.set(x, CC.heightAt(x, z), z);
     group.rotation.y = angle;
-    scene.add(group);
-    // Chain-link yard fences are solid: register circles along the run
-    // (axis = local +X rotated by the fence yaw).
-    const fdx = Math.cos(angle), fdz = -Math.sin(angle);
-    const steps = Math.max(1, Math.round(length / 1.4));
-    for (let i = 0; i <= steps; i++) {
-      const t = -length / 2 + (length * i) / steps;
-      World.obstacles.push({ x: x + fdx * t, z: z + fdz * t, r: 0.6, type: 'fence' });
+    if (CC.FenceSystem && CC.FenceSystem.buildChainLinkRun) {
+      CC.FenceSystem.buildChainLinkRun(group, -length * 0.5, 0, length * 0.5, 0, 0,
+        postMat, wireMat, 1.85, 2.4);
+    } else {
+      const n = Math.max(2, Math.round(length / 2.4));
+      for (let i = 0; i <= n; i++) {
+        const p = box(0.12, 1.85, 0.12, postMat, -length / 2 + (length / n) * i, 0.95, 0);
+        group.add(p);
+      }
+      const wire = new THREE.Mesh(new THREE.PlaneGeometry(length, 1.7), wireMat);
+      wire.position.y = 1.05;
+      group.add(wire);
+      const fdx = Math.cos(angle), fdz = -Math.sin(angle);
+      const steps = Math.max(1, Math.round(length / 1.4));
+      for (let i = 0; i <= steps; i++) {
+        const t = -length / 2 + (length * i) / steps;
+        World.obstacles.push({ x: x + fdx * t, z: z + fdz * t, r: 0.6, type: 'fence' });
+      }
     }
+    scene.add(group);
+    return group;
   }
 
   /* ---------- small destructible yard props ---------- */
@@ -1797,6 +1970,7 @@
           const roof = CC.PSXBuildings.roofMaterial('shingle', edge);
           body.add(box(l.w, 4.6, l.l, wall, 0, 2.3, 0));
           body.add(box(l.w + 1.2, 0.55, l.l + 1.4, roof, 0, 4.8, 0));
+          const isPineMarket = /PINE\s*MARKET/i.test(l.name || '');
           CC.PSXBuildings.decorateStorefront(body, {
             name: l.name,
             sub: l.type === 'restaurant' ? 'SEAFOOD & GRILL' : 'GROCERY & PROVISIONS',
@@ -1808,8 +1982,69 @@
             signBg: l.type === 'restaurant' ? '#6e2a26' : '#1f5663',
             signFg: '#fff2d0',
             doorColor: l.type === 'restaurant' ? 0x6b3f34 : 0x3f6360,
-            signW: Math.min(l.w - 2.2, 16), signY: 5.90
+            signW: Math.min(l.w - 2.2, 16), signY: 5.90,
+            noSign: isPineMarket
           });
+          if (isPineMarket && CC.createPineMarketSign) {
+            const rot = l.rot || 0, rc = Math.cos(rot), rs = Math.sin(rot);
+            // Replace the old rooftop/fascia sign with the new board minus legs.
+            const roofLocalZ = front + 0.05;
+            const roofX = l.x + roofLocalZ * rs;
+            const roofZ = l.z + roofLocalZ * rc;
+            const roofY = floorY + 5.075 + 0.04;
+            const roofSign = CC.createPineMarketSign({
+              x: roofX, y: roofY, z: roofZ, rotationY: rot,
+              legs: false, colliders: false
+            });
+            if (roofSign) {
+              scene.add(roofSign);
+              World.pineMarketRoofSign = roofSign;
+            }
+            // Roadside sign on the south side of the building facing Main Street
+            // near the bridge, set several feet back from the road edge.
+            const roadSignX = l.x;
+            const roadSignZ = l.z + l.w * 0.5 + 8;
+            let roadSignY = floorY - 0.15;
+            if (typeof CC.heightAt === 'function') {
+              const h = CC.meshAwareGround
+                ? CC.meshAwareGround(roadSignX, roadSignZ, CC.heightAt(roadSignX, roadSignZ))
+                : CC.heightAt(roadSignX, roadSignZ);
+              if (isFinite(h)) roadSignY = h;
+            }
+            const roadSign = CC.createPineMarketSign({
+              x: roadSignX, y: roadSignY, z: roadSignZ, rotationY: 0,
+              legs: true, colliders: true
+            });
+            if (roadSign) {
+              scene.add(roadSign);
+              World.pineMarketRoadSign = roadSign;
+            }
+            if (CC.createDispensaryNeonSign) {
+              const localPoint = function (lx, ly, lz) {
+                return {
+                  x: l.x + lx * rc + lz * rs,
+                  y: floorY + ly,
+                  z: l.z - lx * rs + lz * rc
+                };
+              };
+              // Storefront window immediately left of the front door.
+              const fp = localPoint(-6, 1.62, front + 0.24);
+              const frontNeon = CC.createDispensaryNeonSign({
+                x: fp.x, y: fp.y, z: fp.z, rotationY: rot, scale: 0.78,
+                name: 'PineMarketFrontNeon'
+              });
+              scene.add(frontNeon.group);
+              World.pineMarketFrontNeon = frontNeon;
+              // South exterior wall — the side closest to Main Street / bridge.
+              const sp = localPoint(-15.18, 3.05, 6);
+              const sideNeon = CC.createDispensaryNeonSign({
+                x: sp.x, y: sp.y, z: sp.z, rotationY: 0, scale: 0.95,
+                name: 'PineMarketSideNeon'
+              });
+              scene.add(sideNeon.group);
+              World.pineMarketSideNeon = sideNeon;
+            }
+          }
         } else {
           body.add(box(l.w, 4.6, l.l, sidingMaterial(bodyColor), 0, 2.3, 0));
           body.add(box(l.w + 1.2, 0.55, l.l + 1.4,
@@ -1857,23 +2092,11 @@
         }
 
       } else if (l.type === 'launch') {
-        // Local +Z points out into the bay. The ramp is painted as drivable
-        // sand in the ground texture, so vehicles can roll right up to it.
-        group.add(box(l.w, 0.3, 34, getMat('launchRamp', 0xa8ada9), 0, 0.22, 19));
-        group.add(box(l.w * 0.75, 0.35, 12, getMat('launchDock', 0xa87b4e), 0, 1.25, 28));
-        for (const side of [-1, 1]) {
-          for (let k = 0; k < 3; k++) {
-            const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 2.4, 7), getMat('dockPost', 0x7d6a4f));
-            post.position.set(side * l.w * 0.34, 0.6, 23 + k * 5);
-            post.castShadow = true;
-            group.add(post);
-          }
-        }
-        const trailer = makeBoatTrailer();
-        trailer.position.set(3.5, 0.15, -2);
-        trailer.rotation.y = 0.4;
-        group.add(trailer);
-        addLandmarkObstacle(l.x, l.z + 8, 3.2);
+        // The old baked boat ramp and slab sat directly under the new Harbor
+        // Marina pier, leaving a large tan/grey block poking through the
+        // water. The marina dock now owns this waterfront, so keep the
+        // landmark coordinates (Details.buildMarina uses them) but leave the
+        // water completely clear underneath the docks.
       } else if (l.type === 'pavilion') {
         group.add(box(l.w, 0.35, l.l, getMat('pavSlab', 0xb8b6a7), 0, 0.2, 0));
         const postMat = getMat('pavPost', 0xe9e5d4);
@@ -2734,9 +2957,10 @@
       // outside the navigable channel so boats pass beneath the high span.
       const abutRoad = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || {};
       [-1, 1].forEach(function (end) {
-        // The Main Street bridge ramps end flush with the road on both banks;
-        // no full-width concrete cross-slab should sit on the carriageway.
-        if (abutRoad.name === 'MAIN STREET BRIDGE') return;
+        // The Main Street and Harbor bridge ramps end flush with the road on
+        // the bank; no full-width concrete cross-slab should sit on the
+        // carriageway or protrude above the waterfront junction.
+        if (abutRoad.name === 'MAIN STREET BRIDGE' || abutRoad.name === 'HARBOR BRIDGE ROAD') return;
         if (layout.gaps.some(function (gap) {
           return end < 0 ? gap.lo <= 1 : gap.hi >= len - 1;
         })) return;
@@ -2822,11 +3046,36 @@
     });
   }
 
+  // Move the baked house that sat directly in front of Harbor Grill east so
+  // it lines up directly across North Cross from the roadside bus shelter.
+  // Must run before any world/detail stage so the house mesh, colliders,
+  // driveway, yard fence, mailbox and clearance checks all follow together.
+  function relocateHarborGrillHouse() {
+    const homes = World.imageBuildings || [];
+    if (!homes.length) return;
+    // The bus shelter on the south shoulder of North Cross (PSXDetailPass)
+    // sits at x = -87.84, z = -242.6.
+    const targetX = -87.84;
+    let target = null, best = Infinity;
+    for (let i = 0; i < homes.length; i++) {
+      const b = homes[i];
+      if (!b || b.w > 16 || b.l > 10) continue;
+      const d = Math.hypot(b.x + 122.6, b.z + 273.9);
+      if (d < best && d < 12) { best = d; target = b; }
+    }
+    if (!target) return;
+    target.x = targetX;
+    target.z = -273.9;
+    target.forceDriveway = true;
+    target.relocatedTo = 'HarborGrillAcrossBusStop';
+  }
+
   // Staged startup description. World.init() runs it synchronously for
   // compatibility; World.initAsync() time-slices the same stages with yields
   // so the loading overlay can paint progress between builds.
   World.buildInitStages = function (scene) {
     World.scene = scene;
+    relocateHarborGrillHouse();
     const stages = [];
     const add = function (name, fn) {
       stages.push({ name: 'world:' + name, run: fn });
@@ -2994,6 +3243,7 @@
       World._detailsTimer = 0.1;
     }
     if (CC.RetroWater) CC.RetroWater.updateRetroWater(dt, time);
+    if (CC.updateDispensaryNeon) CC.updateDispensaryNeon(time);
     if (CC.Details && CC.Details.updatePowerArcs) CC.Details.updatePowerArcs(dt, time);
     if (CC.Details && CC.Details.updateChannelBuoys) CC.Details.updateChannelBuoys(time);
     if (CC.OilRefinery && CC.OilRefinery.update) CC.OilRefinery.update(time);

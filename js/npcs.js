@@ -264,7 +264,7 @@
     return mesh;
   }
   function addSlungRifle(unit, style, height) {
-    const fit = (height || 1.9) / 1.9;
+    const fit = (height || 1.75) / 1.75;
     const rifle = rigRifleMesh(style || 'kar98k');
     rifle.scale.setScalar(fit);
     // Slung diagonally across the back (front is +Z in Three.js).
@@ -298,7 +298,7 @@
   function addRigBlobShadow(unit, height) {
     if (unit.blobShadow || !CC.EnvironmentManager || !CC.EnvironmentManager.attachBlobShadow) return;
     try {
-      const fit = (height || 1.9) / 1.9;
+      const fit = (height || 1.75) / 1.75;
       unit.blobShadow = CC.EnvironmentManager.attachBlobShadow(
         unit.group, 1.15 * fit, 0.028, 1.05 * fit);
     } catch (e) {}
@@ -309,7 +309,7 @@
     if (!unit || !DL || !DL.build) return Promise.resolve(null);
     unit.rigPending = true;
     unit.rigKey = key;
-    unit.rigHeight = opts.height || 1.9;
+    unit.rigHeight = opts.height || 1.75;
     let task;
     try {
       task = DL.build(key, { clip: opts.clip || 'Idle', scale: opts.scale || 1 });
@@ -343,11 +343,11 @@
   function wehrmachtAvailable() { return soldierRigAvailable(SOLDIER_RIG_KEYS.wehrmacht); }
   function setWehrmachtClip(unit, name) { setRigClip(unit, name); }
   function addSlungWehrmachtRifle(unit) {
-    return addSlungRifle(unit, 'kar98k', unit.rigHeight || 1.9);
+    return addSlungRifle(unit, 'kar98k', unit.rigHeight || 1.75);
   }
   function addAimWehrmachtRifle(unit) { return addAimRifle(unit, 'kar98k'); }
   function loadWehrmachtRig(unit) {
-    return loadSoldierRig(unit, SOLDIER_RIG_KEYS.wehrmacht, { height: 1.9 });
+    return loadSoldierRig(unit, SOLDIER_RIG_KEYS.wehrmacht, { height: 1.75 });
   }
 
   // Public hooks used by NeonCityIsland.js (loaded before this file, but its
@@ -687,7 +687,7 @@
       if (!world || !world.particles || this.disabled) return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
-      const interval = heavy ? 0.12 : 0.28;
+      const interval = heavy ? 0.42 : 0.85;
       if (this.exhaustTimer > 0) return;
       this.exhaustTimer = interval;
       const x = this.group.position.x, z = this.group.position.z;
@@ -701,13 +701,13 @@
       const ey = this.group.position.y + 0.45;
       const ez = z - fz * len * 0.53 + rz * width * 0.22;
       const moving = Math.abs(this.speed || 0) > 0.4;
-      const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
-      const strength = heavy ? 0.16 : 0.07;
+      const color = heavy ? 0x9ea3a7 : 0xb6babe;
+      const strength = heavy ? 0.05 : 0.02;
       const opts = this._exhaustOpts || (this._exhaustOpts = {});
       opts.spread = 0.06; opts.rise = 0.1; opts.vy = 0.22; opts.vxz = 0.1;
-      opts.life = heavy ? 0.6 : 0.38; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
+      opts.life = heavy ? 0.42 : 0.26; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
       world.particles.spawn(ex, ey, ez, 1, color, strength, opts);
-      if (heavy && moving && Math.random() < 0.3) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0xd2d8dc, strength * 0.55, opts);
+      if (heavy && moving && Math.random() < 0.1) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0x9a9fa3, strength * 0.55, opts);
     }
   }
 
@@ -743,7 +743,35 @@
       this.yieldingPed = false;
       this.exhaustTimer = Math.random() * 0.25;
       this.heavySmoker = false;
+      this.smokePuffCooldown = 0;
       this.group.rotation.y = 0;
+      this._laneInit = false;
+      this._laneRx = 0;
+      this._laneRz = 1;
+    }
+
+    // Place the car at its current road/s/dir/lane for spawn checks before
+    // its first simulation update. Keeps the visual pose in sync with the
+    // road graph coordinates that update() will use next frame.
+    syncSpawnPose() {
+      const road = this.road;
+      if (!road || !(road._length > 0)) return;
+      const p = CC.sampleRoad(road, this.s, this._spawnSmp || (this._spawnSmp = {}));
+      const tx = p.dx * this.dir, tz = p.dz * this.dir;
+      const rx = -tz, rz = tx;
+      const laneMax = Math.max(0.8, road.width * 0.5 - this.radius - 0.35);
+      this.baseLane = Math.min(2.7, laneMax);
+      this.lane = this.laneOffset = this.laneTarget = this.baseLane;
+      const x = p.x + rx * this.baseLane;
+      const z = p.z + rz * this.baseLane;
+      const heading = Math.atan2(tx, tz);
+      const pose = vehicleWheelPose(x, z, heading, this.visual.spec, this.groundOffset);
+      this.group.position.set(x, pose.groundY, z);
+      this.group.rotation.order = 'YXZ';
+      this.group.rotation.y = heading;
+      this.group.rotation.x = pose.pitch;
+      this.group.rotation.z = pose.roll;
+      this._laneInit = false;
     }
 
     leaveRoad(atEnd) {
@@ -760,6 +788,11 @@
         this.s = atEnd ? road._length - 8 : 8;
         this.speed *= 0.6;
       }
+      // Snap the nose to the new tangent immediately. Lerping around a
+      // direction reversal made cars visibly drive tail-first across the turn.
+      this._snapHeading = true;
+      this._passTimer = 0;
+      this._laneInit = false;
     }
 
     update(dt, player, all, world, audio, ctx) {
@@ -785,7 +818,9 @@
       }
       this.avoidTimer = Math.max(0, this.avoidTimer - dt);
       this.recklessCrashCooldown = Math.max(0, this.recklessCrashCooldown - dt);
+      this.smokePuffCooldown = Math.max(0, (this.smokePuffCooldown || 0) - dt);
 
+      const oldCarX = this.group.position.x, oldCarZ = this.group.position.z;
       const rp0 = CC.sampleRoad(road, this.s, this._smp0 || (this._smp0 = {}));
       const fx0 = rp0.dx * this.dir, fz0 = rp0.dz * this.dir;
       const rx0 = -fz0, rz0 = fx0;
@@ -796,6 +831,7 @@
       for (let i = 0; i < roadCars.length; i++) {
         const o = roadCars[i];
         if (o === this || o.disabled || o.road !== road || o.dir !== this.dir) continue;
+        if (Math.abs((o.laneOffset || 0) - this.laneOffset) > 2.35) continue;
         let ds = (o.s - this.s) * this.dir;
         if (ds < 0) ds += road._length;
         if (ds < gap) { gap = ds; lead = o; }
@@ -902,6 +938,134 @@
       } else if (this.avoidTimer <= 0) {
         this.avoidingSoldiers = false;
       }
+
+      // Traffic flow: look for slow/stopped vehicles and scenery ahead in our
+      // lane, then indicate and move to the clear side instead of queueing
+      // forever behind a jam. Only overtake when the other lane is clear.
+      const flowCarX = this.group.position.x, flowCarZ = this.group.position.z;
+      const myHw = (this.visual.collision && this.visual.collision.halfWidth) || 1.0;
+      const flowEnabled = this.behavior !== 'ramCar' && this.behavior !== 'chasePed';
+      const laneBlocked = (candidate, ignorePoint) => {
+        for (let i = 0; i < drivers.length; i++) {
+          const o = drivers[i];
+          if (o === this || o.disabled || o.stolen || !o.group) continue;
+          const dx = o.group.position.x - flowCarX, dz = o.group.position.z - flowCarZ;
+          if (dx * dx + dz * dz > 40 * 40) continue;
+          const along = dx * fx0 + dz * fz0;
+          if (along < -4.5 || along > 36) continue;
+          const lat = (o.group.position.x - rp0.x) * rx0 + (o.group.position.z - rp0.z) * rz0;
+          const ow = (o.visual && o.visual.collision && o.visual.collision.halfWidth) || 1.0;
+          if (Math.abs(lat - candidate) < myHw + ow + 0.75) return true;
+        }
+        if (player && player.pos && !player.isPedestrian && !player.isAircraft &&
+            !(player.spec && (player.spec.water || player.spec.submarine))) {
+          const dx = player.pos.x - flowCarX, dz = player.pos.z - flowCarZ;
+          if (dx * dx + dz * dz <= 40 * 40) {
+            const along = dx * fx0 + dz * fz0;
+            if (along > -4.5 && along <= 36) {
+              const lat = (player.pos.x - rp0.x) * rx0 + (player.pos.z - rp0.z) * rz0;
+              const pw = (player.spec.radius || 1) * 0.62;
+              if (Math.abs(lat - candidate) < myHw + pw + 0.75) return true;
+            }
+          }
+        }
+        return false;
+      };
+      let flowLane = null;
+      if (flowEnabled && this._passPoint) {
+        const pp = this._passPoint;
+        const pdx2 = pp.x - flowCarX, pdz2 = pp.z - flowCarZ;
+        const pAlong = pdx2 * fx0 + pdz2 * fz0;
+        const pDist = Math.hypot(pdx2, pdz2);
+        if (pAlong < -6.5 || pDist > 42) {
+          this._passPoint = null; this._passLane = null;
+        } else {
+          const cand = U.clamp(this._passLane, -startLaneMax, startLaneMax);
+          if (!laneBlocked(cand)) {
+            flowLane = cand;
+            this.avoidTimer = Math.max(this.avoidTimer, 0.6);
+            this.target = Math.min(this.target, Math.max(4.5, this.baseSpeed * 0.78));
+          } else {
+            // Oncoming traffic appeared: abort the pass and tuck back in.
+            this._passPoint = null; this._passLane = null;
+          }
+        }
+      }
+      if (flowEnabled && flowLane == null && !this._passPoint) {
+        let blockerAlong = Infinity, blockerLat = 0, blockerSpeed = 0, blockerX = 0, blockerZ = 0;
+        const selfCar = this;
+        function considerFlowBlocker(bx, bz, obj) {
+          const dx = bx - flowCarX, dz = bz - flowCarZ;
+          if (dx * dx + dz * dz > 26 * 26) return;
+          const along = dx * fx0 + dz * fz0;
+          if (along <= 0.7 || along > 22) return;
+          const lat = (bx - rp0.x) * rx0 + (bz - rp0.z) * rz0;
+          const otherHw = obj && obj.visual && obj.visual.collision
+            ? obj.visual.collision.halfWidth : ((obj && obj.spec && obj.spec.radius) || 1.0) * 0.66;
+          if (Math.abs(lat - selfCar.laneOffset) > myHw + otherHw + 0.55) return;
+          const sp = obj && obj.speed != null ? Math.abs(obj.speed) : 0;
+          if (along < blockerAlong) {
+            blockerAlong = along; blockerLat = lat; blockerSpeed = sp;
+            blockerX = bx; blockerZ = bz;
+          }
+        }
+        for (let i = 0; i < drivers.length; i++) {
+          const o = drivers[i];
+          if (o === this || o.disabled || o.stolen || !o.group) continue;
+          considerFlowBlocker(o.group.position.x, o.group.position.z, o);
+        }
+        if (player && player.pos && !player.isPedestrian && !player.isAircraft &&
+            !(player.spec && (player.spec.water || player.spec.submarine))) {
+          considerFlowBlocker(player.pos.x, player.pos.z, player);
+        }
+        if (sys.parkedCars) {
+          for (let i = 0; i < sys.parkedCars.length; i++) {
+            const pc = sys.parkedCars[i];
+            if (!pc || pc.disabled || pc.stolen || !pc.group) continue;
+            considerFlowBlocker(pc.group.position.x, pc.group.position.z, pc);
+          }
+        }
+        if (CC.forEachNearbyObstacle) {
+          const probeX = flowCarX + fx0 * 7, probeZ = flowCarZ + fz0 * 7;
+          CC.forEachNearbyObstacle(probeX, probeZ, 11, function (o) {
+            if (!o || o.disabled) return;
+            if (!isTrafficSolidObstacle(o) && !o.fencePanel) return;
+            const dx = o.x - flowCarX, dz = o.z - flowCarZ;
+            const along = dx * fx0 + dz * fz0;
+            if (along <= 0.8 || along > 18) return;
+            const lat = (o.x - rp0.x) * rx0 + (o.z - rp0.z) * rz0;
+            const orad = Math.min(1.8, o.r || 1.2);
+            if (Math.abs(lat - selfCar.laneOffset) > myHw + orad + 0.25) return;
+            if (along < blockerAlong) {
+              blockerAlong = along; blockerLat = lat; blockerSpeed = 0;
+              blockerX = o.x; blockerZ = o.z;
+            }
+          });
+        }
+        if (blockerAlong < Infinity &&
+            (blockerSpeed < this.baseSpeed * 0.55 || (blockerAlong < 7 && blockerSpeed < 4))) {
+          const sideSign = blockerLat >= 0 ? -1 : 1;
+          let passLane = sideSign * Math.min(startLaneMax, Math.max(1.8, this.baseLane));
+          if (Math.abs(passLane - this.laneOffset) < 0.8) {
+            passLane = -Math.sign(this.laneOffset || sideSign) * Math.min(startLaneMax, Math.max(1.8, this.baseLane));
+          }
+          passLane = U.clamp(passLane, -startLaneMax, startLaneMax);
+          if (!laneBlocked(passLane)) {
+            flowLane = passLane;
+            this._passLane = passLane;
+            this._passPoint = { x: blockerX, z: blockerZ };
+            this.avoidTimer = Math.max(this.avoidTimer, 0.8);
+            this.target = Math.min(this.target, Math.max(4.5, this.baseSpeed * (blockerAlong < 8 ? 0.64 : 0.80)));
+          } else if (blockerAlong < 12) {
+            const room = Math.max(0, blockerAlong - (myHw + 2.8));
+            this.target = Math.min(this.target, room > 0.5 ? Math.min(this.baseSpeed * 0.35, room * 0.85) : 0);
+          }
+        }
+      }
+      if (flowLane != null) {
+        this.laneTarget = flowLane;
+        this.avoidingSoldiers = false;
+      }
       this.laneTarget = U.clamp(this.laneTarget, -startLaneMax, startLaneMax);
 
       // Ordinary traffic treats a person in the lane ahead as a stop sign.
@@ -911,7 +1075,7 @@
       if (this.behavior !== 'chasePed') {
         const carX = this.group.position.x, carZ = this.group.position.z;
         const yieldLane = U.clamp(this.laneTarget, -startLaneMax, startLaneMax);
-        let stopDist = Infinity;
+        let stopDist = Infinity, pedLat = 0;
         // Inlined walker-yield math (was a closure allocated per car per
         // update): reject walkers beyond 26 m before lane projection.
         if (player && player.isPedestrian && player.pos) {
@@ -920,7 +1084,7 @@
             const along = ax * fx0 + az * fz0;
             if (along > 0.5 && along <= 18) {
               const roadLat = (player.pos.x - rp0.x) * rx0 + (player.pos.z - rp0.z) * rz0;
-              if (Math.abs(roadLat - yieldLane) <= 2.4) stopDist = along;
+              if (Math.abs(roadLat - yieldLane) <= 2.4) { stopDist = along; pedLat = roadLat; }
             }
           }
         }
@@ -933,24 +1097,44 @@
           if (along <= 0.5 || along > 18 || along >= stopDist) continue;
           const roadLat = (ped.position.x - rp0.x) * rx0 + (ped.position.z - rp0.z) * rz0;
           if (Math.abs(roadLat - yieldLane) > 2.4) continue;
-          stopDist = along;
+          stopDist = along; pedLat = roadLat;
         }
         if (stopDist < Infinity) {
           this.yieldingPed = true;
-          this.target = 0;
-          // Brake hard enough to actually stop before the crossing, and crawl
-          // the last couple of metres instead of coasting through the person.
-          if (stopDist < 5) this.speed = Math.min(this.speed, Math.max(0, (stopDist - 1) * 1.4));
+          // Shift to the side away from the walker when there is room; only
+          // come to a full stop when they are already close.
+          const away = pedLat >= this.laneOffset ? -1 : 1;
+          let swerve = U.clamp(pedLat + away * (myHw + 2.1), -startLaneMax, startLaneMax);
+          if (Math.abs(swerve - pedLat) < 1.2) {
+            swerve = U.clamp(away * Math.max(1.7, this.baseLane), -startLaneMax, startLaneMax);
+          }
+          const swerveRoom = Math.abs(swerve - pedLat) > myHw + 0.25;
+          if (swerveRoom) this.laneTarget = swerve;
+          if (stopDist > 4.5) {
+            this.target = Math.min(this.target, this.baseSpeed * (stopDist > 10 ? 0.55 : 0.32));
+          } else {
+            // Keep the car creeping sideways around the walker instead of
+            // freezing forever in front of someone standing near the lane.
+            this.target = Math.min(this.target, this.baseSpeed * 0.24);
+            if (!swerveRoom || (stopDist < 2.2 && Math.abs(pedLat - this.laneOffset) < myHw + 0.35)) {
+              this.target = 0;
+              this.speed = Math.min(this.speed, Math.max(0, (stopDist - 0.9) * 1.4));
+            }
+          }
         }
       }
 
       const brakeLambda = this.yieldingPed ? 5.5 : 3.4;
       this.speed = U.damp(this.speed, this.target, this.target < this.speed ? brakeLambda : 1.6, dt);
       if (this.yieldingPed && this.speed < 0.05) this.speed = 0;
+      const stepStartS = this.s;
       this.s += this.speed * this.dir * dt;
       // Open roads hand traffic to a connecting street (a sharp on-road turn)
       // or turn it around before a dead end. Closed loops still wrap normally.
-      if (road.oneWay) this.dir = road.oneWay;
+      if (road.oneWay) {
+        if (this.dir !== road.oneWay) this._snapHeading = true;
+        this.dir = road.oneWay;
+      }
       if (!road.closed) {
         if (this.dir > 0 && this.s > road._length - 4) this.leaveRoad(true);
         else if (this.dir < 0 && this.s < 4) this.leaveRoad(false);
@@ -969,16 +1153,65 @@
       const p = CC.sampleRoad(road, this.s, this._smp1 || (this._smp1 = {}));
       const tx = p.dx * this.dir, tz = p.dz * this.dir;
       const rx = -tz, rz = tx;
-      const x = p.x + rx * this.laneOffset, z = p.z + rz * this.laneOffset;
+      if (!this._laneInit) {
+        this._laneRx = rx; this._laneRz = rz; this._laneInit = true;
+      } else {
+        const rk = 1 - Math.exp(-7 * dt);
+        this._laneRx += (rx - this._laneRx) * rk;
+        this._laneRz += (rz - this._laneRz) * rk;
+        const rl = Math.hypot(this._laneRx, this._laneRz) || 1;
+        this._laneRx /= rl; this._laneRz /= rl;
+      }
+      let x = p.x + this._laneRx * this.laneOffset, z = p.z + this._laneRz * this.laneOffset;
+      const bodyR = Math.max(0.62, Math.min(1.0,
+        (this.visual.collision && this.visual.collision.halfWidth) || this.radius * 0.62));
+      // Breakable fence panels fall and let the car through; solid scenery
+      // (trees, rocks, exact buildings) deflects it instead of being clipped.
+      if (CC.FenceSystem && CC.FenceSystem.smashBetween) {
+        if (CC.FenceSystem.smashBetween(oldCarX, oldCarZ, x, z, bodyR, this)) {
+          this.speed *= 0.86;
+        }
+      }
+      {
+        const pos = this._obsPos || (this._obsPos = { x: 0, y: 0, z: 0 });
+        pos.x = x; pos.y = (CC.heightAt ? CC.heightAt(x, z) : this.group.position.y); pos.z = z;
+        const hit = resolveTrafficObstacleSlide(pos, oldCarX, oldCarZ, bodyR);
+        if (hit) {
+          const ndx = pos.x - p.x, ndz = pos.z - p.z;
+          const along = ndx * tx + ndz * tz;
+          const lat = ndx * rx + ndz * rz;
+          let hitS = this.s + along * this.dir;
+          // Sliding around a tree/building must never bounce the car backwards.
+          if (this.dir > 0) hitS = Math.max(stepStartS, hitS);
+          else hitS = Math.min(stepStartS, hitS);
+          if (road.closed) hitS = ((hitS % road._length) + road._length) % road._length;
+          else hitS = U.clamp(hitS, 0, road._length);
+          this.s = hitS;
+          this.laneOffset = U.clamp(lat, -laneMax, laneMax);
+          this.laneTarget = this.laneOffset;
+          this.lane = this.laneOffset;
+          const p2 = CC.sampleRoad(road, this.s, this._smp2 || (this._smp2 = {}));
+          x = p2.x + this._laneRx * this.laneOffset;
+          z = p2.z + this._laneRz * this.laneOffset;
+          this.speed *= 0.62;
+        }
+      }
       const roadHeading = Math.atan2(tx, tz);
       const pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec, this.groundOffset);
       const y = pose.groundY;
       this.group.position.set(x, y, z);
       const latRate = (this.laneOffset - prevLane) / Math.max(dt, 1e-4);
       const vLat = U.clamp(latRate / Math.max(this.speed, 2), -0.55, 0.55);
+      const desiredHeading = Math.atan2(tx + this._laneRx * vLat, tz + this._laneRz * vLat);
       this.group.rotation.order = 'YXZ';
-      this.group.rotation.y = U.angleLerp(this.group.rotation.y,
-        Math.atan2(tx + rx * vLat, tz + rz * vLat), 1 - Math.exp(-9 * dt));
+      const curHeading = this.group.rotation.y;
+      const headingDot = Math.sin(curHeading) * tx + Math.cos(curHeading) * tz;
+      if (this._snapHeading || (Math.abs(this.speed) > 0.5 && headingDot < -0.15)) {
+        this.group.rotation.y = desiredHeading;
+        this._snapHeading = false;
+      } else {
+        this.group.rotation.y = U.angleLerp(curHeading, desiredHeading, 1 - Math.exp(-9 * dt));
+      }
       this._pitch = U.damp(this._pitch || 0, pose.pitch, 6, dt);
       this._roll = U.damp(this._roll || 0, pose.roll, 6, dt);
       this.group.rotation.x = this._pitch;
@@ -1029,13 +1262,15 @@
       }
       if (hit) {
         const q = hit.group.position;
-        this.s -= this.dir * (ramming ? 0.5 : 1.1);
-        if (hit.s != null && hit.dir != null) hit.s -= hit.dir * (ramming ? 0.8 : 0.5);
-        this.speed *= ramming ? 0.84 : 0.62;
-        if (hit.speed != null) hit.speed *= 0.82;
-        if (world && world.particles && world.particles.spawn) {
+        // No s-coordinate recoil here: snapping a car backwards along its road
+        // looked like reversing. OBB separation runs later and keeps contact
+        // physics, while this block only adds feedback.
+        if (world && world.particles && world.particles.spawn &&
+            this.smokePuffCooldown <= 0) {
+          this.smokePuffCooldown = 0.55;
           const mx = (x + q.x) * 0.5, mz = (z + q.z) * 0.5;
-          world.particles.spawn(mx, CC.heightAt(mx, mz) + 0.8, mz, 12, 0xffc36b, 0.9);
+          // Neutral grey, very light contact puff (no orange exhaust cloud).
+          world.particles.spawn(mx, CC.heightAt(mx, mz) + 0.65, mz, 2, 0x9aa0a4, 0.3);
         }
         if (this.recklessCrashCooldown <= 0) {
           if (sys.recklessCrashes != null) sys.recklessCrashes++;
@@ -1075,7 +1310,7 @@
       if (!world || !world.particles || this.disabled || this.kind === 'boat') return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
-      const interval = heavy ? 0.12 : 0.28;
+      const interval = heavy ? 0.42 : 0.85;
       if (this.exhaustTimer > 0) return;
       this.exhaustTimer = interval;
       const x = this.group.position.x, z = this.group.position.z;
@@ -1089,13 +1324,13 @@
       const ey = this.group.position.y + Math.max(0.16, (spec.wheelRadius || 0.34) * 0.55);
       const ez = z - fz * len * 0.52 + rz * width * 0.18;
       const moving = Math.abs(this.speed || 0) > 0.4;
-      const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
-      const strength = heavy ? 0.16 : 0.07;
+      const color = heavy ? 0x9ea3a7 : 0xb6babe;
+      const strength = heavy ? 0.05 : 0.02;
       const opts = this._exhaustOpts || (this._exhaustOpts = {});
       opts.spread = 0.06; opts.rise = 0.1; opts.vy = 0.22; opts.vxz = 0.1;
-      opts.life = heavy ? 0.6 : 0.38; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
+      opts.life = heavy ? 0.42 : 0.26; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
       world.particles.spawn(ex, ey, ez, 1, color, strength, opts);
-      if (heavy && moving && Math.random() < 0.3) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0xd2d8dc, strength * 0.55, opts);
+      if (heavy && moving && Math.random() < 0.1) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0x9a9fa3, strength * 0.55, opts);
     }
   }
 
@@ -1354,7 +1589,7 @@
       if (!world || !world.particles || this.disabled) return;
       this.exhaustTimer -= dt;
       const heavy = !!this.heavySmoker;
-      const interval = heavy ? 0.12 : 0.28;
+      const interval = heavy ? 0.42 : 0.85;
       if (this.exhaustTimer > 0) return;
       this.exhaustTimer = interval;
       const x = this.pos.x, z = this.pos.z;
@@ -1368,93 +1603,117 @@
       const ey = this.pos.y + Math.max(0.16, (spec.wheelRadius || 0.36) * 0.55);
       const ez = z - fz * len * 0.52 + rz * width * 0.18;
       const moving = Math.abs(this.speed || 0) > 0.4;
-      const color = heavy ? 0xc9cfd3 : 0xdfe4e7;
-      const strength = heavy ? 0.16 : 0.07;
+      const color = heavy ? 0x9ea3a7 : 0xb6babe;
+      const strength = heavy ? 0.05 : 0.02;
       const opts = this._exhaustOpts || (this._exhaustOpts = {});
       opts.spread = 0.06; opts.rise = 0.1; opts.vy = 0.22; opts.vxz = 0.1;
-      opts.life = heavy ? 0.6 : 0.38; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
+      opts.life = heavy ? 0.42 : 0.26; opts.vx = -fx * 0.45; opts.vz = -fz * 0.45; opts.baseVy = 0.02;
       world.particles.spawn(ex, ey, ez, 1, color, strength, opts);
-      if (heavy && moving && Math.random() < 0.3) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0xd2d8dc, strength * 0.55, opts);
+      if (heavy && moving && Math.random() < 0.1) world.particles.spawn(ex - fx * 0.05, ey + 0.02, ez - fz * 0.05, 1, 0x9a9fa3, strength * 0.55, opts);
     }
   }
 
-  // Four-star backup: a pair of hovering helicopters with searchlights. They
-  // stay parked and invisible until the wanted level earns their dispatch.
+  // Five/six-star air support: the reusable Polizei helicopter module handles
+  // rotors, double-flash blue strobes, searchlight cone, siren audio and
+  // guided missiles. Two choppers respond at 5 stars, three at 6 stars.
   class PoliceHelicopter {
     constructor(scene, index) {
       this.index = index;
-      this.visual = CC.VehicleFactory.build('helicopter', 0xf2f4f6);
-      this.group = this.visual.group;
+      this.unit = (typeof CC.createPolizeiHelicopter === 'function')
+        ? CC.createPolizeiHelicopter({ name: 'PoliceHelicopter' + index })
+        : null;
+      this.group = this.unit || new THREE.Group();
       scene.add(this.group);
-      const blue = mat(0x24528c);
-      this.group.add(box(1.7, 0.45, 6.2, blue, 0, 0.65, 0));
-      this.group.add(box(0.7, 0.26, 3.2, blue, 0, 0.95, 0));
-      this.redMat = new THREE.MeshStandardMaterial({
-        color: 0xd84035, emissive: 0xff2a14, emissiveIntensity: 0.05, flatShading: true
-      });
-      this.blueMat = new THREE.MeshStandardMaterial({
-        color: 0x3d8fe0, emissive: 0x2a7ee8, emissiveIntensity: 0.05, flatShading: true
-      });
-      this.group.add(box(0.5, 0.25, 0.55, this.redMat, -0.4, 1.0, -2.3));
-      this.group.add(box(0.5, 0.25, 0.55, this.blueMat, 0.4, 1.0, -2.3));
-      const beam = new THREE.Mesh(
-        new THREE.ConeGeometry(7, 24, 14, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0xdcecff, transparent: true, opacity: 0.12,
-          blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false
-        })
-      );
-      beam.position.y = -12;
-      this.group.add(beam);
       this.pos = new THREE.Vector3(index * 30 - 15, 80, 0);
       this.heading = 0;
       this.t = index * 2.4;
-      this.fireCooldown = U.randRange(rng, 0.6, 1.6);
+      this.fireCooldown = 0.8 + index * 1.6;
       this.active = false;
       this.setVisible(false);
     }
 
-    setVisible(v) { this.group.visible = v; }
+    setVisible(v) {
+      const visible = !!v;
+      this.group.visible = visible;
+      if (this.unit && this.unit.userData && this.unit.userData.setLightsEnabled) {
+        this.unit.userData.setLightsEnabled(visible && this.active);
+      }
+      if (!visible && this.unit && this.unit.userData && this.unit.userData.setSirenEnabled) {
+        this.unit.userData.setSirenEnabled(false);
+      }
+    }
 
     update(dt, player, world, audio) {
-      const active = !!(CC.NPCSystem && CC.NPCSystem.wantedStars >= 4 && !player.exploded);
+      const N = CC.NPCSystem;
+      const stars = N ? (N.wantedStars || 0) : 0;
+      const required = stars >= 6 ? 3 : stars >= 5 ? 2 : 0;
+      const active = !!(N && this.index < required && !player.exploded);
       this.active = active;
       this.setVisible(active);
-      if (!active) return;
+      if (!this.unit || !this.unit.userData || !this.unit.userData.update) return;
+      if (!active) {
+        this.unit.userData.setRotorRPM(0);
+        this.unit.userData.setSirenEnabled(false);
+        return;
+      }
       this.t += dt;
       this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+      this.unit.userData.setLightsEnabled(true);
 
       const px = player.pos.x, pz = player.pos.z;
-      const orbit = this.t * 0.34 + this.index * Math.PI;
-      const side = this.index ? -1 : 1;
-      const tx = px + Math.cos(orbit) * 38 + side * 18;
-      const tz = pz + Math.sin(orbit) * 38 - 12;
+      const orbit = this.t * (0.36 + stars * 0.025) + this.index * Math.PI * 0.72;
+      const side = this.index % 2 ? -1 : 1;
+      const radius = 32 + this.index * 7 - (stars >= 6 ? 4 : 0);
+      const tx = px + Math.cos(orbit) * radius + side * 9;
+      const tz = pz + Math.sin(orbit) * radius - 8;
       const ground = CC.heightAt(px, pz);
-      const ty = Math.max(ground + 58 + this.index * 9, (player.pos.y || ground) + 38);
-      const k = 1 - Math.exp(-0.85 * dt);
+      const altitude = (stars >= 6 ? 42 : 48) + this.index * 7;
+      const ty = Math.max(ground + altitude, (player.pos.y || ground) + 28);
+      const k = 1 - Math.exp(-0.9 * dt);
       this.pos.x += (tx - this.pos.x) * k;
       this.pos.y += (ty - this.pos.y) * k;
       this.pos.z += (tz - this.pos.z) * k;
-      this.heading = U.angleLerp(this.heading, Math.atan2(px - this.pos.x, pz - this.pos.z), 1 - Math.exp(-2.6 * dt));
+      this.heading = U.angleLerp(this.heading, Math.atan2(px - this.pos.x, pz - this.pos.z), 1 - Math.exp(-2.8 * dt));
       this.group.position.copy(this.pos);
       this.group.rotation.y = this.heading;
-      this.group.rotation.z = Math.sin(this.t * 1.3) * 0.08;
-      if (this.visual.spin.rotor) this.visual.spin.rotor.rotation.y += dt * 26;
-      if (this.visual.spin.tailRotor) this.visual.spin.tailRotor.rotation.x += dt * 32;
-      const pulse = Math.sin(performance.now() * 0.015 + this.index) > 0;
-      this.redMat.emissiveIntensity = pulse ? 3 : 0.05;
-      this.blueMat.emissiveIntensity = pulse ? 0.05 : 3;
+      this.group.rotation.z = Math.sin(this.t * 1.3) * 0.075;
+      this.group.rotation.x = 0.04;
 
+      // Rotor spool & pursuit aggression.
       const dist = U.distance2D(this.pos.x, this.pos.z, px, pz);
-      if (dist < 120) CC.NPCSystem.policeSeen();
-      if (dist < 120 && this.fireCooldown <= 0 && CC.NPCSystem.policeFire) {
-        this.fireCooldown = U.randRange(rng, 0.65, 1.25);
-        const f = { x: Math.sin(this.heading), z: Math.cos(this.heading) };
-        CC.NPCSystem.policeFire(
-          this.pos.x + f.x * 2, this.pos.y - 1.2, this.pos.z + f.z * 2,
-          player.pos.x, player.pos.y + 0.9, player.pos.z,
-          U.clamp(0.62 - dist / 500, 0.3, 0.62)
-        );
+      const aggressive = stars >= 6 ? 1 : 0;
+      this.unit.userData.setRotorRPM(0.78 + aggressive * 0.18 + Math.sin(this.t * 1.6) * 0.035);
+      const targetPos = {
+        x: px, y: (player.pos.y || ground) + 0.65, z: pz
+      };
+      const listener = (CC.Game && CC.Game.camera && CC.Game.camera.position) || player.pos;
+      this.unit.userData.setSirenEnabled(true);
+      this.unit.userData.update(dt, this.t, targetPos, listener);
+
+      if (dist < 150 && N.policeSeen) N.policeSeen();
+
+      // 5 stars: occasional guided missile; 6 stars: faster salvos plus
+      // close gunship tracers. The blast radius is dodgeable at speed.
+      if (stars >= 5 && dist < 175 && this.fireCooldown <= 0) {
+        const agg = stars >= 6;
+        this.fireCooldown = agg
+          ? U.randRange(rng, 1.55, 2.55)
+          : U.randRange(rng, 2.9, 4.2) + this.index * 0.45;
+        const spread = agg ? 1.4 : 3.0;
+        const aim = {
+          x: px + (Math.random() - 0.5) * spread * 2,
+          y: (player.pos.y || ground) + 0.5,
+          z: pz + (Math.random() - 0.5) * spread * 2
+        };
+        if (this.unit.userData.fireMissile) this.unit.userData.fireMissile(aim);
+        if (agg && N.policeFire && dist < 95) {
+          const f = { x: Math.sin(this.heading), z: Math.cos(this.heading) };
+          N.policeFire(
+            this.pos.x + f.x * 1.8, this.pos.y - 1.0, this.pos.z + f.z * 1.8,
+            px, (player.pos.y || ground) + 0.9, pz,
+            U.clamp(0.42 - dist / 450, 0.18, 0.42)
+          );
+        }
       }
     }
   }
@@ -1499,7 +1758,7 @@
   class Pedestrian {
     constructor(scene, x, z, role, owner) {
       this.role = role || 'walk';
-      this.modelRole = pickHumanModelRole(this.role, x, z);
+      this.modelRole = (owner && owner.modelRole) || pickHumanModelRole(this.role, x, z);
       this.owner = owner || null;
       this.group = new THREE.Group();
       this.isWorker = this.role === 'worker' || this.role === 'vendor';
@@ -1600,7 +1859,8 @@
       if (!useCopRig && !this.isRoach && CC.NpcCasting) {
         publicDesc = isDogPed
           ? CC.NpcCasting.pickDog(x, z)
-          : CC.NpcCasting.pickHuman(this.role, x, z);
+          : CC.NpcCasting.pickHuman(this.role, x, z,
+            this.modelRole ? { modelRole: this.modelRole } : undefined);
       }
       const usePublicRig = !!publicDesc;
       this.useCopRig = useCopRig;
@@ -1613,7 +1873,7 @@
       this.group = character.group;
       if (useCopRig) {
         this.rigKey = SOLDIER_RIG_KEYS.police;
-        this.rigHeight = 1.9;
+        this.rigHeight = 1.75;
         this.onSoldierRigFailed = function () {
           this._buildProceduralFallback();
         }.bind(this);
@@ -1696,7 +1956,7 @@
       this.group.position.copy(this.position);
       scene.add(this.group);
       if (useCopRig) {
-        loadSoldierRig(this, SOLDIER_RIG_KEYS.police, { height: 1.9, clip: 'Idle' });
+        loadSoldierRig(this, SOLDIER_RIG_KEYS.police, { height: 1.75, clip: 'Idle' });
       }
       if (usePublicRig) {
         this.group.userData.publicModelId = publicDesc.id;
@@ -1961,6 +2221,69 @@
     }
 
     update(dt, player, world) {
+      // Scripted hooker approach / passenger-door boarding / exit animation.
+      if (this.hookerScript) {
+        const sc = this.hookerScript;
+        if (sc.visible === false) {
+          this.group.visible = false;
+          if (this.modelAdapter) this.modelAdapter.setSpeed(0);
+          this.speed = 0;
+          return;
+        }
+        this.group.visible = true;
+        let moving = false;
+        const tx = Number(sc.x), tz = Number(sc.z);
+        if (isFinite(tx) && isFinite(tz)) {
+          const dx = tx - this.position.x, dz = tz - this.position.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.05) {
+            const step = Math.min(d, Math.max(0.01, sc.speed == null ? 1.7 : sc.speed) * dt);
+            this.position.x += dx / d * step;
+            this.position.z += dz / d * step;
+            this.heading = U.angleLerp(this.heading, Math.atan2(dx, dz), 1 - Math.exp(-9 * dt));
+            moving = step > 0.002;
+          }
+        }
+        if (isFinite(sc.faceX) && isFinite(sc.faceZ)) {
+          const fx = sc.faceX - this.position.x, fz = sc.faceZ - this.position.z;
+          if (Math.hypot(fx, fz) > 0.15) {
+            this.heading = U.angleLerp(this.heading, Math.atan2(fx, fz), 1 - Math.exp(-8 * dt));
+          }
+        }
+        if (isFinite(sc.heading)) this.heading = sc.heading;
+        const ground = this.deckY != null ? this.deckY :
+          (CC.getSurfaceHeight
+            ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian' })
+            : (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z)));
+        this.position.y = ground + this.footOffset + (sc.yOffset || 0);
+        this.group.position.copy(this.position);
+        this.group.rotation.set(0, this.heading, 0);
+        if (moving) this.walkPhase += dt * 7.6;
+        const swing = moving ? Math.sin(this.walkPhase) * 0.45 : Math.sin(performance.now() * 0.002) * 0.03;
+        if (this.legL) this.legL.rotation.x = swing;
+        if (this.legR) this.legR.rotation.x = -swing;
+        if (this.armL) this.armL.rotation.x = -swing * 0.8;
+        if (this.armR) this.armR.rotation.x = swing * 0.8;
+        const gait = moving ? 1 : 0;
+        if (this.legLKnee) this.legLKnee.rotation.x = Math.max(0, -Math.sin(this.walkPhase)) * 0.6 * gait;
+        if (this.legRKnee) this.legRKnee.rotation.x = Math.max(0, Math.sin(this.walkPhase)) * 0.6 * gait;
+        if (this.armLElbow) this.armLElbow.rotation.x = -0.22 - Math.max(0, Math.sin(this.walkPhase)) * 0.3 * gait;
+        if (this.armRElbow) this.armRElbow.rotation.x = -0.22 - Math.max(0, -Math.sin(this.walkPhase)) * 0.3 * gait;
+        this.group.scale.y = moving ? 1 : 1 + Math.sin(performance.now() * 0.0012) * 0.01;
+        if (this.downloaded) {
+          this.downloaded.setMoving(moving);
+          this.downloaded.update(dt);
+        }
+        if (this.rig) {
+          const rigClip = moving ? 'Walk' : 'Idle';
+          if (this.rigClip !== rigClip && typeof setRigClip === 'function') setRigClip(this, rigClip);
+          this.rig.update(dt);
+        }
+        if (this.modelAdapter) {
+          this.modelAdapter.setSpeed(moving ? (sc.walkSpeed || 1.8) : 0);
+        }
+        return;
+      }
       if (this.inVehicle || this.abducted) return;
       if (this._crimeDown) {
         // A fatal melee/firearm hit is a real AI state, not merely a clip that
@@ -2552,7 +2875,11 @@
         if (U.distance2D(x, z, parked[j].pos.x, parked[j].pos.z) < 9) { blocked = true; break; }
       }
       if (blocked) continue;
-      return { x: x, z: z, h: Math.atan2(p.dx, p.dz) + (side < 0 ? Math.PI : 0) };
+      const heading = Math.atan2(p.dx, p.dz) + (side < 0 ? Math.PI : 0);
+      // Reject shoulder spots overlapping traffic, static lot cars, the player
+      // or another parked vehicle using the full vehicle footprint.
+      if (!spawnPoseClear(x, z, heading, 1.18, 2.9, 0.35, null)) continue;
+      return { x: x, z: z, h: heading };
     }
     return null;
   }
@@ -2799,6 +3126,8 @@
       }
       if (!this.modelAdapter) {
         this.legs = buildProceduralCritter(this.group, mat(furColor), kind);
+        // Normalize procedural fallback critters to real-world sizes too.
+        this.group.scale.setScalar(kind === 'squirrel' ? 0.56 : kind === 'rabbit' ? 0.62 : 0.46);
       }
       this.group.position.copy(this.position);
       scene.add(this.group);
@@ -2806,9 +3135,12 @@
     }
 
     chooseTarget() {
-      for (let i = 0; i < 8; i++) {
+      const fox = this.kind === 'fox';
+      const minD = fox ? 7 : 3;
+      const maxD = fox ? 26 : 12;
+      for (let i = 0; i < 12; i++) {
         const a = rng() * Math.PI * 2;
-        const d = U.randRange(rng, 3, 12);
+        const d = U.randRange(rng, minD, maxD);
         const x = this.position.x + Math.cos(a) * d;
         const z = this.position.z + Math.sin(a) * d;
         if (!CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) > 1.5) {
@@ -3053,6 +3385,7 @@
       this.speed = this.roam ? U.randRange(rng, 0.75, 1.35) : 0;
       this.target = { x: pond.x, z: pond.z };
       this.phase = rng() * Math.PI * 2;
+      this.stuck = 0;
       if (this.roam) {
         this.angle = 0;
         this.radius = 0;
@@ -3157,6 +3490,7 @@
       if (this.tail) this.tail.rotation.y = Math.sin(this.phase) * 0.26;
       if (this.roam) {
         let yaw = this.heading;
+        let moving = false;
         if (dt > 0) {
           this.timer -= dt;
           const dx = this.target.x - this.x, dz = this.target.z - this.z;
@@ -3169,14 +3503,38 @@
           const td = Math.hypot(tx, tz);
           if (td > 0.1) {
             const step = Math.min(td, this.speed * dt);
-            const nx = this.x + tx / td * step;
-            const nz = this.z + tz / td * step;
+            const oldX = this.x, oldZ = this.z;
+            let nx = this.x + tx / td * step;
+            let nz = this.z + tz / td * step;
             const ok = !CC.coast.isWater(nx, nz) &&
               (!CC.PortalIsland || CC.PortalIsland.isLowerLevel(nx, nz)) &&
               !inIslandAerodromeCore(nx, nz);
             if (ok) {
               this.x = nx; this.z = nz;
-              this.heading = Math.atan2(tx, tz);
+              if (CC.resolveObstacleSlide) {
+                const pos = { x: this.x, y: CC.heightAt(oldX, oldZ), z: this.z };
+                const hit = CC.resolveObstacleSlide(pos, oldX, oldZ, 0.85,
+                  { allowWoods: false, padding: 0.1 });
+                this.x = pos.x; this.z = pos.z;
+                if (hit) {
+                  const moved = Math.hypot(this.x - oldX, this.z - oldZ);
+                  if (moved < step * 0.12) {
+                    this.stuck += dt;
+                    if (this.stuck > 0.65) {
+                      this.stuck = 0;
+                      this.chooseRoamTarget();
+                      this.timer = 1.2;
+                    }
+                  } else {
+                    this.stuck = 0;
+                  }
+                } else {
+                  this.stuck = 0;
+                }
+              }
+              const mx = this.x - oldX, mz = this.z - oldZ;
+              moving = Math.hypot(mx, mz) > 0.002;
+              this.heading = moving ? Math.atan2(mx, mz) : Math.atan2(tx, tz);
             } else {
               this.chooseRoamTarget();
               this.timer = 1;
@@ -3191,6 +3549,7 @@
         this.group.rotation.y += (yaw - this.group.rotation.y) * Math.min(1, dt * 1.4);
         this.group.position.set(this.x,
           CC.heightAt(this.x, this.z) + 0.08 + Math.sin(this.phase * 0.5) * 0.018, this.z);
+        if (this.modelAdapter) this.modelAdapter.setSpeed(moving ? this.speed : 0);
         return;
       }
       let yaw = this.angle + Math.PI;
@@ -3201,6 +3560,7 @@
       this.group.rotation.y += (yaw - this.group.rotation.y) * Math.min(1, dt * 1.4);
       this.group.position.set(this.x,
         CC.heightAt(this.x, this.z) + 0.08 + Math.sin(this.phase * 0.5) * 0.018, this.z);
+      if (this.modelAdapter) this.modelAdapter.setSpeed(0.45);
     }
   }
 
@@ -3221,7 +3581,7 @@
       this.rigFailed = false;
       this.allowFallback = !o.noFallback;
       this.rigKey = o.procedural ? null : (o.rigKey || SOLDIER_RIG_KEYS.wehrmacht);
-      this.rigHeight = o.height || (this.rigKey === SOLDIER_RIG_KEYS.robo ? 2.1 : 1.9);
+      this.rigHeight = o.height || 1.75;
       this.useWehrmacht = !!this.rigKey && soldierRigAvailable(this.rigKey);
       this.heading = 0;
       this.walkPhase = slot * 1.7;
@@ -3239,7 +3599,7 @@
       if (this.useWehrmacht) {
         loadSoldierRig(this, this.rigKey, {
           height: this.rigHeight,
-          scale: o.scale || (this.rigKey === SOLDIER_RIG_KEYS.robo ? 1.105 : 1)
+          scale: 1
         });
       } else {
         this.buildFallback(o);
@@ -3292,13 +3652,27 @@
       const finial = new THREE.Mesh(a.geo.finial, a.mats.rifleMetal);
       finial.position.set(-0.5, 4.28, 0.18);
       this.group.add(finial);
+      // Hoist the cloth at the pole top and trail it backward (-Z), in line
+      // with the marching direction rather than across it.
+      const flagPivot = new THREE.Group();
+      flagPivot.name = 'SoldierFlagPivot';
+      flagPivot.position.set(-0.5, 3.78, 0.18);
+      flagPivot.rotation.y = Math.PI / 2;
+      this.group.add(flagPivot);
+      this.flagPivot = flagPivot;
       this.flag = new THREE.Mesh(a.geo.flag, (o && o.flagMat) || a.flagMat);
-      this.flag.position.set(0.35, 3.78, 0.18);
+      this.flag.position.set(0.85, 0, 0);
       this.flag.castShadow = true;
-      this.group.add(this.flag);
+      flagPivot.add(this.flag);
     }
 
     update(dt, x, z, yaw, moving, time) {
+      if (CC.resolveObstacleSlide && isFinite(this.x) && isFinite(this.z)) {
+        const p = { x: x, y: CC.heightAt ? CC.heightAt(x, z) : 0, z: z };
+        CC.resolveObstacleSlide(p, this.x, this.z, 0.56,
+          { allowWoods: false, padding: 0.1 });
+        x = p.x; z = p.z;
+      }
       this.x = x; this.z = z;
       const bob = moving && !this.rig ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
       const soldierGround = CC.getSurfaceHeight
@@ -3323,8 +3697,13 @@
         }
       }
       if (this.lead && this.flag) {
-        this.flag.rotation.y = Math.sin(time * 3.1 + this.slot) * 0.18;
-        this.flag.rotation.z = Math.sin(time * 2.3 + this.slot) * 0.035;
+        if (this.flagPivot) {
+          this.flagPivot.rotation.y = Math.PI / 2 + Math.sin(time * 3.1 + this.slot) * 0.16;
+          this.flagPivot.rotation.z = Math.sin(time * 2.3 + this.slot) * 0.045;
+        } else {
+          this.flag.rotation.y = Math.sin(time * 3.1 + this.slot) * 0.18;
+          this.flag.rotation.z = Math.sin(time * 2.3 + this.slot) * 0.035;
+        }
       }
       if (moving) this.walkPhase += dt * 8.5;
     }
@@ -3495,8 +3874,8 @@
       this.members = formation.map(function (slot, i) {
         const soldier = new Soldier(scene, i, slot.lead, {
           rigKey: SOLDIER_RIG_KEYS.robo,
-          height: 2.1,
-          scale: 1.105,
+          height: 1.75,
+          scale: 1,
           flagMat: slot.lead ? flagMat : null,
           shoulderRifle: !slot.lead,
           noFallback: true
@@ -3787,8 +4166,8 @@
       this.aimRifle = null;
       this.slungRifle = null;
       this.rigKey = o.rigKey || SOLDIER_RIG_KEYS.wehrmacht;
-      this.rigHeight = o.height || (this.rigKey === SOLDIER_RIG_KEYS.rus ? 1.9 : 1.9);
-      this.rigScale = o.scale || 1;
+      this.rigHeight = o.height || 1.75;
+      this.rigScale = 1;
       this.weapon = o.weapon || (this.rigKey === SOLDIER_RIG_KEYS.rus ? 'ak' : 'kar98k');
       this.groundY = (typeof o.groundY === 'number') ? o.groundY : null;
       this.fixed = !!o.fixed || !o.points || o.points.length < 2;
@@ -3931,6 +4310,12 @@
         const want = Math.atan2(p.dx, p.dz);
         heading = U.angleLerp(this.heading, want, dt > 0 ? 1 - Math.exp(-8 * dt) : 1);
         if (dt > 0) moving = true;
+      }
+      if (CC.resolveObstacleSlide && isFinite(this.x) && isFinite(this.z)) {
+        const p = { x: x, y: this.y || (CC.heightAt ? CC.heightAt(x, z) : 0), z: z };
+        CC.resolveObstacleSlide(p, this.x, this.z, 0.56,
+          { allowWoods: false, padding: 0.1 });
+        x = p.x; z = p.z;
       }
       this.x = x; this.z = z; this.heading = heading;
       const ground = this.groundAt(x, z);
@@ -4078,11 +4463,15 @@
     unregister(drone) {
       const idx = this.drones.indexOf(drone);
       if (idx >= 0) this.drones.splice(idx, 1);
-      if (this.leader === drone) this.leader = null;
+      if (this.leader === drone) {
+        this.leader = this.drones[0] || null;
+        if (this.leader) this.leader.inFormation = false;
+      }
+      if (!this.drones.length && this.state !== 'idle') this.state = 'idle';
     },
     
     allAirborne() {
-      return this.drones.length === 3 && this.drones.every(d => d.state === 'circling');
+      return this.drones.length > 0 && this.drones.every(d => d.state === 'circling');
     },
     
     beginFormation() {
@@ -4093,6 +4482,7 @@
       this.drones.forEach((d, i) => {
         d.formationIndex = i;
         d.formationOffset = this.formationPos[i];
+        d.inFormation = false;
         d.state = 'forming';
       });
     },
@@ -4110,28 +4500,32 @@
     pickTransitTarget() {
       // Target the coastal town area - prefer commercial shipping lanes
       const W = C.ASSET_WORLD || C.WORLD;
+      const island = this.circleCenter || { x: 73, z: -1856 };
       const candidates = [];
-      
+      const farFromIsland = (x, z) => U.distance2D(x, z, island.x, island.z) > 700;
+
       // Add commercial watercraft as priority targets
       if (CC.NPCSystem && CC.NPCSystem.watercraft) {
         CC.NPCSystem.watercraft.forEach(w => {
-          if (!w.disabled && w.group && w.group.visible && (w.kind === 'ship' || w.kind === 'tanker')) {
+          if (!w.disabled && w.group && w.group.visible &&
+              (w.kind === 'ship' || w.kind === 'tanker') &&
+              farFromIsland(w.pos.x, w.pos.z)) {
             candidates.push({ x: w.pos.x, z: w.pos.z, type: 'commercial', vehicle: w });
           }
         });
       }
-      
+
       // Add land targets as fallback
       if (candidates.length === 0) {
-        for (let i = 0; i < 20; i++) {
+        for (let i = 0; i < 60; i++) {
           const x = U.randRange(rng, W.minX + 100, W.maxX - 100);
           const z = U.randRange(rng, W.minZ + 100, W.maxZ - 100);
-          if (!CC.coast.isWater(x, z)) {
+          if (!CC.coast.isWater(x, z) && farFromIsland(x, z)) {
             candidates.push({ x, z, type: 'land' });
           }
         }
       }
-      
+
       return candidates.length ? U.pick(rng, candidates) : { x: 0, z: 0, type: 'land' };
     },
     
@@ -4139,20 +4533,17 @@
       if (this.state === 'idle') return;
       
       if (this.state === 'launching') {
+        if (!this.drones.length) { this.state = 'idle'; return; }
         this.launchTimer += dt;
-        if (this.launchTimer >= this.launchInterval && this.nextLaunchIndex < this.drones.length) {
-          let launched = false;
-          while (this.nextLaunchIndex < this.drones.length) {
-            const drone = this.drones[this.nextLaunchIndex++];
-            if (drone && drone.state === 'queue') {
-              drone.beginRunwayTakeoff();
-              launched = true;
-              break;
-            }
+        if (this.launchTimer >= this.launchInterval) {
+          // Launch the next queued aircraft rather than indexing the roster,
+          // so a drone lost on the ground cannot desynchronise the sequence.
+          const next = this.drones.find(d => d && d.state === 'queue');
+          if (next) {
+            next.beginRunwayTakeoff();
+            this.launchTimer = 0;
           }
-          if (launched) this.launchTimer = 0;
         }
-        // Check if all 3 are circling
         if (this.allAirborne()) {
           this.beginFormation();
         }
@@ -4167,11 +4558,15 @@
       }
       
       if (this.state === 'transit') {
-        // Check if reached main map area (far enough from island)
+        // Check if reached main map area (far enough from island) or is over
+        // its transit target; without the target check a target near the
+        // island could leave the squadron orbiting it forever.
         const island = this.circleCenter;
-        const allArrived = this.drones.every(d => 
-          U.distance2D(d.pos.x, d.pos.z, island.x, island.z) > 600
-        );
+        const allArrived = this.drones.every(d => {
+          if (U.distance2D(d.pos.x, d.pos.z, island.x, island.z) > 600) return true;
+          const t = d.transitTarget;
+          return !!(t && U.distance2D(d.pos.x, d.pos.z, t.x, t.z) < 80);
+        });
         if (allArrived) {
           this.state = 'mission';
           this.drones.forEach(d => {
@@ -4249,6 +4644,9 @@
         ShahedDrone.flagTex.colorSpace = THREE.SRGBColorSpace;
       }
       const flagMat = new THREE.MeshBasicMaterial({ map: ShahedDrone.flagTex, side: THREE.DoubleSide });
+      const wingFlagGeo = new THREE.PlaneGeometry(1.25, 0.82);
+      wingFlagGeo.rotateX(-Math.PI / 2);
+      wingFlagGeo.translate(0.625, 0, 0);
       [-1, 1].forEach(function (s) {
         const fin = box(0.1, 0.85, 1.1, body, s * 1.15, 0.42, -1.95);
         fin.rotation.z = s * 0.16;
@@ -4257,10 +4655,10 @@
           new THREE.MeshBasicMaterial({ color: s < 0 ? 0xe64b43 : 0x66dd88 }));
         lamp.position.set(s * 3.0, 0.08, -1.9);
         this.group.add(lamp);
-        const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.82), flagMat);
-        flag.position.set(s * 1.55, 0.03, -0.35);
-        flag.rotation.x = -Math.PI / 2;
-        flag.rotation.z = s * 0.08;
+        const flag = new THREE.Mesh(wingFlagGeo, flagMat);
+        // Wing-flag markings stream backward along the drone's +Z flight axis.
+        flag.position.set(s * 1.6, 0.03, 0.75);
+        flag.rotation.y = Math.PI / 2;
         this.group.add(flag);
       }, this);
       this.prop = new THREE.Group();
@@ -4306,8 +4704,9 @@
       this.group.visible = true;
       this.sync(0, 0);
       
-      // Register with formation manager
-      if (shahedFormation) shahedFormation.register(this);
+      // Only a freshly constructed squadron drone joins the launch cycle.
+      // reset(false) is used by direct-flight callers (e.g. portal swarm).
+      if (initial && shahedFormation) shahedFormation.register(this);
     }
 
     beginDive() {
@@ -4578,30 +4977,56 @@
     updateForming(dt) {
       if (!shahedFormation.leader) return;
       const leader = shahedFormation.leader;
-      const targetX = leader.pos.x + this.formationOffset.x;
-      const targetZ = leader.pos.z + this.formationOffset.z;
+      if (this === leader) {
+        // Lead holds a steady heading, speed and altitude so the wingmen have
+        // a stable slot to rejoin.
+        this.pos.x += Math.sin(this.heading) * this.speed * dt;
+        this.pos.z += Math.cos(this.heading) * this.speed * dt;
+        this.pos.y += (shahedFormation.circleAlt - this.pos.y) * (1 - Math.exp(-dt * 2));
+        this.inFormation = true;
+        this.sync(dt, 0);
+        return;
+      }
+
+      // Rotate the formation offset into the leader's local frame so the V
+      // stays oriented with the lead aircraft, then command a velocity that
+      // equals the leader's velocity plus a correction toward the slot. This
+      // guarantees the wingmen close the gap and settle on station instead of
+      // matching the leader's speed just short of it forever.
+      const off = this.formationOffset || { x: 0, z: 0 };
+      const lh = leader.heading;
+      const sinH = Math.sin(lh), cosH = Math.cos(lh);
+      const targetX = leader.pos.x + cosH * off.x + sinH * off.z;
+      const targetZ = leader.pos.z - sinH * off.x + cosH * off.z;
       const targetY = leader.pos.y;
-      
+
       const dx = targetX - this.pos.x;
       const dz = targetZ - this.pos.z;
       const dy = targetY - this.pos.y;
       const dist = Math.hypot(dx, dz);
-      
-      if (dist < 3 && Math.abs(dy) < 2) {
+
+      if (dist < 5 && Math.abs(dy) < 3) {
         this.inFormation = true;
       }
-      
-      const desired = Math.atan2(dx, dz);
+
+      const leaderSpeed = Math.max(18, leader.speed);
+      const lvx = Math.sin(lh) * leaderSpeed;
+      const lvz = Math.cos(lh) * leaderSpeed;
+      const gain = 0.55;
+      const vx = lvx + dx * gain;
+      const vz = lvz + dz * gain;
+      const desiredSpeed = Math.hypot(vx, vz);
+      const desired = desiredSpeed > 0.01 ? Math.atan2(vx, vz) : lh;
       let diff = desired - this.heading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.heading += U.clamp(diff, -dt * 1.2, dt * 1.2);
-      
-      const formSpeed = Math.max(this.speed, leader.speed * 1.05);
+      this.heading += U.clamp(diff, -dt * 1.6, dt * 1.6);
+
+      const formSpeed = U.clamp(desiredSpeed, leaderSpeed * 0.35, leaderSpeed * 1.75);
       this.pos.x += Math.sin(this.heading) * formSpeed * dt;
       this.pos.z += Math.cos(this.heading) * formSpeed * dt;
       this.pos.y += (targetY - this.pos.y) * (1 - Math.exp(-dt * 2));
-      
+
       this.sync(dt, diff);
     }
 
@@ -4729,8 +5154,9 @@
 
     update(dt) {
       if (this.state === 'crashed') {
-        this.respawnTimer -= dt;
-        if (this.respawnTimer <= 0) this.reset(false);
+        // Destroyed squadron aircraft stay down; the scheduled island launch
+        // replaces the whole squadron instead of respawning one drone into a
+        // stale formation cycle.
         return;
       }
       
@@ -4989,10 +5415,30 @@
   }
 
   function findWaterSpot() {
-    for (let i = 0; i < 300; i++) {
+    const zones = (CC.World && CC.World.noBoatZones) || [];
+    const pier = CC.Details && CC.Details.pierRect;
+    function clearOfMoorings(x, z, pad) {
+      for (let i = 0; i < zones.length; i++) {
+        const zn = zones[i];
+        if (Math.abs(x - zn.x) < (zn.hw || 20) + pad &&
+            Math.abs(z - zn.z) < (zn.hz || 20) + pad) return false;
+      }
+      if (pier && x > pier.endX - pad && x < pier.startX + pad &&
+          Math.abs(z - pier.z) < pier.halfZ + pad) return false;
+      return true;
+    }
+    for (let i = 0; i < 500; i++) {
       const x = U.randRange(rng, C.WORLD.minX + 12, -300);
       const z = U.randRange(rng, -60, 300);
+      if (!clearOfMoorings(x, z, 12)) continue;
       if (CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) < -28) return { x, z };
+    }
+    // Deterministic open-water fallbacks outside every dock/pier clearance.
+    for (let z = 90; z <= 260; z += 20) {
+      for (let x = C.WORLD.minX + 24; x <= -360; x += 18) {
+        if (clearOfMoorings(x, z, 12) && CC.coast.isWater(x, z) &&
+            CC.coast.distanceToWater(x, z) < -28) return { x, z };
+      }
     }
     return { x: C.WORLD.minX + 28, z: 100 };
   }
@@ -5001,6 +5447,10 @@
   // (more negative = farther from shore), positive on land. The gridded
   // extension counts as deep water where the grid-sea overlay covers it.
   function marineDepth(x, z) {
+    // The outer flight/boat rectangle is the hard play boundary: treat it as
+    // a shoreline so free boats turn back into open water instead of parking
+    // against an invisible edge.
+    if (!C.inOuterBounds(x, z, 4)) return 999;
     if (CC.coast.isWater(x, z)) return CC.coast.distanceToWater(x, z);
     if (CC.RetroWater && CC.RetroWater.gridSeaAt && CC.RetroWater.gridSeaAt(x, z)) return -999;
     return 999;
@@ -5244,11 +5694,20 @@
     // Turn toward whichever heading leads to the deepest water ahead.
     steerToOpenWater(dt) {
       let bestH = this.heading, bestD = -Infinity;
-      for (let k = 0; k < 8; k++) {
-        const h = (k / 8) * Math.PI * 2;
-        const d = marineDepth(
-          this.pos.x + Math.sin(h) * (this.halfLen + 22),
-          this.pos.z + Math.cos(h) * (this.halfLen + 22));
+      const reach = this.halfLen + 22;
+      for (let k = 0; k < 12; k++) {
+        const h = (k / 12) * Math.PI * 2;
+        const px = this.pos.x + Math.sin(h) * reach;
+        const pz = this.pos.z + Math.cos(h) * reach;
+        let d = marineDepth(px, pz);
+        // Mooring zones and the fishing pier are obstacles too: if a hull
+        // starts inside one, steer toward the nearest clear heading.
+        if (this.insidePier(px, pz, 0)) d = 999;
+        // Prefer headings that keep clear of the outer play boundary so a
+        // boat grazing the map edge peels back into open water.
+        const B = C.OUTER_BOUNDS;
+        const edgeDist = Math.min(px - B.minX, B.maxX - px, pz - B.minZ, B.maxZ - pz);
+        if (d < 0) d += Math.max(0, 90 - edgeDist) * 0.03;
         if (bestD === -Infinity || d < bestD) { bestD = d; bestH = h; }
       }
       this.heading = U.angleLerp(this.heading, bestH, 1 - Math.exp(-2.4 * Math.max(dt, 0.016)));
@@ -5564,7 +6023,494 @@
     }
   }
 
+  // Police harbor launch built from the reusable PolizeiPatrolBoat module.
+  // It patrols the bay/river mouth and pursues wanted suspects in or near the
+  // water, firing tracers at high wanted levels and moving in to arrest
+  // swimmers on foot.
+  class PolicePatrolBoat {
+    constructor(scene, index) {
+      this.index = index;
+      this.kind = 'police_boat';
+      this.disabled = false;
+      this.stolen = false;
+      this.group = (typeof CC.createPolizeiPatrolBoat === 'function')
+        ? CC.createPolizeiPatrolBoat({ name: 'PolicePatrolBoat' + index })
+        : new THREE.Group();
+      scene.add(this.group);
+      this.route = [
+        [-368, 92], [-392, 132], [-406, 178], [-412, 230],
+        [-392, 268], [-350, 282], [-300, 274], [-240, 258],
+        [-188, 246], [-236, 266], [-300, 276], [-356, 282],
+        [-398, 238], [-406, 188], [-394, 138]
+      ];
+      this.routeIndex = index === 0 ? 0 : 7;
+      this.routeDir = 1;
+      this.pos = new THREE.Vector3();
+      this.heading = 0;
+      this.speed = 5;
+      this.t = index * 4.3;
+      this.phase = index * 1.7;
+      this.fireCooldown = 1.0 + index * 0.8;
+      this.active = false;
+      this.pursuing = false;
+      this._stuckT = 0;
+      const p = this.route[this.routeIndex];
+      this.pos.set(p[0], 0, p[1]);
+      this.heading = 0;
+      this.group.position.set(this.pos.x, 0, this.pos.z);
+    }
+
+    canNavigate(x, z) {
+      const W = C.OUTER_BOUNDS || C.WORLD;
+      if (x < W.minX + 6 || x > W.maxX - 6 || z < W.minZ + 6 || z > W.maxZ - 6) return false;
+      if (CC.coast && CC.coast.isWater && !CC.coast.isWater(x, z)) return false;
+      if (CC.coast && CC.coast.distanceToWater) {
+        const shore = CC.coast.distanceToWater(x, z);
+        // Negative means water. Stay a few metres off the shoreline inside
+        // the baked map; the open gridded ocean is always navigable.
+        const outside = x < C.ASSET_WORLD.minX - 8 || z > C.ASSET_WORLD.maxZ + 8 ||
+          x > C.ASSET_WORLD.maxX + 8 || z < C.ASSET_WORLD.minZ - 8;
+        if (!outside && shore > -3.2) return false;
+      }
+      const pier = CC.Details && CC.Details.pierRect;
+      if (pier && x > pier.endX - 2 && x < pier.startX + 2 &&
+          Math.abs(z - pier.z) < pier.halfZ + 2) return false;
+      const zones = (CC.World && CC.World.noBoatZones) || [];
+      for (let i = 0; i < zones.length; i++) {
+        const zn = zones[i];
+        if (Math.abs(x - zn.x) < (zn.hw || 20) + 2 &&
+            Math.abs(z - zn.z) < (zn.hz || 20) + 2) return false;
+      }
+      return true;
+    }
+
+    update(dt, player, world, audio) {
+      if (this.disabled) return;
+      this.t += dt;
+      this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+      const N = CC.NPCSystem;
+      const wanted = N ? (N.wantedStars || 0) : 0;
+      const px = player && player.pos ? player.pos.x : 0;
+      const pz = player && player.pos ? player.pos.z : 0;
+      const distPlayer = Math.hypot(px - this.pos.x, pz - this.pos.z);
+      const playerOnWater = !!(player && player.pos && (
+        (player.spec && (player.spec.water || player.spec.submarine)) ||
+        player.isSwimming ||
+        (CC.coast && CC.coast.isWater && CC.coast.isWater(px, pz))
+      ));
+      const harborDist = Math.hypot(px + 330, pz - 150);
+      const pursue = !!(wanted >= 3 && player && !player.exploded && !player.isAircraft &&
+        (playerOnWater || distPlayer < 85 || harborDist < 250) && distPlayer < 430);
+      this.active = pursue;
+      this.pursuing = pursue;
+      const arrest = !!(N && N.arrest && N.arrest.active && N.arrest.officer === this);
+      let targetPos = null;
+      let targetSpeed = 6.2;
+      let targetHeading = this.heading;
+      if (arrest) {
+        targetSpeed = 0;
+        targetPos = { x: px, y: (player.pos.y || 0), z: pz };
+        targetHeading = Math.atan2(px - this.pos.x, pz - this.pos.z);
+      } else if (pursue) {
+        targetPos = { x: px, y: (player.pos.y || 0.4), z: pz };
+        targetHeading = Math.atan2(px - this.pos.x, pz - this.pos.z);
+        targetSpeed = distPlayer < 22 ? Math.max(2.5, distPlayer * 0.45)
+          : (wanted >= 5 ? 15.5 : 11.5);
+      } else {
+        let wp = this.route[this.routeIndex];
+        if (!wp) { this.routeIndex = 0; wp = this.route[0]; }
+        const dx = wp[0] - this.pos.x, dz = wp[1] - this.pos.z;
+        if (Math.hypot(dx, dz) < 9) {
+          this.routeIndex += this.routeDir;
+          if (this.routeIndex >= this.route.length - 1) { this.routeIndex = this.route.length - 2; this.routeDir = -1; }
+          else if (this.routeIndex < 1) { this.routeIndex = 1; this.routeDir = 1; }
+          wp = this.route[this.routeIndex];
+        }
+        targetHeading = Math.atan2(wp[0] - this.pos.x, wp[1] - this.pos.z);
+        targetSpeed = 6.0;
+      }
+      const turnK = 1 - Math.exp(-(pursue ? 2.2 : 1.25) * dt);
+      this.heading = U.angleLerp(this.heading, targetHeading, turnK);
+      this.speed = U.damp(this.speed, targetSpeed, 1.25, dt);
+
+      const step = this.speed * dt;
+      if (step > 0.0001) {
+        let nx = this.pos.x + Math.sin(this.heading) * step;
+        let nz = this.pos.z + Math.cos(this.heading) * step;
+        if (this.canNavigate(nx, nz)) {
+          this.pos.x = nx; this.pos.z = nz;
+          this._stuckT = 0;
+        } else {
+          this._stuckT += dt;
+          if (pursue) {
+            // Slide along shoreline; if blocked, sample outward headings for
+            // the deepest navigable water and turn there.
+            let bestH = this.heading, bestD = -1;
+            for (let k = 0; k < 12; k++) {
+              const h = (k / 12) * Math.PI * 2;
+              const sx = this.pos.x + Math.sin(h) * 16;
+              const sz = this.pos.z + Math.cos(h) * 16;
+              if (!this.canNavigate(sx, sz)) continue;
+              const d = CC.coast && CC.coast.distanceToWater
+                ? -CC.coast.distanceToWater(sx, sz) : 1;
+              if (d > bestD) { bestD = d; bestH = h; }
+            }
+            this.heading = U.angleLerp(this.heading, bestH, 1 - Math.exp(-3 * dt));
+          } else {
+            this.routeIndex = U.clamp(this.routeIndex + this.routeDir, 0, this.route.length - 1);
+            if (this.routeIndex <= 0 || this.routeIndex >= this.route.length - 1) this.routeDir *= -1;
+            this.heading += Math.PI * 0.5 * dt;
+          }
+          if (this._stuckT > 4) {
+            this._stuckT = 0;
+            this.pos.x += Math.sin(this.heading) * step * 0.5;
+            this.pos.z += Math.cos(this.heading) * step * 0.5;
+          }
+        }
+      }
+
+      this.group.position.set(this.pos.x, 0, this.pos.z);
+      this.group.rotation.y = this.heading;
+      if (this.group.userData && this.group.userData.update) {
+        this.group.userData.setLightsEnabled(true);
+        this.group.userData.setSirenEnabled(pursue);
+        this.group.userData.update(dt, this.t, this.speed, targetPos);
+      }
+
+      if (pursue && player) {
+        if (distPlayer < 115 && N.policeSeen) N.policeSeen();
+        if (wanted >= 4 && distPlayer < 105 && this.fireCooldown <= 0 && N.policeFire) {
+          this.fireCooldown = U.randRange(rng, 1.0, 1.85) / (wanted >= 6 ? 1.45 : 1);
+          const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+          N.policeFire(
+            this.pos.x + fx * 2.6, this.group.position.y + 1.35, this.pos.z + fz * 2.6,
+            px, (player.pos.y || 0.6) + 0.8, pz,
+            U.clamp(0.42 - distPlayer / 380, 0.16, 0.4)
+          );
+        }
+        if (player.isPedestrian && wanted > 0 && distPlayer < 6.8 && !arrest &&
+            N.beginArrest && !N.arrest.active && N.arrestCooldown <= 0 && !player.isSwimming) {
+          this.heading = Math.atan2(px - this.pos.x, pz - this.pos.z);
+          N.beginArrest(player, this);
+        }
+        if (!player.isPedestrian && distPlayer < 4.4 && this.speed > 3.5 && player.registerCrash) {
+          player.registerCrash(17);
+          this.speed *= 0.55;
+        }
+      }
+    }
+  }
+
   /* ---------- system ---------- */
+  /* ---------- ground vehicle OBB collisions and spawn clearance ----------
+     Axis-aligned parking-lot checks are not enough for cars on curved roads,
+     so every ground vehicle publishes an oriented footprint from its visible
+     normalized body size. A post-update pass resolves overlaps between
+     traffic, police, buses, gang cars, parked vehicles, static lot cars and
+     the player, while spawn placement rejects poses that already overlap. */
+  let _staticVehicleColliders = null;
+  let _staticVehicleListRef = null;
+  let _staticVehicleCount = -1;
+  const _spawnQuat = new THREE.Quaternion();
+  const _spawnVec = new THREE.Vector3();
+
+  function resetStaticVehicleColliderCache() {
+    _staticVehicleColliders = null;
+    _staticVehicleListRef = null;
+    _staticVehicleCount = -1;
+  }
+
+  function getStaticVehicleColliders() {
+    const list = CC.staticParkedCars || [];
+    if (_staticVehicleColliders && _staticVehicleListRef === list &&
+        _staticVehicleCount === list.length) return _staticVehicleColliders;
+    const out = [];
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i];
+      if (!g || !g.parent) continue;
+      const col = g.userData && g.userData.vehicleCollision;
+      if (!col) continue;
+      g.updateWorldMatrix(true, false);
+      g.getWorldPosition(_spawnVec);
+      g.getWorldQuaternion(_spawnQuat);
+      const f = new THREE.Vector3(0, 0, 1).applyQuaternion(_spawnQuat);
+      const heading = Math.atan2(f.x, f.z);
+      out.push({
+        kind: 'static', group: g, x: _spawnVec.x, z: _spawnVec.z,
+        heading: heading, hw: col.halfWidth, hl: col.halfLength,
+        rad: Math.hypot(col.halfWidth, col.halfLength)
+      });
+    }
+    _staticVehicleColliders = out;
+    _staticVehicleListRef = list;
+    _staticVehicleCount = list.length;
+    return out;
+  }
+
+  // SAT test between two 2D oriented rectangles. Returns penetration depth
+  // and a unit normal pointing from A toward B, or null when separated.
+  function vehicleObbHit(a, b, margin) {
+    const m = margin || 0;
+    const ah = a.heading || 0, bh = b.heading || 0;
+    const afx = Math.sin(ah), afz = Math.cos(ah);
+    const arx = Math.cos(ah), arz = -Math.sin(ah);
+    const bfx = Math.sin(bh), bfz = Math.cos(bh);
+    const brx = Math.cos(bh), brz = -Math.sin(bh);
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const ahw = a.hw + m, ahl = a.hl + m;
+    const bhw = b.hw + m, bhl = b.hl + m;
+    let minO = Infinity, nx = 0, nz = 0;
+    // Axes: A right, A forward, B right, B forward.
+    for (let k = 0; k < 4; k++) {
+      let ax, az;
+      if (k === 0) { ax = arx; az = arz; }
+      else if (k === 1) { ax = afx; az = afz; }
+      else if (k === 2) { ax = brx; az = brz; }
+      else { ax = bfx; az = bfz; }
+      const ra = ahw * Math.abs(arx * ax + arz * az) + ahl * Math.abs(afx * ax + afz * az);
+      const rb = bhw * Math.abs(brx * ax + brz * az) + bhl * Math.abs(bfx * ax + bfz * az);
+      const proj = Math.abs(dx * ax + dz * az);
+      const overlap = ra + rb - proj;
+      if (overlap <= 0) return null;
+      if (overlap < minO) {
+        minO = overlap;
+        const sign = (dx * ax + dz * az) >= 0 ? 1 : -1;
+        nx = ax * sign; nz = az * sign;
+      }
+    }
+    return { overlap: minO, nx: nx, nz: nz };
+  }
+
+  function actorCollisionDims(obj, group) {
+    const c = (obj && obj.visual && obj.visual.collision) ||
+      (group && group.userData && group.userData.vehicleCollision);
+    if (c && c.halfWidth > 0 && c.halfLength > 0) return c;
+    const r = (obj && obj.visual && obj.visual.spec && obj.visual.spec.radius) || 1.5;
+    return { halfWidth: r * 0.7, halfLength: r * 1.3, width: r * 1.4, length: r * 2.6 };
+  }
+
+  function spawnPoseClear(x, z, heading, hw, hl, margin, ignoreGroup) {
+    const m = margin == null ? 0.08 : margin;
+    const cand = { x: x, z: z, heading: heading || 0, hw: hw, hl: hl };
+    const statics = getStaticVehicleColliders();
+    for (let i = 0; i < statics.length; i++) {
+      const o = statics[i];
+      if (ignoreGroup && o.group === ignoreGroup) continue;
+      if (vehicleObbHit(cand, o, m)) return false;
+    }
+    const N = CC.NPCSystem;
+    if (N) {
+      const lists = [N.traffic, N.buses, N.policeCars, N.gangCars, N.parkedCars];
+      for (let li = 0; li < lists.length; li++) {
+        const list = lists[li];
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const a = list[i];
+          if (!a || a.disabled || a.stolen || !a.group) continue;
+          if (ignoreGroup && a.group === ignoreGroup) continue;
+          const g = a.group;
+          const ac = actorCollisionDims(a, g);
+          if (vehicleObbHit(cand, {
+            x: g.position.x, z: g.position.z, heading: g.rotation.y,
+            hw: ac.halfWidth, hl: ac.halfLength
+          }, m)) return false;
+        }
+      }
+    }
+    const G = CC.Game;
+    if (G && G.vehicles) {
+      const active = G.vehicles[G.activeKey];
+      if (active && active.group && active.group !== ignoreGroup &&
+          !active.isPedestrian && !active.isAircraft &&
+          !(active.spec && (active.spec.water || active.spec.submarine)) &&
+          active.pos && active.group.visible) {
+        const ac = actorCollisionDims(active, active.group);
+        if (vehicleObbHit(cand, {
+          x: active.pos.x, z: active.pos.z, heading: active.heading || active.group.rotation.y,
+          hw: ac.halfWidth, hl: ac.halfLength
+        }, m)) return false;
+      }
+    }
+    return true;
+  }
+
+  // Traffic only needs to respect scenery that genuinely blocks a carriageway.
+  // Huge circle approximations for buildings/bus stops (and tunnel walls that
+  // are intentionally oversized) used to shove cars off their spline and jam
+  // the whole street; trees, rocks, barriers and exact boxed buildings remain
+  // solid. Breakable FenceSystem panels are handled by smashBetween().
+  function isTrafficSolidObstacle(o) {
+    if (!o || o.disabled) return false;
+    if (o.fencePanel) return false;
+    const t = o.type || '';
+    if (/fence/i.test(t)) return true;
+    if (t === 'tree' || t === 'map edit tree' || t === 'palm') return true;
+    if (t === 'rock' || t === 'dune') return true;
+    if (t === 'coastalBarrier' || t === 'psxJerseyBarrier' || t === 'guardrail' ||
+        t === 'gate' || t === 'refinery gate' || t === 'refinery barrier') return true;
+    if (o.box && o.hx > 0 && o.hz > 0) return true;
+    return false;
+  }
+
+  function resolveTrafficObstacleSlide(pos, oldX, oldZ, radius) {
+    if (typeof CC.forEachNearbyObstacle !== 'function') return null;
+    let hit = null;
+    for (let pass = 0; pass < 2; pass++) {
+      let moved = false;
+      CC.forEachNearbyObstacle(pos.x, pos.z, radius + 18, function (o) {
+        if (!isTrafficSolidObstacle(o)) return;
+        if (o.y != null && Math.abs((pos.y || 0) - o.y) > 3.2) return;
+        const minD = (o.box && o.hx > 0 && o.hz > 0 ? 0 : (o.r || 0.6)) + radius + 0.04;
+        let nx, nz, pushX, pushZ;
+        const vx = pos.x - oldX, vz = pos.z - oldZ;
+        if (o.box && o.hx > 0 && o.hz > 0) {
+          const minX = o.x - o.hx, maxX = o.x + o.hx;
+          const minZ = o.z - o.hz, maxZ = o.z + o.hz;
+          const cx = Math.max(minX, Math.min(pos.x, maxX));
+          const cz = Math.max(minZ, Math.min(pos.z, maxZ));
+          let dx = pos.x - cx, dz = pos.z - cz;
+          let d = Math.hypot(dx, dz);
+          if (d >= minD) return;
+          if (d > 0.0001) {
+            nx = dx / d; nz = dz / d;
+            pushX = cx + nx * minD; pushZ = cz + nz * minD;
+          } else {
+            const dl = pos.x - minX, dr = maxX - pos.x;
+            const db = pos.z - minZ, dt = maxZ - pos.z;
+            const m = Math.min(dl, dr, db, dt);
+            if (m === dl) { nx = -1; nz = 0; pushX = minX - minD; pushZ = pos.z; }
+            else if (m === dr) { nx = 1; nz = 0; pushX = maxX + minD; pushZ = pos.z; }
+            else if (m === db) { nx = 0; nz = -1; pushX = pos.x; pushZ = minZ - minD; }
+            else { nx = 0; nz = 1; pushX = pos.x; pushZ = maxZ + minD; }
+          }
+        } else {
+          let dx = pos.x - o.x, dz = pos.z - o.z;
+          let d = Math.hypot(dx, dz);
+          if (d >= minD) return;
+          if (d < 0.0001) { dx = pos.x - oldX; dz = pos.z - oldZ; d = Math.hypot(dx, dz) || 1; }
+          nx = dx / d; nz = dz / d;
+          pushX = o.x + nx * minD; pushZ = o.z + nz * minD;
+        }
+        const inward = vx * nx + vz * nz;
+        let slideX = 0, slideZ = 0;
+        if (inward < 0) {
+          slideX = vx - inward * nx;
+          slideZ = vz - inward * nz;
+          const slideLen = Math.hypot(slideX, slideZ);
+          const maxSlide = Math.hypot(vx, vz);
+          if (slideLen > maxSlide && slideLen > 0.0001) {
+            slideX *= maxSlide / slideLen;
+            slideZ *= maxSlide / slideLen;
+          }
+        }
+        pos.x = pushX + slideX;
+        pos.z = pushZ + slideZ;
+        moved = true;
+        if (!hit) hit = { obstacle: o, nx: nx, nz: nz };
+      });
+      if (!moved) break;
+    }
+    return hit;
+  }
+
+  // Nudge road-following actors by a world-space push while keeping their
+  // road graph state consistent for the next update.
+  function nudgeTrafficActor(t, dx, dz) {
+    const road = t.road;
+    if (!road || !(road._length > 0)) {
+      t.group.position.x += dx; t.group.position.z += dz;
+      return;
+    }
+    const p = CC.sampleRoad(road, t.s, t._colSmp || (t._colSmp = {}));
+    const dir = t.dir || 1;
+    const tx = p.dx * dir, tz = p.dz * dir;
+    const rx = -tz, rz = tx;
+    let alongF = dx * tx + dz * tz;
+    // Never shove a road car backwards along its own lane; stagger it
+    // sideways or nudge it forward instead so it never looks like reverse.
+    if (alongF < 0) alongF = 0;
+    const lat = dx * rx + dz * rz;
+    const len = road._length;
+    const nextS = t.s + alongF * dir;
+    t.s = ((nextS % len) + len) % len;
+    const laneMax = Math.max(0.8, road.width * 0.5 - t.radius - 0.35);
+    t.laneOffset = U.clamp((t.laneOffset || 0) + lat, -laneMax, laneMax);
+    t.laneTarget = t.laneOffset;
+    t.lane = t.laneOffset;
+    t._laneInit = false;
+    t.group.position.x += tx * alongF + rx * lat;
+    t.group.position.z += tz * alongF + rz * lat;
+  }
+
+  function nudgePoliceActor(pol, dx, dz) {
+    if (pol.mode === 'chase' && pol.pos) {
+      pol.pos.x += dx; pol.pos.z += dz;
+      pol.group.position.copy(pol.pos);
+      return;
+    }
+    const road = pol.road;
+    if (!road || !(road._length > 0)) {
+      pol.pos.x += dx; pol.pos.z += dz; pol.group.position.copy(pol.pos);
+      return;
+    }
+    const p = CC.sampleRoad(road, pol.s, pol._colSmp || (pol._colSmp = {}));
+    const dir = pol.dir || 1;
+    const tx = p.dx * dir, tz = p.dz * dir;
+    const rx = -tz, rz = tx;
+    const along = (dx * tx + dz * tz) * dir;
+    const lat = dx * rx + dz * rz;
+    const len = road._length;
+    pol.s = ((pol.s + along) % len + len) % len;
+    const laneMax = Math.max(0.8, road.width * 0.5 - pol.radius - 0.25);
+    pol.lane = U.clamp((pol.lane || 2.7) + lat, -laneMax, laneMax);
+    if (typeof pol.setRoadPose === 'function') pol.setRoadPose();
+  }
+
+  function nudgeBusActor(bus, dx, dz) {
+    const route = bus.route;
+    if (!route || !route.length || !(route.length > 0)) {
+      bus.group.position.x += dx; bus.group.position.z += dz;
+      return;
+    }
+    const p = bus.sampleRoute();
+    const ds = dx * p.dx + dz * p.dz;
+    const len = route.length;
+    bus.pathPos = ((bus.pathPos + ds) % len + len) % len;
+    bus.group.position.x += dx;
+    bus.group.position.z += dz;
+  }
+
+  function applyVehiclePush(actor, dx, dz) {
+    actor.x += dx; actor.z += dz;
+    if (actor.kind === 'player') {
+      actor.ref.pos.x += dx; actor.ref.pos.z += dz;
+    } else if (actor.kind === 'traffic') {
+      nudgeTrafficActor(actor.ref, dx, dz);
+    } else if (actor.kind === 'police') {
+      nudgePoliceActor(actor.ref, dx, dz);
+    } else if (actor.kind === 'bus') {
+      nudgeBusActor(actor.ref, dx, dz);
+    } else if (actor.group) {
+      actor.group.position.x += dx;
+      actor.group.position.z += dz;
+    }
+  }
+
+  function dampCollidedActor(actor) {
+    if (!actor.dynamic) return;
+    const r = actor.ref;
+    if (actor.kind === 'player') {
+      r.speed *= 0.58;
+      if (r.latVel != null) r.latVel *= 0.45;
+    } else if (actor.kind === 'traffic') {
+      r.speed *= 0.62;
+    } else if (actor.kind === 'police') {
+      r.speed *= 0.7;
+    } else if (actor.kind === 'bus') {
+      r.speed *= 0.82;
+    }
+  }
+
   const NPCSystem = (CC.NPCSystem = {
     traffic: [],
     buses: [],
@@ -5582,6 +6528,7 @@
     pierFishers: 0,
     policeCars: [],
     policeHelicopters: [],
+    policeBoats: [],
     parkedCars: [],
     pedestrians: [],
     dogs: [],
@@ -5662,7 +6609,14 @@
     },
     escortPickups: 0,
     privateMoments: 0,
+    hookerDates: 0,
     companion: null,
+    hookerState: {
+      phase: 'idle', ped: null, vehicle: null, t: 0, timer: 0,
+      dwell: 0, door: 0, locationType: null, lineShown: false,
+      checkTimer: 0, cachedLocation: null, duration: 15, exitingPaid: false
+    },
+    lastHookerLine: '',
     gangCars: [],
     _trafficCtx: { drivers: [], soldiers: [], pedestrians: [] },
     _chaseTimer: 0,
@@ -5715,7 +6669,7 @@
     crimeTimer: 0,
     evadeTimer: 0,
     policeSighting: false,
-    MAX_WANTED_STARS: 5,
+    MAX_WANTED_STARS: 6,
     EVADE_SECONDS: 60,
     _pendingReports: [],
 
@@ -5793,6 +6747,34 @@
         }
         if (CC.Game && CC.Game.bulletHit) CC.Game.bulletHit();
       }
+    },
+
+    policeMissileImpact(pos, opts) {
+      if (!pos || !isFinite(pos.x)) return;
+      const radius = opts && opts.radius ? Number(opts.radius) : 8;
+      const player = this.currentPlayer || (CC.Game && CC.Game.vehicles && CC.Game.vehicles[CC.Game.activeKey]);
+      if (!player || !player.pos) return;
+      const dx = player.pos.x - pos.x;
+      const dy = (player.pos.y || 0) - (pos.y || 0);
+      const dz = player.pos.z - pos.z;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist > radius) return;
+      const k = 1 - dist / radius;
+      const nx = dist > 0.001 ? dx / dist : 1;
+      const nz = dist > 0.001 ? dz / dist : 0;
+      if (player.registerCrash) player.registerCrash(20 + 24 * k);
+      if (player.isPedestrian) {
+        if (CC.Game && CC.Game.bulletHit) CC.Game.bulletHit();
+      } else {
+        try {
+          player.pos.x += nx * k * 1.6;
+          player.pos.z += nz * k * 1.6;
+          player.speed *= 0.55;
+          if (player.latVel != null) player.latVel += (Math.random() - 0.5) * 7 * k;
+        } catch (e) {}
+      }
+      if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('Helicopter missile impact!', 1.7);
+      if (CC.Audio && CC.Audio.explosion) CC.Audio.explosion();
     },
 
     nearestParkedCar(pos, radius) {
@@ -5962,28 +6944,404 @@
       this.stolenCar = null;
     },
 
-    // Horn pickup: only from a road-going player vehicle and only for a nearby
-    // adult NPC who is currently working the bars or a neighborhood corner.
-    tryPickupEscort(player) {
-      if (!player || player.isPedestrian || player.isAircraft || (player.spec && player.spec.water)) return null;
-      if (this.companion || Math.abs(player.speed || 0) > 14) return null;
-      let best = null, bestD = 5.2;
+    hookerDoorPoints(v, out) {
+      const pd = v && v.visual && v.visual.passengerDoor;
+      if (!pd) return false;
+      const h = v.heading || 0;
+      const ch = Math.cos(h), sh = Math.sin(h);
+      const vx = v.pos.x, vz = v.pos.z;
+      const side = pd.side || 1;
+      function localToWorld(lx, lz) {
+        return { x: vx + lx * ch + lz * sh, z: vz - lx * sh + lz * ch };
+      }
+      const stand = localToWorld(pd.sideX + 1.02 * side, pd.hingeZ - pd.length * 0.62);
+      const seat = localToWorld(pd.seatX != null ? pd.seatX : pd.sideX - 0.55 * side,
+        pd.seatZ != null ? pd.seatZ : pd.hingeZ - pd.length * 0.45);
+      const stepOut = localToWorld(pd.sideX + 1.9 * side, pd.hingeZ - pd.length * 0.58);
+      out.standX = stand.x; out.standZ = stand.z;
+      out.seatX = seat.x; out.seatZ = seat.z;
+      out.stepX = stepOut.x; out.stepZ = stepOut.z;
+      return true;
+    },
+
+    showHookerLine(line) {
+      this.lastHookerLine = String(line || '');
+      if (CC.Game && CC.Game.showMessage) CC.Game.showMessage('"' + this.lastHookerLine + '"', 4.8);
+    },
+
+    resetHookerState() {
+      const st = this.hookerState;
+      if (!st) return;
+      st.phase = 'idle';
+      st.ped = null;
+      st.vehicle = null;
+      st.t = 0;
+      st.timer = 0;
+      st.dwell = 0;
+      st.door = 0;
+      st.locationType = null;
+      st.lineShown = false;
+      st.checkTimer = 0;
+      st.cachedLocation = null;
+    },
+
+    clearHookerBounce(v) {
+      if (!v || !v.group) return;
+      v.group.position.y = v.pos.y;
+      v.group.rotation.x = 0;
+      v.group.rotation.z = 0;
+    },
+
+    cancelHooker(message) {
+      const st = this.hookerState;
+      if (!st) return;
+      const ped = st.ped, v = st.vehicle;
+      if (v) {
+        if (v.setPassengerDoor) v.setPassengerDoor(0);
+        this.clearHookerBounce(v);
+      }
+      if (ped) {
+        ped.hookerScript = null;
+        if (ped.inVehicle) {
+          ped.inVehicle = false;
+          ped.group.visible = true;
+        }
+        ped.pickupCooldown = 8;
+      }
+      this.companion = null;
+      this.resetHookerState();
+      if (message && CC.Game && CC.Game.showMessage) CC.Game.showMessage(message, 2.4);
+    },
+
+    // Horn call: nearest working escort walks to the passenger side and asks
+    // her line. She only boards after the player presses D-pad Right / Enter.
+    callHooker(player) {
+      if (!player || !player.pos || player.isPedestrian || player.isAircraft ||
+          player.exploded || (player.spec && (player.spec.water || player.spec.submarine))) return false;
+      if (!player.visual || !player.visual.passengerDoor) return false;
+      const st = this.hookerState;
+      if (!st) return false;
+      if (st.phase !== 'idle') {
+        if (st.vehicle === player) {
+          if (st.phase === 'waiting') this.showHookerLine('are you looking for a good time?');
+          return true;
+        }
+        return false;
+      }
+      if (Math.abs(player.speed || 0) > 12) return false;
+      let best = null, bestD = 30;
       for (let i = 0; i < this.pedestrians.length; i++) {
         const p = this.pedestrians[i];
-        if (!p.isEscort || p.inVehicle || p.pickupCooldown > 0) continue;
+        if (!p || !p.isEscort || p.inVehicle || p.abducted || p.pickupCooldown > 0) continue;
+        if (p.role === 'dog' || p.role === 'cop') continue;
         const d = U.distance2D(p.position.x, p.position.z, player.pos.x, player.pos.z);
         if (d < bestD) { bestD = d; best = p; }
       }
-      if (!best) return null;
-      best.inVehicle = true;
-      best.group.visible = false;
-      best.pickupCooldown = 20;
-      this.companion = best;
-      this.escortPickups++;
+      if (!best) return false;
+      st.phase = 'approach';
+      st.ped = best;
+      st.vehicle = player;
+      st.t = 0;
+      st.timer = 0;
+      st.dwell = 0;
+      st.door = 0;
+      st.locationType = null;
+      st.lineShown = false;
+      st.checkTimer = 0;
+      st.cachedLocation = null;
+      best.pickupCooldown = 15;
+      best.motelHailing = false;
+      best.hookerScript = null;
       if (CC.Game && CC.Game.showMessage) {
-        CC.Game.showMessage('Companion aboard — find a quiet spot off the road', 3);
+        CC.Game.showMessage('She is walking over to your car…', 2.4);
       }
-      return best;
+      return true;
+    },
+
+    tryPickupEscort(player) {
+      if (!this.callHooker(player)) return null;
+      return this.hookerState.ped;
+    },
+
+    acceptHookerStart(player) {
+      const st = this.hookerState;
+      if (!st || st.phase !== 'waiting' || !st.ped || !st.vehicle || st.vehicle !== player) return false;
+      if (!player || player.isPedestrian || player.isAircraft || player.exploded ||
+          (player.spec && (player.spec.water || player.spec.submarine))) return false;
+      if (player.isPedestrian) return false;
+      const pts = { standX: 0, standZ: 0, seatX: 0, seatZ: 0, stepX: 0, stepZ: 0 };
+      if (!this.hookerDoorPoints(player, pts)) return false;
+      const d = U.distance2D(st.ped.position.x, st.ped.position.z, pts.standX, pts.standZ);
+      if (d > 6.0) return false;
+      st.phase = 'boarding';
+      st.t = 0;
+      st.timer = 0;
+      st.door = 0;
+      player.speed = 0;
+      player.latVel = 0;
+      if (player.setPassengerDoor) player.setPassengerDoor(0);
+      return true;
+    },
+
+    hookerLocksInput() {
+      const st = this.hookerState;
+      if (!st) return false;
+      return st.phase === 'boarding' || st.phase === 'bouncing' || st.phase === 'exiting';
+    },
+
+    hookerDateLocation(pos) {
+      if (!pos) return null;
+      const motel = CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.motel;
+      if (motel && Math.abs(pos.x - motel.x) <= motel.w * 0.5 + 5 &&
+          Math.abs(pos.z - motel.z) <= motel.h * 0.5 + 5) return 'motel';
+      const spots = (CC.Details && CC.Details.motelSpots) || [];
+      for (let i = 0; i < spots.length; i++) {
+        const sp = spots[i];
+        if (sp && U.distance2D(pos.x, pos.z, sp.x, sp.z) < 30) return 'motel';
+      }
+      if (this.isSecluded && this.isSecluded(pos)) return 'secluded';
+      return null;
+    },
+
+    hookerHint(v) {
+      const st = this.hookerState;
+      if (!st || !v) return '';
+      if (st.vehicle === v) {
+        if (st.phase === 'approach') return 'She is walking to your car…';
+        if (st.phase === 'waiting') return 'D-PAD → / ENTER &nbsp;•&nbsp; LET HER IN';
+        if (st.phase === 'boarding') return 'She is getting comfortable…';
+        if (st.phase === 'riding') {
+          if (st.cachedLocation) return 'Stay parked in the car';
+          return 'Drive to a secluded spot or the No Tell Motel';
+        }
+        if (st.phase === 'bouncing') return 'Do not leave the car';
+        if (st.phase === 'exiting') return '';
+      }
+      if (st.phase !== 'idle') return '';
+      if (v.isPedestrian || v.isAircraft || (v.spec && (v.spec.water || v.spec.submarine))) return '';
+      if (!v.visual || !v.visual.passengerDoor) return '';
+      for (let i = 0; i < this.pedestrians.length; i++) {
+        const p = this.pedestrians[i];
+        if (!p || !p.isEscort || p.inVehicle || p.abducted || p.pickupCooldown > 0) continue;
+        if (U.distance2D(p.position.x, p.position.z, v.pos.x, v.pos.z) < 30) {
+          return 'X / D-pad ↓ &nbsp;•&nbsp; BEEP HORN';
+        }
+      }
+      return '';
+    },
+
+    beginHookerExit(st, ped, v, pts, paid) {
+      if (!st || !ped || !v) return;
+      if (st.phase !== 'exiting') {
+        st.phase = 'exiting';
+        st.t = 0;
+        st.timer = 0;
+        st.door = 0;
+        st.exitingPaid = !!paid;
+      }
+      if (v.setPassengerDoor) v.setPassengerDoor(0.2);
+      v.speed = 0;
+      v.latVel = 0;
+      ped.inVehicle = false;
+      ped.group.visible = true;
+      if (!ped.hookerScript) {
+        const gy = CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(pts.seatX, pts.seatZ, { mode: 'pedestrian' })
+          : CC.heightAt(pts.seatX, pts.seatZ);
+        ped.position.set(pts.seatX, gy + (ped.footOffset || 0), pts.seatZ);
+        ped.hookerScript = {
+          x: pts.standX, z: pts.standZ, speed: 2.2, walkSpeed: 1.9,
+          visible: true, faceX: v.pos.x, faceZ: v.pos.z
+        };
+      }
+    },
+
+    updateHooker(dt, player, world) {
+      const st = this.hookerState;
+      if (!st || st.phase === 'idle') return;
+      const ped = st.ped, v = st.vehicle;
+      if (!ped || !v || ped.disposed) { this.cancelHooker(); return; }
+      const inSameCar = !!(player && player === v && !player.isPedestrian && !player.isAircraft &&
+        !(player.spec && (player.spec.water || player.spec.submarine)) && !player.exploded);
+      const pts = { standX: 0, standZ: 0, seatX: 0, seatZ: 0, stepX: 0, stepZ: 0 };
+      if (!this.hookerDoorPoints(v, pts)) { this.cancelHooker(); return; }
+      st.t += dt;
+      if (st.phase === 'approach') {
+        if (!inSameCar) { this.cancelHooker('She waves you off'); return; }
+        const dist = U.distance2D(ped.position.x, ped.position.z, pts.standX, pts.standZ);
+        const carDist = U.distance2D(ped.position.x, ped.position.z, v.pos.x, v.pos.z);
+        if (carDist > 50 || st.t > 30) { this.cancelHooker('She lost interest and walked away'); return; }
+        if (dist > 0.62) {
+          ped.hookerScript = {
+            x: pts.standX, z: pts.standZ, speed: 1.9, walkSpeed: 1.9,
+            visible: true, faceX: v.pos.x, faceZ: v.pos.z
+          };
+        } else {
+          ped.hookerScript = {
+            x: pts.standX, z: pts.standZ, speed: 0.01, walkSpeed: 1.5,
+            visible: true, faceX: v.pos.x, faceZ: v.pos.z
+          };
+          st.phase = 'waiting';
+          st.t = 0;
+          st.lineShown = true;
+          this.showHookerLine('are you looking for a good time?');
+        }
+        return;
+      }
+      if (st.phase === 'waiting') {
+        if (!inSameCar) { this.cancelHooker('She waves you off'); return; }
+        const dist = U.distance2D(ped.position.x, ped.position.z, pts.standX, pts.standZ);
+        ped.hookerScript = {
+          x: pts.standX, z: pts.standZ,
+          speed: dist > 0.65 ? 1.9 : 0.01, walkSpeed: 1.7,
+          visible: true, faceX: v.pos.x, faceZ: v.pos.z
+        };
+        const carDist = U.distance2D(ped.position.x, ped.position.z, v.pos.x, v.pos.z);
+        if (carDist > 16) { this.cancelHooker('She waves you off'); return; }
+        return;
+      }
+      if (st.phase === 'boarding') {
+        if (!inSameCar) { this.cancelHooker('She waves you off'); return; }
+        v.speed = 0; v.latVel = 0;
+        const dur = 1.35;
+        let door = 0;
+        if (st.t < 0.28) door = U.smoothstep(0, 1, st.t / 0.28);
+        else if (st.t < 0.92) door = 1;
+        else if (st.t < 1.20) door = 1 - U.smoothstep(0, 1, (st.t - 0.92) / 0.28);
+        if (v.setPassengerDoor) v.setPassengerDoor(door);
+        if (st.t < 0.44) {
+          ped.hookerScript = {
+            x: pts.standX, z: pts.standZ, speed: 1.8, walkSpeed: 1.8,
+            visible: true, faceX: v.pos.x, faceZ: v.pos.z
+          };
+        } else if (st.t < 0.92) {
+          ped.hookerScript = {
+            x: pts.seatX, z: pts.seatZ, speed: 2.8, walkSpeed: 2.1,
+            visible: true
+          };
+        } else {
+          ped.hookerScript = {
+            x: pts.seatX, z: pts.seatZ, speed: 0.01, walkSpeed: 1.2,
+            visible: false
+          };
+          ped.group.visible = false;
+        }
+        if (st.t >= dur) {
+          if (v.setPassengerDoor) v.setPassengerDoor(0);
+          ped.hookerScript = null;
+          ped.inVehicle = true;
+          ped.group.visible = false;
+          ped.pickupCooldown = 0;
+          this.companion = ped;
+          st.phase = 'riding';
+          st.t = 0;
+          st.dwell = 0;
+          st.locationType = null;
+          st.cachedLocation = null;
+          st.checkTimer = 0;
+          if (CC.Game && CC.Game.showMessage) {
+            CC.Game.showMessage('She is in — drive to a secluded spot or the No Tell Motel', 3.2);
+          }
+        }
+        return;
+      }
+      if (st.phase === 'riding') {
+        if (!inSameCar) {
+          this.beginHookerExit(st, ped, v, pts, false);
+          return;
+        }
+        ped.inVehicle = true;
+        ped.group.visible = false;
+        ped.hookerScript = null;
+        if (v.setPassengerDoor) v.setPassengerDoor(0);
+        st.checkTimer = (st.checkTimer || 0) - dt;
+        if (st.checkTimer <= 0) {
+          st.checkTimer = 0.25;
+          st.cachedLocation = this.hookerDateLocation(v.pos);
+        }
+        const loc = st.cachedLocation;
+        const stopped = Math.abs(v.speed || 0) < 1.5 && !v.airborne;
+        if (loc && stopped) {
+          st.dwell += dt;
+          st.locationType = loc;
+        } else {
+          st.dwell = 0;
+          if (!loc) st.locationType = null;
+        }
+        if (st.dwell >= 0.85) {
+          st.phase = 'bouncing';
+          st.t = 0;
+          st.timer = 15;
+          st.duration = 15;
+          st.dwell = 0;
+          v.speed = 0;
+          v.latVel = 0;
+          v.vy = 0;
+          this.showHookerLine('this looks like an okay place');
+        }
+        return;
+      }
+      if (st.phase === 'bouncing') {
+        if (!inSameCar) {
+          this.clearHookerBounce(v);
+          this.beginHookerExit(st, ped, v, pts, true);
+          return;
+        }
+        st.timer -= dt;
+        v.speed = 0;
+        v.latVel = 0;
+        v.vy = 0;
+        const elapsed = st.duration - Math.max(0, st.timer);
+        const env = Math.min(1, elapsed / 0.5) * Math.min(1, Math.max(0, st.timer) / 0.5);
+        const bounce = Math.abs(Math.sin(elapsed * 11.5)) * 0.09 * env;
+        if (v.group) {
+          v.group.position.y = v.pos.y + (v.airborne ? 0 : bounce);
+          v.group.rotation.x = Math.sin(elapsed * 13.0) * 0.02 * env;
+          v.group.rotation.z = Math.sin(elapsed * 9.5 + 0.5) * 0.03 * env;
+        }
+        if (st.timer <= 0) {
+          this.clearHookerBounce(v);
+          if (CC.CrimeSystem && CC.CrimeSystem.addMoney) CC.CrimeSystem.addMoney(-100);
+          this.hookerDates = (this.hookerDates || 0) + 1;
+          this.privateMoments++;
+          if (CC.Game && CC.Game.showMessage) {
+            CC.Game.showMessage('$100 deducted — thanks for a good time', 3.2);
+          }
+          this.beginHookerExit(st, ped, v, pts, true);
+        }
+        return;
+      }
+      if (st.phase === 'exiting') {
+        v.speed = 0; v.latVel = 0;
+        let door = 0;
+        if (st.t < 0.22) door = U.smoothstep(0, 1, st.t / 0.22);
+        else if (st.t < 0.88) door = 1;
+        else if (st.t < 1.15) door = 1 - U.smoothstep(0, 1, (st.t - 0.88) / 0.27);
+        if (v.setPassengerDoor) v.setPassengerDoor(door);
+        if (ped.hookerScript) {
+          if (st.t > 0.88) {
+            ped.hookerScript.x = pts.stepX;
+            ped.hookerScript.z = pts.stepZ;
+          }
+          ped.hookerScript.visible = true;
+          ped.hookerScript.speed = 2.1;
+          ped.hookerScript.walkSpeed = 1.9;
+        }
+        if (st.t >= 1.35) {
+          if (v.setPassengerDoor) v.setPassengerDoor(0);
+          this.clearHookerBounce(v);
+          if (ped.hookerScript) ped.hookerScript = null;
+          ped.inVehicle = false;
+          ped.group.visible = true;
+          ped.pickupCooldown = 25;
+          ped.workHome.set(ped.position.x, ped.position.z);
+          ped.workTarget.copy(ped.workHome);
+          if (ped.chooseEscortTarget) ped.chooseEscortTarget();
+          this.companion = null;
+          this.resetHookerState();
+        }
+        return;
+      }
     },
 
     isSecluded(pos) {
@@ -6112,10 +7470,26 @@
       if (!nr) return null;
       const road = CC.roadDefs[nr.roadIndex];
       if (!road || !road._length) return null;
-      const s = U.clamp((road._cum && road._cum[nr.segIndex] || 0) + 12, 6, road._length - 6);
-      const p = CC.sampleRoad(road, s);
-      const dir = p.dx * nr.dx + p.dz * nr.dz >= 0 ? 1 : -1;
-      const driven = new TrafficCar(this.scene, road, s, dir, car.kind);
+      const baseS = U.clamp((road._cum && road._cum[nr.segIndex] || 0) + 12, 8, road._length - 8);
+      const p = CC.sampleRoad(road, baseS);
+      const dir = road.oneWay ? road.oneWay : (p.dx * nr.dx + p.dz * nr.dz >= 0 ? 1 : -1);
+      const driven = new TrafficCar(this.scene, road, baseS, dir, car.kind);
+      const col = driven.visual.collision;
+      let placed = false;
+      for (let attempt = 0; attempt < 30 && !placed; attempt++) {
+        const step = Math.ceil(attempt / 2) * 8 * (attempt % 2 ? 1 : -1);
+        let ss = baseS + step;
+        ss = road.closed ? ((ss % road._length) + road._length) % road._length
+          : U.clamp(ss, 8, road._length - 8);
+        driven.s = ss;
+        driven.syncSpawnPose();
+        if (spawnPoseClear(driven.group.position.x, driven.group.position.z,
+            driven.group.rotation.y, col.halfWidth, col.halfLength, 0.12, driven.group)) {
+          placed = true;
+        }
+      }
+      if (!placed) { disposeVehicleVisual(driven.visual); return null; }
+      driven.syncSpawnPose();
       driven.baseSpeed = U.randRange(rng, 18, 26) * pace('traffic');
       driven.speed = driven.target = driven.baseSpeed;
       driven.isGang = true;
@@ -6450,6 +7824,8 @@
       cacheTrafficEndpoints();
       cacheRoadConnections();
       this.scene = scene;
+      if (scene && scene.updateMatrixWorld) scene.updateMatrixWorld(true);
+      resetStaticVehicleColliderCache();
       this.buses.length = 0;
       this.ducks.length = 0;
       this.alligators.length = 0;
@@ -6483,7 +7859,10 @@
       this.gangMessageCooldown = 0;
       this.escortPickups = 0;
       this.privateMoments = 0;
+      this.hookerDates = 0;
       this.companion = null;
+      this.lastHookerLine = '';
+      this.resetHookerState();
       if (this.beaconCustomer) {
         if (this.beaconCustomer.car) disposeVehicleVisual(this.beaconCustomer.car.visual || this.beaconCustomer.car);
         if (this.beaconCustomer.ped) disposePedestrian(this.beaconCustomer.ped);
@@ -6496,20 +7875,43 @@
         return r.type === 'paved' && r.name !== 'Harbor Avenue' && !r.noTraffic && !r.noNpcCars &&
           !r.militaryOnly; // military-only roads (e.g. airbase island) carry no civilian traffic
       });
+      // Denser civilian traffic: every active paved road gets a minimum of
+      // five cars (two on the tiny service spurs), scaled up to nine on the
+      // long boulevards. Directions alternate so both lanes stay busy.
       const roads = npcTrafficRoads
-        .slice().sort((a, b) => b._length - a._length).slice(0, 14);
+        .slice().sort((a, b) => b._length - a._length);
+      this._trafficRoads = npcTrafficRoads.slice();
+      this._trafficRespawnTimer = 0;
       roads.forEach(function (road) {
-        const count = 2;
+        const minCars = road._length < 60 ? 2 : 5;
+        const count = Math.max(minCars, Math.min(9, Math.round(road._length / 72)));
         for (let i = 0; i < count; i++) {
-          let dir = road.oneWay ? road.oneWay : (rng() < 0.5 ? 1 : -1);
-          const s = (i + 0.35 + rng() * 0.3) / count * road._length;
+          let dir = road.oneWay ? road.oneWay :
+            (((i + (road._index || 0)) % 2 === 0) ? 1 : -1);
+          const baseS = (i + 0.25 + rng() * 0.5) / count * road._length;
           // Never start a car heading out of a wooded dead end.
           if (!road.oneWay) {
-            if (dir > 0 && road._hiddenEnd && s > road._length - 24) dir = -1;
-            if (dir < 0 && road._hiddenStart && s < 24) dir = 1;
+            if (dir > 0 && road._hiddenEnd && baseS > road._length - 24) dir = -1;
+            if (dir < 0 && road._hiddenStart && baseS < 24) dir = 1;
           }
           const kind = U.pick(rng, trafficKinds);
-          const car = new TrafficCar(scene, road, s, dir, kind);
+          const car = new TrafficCar(scene, road, baseS, dir, kind);
+          const col = car.visual.collision;
+          let placed = false;
+          for (let attempt = 0; attempt < 32 && !placed; attempt++) {
+            const step = Math.ceil(attempt / 2) * 9 * (attempt % 2 ? 1 : -1);
+            let ss = baseS + step;
+            if (road.closed) ss = ((ss % road._length) + road._length) % road._length;
+            else ss = U.clamp(ss, 10, road._length - 10);
+            car.s = ss;
+            car.syncSpawnPose();
+            if (spawnPoseClear(car.group.position.x, car.group.position.z,
+                car.group.rotation.y, col.halfWidth, col.halfLength, 0.12, car.group)) {
+              placed = true;
+            }
+          }
+          if (!placed) { disposeVehicleVisual(car.visual); continue; }
+          car.syncSpawnPose();
           NPCSystem.traffic.push(car);
           // Exactly one ordinary traffic car is the heavy smoker.
           if (NPCSystem.traffic.length === 1) car.heavySmoker = true;
@@ -6523,9 +7925,32 @@
       this.busRoute = buildBusPath(busLegs, busStops);
       if (this.busRoute && busStops.length) {
         busStops.forEach(function (stop) { NPCSystem.topUpBusStop(stop, 2); });
+        const placeBusOnRoute = function (bus) {
+          const rp = bus.sampleRoute();
+          const busY = CC.getSurfaceHeight
+            ? CC.getSurfaceHeight(rp.x, rp.z, { surface: 'paved', mode: 'vehicle' })
+            : CC.heightAt(rp.x, rp.z);
+          bus.group.position.set(rp.x, busY + bus.groundOffset, rp.z);
+          bus.group.rotation.order = 'YXZ';
+          bus.group.rotation.y = Math.atan2(rp.dx, rp.dz);
+        };
         for (let i = 0; i < 3; i++) {
           const bus = new TransitBus(scene, this.busRoute,
             i * this.busRoute.length / 3, i);
+          placeBusOnRoute(bus);
+          const col = bus.visual.collision;
+          let placed = false;
+          for (let attempt = 0; attempt < 28 && !placed; attempt++) {
+            if (attempt > 0) {
+              bus.pathPos = (bus.pathPos + 22) % this.busRoute.length;
+              placeBusOnRoute(bus);
+            }
+            if (spawnPoseClear(bus.group.position.x, bus.group.position.z,
+                bus.group.rotation.y, col.halfWidth, col.halfLength, 0.15, bus.group)) {
+              placed = true;
+            }
+          }
+          if (!placed) { disposeVehicleVisual(bus.visual); continue; }
           NPCSystem.buses.push(bus);
           bus.update(0, NPCSystem.currentPlayer || null, NPCSystem.buses, null, null);
         }
@@ -6537,14 +7962,31 @@
         return r._length > 180 && !r._hiddenStart && !r._hiddenEnd && !r.noPolice && !r.militaryOnly;
       });
       if (!patrolRoads.length) patrolRoads.push.apply(patrolRoads, roads);
-      for (let i = 0; i < 4 && patrolRoads.length; i++) {
-        const road = patrolRoads[i % patrolRoads.length];
-        const dir = i % 2 ? -1 : 1;
-        const s = U.randRange(rng, 18, road._length - 18);
-        NPCSystem.policeCars.push(new PoliceCar(scene, road, s, dir));
+      for (let i = 0; i < 8 && patrolRoads.length; i++) {
+        let car = null, placed = false;
+        for (let attempt = 0; attempt < 48 && !placed; attempt++) {
+          const road = attempt === 0 ? patrolRoads[i % patrolRoads.length]
+            : U.pick(rng, patrolRoads);
+          let dir = road.oneWay ? road.oneWay : (attempt === 0 ? (i % 2 ? -1 : 1) : (rng() < 0.5 ? 1 : -1));
+          let s = U.randRange(rng, 18, road._length - 18);
+          if (!road.oneWay) {
+            if (dir > 0 && road._hiddenEnd && s > road._length - 24) dir = -1;
+            if (dir < 0 && road._hiddenStart && s < 24) dir = 1;
+          }
+          if (!car) car = new PoliceCar(scene, road, s, dir);
+          else { car.road = road; car.s = s; car.dir = dir; car.setRoadPose(); }
+          const col = car.visual.collision;
+          if (spawnPoseClear(car.pos.x, car.pos.z, car.heading,
+              col.halfWidth, col.halfLength, 0.12, car.group)) placed = true;
+        }
+        if (placed) { car.setRoadPose(); NPCSystem.policeCars.push(car); }
+        else if (car) disposeVehicleVisual(car.visual);
+      }
+      for (let i = 0; i < 3; i++) {
+        NPCSystem.policeHelicopters.push(new PoliceHelicopter(scene, i));
       }
       for (let i = 0; i < 2; i++) {
-        NPCSystem.policeHelicopters.push(new PoliceHelicopter(scene, i));
+        NPCSystem.policeBoats.push(new PolicePatrolBoat(scene, i));
       }
 
       const makePedAt = function (x, z, role, owner) {
@@ -6566,12 +8008,24 @@
         if (!spot) break;
         const kind = U.pick(rng, parkedKinds);
         const color = U.pick(rng, carColors);
-        NPCSystem.parkedCars.push(new ParkedCar(scene, spot.x, spot.z, spot.h, kind, color));
+        const pc = new ParkedCar(scene, spot.x, spot.z, spot.h, kind, color);
+        const col = actorCollisionDims(pc, pc.group);
+        if (!spawnPoseClear(spot.x, spot.z, spot.h, col.halfWidth, col.halfLength, 0.12, pc.group)) {
+          disposeVehicleVisual(pc.visual);
+          continue;
+        }
+        NPCSystem.parkedCars.push(pc);
       }
       // Driveway cars are collected by Details.buildParkedVehicles so they can
       // share the same stealable ParkedCar path as the roadside cars.
       (CC.drivewayCarSpots || []).forEach(function (spot) {
-        NPCSystem.parkedCars.push(new ParkedCar(scene, spot.x, spot.z, spot.h, spot.kind, spot.color));
+        const pc = new ParkedCar(scene, spot.x, spot.z, spot.h, spot.kind, spot.color);
+        const col = actorCollisionDims(pc, pc.group);
+        if (!spawnPoseClear(spot.x, spot.z, spot.h, col.halfWidth, col.halfLength, 0.1, pc.group)) {
+          disposeVehicleVisual(pc.visual);
+          return;
+        }
+        NPCSystem.parkedCars.push(pc);
       });
 
       // Clerks and vendors outside the boardwalk storefronts.
@@ -6622,13 +8076,24 @@
           makePedAt(anchor.x, anchor.z, 'escort', anchor);
         }
       });
-      // Coral Club parking lot and entrance NPCs/prostitutes.
-      ((CC.Details && CC.Details.clubParkingSpots) || []).forEach(function (p, i) {
-        const anchor = { x: p.x, z: p.z, spread: 3.5, yaw: Math.PI };
-        makePedAt(p.x, p.z, i % 2 ? 'escort' : 'patron', anchor);
+      // Coral Club parking lot: women wander the lot between parked cars.
+      ((CC.Details && CC.Details.clubParkingSpots) || []).forEach(function (p) {
+        const anchor = {
+          x: p.x, z: p.z, spread: p.spread || 5.5,
+          yaw: Math.PI, modelRole: 'woman'
+        };
+        makePedAt(p.x, p.z, 'escort', anchor);
+      });
+      // Massage parlor parking lot: women wander the lot between parked cars.
+      ((CC.Details && CC.Details.massageParkingSpots) || []).forEach(function (p) {
+        const anchor = {
+          x: p.x, z: p.z, spread: p.spread || 5.5,
+          yaw: Math.PI, modelRole: 'woman'
+        };
+        makePedAt(p.x, p.z, 'escort', anchor);
       });
       ((CC.Details && CC.Details.clubEntranceSpots) || []).forEach(function (p) {
-        const anchor = { x: p.x, z: p.z, spread: 2.5, yaw: Math.PI };
+        const anchor = { x: p.x, z: p.z, spread: 2.5, yaw: Math.PI, modelRole: 'woman' };
         makePedAt(p.x, p.z, 'escort', anchor);
       });
       // Beakon Seafood dock workers/loiterers.
@@ -6965,11 +8430,18 @@
       NPCSystem._shahedSquadronInterval = function(dt) {
         this._shahedSquadronTimer -= dt;
         if (this._shahedSquadronTimer <= 0) {
-          // Only launch if previous squadron has completed (all drones crashed or on mission)
-          const activeDrones = this.drones.filter(d => !d.disabled && d.state !== 'crashed');
-          if (activeDrones.length < 3) {
-            this.launchShahed({});
+          // Do not cut off a squadron still on the island / transit route.
+          // Once it is on mission or destroyed, replace it with a fresh
+          // launch from the island.
+          const f = shahedFormation;
+          const inProgress = f &&
+            (f.state === 'launching' || f.state === 'forming' || f.state === 'transit') &&
+            this.drones.some(d => d && !d.disabled && d.state !== 'crashed');
+          if (inProgress) {
+            this._shahedSquadronTimer = 20;
+            return;
           }
+          this.launchShahed({});
           this._shahedSquadronTimer = U.randRange(rng, 240, 360);
         }
       };
@@ -7079,6 +8551,221 @@
         NPCSystem.roaches.push(roach);
       }
     },
+    resolveVehicleCollisions(player, dt) {
+      const actors = [];
+      const addActor = function (kind, ref, group, x, z, heading, hw, hl, dynamic, mass) {
+        actors.push({
+          kind: kind, ref: ref, group: group || null,
+          x: x, z: z, heading: heading || 0,
+          hw: hw, hl: hl,
+          dynamic: !!dynamic,
+          mass: Math.max(1, mass || (hw * hl * 4)),
+          rad: Math.hypot(hw, hl),
+          _hit: false
+        });
+      };
+      // Player ground vehicle.
+      if (player && !player.isPedestrian && !player.isAircraft &&
+          !(player.spec && (player.spec.water || player.spec.submarine)) &&
+          !player.exploded && player.group && player.group.visible && player.pos) {
+        const c = actorCollisionDims(player, player.group);
+        addActor('player', player, player.group, player.pos.x, player.pos.z,
+          player.heading || player.group.rotation.y, c.halfWidth, c.halfLength, true, (player.spec && player.spec.radius) || 1.5);
+      }
+      const addList = (list, kind, dynamic) => {
+        if (!list) return;
+        for (let i = 0; i < list.length; i++) {
+          const a = list[i];
+          if (!a || a.disabled || a.stolen || !a.group) continue;
+          const g = a.group;
+          const c = actorCollisionDims(a, g);
+          const x = a.pos && kind === 'police' ? a.pos.x : g.position.x;
+          const z = a.pos && kind === 'police' ? a.pos.z : g.position.z;
+          const h = kind === 'police' && a.heading != null ? a.heading : g.rotation.y;
+          addActor(kind, a, g, x, z, h, c.halfWidth, c.halfLength, dynamic,
+            ((a.visual && a.visual.spec && a.visual.spec.radius) || 1.5) * 1.15);
+        }
+      };
+      addList(this.traffic, 'traffic', true);
+      addList(this.gangCars, 'traffic', true);
+      addList(this.policeCars, 'police', true);
+      addList(this.buses, 'bus', true);
+      addList(this.parkedCars, 'parked', false);
+      const statics = getStaticVehicleColliders();
+      for (let i = 0; i < statics.length; i++) {
+        const st = statics[i];
+        // Skip static cars whose owning site was hidden/removed.
+        if (st.group && st.group.parent == null) continue;
+        addActor('static', st, st.group, st.x, st.z, st.heading, st.hw, st.hl, false, 0);
+      }
+      if (actors.length < 2) return;
+      const now = CC.Game && CC.Game.time != null ? CC.Game.time : 0;
+      for (let pass = 0; pass < 6; pass++) {
+        let moved = false;
+        for (let i = 0; i < actors.length; i++) {
+          const A = actors[i];
+          for (let j = i + 1; j < actors.length; j++) {
+            const B = actors[j];
+            if (!A.dynamic && !B.dynamic) continue;
+            const dx = B.x - A.x, dz = B.z - A.z;
+            const rr = A.rad + B.rad + 0.06;
+            if (dx * dx + dz * dz > rr * rr) continue;
+            const hit = vehicleObbHit(A, B, 0.01);
+            if (!hit) continue;
+            moved = true;
+            const invA = A.dynamic ? (1 / A.mass) : 0;
+            const invB = B.dynamic ? (1 / B.mass) : 0;
+            const invSum = invA + invB || 1;
+            const shareA = invA / invSum;
+            const shareB = invB / invSum;
+            // Separate along the SAT normal (A -> B).
+            if (shareA > 0) applyVehiclePush(A, -hit.nx * hit.overlap * shareA, -hit.nz * hit.overlap * shareA);
+            if (shareB > 0) applyVehiclePush(B, hit.nx * hit.overlap * shareB, hit.nz * hit.overlap * shareB);
+            if (!A._hit) { A._hit = true; dampCollidedActor(A); }
+            if (!B._hit) { B._hit = true; dampCollidedActor(B); }
+            // Crash feedback for the player when a real driveable contact occurs.
+            const playerActor = A.kind === 'player' ? A : (B.kind === 'player' ? B : null);
+            if (playerActor && playerActor.ref.registerCrash) {
+              const other = playerActor === A ? B : A;
+              const otherSpeed = other.ref && other.ref.speed != null ? Math.abs(other.ref.speed) : 0;
+              const impact = Math.max(Math.abs(playerActor.ref.speed || 0), otherSpeed);
+              if (impact > 7 && now - (playerActor.ref._vehicleCrashAt == null ? -99 : playerActor.ref._vehicleCrashAt) > 0.7) {
+                playerActor.ref._vehicleCrashAt = now;
+                playerActor.ref.registerCrash(impact);
+              }
+            }
+          }
+        }
+        if (!moved) break;
+      }
+    },
+    // Keep a steady stream of traffic around the player even on short or
+    // one-way-leaning road networks. Distant NPC cars are recycled onto nearby
+    // paved-road points approaching the player, so no extra meshes or AI cost
+    // are added while the roads never go completely quiet.
+    topUpLocalTraffic(player, dt) {
+      if (!player || !player.pos || !this.traffic || !this.traffic.length) return;
+      if (CC.CutsceneManager && CC.CutsceneManager.isPlaying &&
+          CC.CutsceneManager.isPlaying()) return;
+      this._trafficRespawnTimer = (this._trafficRespawnTimer || 0) - dt;
+      if (this._trafficRespawnTimer > 0) return;
+      this._trafficRespawnTimer = 1.1;
+      const px = player.pos.x, pz = player.pos.z;
+      const nr = CC.nearestRoad ? CC.nearestRoad(px, pz, 'paved') : null;
+      const playerRoad = nr ? CC.roadDefs[nr.roadIndex] : null;
+      let local = 0, sameRoad = 0;
+      for (let i = 0; i < this.traffic.length; i++) {
+        const car = this.traffic[i];
+        if (!car || car.disabled || car.stolen) continue;
+        const d = Math.hypot(car.group.position.x - px, car.group.position.z - pz);
+        if (d < 155) {
+          local++;
+          if (playerRoad && car.road === playerRoad) sameRoad++;
+        }
+      }
+      const wantLocal = 8, wantSame = 3;
+      if (local >= wantLocal && sameRoad >= wantSame) return;
+      const roads = this._trafficRoads || [];
+      if (!roads.length) return;
+      const sampleStep = 18;
+      const cand = this._trafficCand || (this._trafficCand = []);
+      cand.length = 0;
+      const sameOnly = sameRoad < wantSame && !!playerRoad;
+      for (let r = 0; r < roads.length; r++) {
+        const road = roads[r];
+        if (!road || !(road._length > 1)) continue;
+        if (sameOnly && road !== playerRoad) continue;
+        if (!road._npcTrafficSamples) {
+          const samples = [];
+          const n = Math.max(2, Math.floor(road._length / sampleStep) + 1);
+          for (let k = 0; k < n; k++) {
+            const s = (k + 0.5) * road._length / n;
+            const p = CC.sampleRoad(road, s);
+            samples.push({ x: p.x, z: p.z, dx: p.dx, dz: p.dz, s: s });
+          }
+          road._npcTrafficSamples = samples;
+        }
+        const samples = road._npcTrafficSamples;
+        for (let k = 0; k < samples.length; k++) {
+          const sm = samples[k];
+          const d = Math.hypot(sm.x - px, sm.z - pz);
+          if (d < 48 || d > 168) continue;
+          // Prefer points far enough from the player to avoid visible pop-in.
+          cand.push({ road: road, sample: sm, dist: d });
+        }
+      }
+      if (!cand.length) return;
+      // Farther approach points are less likely to be in view; middle distance
+      // (~85-120 m) gives quick, readable traffic flow.
+      cand.sort(function (a, b) {
+        return Math.abs(a.dist - 95) - Math.abs(b.dist - 95);
+      });
+      const farCars = this._trafficFarCars || (this._trafficFarCars = []);
+      farCars.length = 0;
+      for (let i = 0; i < this.traffic.length; i++) {
+        const car = this.traffic[i];
+        if (!car || car.disabled || car.stolen) continue;
+        const d = Math.hypot(car.group.position.x - px, car.group.position.z - pz);
+        if (d > 210) farCars.push({ car: car, dist: d });
+      }
+      if (!farCars.length) return;
+      farCars.sort(function (a, b) { return b.dist - a.dist; });
+      let moved = 0;
+      const maxMoves = 2;
+      for (let fi = 0; fi < farCars.length && moved < maxMoves; fi++) {
+        const car = farCars[fi].car;
+        const old = {
+          road: car.road, s: car.s, dir: car.dir, speed: car.speed,
+          target: car.target, behavior: car.behavior, lane: car.laneOffset,
+          laneTarget: car.laneTarget, baseSpeed: car.baseSpeed,
+          behaviorTimer: car.behaviorTimer
+        };
+        let placed = false;
+        for (let ci = 0; ci < cand.length && ci < 50 && !placed; ci++) {
+          const c = cand[ci];
+          const sm = c.sample;
+          const toward = (px - sm.x) * sm.dx + (pz - sm.z) * sm.dz;
+          let dir = c.road.oneWay ? c.road.oneWay : (toward >= 0 ? 1 : -1);
+          car.road = c.road;
+          car.s = sm.s;
+          car.dir = dir;
+          car.laneOffset = car.lane = car.laneTarget = car.baseLane;
+          car.syncSpawnPose();
+          const col = car.visual.collision;
+          if (!spawnPoseClear(car.group.position.x, car.group.position.z,
+              car.group.rotation.y, col.halfWidth, col.halfLength, 0.3, car.group)) {
+            continue;
+          }
+          const dxp = car.group.position.x - px, dzp = car.group.position.z - pz;
+          if (dxp * dxp + dzp * dzp < 44 * 44) continue;
+          // Reset transient AI state so recycled cars merge cleanly.
+          car.speed = Math.max(5, car.baseSpeed * 0.86);
+          car.target = car.baseSpeed;
+          car.behavior = 'normal';
+          car.behaviorTimer = U.randRange(recklessRng, 5, 12);
+          car.avoidTimer = 0;
+          car.yieldingPed = false;
+          car.avoidingSoldiers = false;
+          car._accDt = 0;
+          car._pitch = 0;
+          car._roll = 0;
+          car.group.visible = true;
+          placed = true;
+          moved++;
+          local++;
+          if (playerRoad && c.road === playerRoad) sameRoad++;
+          break;
+        }
+        if (!placed) {
+          car.road = old.road; car.s = old.s; car.dir = old.dir;
+          car.speed = old.speed; car.target = old.target;
+          car.behavior = old.behavior; car.behaviorTimer = old.behaviorTimer;
+          car.laneOffset = old.lane; car.laneTarget = old.laneTarget;
+          car.baseSpeed = old.baseSpeed;
+          car.syncSpawnPose();
+        }
+      }
+    },
     update(dt, player, world, audio) {
       this.currentPlayer = player;
       this.policeSighting = false;
@@ -7098,7 +8785,7 @@
       const doAnim = this._animBudget >= 0.05;
       if (doAnim) this._animBudget = 0;
       this._doAnim = doAnim;
-      if (this.companion && player &&
+      if (this.companion && (!this.hookerState || this.hookerState.phase === 'idle') && player &&
           (player.isPedestrian || player.isAircraft || (player.spec && player.spec.water))) {
         this.completePrivateMoment(player.pos, player.heading);
       }
@@ -7116,8 +8803,11 @@
             U.distance2D(b.pos.x, b.pos.z, player.pos.x, player.pos.z);
         });
         // Roll the pursuit in gradually instead of turning every nearby cruiser
-        // loose in the same quarter-second.
-        const activeCars = Math.min(this.policeCars.length, Math.min(4, 1 + this.wantedStars));
+        // loose in the same quarter-second. Four stars brings extra units out;
+        // five and six stars commit the remaining patrol fleet.
+        const wanted = this.wantedStars;
+        const pursueCount = wanted >= 6 ? 8 : wanted >= 5 ? 7 : wanted >= 4 ? 6 : 1 + wanted;
+        const activeCars = Math.min(this.policeCars.length, pursueCount);
         ranked.forEach(function (p, i) {
           const shouldChase = i < activeCars;
           if (shouldChase && !p.chase) p.chaseDelay = 1.5 + i * 2;
@@ -7215,6 +8905,9 @@
         const show = dx * dx + dz * dz < parkedR * parkedR;
         if (car.group.visible !== show) car.group.visible = show;
       }
+      // Recycle distant cars onto nearby roads if the local traffic stream
+      // thins out (short roads or one-way-leaning connection chains).
+      this.topUpLocalTraffic(player, dt);
       // Lead-car checks only need cars on the same road. Rebuild this small
       // index once per frame instead of scanning every car from every car.
       const byRoad = trafficCtx.trafficByRoad ||
@@ -7245,10 +8938,44 @@
         const sdt = simDtFor(cop, i, cop.group.position.x, cop.group.position.z);
         if (sdt > 0) cop.update(sdt, player, world, audio);
       }
+      const solidPrev = { x: 0, y: 0, z: 0 };
       for (let i = 0; i < this.policeHelicopters.length; i++) {
         const h = this.policeHelicopters[i];
         if (h.disabled) continue;
+        h._solidDampCd = Math.max(0, (h._solidDampCd || 0) - dt);
+        solidPrev.x = h.group.position.x;
+        solidPrev.y = h.group.position.y;
+        solidPrev.z = h.group.position.z;
         h.update(dt, player, world, audio);
+        if (CC.Solid && h.active && h.group.visible) {
+          const d = CC.Solid.dimsForGroup(h.group, 4.4, 9.8);
+          const hit = CC.Solid.resolveBox(h.group.position, h.heading,
+            d.hw, d.hl, -0.5, 3.4, 'air', solidPrev, dt);
+          if (hit) { h.pos.x = h.group.position.x; h.pos.z = h.group.position.z; }
+        }
+      }
+      for (let i = 0; i < this.policeBoats.length; i++) {
+        const b = this.policeBoats[i];
+        if (b.disabled) continue;
+        b._solidDampCd = Math.max(0, (b._solidDampCd || 0) - dt);
+        solidPrev.x = b.group.position.x;
+        solidPrev.y = b.group.position.y;
+        solidPrev.z = b.group.position.z;
+        b.update(dt, player, world, audio);
+        if (CC.Solid) {
+          const d = CC.Solid.dimsForGroup(b.group, 2.6, 7.6);
+          const hit = CC.Solid.resolveBox(b.group.position, b.heading,
+            d.hw, d.hl, -0.4, 3.0, 'water', solidPrev, dt);
+          if (hit) {
+            b.pos.x = b.group.position.x;
+            b.pos.z = b.group.position.z;
+            b.heading = U.angleLerp(b.heading, Math.atan2(hit.nx, hit.nz), 0.22);
+            if (!(b._solidDampCd > 0)) {
+              b._solidDampCd = 0.35;
+              b.speed *= 0.55;
+            }
+          }
+        }
       }
       this.gangMessageCooldown = Math.max(0, this.gangMessageCooldown - dt);
       this.recklessMessageCooldown = Math.max(0, this.recklessMessageCooldown - dt);
@@ -7308,24 +9035,51 @@
         const ox = a.position.x, oz = a.position.z;
         a.update(dt, player);
         if (CC.resolveObstacleSlide) {
-          CC.resolveObstacleSlide(a.position, ox, oz, 0.42,
-            { allowWoods: true, padding: 0.1 });
+          const hit = CC.resolveObstacleSlide(a.position, ox, oz, 0.42,
+            { allowWoods: false, padding: 0.1 });
+          if (hit) {
+            a.position.y = CC.getSurfaceHeight
+              ? CC.getSurfaceHeight(a.position.x, a.position.z, { mode: 'pedestrian' })
+              : CC.heightAt(a.position.x, a.position.z);
+            a.group.position.copy(a.position);
+          }
         }
       }
       for (let i = 0; i < this.critters.length; i++) {
         const a = this.critters[i];
         const dx = a.position.x - px, dz = a.position.z - pz;
-        const critterR = 160 * q;
+        const critterR = 190 * q;
         const far = dx*dx + dz*dz > critterR * critterR;
         a.group.visible = !far;
         if (far) continue;
         const ox = a.position.x, oz = a.position.z;
         a.update(dt, player);
         if (CC.resolveObstacleSlide) {
-          CC.resolveObstacleSlide(a.position, ox, oz, 0.34,
-            { allowWoods: true, padding: 0.08 });
+          const beforeX = a.position.x, beforeZ = a.position.z;
+          const hit = CC.resolveObstacleSlide(a.position, ox, oz, 0.34,
+            { allowWoods: true, padding: 0.05 });
+          if (hit) {
+            a.position.y = CC.getSurfaceHeight
+              ? CC.getSurfaceHeight(a.position.x, a.position.z, { mode: 'pedestrian' })
+              : CC.heightAt(a.position.x, a.position.z);
+            a.group.position.copy(a.position);
+            const moved = Math.hypot(a.position.x - beforeX, a.position.z - beforeZ);
+            if (moved < 0.02) {
+              a._stuckTime = (a._stuckTime || 0) + dt;
+              if (a._stuckTime > 0.45) {
+                a._stuckTime = 0;
+                a.chooseTarget();
+                a.idleTimer = 0.2;
+              }
+            } else {
+              a._stuckTime = 0;
+            }
+          } else {
+            a._stuckTime = 0;
+          }
         }
       }
+      solidPrev.x = 0; solidPrev.y = 0; solidPrev.z = 0;
       for (let i = 0; i < this.birds.length; i++) {
         const b = this.birds[i];
         if (b.disabled) continue;
@@ -7333,7 +9087,20 @@
         const birdR = 260 * q;
         const vis = dx*dx + dz*dz < birdR * birdR;
         b.group.visible = vis;
-        if (vis) b.update(dt);
+        if (vis) {
+          solidPrev.x = b.group.position.x;
+          solidPrev.y = b.group.position.y;
+          solidPrev.z = b.group.position.z;
+          b.update(dt);
+          if (CC.Solid) {
+            const hit = CC.Solid.resolveBox(b.group.position, b.group.rotation.y,
+              0.42, 0.5, -0.25, 0.3, 'air', solidPrev, dt);
+            if (hit) {
+              b.cx += b.group.position.x - solidPrev.x;
+              b.cz += b.group.position.z - solidPrev.z;
+            }
+          }
+        }
       }
       for (let i = 0; i < this.ducks.length; i++) {
         const d = this.ducks[i];
@@ -7350,7 +9117,23 @@
         g.group.visible = vis; if (vis) g.update(dt, player);
       }
       for (let i = 0; i < this.aircraft.length; i++) {
-        if (!this.aircraft[i].disabled) this.aircraft[i].update(dt);
+        const a = this.aircraft[i];
+        if (a.disabled) continue;
+        a._solidDampCd = Math.max(0, (a._solidDampCd || 0) - dt);
+        solidPrev.x = a.group.position.x;
+        solidPrev.y = a.group.position.y;
+        solidPrev.z = a.group.position.z;
+        a.update(dt);
+        if (CC.Solid && a.group.visible) {
+          const hw = a.kind === 'plane' ? 4.9 : 3.8;
+          const hl = a.kind === 'plane' ? 3.9 : 4.5;
+          const hit = CC.Solid.resolveBox(a.group.position, a.group.rotation.y,
+            hw, hl, -1.0, a.kind === 'plane' ? 1.8 : 2.4, 'air', solidPrev, dt);
+          if (hit) {
+            a.cx += a.group.position.x - solidPrev.x;
+            a.cz += a.group.position.z - solidPrev.z;
+          }
+        }
       }
       // Update Shahed formation manager (coordinates 3-drone squadron)
       if (shahedFormation && shahedFormation.state !== 'idle') {
@@ -7367,7 +9150,27 @@
         if (w.disabled) continue;
         const dx = w.group.position.x - px, dz = w.group.position.z - pz;
         const vis = dx*dx + dz*dz < 450*450;
-        w.group.visible = vis; if (vis) w.update(dt);
+        w.group.visible = vis;
+        if (vis) {
+          w._solidDampCd = Math.max(0, (w._solidDampCd || 0) - dt);
+          solidPrev.x = w.group.position.x;
+          solidPrev.y = w.group.position.y;
+          solidPrev.z = w.group.position.z;
+          w.update(dt);
+          if (CC.Solid && !w.stolen) {
+            const hit = CC.Solid.resolveBox(w.group.position, w.heading,
+              w.halfBeam, w.halfLen, -0.8, w.kind === 'warship' ? 10.6 :
+                (w.kind === 'ship' || w.kind === 'tanker') ? 6.2 : 3.2,
+              'water', solidPrev, dt);
+            if (hit) {
+              w.pos.x = w.group.position.x;
+              w.pos.z = w.group.position.z;
+              if (w.kind === 'boat' || w.kind === 'warship') {
+                w.heading = U.angleLerp(w.heading, Math.atan2(hit.nx, hit.nz), 0.28);
+              }
+            }
+          }
+        }
       }
 
       for (let i = this.shots.length - 1; i >= 0; i--) {
@@ -7380,6 +9183,16 @@
           this.shots.splice(i, 1);
         }
       }
+
+      // Hooker date state (passenger door, car bounce, payment, exit).
+      this.updateHooker(dt, player, world);
+      if (CC.FenceSystem && CC.FenceSystem.update) CC.FenceSystem.update(dt, player);
+      // Resolve aircraft and watercraft against each other after all actors
+      // have moved, then ground vehicles.
+      if (CC.Solid) CC.Solid.resolveDynamic(dt);
+      // Resolve all ground-vehicle body overlaps after actors have moved so
+      // cars cannot pass through each other, parked vehicles, or the player.
+      this.resolveVehicleCollisions(player, dt);
 
       // Staying unseen sheds one star at a time (EVADE_SECONDS each);
       // losing the last star clears the wanted level entirely. During a

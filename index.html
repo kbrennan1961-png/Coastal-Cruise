@@ -9,8 +9,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Chakra+Petch:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=9" />
-  <link rel="stylesheet" href="gta3-ui.css?v=14" />
+  <link rel="stylesheet" href="gta3-ui.css?v=16" />
   <link rel="stylesheet" href="src/weapons/weapon-wheel.css?v=2" />
+  <script type="importmap">
+    { "imports": { "three": "./js/vendor/three-esm-shim.js?v=3" } }
+  </script>
 </head>
 <body>
   <!-- Shared paint servers for the stacked GTA III-style title emblem (splash + pause menu) -->
@@ -206,7 +209,7 @@
         <span>A D / ← →</span><span>Steer</span>
         <span>Space</span><span>Handbrake / jump on land / dive in water / aircraft descend</span>
         <span>Shift</span><span>Boost / sprint on foot (stamina bar) / aircraft climb</span>
-        <span>C</span><span>Camera: chase / first person (FPV goggles only) / orbit — on foot stays third person</span>
+        <span>C</span><span>Camera: chase / Hood (hold <b>,</b> / <b>.</b> or <b>[</b> / <b>]</b> to look out the left / right side) / orbit — first person for FPV goggles; on foot stays third person</span>
         <span>R</span><span>Reset / flip vehicle</span>
         <span>E</span><span>Exit or enter vehicles, steal any nearby car/bus/cruiser/boat/aircraft, enter venues, rob a downed pedestrian, use a safe house</span>
         <span>X</span><span>Horn / pick up companions, or punch on foot</span>
@@ -236,13 +239,14 @@
         <span>Cutscenes</span><span>Every mission briefing plays from the Mission Menu — SPACE / ENTER / ESC or gamepad A/B/Start/Y skips; cutscenes.html plays all nine WebM previews</span>
         <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
         <span>Left stick</span><span>Steer / walk; aircraft yaw + lift or plane throttle</span>
-        <span>Right stick</span><span>Look around on land; aircraft roll / pitch</span>
+        <span>Right stick</span><span>Look around on land; Hood view snaps left / right out the vehicle sides; aircraft roll / pitch</span>
         <span>Aircraft</span><span>Left Y centre hovers; plane left Y is throttle; right stick flies pitch &amp; roll</span>
         <span>RT / LT</span><span>Accelerate / brake &amp; reverse in vehicles; RT fires on foot</span>
         <span>A / B</span><span>Jump on land / swim down / descend, or boost / climb fallback; A confirms / B closes menus</span>
         <span>X / Y</span><span>Change camera / reset vehicle; Y / Triangle opens the Mission Menu in free roam</span>
         <span>LB / RB</span><span>Weapon wheel on foot / previous / next vehicle; RB / D-pad rotates an open wheel</span>
         <span>D-pad ↑ / ↓</span><span>Next radio station / horn &amp; pickups; D-pad navigates menus and the map</span>
+        <span>D-pad ← / →</span><span>Previous / next vehicle; D-pad → also lets a waiting companion into the passenger seat; D-pad navigates menus and the map</span>
         <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
         <span>Start / Options</span><span>Pause menu (open/close; D-pad/stick navigate sections and controls, A select, left/right adjust sliders, B back/close); starts the game from the splash screen; skips cutscenes</span>
         <span>LB + RB</span><span>Toggle HUD quick-control dock focus (Missions, Music, Radio, Settings, Vehicles) — D-pad chooses, A activates, B exits; when Music is open left/right or up/down adjust volume</span>
@@ -275,7 +279,7 @@
           <span>A / D</span><span>Steer left / right</span>
           <span>Space</span><span>Handbrake / jump on land / dive in water / aircraft descend</span>
           <span>Shift</span><span>Boost / sprint on foot (stamina bar) / aircraft climb</span>
-          <span>C / R</span><span>Camera / reset vehicle</span>
+          <span>C / R</span><span>Camera / reset vehicle; in Hood view hold <b>,</b> / <b>.</b> (or <b>[</b> / <b>]</b>) to look out the left / right side</span>
           <span>E</span><span>Exit &amp; re-enter, venues, cars, safe houses</span>
           <span>X</span><span>Horn / pickups / punch on foot</span>
           <span>Tab / F / LMB</span><span>Weapon wheel / fire (hold for automatic)</span>
@@ -287,11 +291,13 @@
           <span>Q / Esc</span><span>Return to main menu</span>
           <span class="helpHead">GAMEPAD</span><span class="helpHead">standard mapping</span>
           <span>Left stick</span><span>Steer / walk</span>
+          <span>Right stick</span><span>Look around; in Hood view push left / right to see out the vehicle sides</span>
           <span>RT / LT</span><span>Accelerate / brake &amp; reverse in vehicles; RT fires on foot</span>
           <span>A / B</span><span>Jump on land / descend, or boost / climb</span>
           <span>X / Y</span><span>Change camera / reset vehicle; Y opens the Mission Menu in free roam</span>
           <span>LB / RB</span><span>Weapon wheel on foot / previous / next vehicle</span>
           <span>D-pad ↑ / ↓</span><span>Next station / horn; D-pad navigates menus and the map</span>
+          <span>D-pad ← / →</span><span>Previous / next vehicle; D-pad → also lets a waiting companion board</span>
           <span>L3 / R3</span><span>Radio on/off / exit or enter vehicles and steal vehicles</span>
           <span>Start / Back</span><span>Pause menu (D-pad/stick navigate, A select, left/right adjust sliders, B/Start close) / full-screen waypoint map (pan, zoom, choose actions with gamepad)</span>
           <span>LB + RB</span><span>Toggle HUD dock focus: Missions, Music, Radio, Settings, Vehicles — D-pad chooses, A activates, B exits</span>
@@ -386,13 +392,89 @@
   </div>
 
   <script src="js/vendor/three.min.js"></script>
+  <script type="module">
+    import { createNorthCarolinaPortsSign } from './js/NorthCarolinaPortsSign.js';
+    import { createJointAirBaseSign } from './js/JointAirBaseSign.js';
+    import { createPostOfficeBuildingSign, mountSignToFacade } from './js/createPostOfficeBuildingSign.js';
+    import { createCoralClubRooftopSign } from './js/CoralClubRooftopSign.js';
+    import { createHarborMarinaSign } from './js/HarborMarinaSign.js';
+    import { createMarinaDock } from './js/MarinaDock.js';
+    import { createMarinaBoat, populateDockSlips } from './js/createMarinaBoats.js';
+    import { MarinaFuelSystem } from './js/MarinaFuelSystem.js';
+    import { createMcDonaldFarmSign } from './js/McDonaldFarmSign.js';
+    import { createSeasideDinerSign } from './js/SeasideDinerSign.js';
+    import { createSeasideDinerPoleSign } from './js/SeasideDinerPoleSign.js';
+    import { createPawnShopRooftopSign, mountSignOnRoof as mountPawnShopSignOnRoof } from './js/PawnShopRooftopSign.js';
+    import { createHappyEndingsNeonSign, mountSignOnRoof as mountHappyEndingsSignOnRoof } from './js/HappyEndingsNeonSign.js';
+    import { createHappyEndingsSign } from './js/HappyEndingsSign.js?v=2';
+    import { createNoTellMotelSign } from './js/NoTellMotelSign.js?v=3';
+    import { createSeafoodCrate, createSeafoodCrateCluster } from './js/props/SeafoodCrate.js?v=1';
+    import { createHandTruck } from './js/props/HandTruck.js?v=1';
+    import { createPolizeiHelicopter } from './js/vehicles/PolizeiHelicopter.js?v=1';
+    import { createPolizeiPatrolBoat } from './js/vehicles/PolizeiPatrolBoat.js?v=1';
+    import { PolizeiHelicopterAudio, PolizeiBoatAudio } from './js/audio/PolizeiAudio.js?v=1';
+    window.createNorthCarolinaPortsSign = createNorthCarolinaPortsSign;
+    window.createJointAirBaseSign = createJointAirBaseSign;
+    window.createPostOfficeBuildingSign = createPostOfficeBuildingSign;
+    window.mountSignToFacade = mountSignToFacade;
+    window.createCoralClubRooftopSign = createCoralClubRooftopSign;
+    window.createHarborMarinaSign = createHarborMarinaSign;
+    window.createMarinaDock = createMarinaDock;
+    window.createMarinaBoat = createMarinaBoat;
+    window.populateDockSlips = populateDockSlips;
+    window.MarinaFuelSystem = MarinaFuelSystem;
+    window.createMcDonaldFarmSign = createMcDonaldFarmSign;
+    window.createSeasideDinerSign = createSeasideDinerSign;
+    window.createSeasideDinerPoleSign = createSeasideDinerPoleSign;
+    window.createPawnShopRooftopSign = createPawnShopRooftopSign;
+    window.mountPawnShopSignOnRoof = mountPawnShopSignOnRoof;
+    window.createHappyEndingsNeonSign = createHappyEndingsNeonSign;
+    window.mountHappyEndingsSignOnRoof = mountHappyEndingsSignOnRoof;
+    window.createHappyEndingsSign = createHappyEndingsSign;
+    window.createNoTellMotelSign = createNoTellMotelSign;
+    window.createSeafoodCrate = createSeafoodCrate;
+    window.createSeafoodCrateCluster = createSeafoodCrateCluster;
+    window.createHandTruck = createHandTruck;
+    window.createPolizeiHelicopter = createPolizeiHelicopter;
+    window.createPolizeiPatrolBoat = createPolizeiPatrolBoat;
+    window.PolizeiHelicopterAudio = PolizeiHelicopterAudio;
+    window.PolizeiBoatAudio = PolizeiBoatAudio;
+    window.CC = window.CC || {};
+    window.CC.createNorthCarolinaPortsSign = createNorthCarolinaPortsSign;
+    window.CC.createJointAirBaseSign = createJointAirBaseSign;
+    window.CC.createPostOfficeBuildingSign = createPostOfficeBuildingSign;
+    window.CC.mountSignToFacade = mountSignToFacade;
+    window.CC.createCoralClubRooftopSign = createCoralClubRooftopSign;
+    window.CC.createHarborMarinaSign = createHarborMarinaSign;
+    window.CC.createMarinaDock = createMarinaDock;
+    window.CC.createMarinaBoat = createMarinaBoat;
+    window.CC.populateDockSlips = populateDockSlips;
+    window.CC.MarinaFuelSystem = MarinaFuelSystem;
+    window.CC.createMcDonaldFarmSign = createMcDonaldFarmSign;
+    window.CC.createSeasideDinerSign = createSeasideDinerSign;
+    window.CC.createSeasideDinerPoleSign = createSeasideDinerPoleSign;
+    window.CC.createPawnShopRooftopSign = createPawnShopRooftopSign;
+    window.CC.mountPawnShopSignOnRoof = mountPawnShopSignOnRoof;
+    window.CC.createHappyEndingsNeonSign = createHappyEndingsNeonSign;
+    window.CC.mountHappyEndingsSignOnRoof = mountHappyEndingsSignOnRoof;
+    window.CC.createHappyEndingsSign = createHappyEndingsSign;
+    window.CC.createNoTellMotelSign = createNoTellMotelSign;
+    window.CC.createSeafoodCrate = createSeafoodCrate;
+    window.CC.createSeafoodCrateCluster = createSeafoodCrateCluster;
+    window.CC.createHandTruck = createHandTruck;
+    window.CC.createPolizeiHelicopter = createPolizeiHelicopter;
+    window.CC.createPolizeiPatrolBoat = createPolizeiPatrolBoat;
+    window.CC.PolizeiHelicopterAudio = PolizeiHelicopterAudio;
+    window.CC.PolizeiBoatAudio = PolizeiBoatAudio;
+  </script>
   <script src="js/vendor/GLTFLoader.js"></script>
   <script src="js/vendor/DRACOLoader.js"></script>
   <script src="js/vendor/SkeletonUtils.js"></script>
-  <script src="js/config.js?v=17"></script>
+  <script src="js/config.js?v=21"></script>
+  <script src="js/FenceSystem.js?v=2"></script>
   <script src="js/DrawbridgeSystem.js"></script>
-  <script src="js/mapdata.js"></script>
-  <script src="js/MapEdits.js?v=9"></script>
+  <script src="js/mapdata.js?v=3"></script>
+  <script src="js/MapEdits.js?v=11"></script>
   <script src="js/MapEditsRuntime.js?v=9"></script>
   <script src="js/imagemap.js?v=6"></script>
   <script src="js/TextureGenerator.js?v=4"></script>
@@ -402,7 +484,7 @@
   <script src="js/PSXStormSystem.js?v=6"></script>
   <script src="js/RetroWater.js?v=15"></script>
   <script src="js/LightingSystem.js?v=3"></script>
-  <script src="js/EnvironmentManager.js?v=10"></script>
+  <script src="js/EnvironmentManager.js?v=12"></script>
   <script src="js/GeneratedAssets.js"></script>
   <script src="js/CommunityAssets.js?v=1"></script>
   <script src="js/DownloadedAssets.js?v=3"></script>
@@ -425,40 +507,53 @@
   <script src="js/FishAssets.js"></script>
   <script src="js/AssetLoader.js?v=10"></script>
   <script src="js/NpcModelAssets.js?v=1"></script>
-  <script src="js/ModelAdapter.js?v=12"></script>
-  <script src="js/NpcCasting.js?v=1"></script>
-  <script src="js/AnimalSystem.js?v=2"></script>
+  <script src="js/utils/normalizeModel.js?v=6"></script>
+  <script src="js/ModelAdapter.js?v=20"></script>
+  <script src="js/NpcCasting.js?v=4"></script>
+  <script src="js/AnimalSystem.js?v=8"></script>
   <script src="js/FishSystem.js?v=3"></script>
-  <script src="js/PSXBuildings.js?v=2"></script>
-  <script src="js/world.js?v=28"></script>
+  <script src="js/PSXBuildings.js?v=5"></script>
+  <script src="js/world.js?v=35"></script>
   <script src="js/HarborSign.js?v=2"></script>
   <script src="js/CoastalRoad.js?v=5"></script>
-  <script src="js/NortheastExpansion.js?v=9"></script>
+  <script src="js/NortheastExpansion.js?v=11"></script>
   <script src="js/SeaWatchAtvSign.js?v=2"></script>
   <script src="js/HarborRealtySign.js?v=1"></script>
+  <script src="js/StreetSigns.js?v=1"></script>
+  <script src="js/SaltyPawsSign.js?v=3"></script>
+  <script src="js/PineMarketSign.js?v=1"></script>
+  <script src="js/CoastalFuelSign.js?v=2"></script>
+  <script src="js/GoldenDragonSign.js?v=1"></script>
+  <script src="js/PortCityCargoSign.js?v=1"></script>
+  <script src="js/DispensaryNeonSign.js?v=1"></script>
+  <script src="js/ABCLiquorSign.js?v=1"></script>
+  <script src="js/WaveTransitBusStopSign.js?v=1"></script>
+  <script src="js/LuckyStopSign.js?v=3"></script>
+  <script src="js/SecondAmendmentSign.js?v=2"></script>
   <script src="js/DewkSignAssets.js?v=2"></script>
   <script src="js/HighVoltageSignAssets.js?v=1"></script>
   <script src="js/SatelliteFuelSignAssets.js?v=1"></script>
   <script src="js/HarborGeneralSignAssets.js?v=2"></script>
   <script src="js/EmergencyRoomSignAssets.js?v=1"></script>
   <script src="js/WelcomeHarborSignAssets.js?v=1"></script>
-  <script src="js/details.js?v=67"></script>
+  <script src="js/details.js?v=106"></script>
   <script src="js/OilRefinery.js?v=5"></script>
   <script src="js/StaticBatcher.js?v=7"></script>
   <script src="js/ShadowFleetEnergySign.js?v=2"></script>
-  <script src="js/NeonCityIsland.js?v=18"></script>
-  <script src="js/vehicles.js?v=29"></script>
-  <script src="js/DownloadedCharacterLoader.js?v=5"></script>
-  <script src="js/npcs.js?v=36"></script>
-  <script src="js/UfoSystem.js?v=1"></script>
+  <script src="js/NeonCityIsland.js?v=21"></script>
+  <script src="js/SolidCollision.js?v=2"></script>
+  <script src="js/vehicles.js?v=37"></script>
+  <script src="js/DownloadedCharacterLoader.js?v=7"></script>
+  <script src="js/npcs.js?v=50"></script>
+  <script src="js/UfoSystem.js?v=2"></script>
   <script src="js/TeenGangSystem.js?v=2"></script>
   <script src="js/InteriorSystem.js"></script>
   <script src="js/CrimeSystem.js?v=8"></script>
-  <script src="js/DeliverySystem.js?v=5"></script>
+  <script src="js/DeliverySystem.js?v=7"></script>
   <script src="js/radiodata.js"></script>
   <script src="js/gamepad.js?v=8"></script>
   <script src="js/weather.js?v=10"></script>
-  <script src="js/PSXDetailPass.js?v=11"></script>
+  <script src="js/PSXDetailPass.js?v=14"></script>
   <script src="js/ShellBeachBillboardTextures.js?v=1"></script>
   <script src="js/ShellBeachBillboards.js?v=1"></script>
   <script src="js/LukoilBillboardTextures.js?v=1"></script>
@@ -466,26 +561,29 @@
   <script src="createLighthouseComplex.js?v=5"></script>
   <script src="js/PS2Pipeline.js?v=6"></script>
   <script src="js/GTA3UI.js?v=12"></script>
-  <script src="src/ui/MissionMenu.js?v=8"></script>
+  <script src="src/ui/MissionMenu.js?v=11"></script>
   <script src="src/vehicles/FPVDroneController.js?v=3"></script>
   <script src="src/vehicles/SubmarineFleet.js?v=2"></script>
   <script src="RocketLauncherTEL.global.js?v=2"></script>
   <script src="src/vehicles/RocketTelSite.js?v=1"></script>
   <script src="src/cutscenes/CutsceneManager.js?v=9"></script>
-  <script src="src/cutscenes/MissionSceneKit.js?v=1"></script>
+  <script src="src/cutscenes/MissionSceneKit.js?v=2"></script>
   <script src="src/cutscenes/scenes/nwo-airbase-intro.js?v=2"></script>
-  <script src="src/cutscenes/scenes/harbor-grill-hot-dash.js?v=1"></script>
-  <script src="src/cutscenes/scenes/refinery-tanker-run.js?v=1"></script>
-  <script src="src/cutscenes/scenes/trailer-park-contraband.js?v=1"></script>
-  <script src="src/cutscenes/scenes/drawbridge-getaway.js?v=1"></script>
+  <script src="src/cutscenes/scenes/harbor-grill-hot-dash.js?v=2"></script>
+  <script src="src/cutscenes/scenes/refinery-tanker-run.js?v=2"></script>
+  <script src="src/cutscenes/scenes/trailer-park-contraband.js?v=2"></script>
+  <script src="src/cutscenes/scenes/drawbridge-getaway.js?v=2"></script>
   <script src="src/cutscenes/scenes/marina-buoy-channel.js?v=1"></script>
-  <script src="src/cutscenes/scenes/airport-bush-pilot.js?v=1"></script>
+  <script src="src/cutscenes/scenes/airport-bush-pilot.js?v=2"></script>
   <script src="src/cutscenes/scenes/channel-freighter-tug.js?v=1"></script>
   <script src="src/cutscenes/scenes/coastal-comms-blackout.js?v=1"></script>
-  <script src="src/missions/MissionManager.js?v=7"></script>
+  <script src="src/cutscenes/scenes/beakon-dispensary-supply.js?v=2"></script>
+  <script src="src/cutscenes/scenes/pine-market-street-sales.js?v=2"></script>
+  <script src="src/cutscenes/scenes/beakon-food-front.js?v=2"></script>
+  <script src="src/missions/MissionManager.js?v=10"></script>
   <script src="src/weapons/WeaponSystem.js?v=3"></script>
   <script src="src/weapons/WeaponWheel.js?v=4"></script>
-  <script src="js/game.js?v=49"></script>
-  <script src="js/NeonCityPortal.js?v=3"></script>
+  <script src="js/game.js?v=55"></script>
+  <script src="js/NeonCityPortal.js?v=5"></script>
 </body>
 </html>

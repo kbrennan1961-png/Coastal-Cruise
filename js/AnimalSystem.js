@@ -110,7 +110,12 @@
   }
 
   function cloneTemplate(tpl) {
-    const root = tpl.scene.clone(true);
+    // Rebind each SkinnedMesh skeleton to the cloned bones; a plain
+    // Object3D.clone() shares the template skeleton and collapses the body
+    // while leaving rigid meshes such as the stag's antlers floating alone.
+    const root = (THREE.SkeletonUtils && typeof THREE.SkeletonUtils.clone === 'function')
+      ? THREE.SkeletonUtils.clone(tpl.scene)
+      : tpl.scene.clone(true);
     // clone materials to avoid shared-state issues
     root.traverse(function (obj) {
       if (obj.isMesh && obj.material) {
@@ -120,22 +125,131 @@
     return root;
   }
 
+  const _boneQ = new THREE.Quaternion();
+  const _candAxes = [
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(0, 1, 0),
+    new THREE.Vector3(0, 0, 1)
+  ];
+
+  function collectRigBones(model) {
+    const rig = Object.create(null);
+    if (!model) return rig;
+    model.updateMatrixWorld(true);
+    model.traverse(function (o) {
+      if (!o || !o.isBone) return;
+      const name = o.name || '';
+      if (!/^(Front|Back|Neck|Head|Tail|Torso|Body)/.test(name)) return;
+      const wq = new THREE.Quaternion();
+      o.getWorldQuaternion(wq);
+      function pickAxis(component) {
+        let bestAxis = null, bestScore = -1;
+        for (let i = 0; i < _candAxes.length; i++) {
+          const cand = _candAxes[i].clone();
+          const dir = cand.clone().applyQuaternion(wq);
+          const score = Math.abs(dir[component]);
+          if (score > bestScore) {
+            bestScore = score;
+            bestAxis = cand;
+            bestAxis.__worldDot = dir[component];
+          }
+        }
+        if (bestAxis && bestAxis.__worldDot < 0) bestAxis.negate();
+        return bestAxis || new THREE.Vector3(1, 0, 0);
+      }
+      rig[name.replace(/\./g, '')] = {
+        bone: o,
+        rest: o.quaternion.clone(),
+        axis: pickAxis('x'),
+        yAxis: pickAxis('y')
+      };
+    });
+    return rig;
+  }
+
+  function setRigBone(rig, name, angle, axisKey) {
+    const key = String(name || '').replace(/\./g, '');
+    const e = rig && rig[key];
+    if (!e) return;
+    if (!isFinite(angle) || Math.abs(angle) < 1e-5) {
+      e.bone.quaternion.copy(e.rest);
+      return;
+    }
+    const ax = e[axisKey || 'axis'] || e.axis;
+    _boneQ.setFromAxisAngle(ax, angle);
+    e.bone.quaternion.copy(e.rest).multiply(_boneQ);
+  }
+
+  function animateAnimalRig(a, dt, moving) {
+    if (!a || !a.rig) return;
+    const target = moving ? 1 : 0;
+    a.moveBlend += (target - a.moveBlend) * Math.min(1, dt * 9);
+    if (moving) a.gait += dt * (4.4 + a.baseSpeed * 1.55);
+    a.idleTime += dt;
+    const rig = a.rig;
+    const blend = a.moveBlend;
+    const g = a.gait;
+    const s = Math.sin(g);
+    const amp = (a.gaitAmp || 0.55) * blend;
+    // Diagonal quadruped walk: front-left/back-right and front-right/back-left.
+    setRigBone(rig, 'FrontUpperLeg.L', -s * amp);
+    setRigBone(rig, 'FrontUpperLeg.R', s * amp);
+    setRigBone(rig, 'BackUpperLeg.L', s * amp * 0.92);
+    setRigBone(rig, 'BackUpperLeg.R', -s * amp * 0.92);
+    const bend = amp * 1.35;
+    setRigBone(rig, 'FrontLowerLeg.L', Math.max(0, s) * bend);
+    setRigBone(rig, 'FrontLowerLeg.R', Math.max(0, -s) * bend);
+    setRigBone(rig, 'BackLowerLeg.L', Math.max(0, -s) * bend * 0.86);
+    setRigBone(rig, 'BackLowerLeg.R', Math.max(0, s) * bend * 0.86);
+    // Neck/head counter-bob plus subtle idle breathing.
+    const nod = Math.sin(g * 2 + 0.4) * 0.035 * blend + Math.sin(a.idleTime * 1.15 + a.phase) * 0.018;
+    setRigBone(rig, 'Neck1', nod * 0.7);
+    setRigBone(rig, 'Neck2', nod * 0.5);
+    setRigBone(rig, 'Head', -nod * 0.55);
+    // Tail side-to-side sway around vertical.
+    for (let i = 1; i <= 8; i++) {
+      const tail = rig['Tail' + i];
+      if (!tail) continue;
+      const sway = Math.sin(a.idleTime * 2.3 + a.phase + i * 0.42) * (0.055 + 0.09 * blend);
+      setRigBone(rig, 'Tail' + i, sway, 'yAxis');
+    }
+  }
+
   function makeAnimal(kind, tpl, pos, opts) {
     opts = opts || {};
     const group = new THREE.Group();
     const model = cloneTemplate(tpl);
     const targetH = opts.height || 1.2;
-    const s = targetH / Math.max(0.001, tpl.size.y || 1);
-    model.scale.setScalar(s);
+    // Use the shared skinned-aware normalizer (1 unit = 1 metre) so the GLB's
+    // authored export units and rest-pose offsets can never inflate an animal.
+    let normalized = null;
+    if (typeof CC.normalizeVisualMesh === 'function') {
+      normalized = CC.normalizeVisualMesh(model, {
+        targetSize: targetH, mode: 'height', targetBottom: 0, centerXZ: true
+      });
+    }
+    if (!normalized) {
+      const s = targetH / Math.max(0.001, tpl.size.y || 1);
+      model.scale.setScalar(s);
+    }
     group.add(model);
+    const rig = collectRigBones(model);
     group.position.set(pos.x, pos.y, pos.z);
     group.rotation.y = opts.heading || Math.random() * Math.PI * 2;
     return {
       kind: kind,
       group: group,
+      model: model,
+      rig: rig,
+      gaitAmp: kind === 'Stag' ? 0.52 : 0.62,
+      gait: Math.random() * Math.PI * 2,
+      idleTime: Math.random() * 10,
+      moveBlend: 0,
       pos: group.position,
       heading: group.rotation.y,
       baseSpeed: opts.baseSpeed || 1.2,
+      colliderRadius: kind === 'Stag' ? 0.72 : (kind === 'Wolf' || kind === 'Husky' ? 0.55 : 0.42),
+      blockedTime: 0,
       wanderR: opts.wanderR || 18,
       islandLower: !!opts.islandLower,
       home: new THREE.Vector3(pos.x, pos.y, pos.z),
@@ -185,11 +299,10 @@
       loadTemplates().then(function (templates) {
         const rng = (CC.rng || CC.util.rng)(0x414e494d); // "ANIM"
         const defs = [
-          { key: 'Fox', count: 7, height: 1.1, speed: 2.0, wanderR: 22 },
-          { key: 'Horse', count: 7, height: 2.4, speed: 1.7, wanderR: 26 },
-          { key: 'ShibaInu', count: 7, height: 0.85, speed: 1.8, wanderR: 20 },
-          { key: 'Husky', count: 7, height: 1.0, speed: 1.9, wanderR: 22 },
-          { key: 'Stag', count: 7, height: 2.2, speed: 1.8, wanderR: 24 }
+          { key: 'Fox', count: 7, height: 0.32, speed: 2.0, wanderR: 28 },
+          { key: 'ShibaInu', count: 7, height: 0.46, speed: 1.8, wanderR: 20 },
+          { key: 'Husky', count: 7, height: 0.62, speed: 1.9, wanderR: 22 },
+          { key: 'Stag', count: 7, height: 1.9, speed: 1.8, wanderR: 24 }
         ];
         defs.forEach(function (def) {
           const tpl = templates[def.key];
@@ -207,13 +320,12 @@
         });
 
         // Wild animals roaming the lower level of Neon City Island (outer
-        // shelf): foxes, deer, horses, and free-running island dogs.
+        // shelf): foxes, deer, and free-running island dogs.
         const islandDefs = [
-          { key: 'Fox', count: 9, height: 1.1, speed: 2.1, wanderR: 24 },
-          { key: 'Stag', count: 8, height: 2.2, speed: 1.8, wanderR: 26 },
-          { key: 'Horse', count: 5, height: 2.4, speed: 1.7, wanderR: 28 },
-          { key: 'ShibaInu', count: 8, height: 0.85, speed: 1.9, wanderR: 22 },
-          { key: 'Husky', count: 8, height: 1.0, speed: 2.0, wanderR: 24 }
+          { key: 'Fox', count: 9, height: 0.32, speed: 2.1, wanderR: 30 },
+          { key: 'Stag', count: 8, height: 1.9, speed: 1.8, wanderR: 26 },
+          { key: 'ShibaInu', count: 8, height: 0.46, speed: 1.9, wanderR: 22 },
+          { key: 'Husky', count: 8, height: 0.62, speed: 2.0, wanderR: 24 }
         ];
         islandDefs.forEach(function (def) {
           const tpl = templates[def.key];
@@ -250,7 +362,7 @@
             const z = centerPos.z + Math.sin(a) * d;
             const y = CC.heightAt(x, z);
             const wolf = makeAnimal('Wolf', wtpl, { x: x, y: y, z: z }, {
-              height: 1.15, baseSpeed: 2.6, wanderR: 12, heading: rng() * Math.PI * 2, pack: pack
+              height: 0.85, baseSpeed: 2.6, wanderR: 12, heading: rng() * Math.PI * 2, pack: pack
             });
             scene.add(wolf.group);
             self.animals.push(wolf);
@@ -319,17 +431,31 @@
           if (!CC.coast.isWater(nx, nz) && !offLower) {
             // nearestRoad scans the whole baked road network, so refresh the
             // answer a few times a second rather than on every movement step.
-            a.roadTimer -= dt;
-            if (a.roadTimer <= 0) {
-              a.roadTimer = 0.2;
-              const nr = CC.nearestRoad(nx, nz);
-              a.nearRoad = !!(nr && nr.dist < nr.width * 0.5 + 1.8);
+            // Roam freely across roads instead of freezing whenever the
+            // cached "nearRoad" flag happened to be true (that made foxes
+            // animate their legs in place forever).
+            const oldX = a.pos.x, oldZ = a.pos.z;
+            a.pos.x = nx; a.pos.z = nz;
+            if (CC.resolveObstacleSlide) {
+              const hit = CC.resolveObstacleSlide(a.pos, oldX, oldZ,
+                a.colliderRadius || 0.42, { allowWoods: true, padding: 0.05 });
+              if (hit) {
+                a.blockedTime = (a.blockedTime || 0) + dt;
+                if (a.blockedTime > 0.65) {
+                  a.blockedTime = 0;
+                  if (!a.pack) { pickTarget(a, rng); a.timer = 0.5; }
+                }
+              } else {
+                a.blockedTime = 0;
+              }
             }
-            if (!a.nearRoad) {
-              a.pos.x = nx; a.pos.z = nz;
-              a.heading = Math.atan2(dx / dist, dz / dist);
-            } else if (!a.pack) {
-              pickTarget(a, rng); a.timer = 0.4;
+            const movedX = a.pos.x - oldX, movedZ = a.pos.z - oldZ;
+            const moved = Math.hypot(movedX, movedZ);
+            if (moved > 0.002) a.heading = Math.atan2(movedX, movedZ);
+            else a.heading = Math.atan2(dx / dist, dz / dist);
+            if (moved < step * 0.08 && !a.pack) {
+              a.blockedTime = (a.blockedTime || 0) + dt;
+              if (a.blockedTime > 0.55) { pickTarget(a, rng); a.timer = 0.4; a.blockedTime = 0; }
             }
           } else if (!a.pack) {
             pickTarget(a, rng);
@@ -344,7 +470,8 @@
         if (delta < -Math.PI) delta += Math.PI * 2;
         a.group.rotation.y = cur + delta * Math.min(1, dt * 4);
         a.animTime += dt;
-        const bob = moving ? Math.sin(a.animTime * 8 + a.phase) * 0.03 : 0;
+        animateAnimalRig(a, dt, moving);
+        const bob = moving ? Math.abs(Math.sin(a.gait)) * 0.032 * (a.kind === 'Stag' ? 1.0 : 0.8) : 0;
         a.group.position.y += bob;
       }
     }

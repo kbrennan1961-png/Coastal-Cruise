@@ -12,27 +12,27 @@
 
   // DownloadedCharacterLoader embedded rigs (13 human models).
   const DL_HUMANS = [
-    { id: 'dl:achchiA', source: 'dl', key: 'achchiA', scale: 0.88 },
-    { id: 'dl:achchiB', source: 'dl', key: 'achchiB', scale: 0.88 },
-    { id: 'dl:achchiC', source: 'dl', key: 'achchiC', scale: 0.88 },
-    { id: 'dl:driverA', source: 'dl', key: 'driverA', scale: 0.97 },
-    { id: 'dl:driverB', source: 'dl', key: 'driverB', scale: 0.97 },
-    { id: 'dl:driverC', source: 'dl', key: 'driverC', scale: 0.97 },
-    { id: 'dl:citizenA', source: 'dl', key: 'citizenA', scale: 1.0 },
-    { id: 'dl:citizenB', source: 'dl', key: 'citizenB', scale: 1.0 },
-    { id: 'dl:citizenC', source: 'dl', key: 'citizenC', scale: 0.97 },
-    { id: 'dl:police', source: 'dl', key: 'police', scale: 1.0 },
-    { id: 'dl:firefighter', source: 'dl', key: 'firefighter', scale: 1.0 },
-    { id: 'dl:doctor', source: 'dl', key: 'doctor', scale: 1.0 },
-    { id: 'dl:redneck', source: 'dl', key: 'redneck', scale: 1.0 }
+    { id: 'dl:achchiA', source: 'dl', key: 'achchiA' },
+    { id: 'dl:achchiB', source: 'dl', key: 'achchiB' },
+    { id: 'dl:achchiC', source: 'dl', key: 'achchiC' },
+    { id: 'dl:driverA', source: 'dl', key: 'driverA' },
+    { id: 'dl:driverB', source: 'dl', key: 'driverB' },
+    { id: 'dl:driverC', source: 'dl', key: 'driverC' },
+    { id: 'dl:citizenA', source: 'dl', key: 'citizenA' },
+    { id: 'dl:citizenB', source: 'dl', key: 'citizenB' },
+    { id: 'dl:citizenC', source: 'dl', key: 'citizenC' },
+    { id: 'dl:police', source: 'dl', key: 'police' },
+    { id: 'dl:firefighter', source: 'dl', key: 'firefighter' },
+    { id: 'dl:doctor', source: 'dl', key: 'doctor' },
+    { id: 'dl:redneck', source: 'dl', key: 'redneck' }
   ];
 
   // ModelAdapter NPC pack human models (Sketchfab / itch.io).
   const MA_HUMANS = [
     { id: 'psx_character_walkcycle', source: 'ma', entryId: 'psx_character_walkcycle' },
     { id: 'psx_character_idle', source: 'ma', entryId: 'psx_character_idle' },
-    { id: 'psx_woman_secretary', source: 'ma', entryId: 'psx_woman_secretary' },
-    { id: 'psx_woman_scoutgirl', source: 'ma', entryId: 'psx_woman_scoutgirl' },
+    { id: 'psx_woman_secretary', source: 'ma', entryId: 'psx_woman_secretary', modelRole: 'woman' },
+    { id: 'psx_woman_scoutgirl', source: 'ma', entryId: 'psx_woman_scoutgirl', modelRole: 'woman' },
     { id: 'psx_child_schoolboy', source: 'ma', entryId: 'psx_child_schoolboy', child: true },
     { id: 'psx_character_animtest', source: 'ma', entryId: 'psx_character_animtest' }
   ];
@@ -189,7 +189,12 @@
     opts = Object.assign({}, opts || {});
     // Child model only in civilian social roles.
     opts.adultOnly = opts.adultOnly != null ? opts.adultOnly : !CHILD_FRIENDLY_ROLES[role];
-    return pickFrom(HUMANS, 'human', x, z, opts);
+    let catalog = HUMANS;
+    if (opts.modelRole) {
+      const byRole = HUMANS.filter(function (d) { return d.modelRole === opts.modelRole; });
+      if (byRole.length) catalog = byRole;
+    }
+    return pickFrom(catalog, 'human', x, z, opts);
   }
 
   function pickDog(x, z, opts) {

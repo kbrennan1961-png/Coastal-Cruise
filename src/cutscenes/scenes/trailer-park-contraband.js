@@ -8,11 +8,13 @@
   const ID = 'trailer-park-contraband';
   const DURATION = 27.0;
 
-  function escapePose(c, p) {
-    return M.sample([
-      [c.vehiclePose.x, c.vehiclePose.z], [-274, 108], [-262, 121],
-      [-252, 139], [c.stash.x, c.stash.z]
-    ], p);
+  function escapePose(ctx, p) {
+    const len = M.routeLength(ctx.route);
+    return M.roadDrive(ctx.route, M.clamp(p, 0, 1) * len);
+  }
+  function offsetPose(ctx, p, metres) {
+    const len = M.routeLength(ctx.route);
+    return M.roadDrive(ctx.route, M.clamp(p, 0, 1) * len - (metres || 0));
   }
 
   function flashPolice(police, time) {
@@ -32,6 +34,8 @@
     },
     init: function (api) {
       const ctx = api.ctx, c = ctx.cfg = M.mission(ID);
+      M.suppressTraffic(api);
+      ctx.route = M.roadRoute([[-235, 95], [c.stash.x, c.stash.z]]);
       const stage = ctx.stage = M.stage(api, 'ContrabandRunBriefing');
       ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'ContrabandGetawayCoupe');
       ctx.police = M.vehicle(stage, 'car', 0xf3f4f0, 'ContrabandPoliceCruiser', 'police');
@@ -93,9 +97,9 @@
         },
         update: function (t, dt, ctx) {
           K.posePed(ctx.ped, ctx.cfg.pickup.x + 0.8, ctx.cfg.startPed.z, -Math.PI / 2, 0, dt);
-          const pose = escapePose(ctx.cfg, M.lerp(0.38, 0.55, t / 3.8));
+          const pose = offsetPose(ctx, M.lerp(0.38, 0.55, t / 3.8), 0);
           M.place(ctx.police, pose, ctx.time);
-          M.animateVehicle(ctx.police, ctx.time, 8);
+          M.animateVehicle(ctx.police, ctx.time, 10);
           flashPolice(ctx.police, ctx.time);
         },
         camera: function (t, shot, ctx) {
@@ -111,11 +115,11 @@
         },
         update: function (t, dt, ctx) {
           const p = M.smooth(t / 5.1);
-          M.place(ctx.hero, escapePose(ctx.cfg, p), ctx.time,
+          M.place(ctx.hero, escapePose(ctx, p), ctx.time,
             { tiltRoll: Math.sin(t * 3) * 0.055 });
-          M.place(ctx.police, escapePose(ctx.cfg, Math.max(0, p - 0.22)), ctx.time);
-          M.animateVehicle(ctx.hero, ctx.time, 17);
-          M.animateVehicle(ctx.police, ctx.time, 17);
+          M.place(ctx.police, offsetPose(ctx, p, 14), ctx.time);
+          M.animateVehicle(ctx.hero, ctx.time, 20);
+          M.animateVehicle(ctx.police, ctx.time, 20);
           flashPolice(ctx.police, ctx.time);
         },
         camera: function (t, shot, ctx) {
@@ -128,10 +132,10 @@
           K.hidePed(ctx); ctx.stashCrate.visible = true;
         },
         update: function (t, dt, ctx) {
-          const c = ctx.cfg;
-          M.place(ctx.hero, { x: c.stash.x + 3, z: c.stash.z - 2, h: 0.4 }, ctx.time);
-          M.place(ctx.police, escapePose(c, M.lerp(0.72, 1, t / 4.7)), ctx.time);
-          M.animateVehicle(ctx.police, ctx.time, 7);
+          const endPose = escapePose(ctx, 1);
+          M.place(ctx.hero, endPose, ctx.time);
+          M.place(ctx.police, escapePose(ctx, M.lerp(0.72, 1, t / 4.7)), ctx.time);
+          M.animateVehicle(ctx.police, ctx.time, 10);
           flashPolice(ctx.police, ctx.time);
           ctx.stashCrate.rotation.y = Math.sin(ctx.time * 0.7) * 0.08;
         },

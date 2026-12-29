@@ -181,6 +181,7 @@
         lookX: 0, lookY: 0, handbrake: false, boost: false,
         camera: false, reset: false, prevVehicle: false, nextVehicle: false,
         help: false, map: false, music: false, radio: false, exit: false, start: false, horn: false,
+        dpadRight: false,
         spawn: false, menuLeft: false, menuRight: false, menuUp: false, menuDown: false,
         confirm: false, cancel: false, menuOpen: false, pause: false,
         weaponWheel: false, weaponPrev: false, weaponNext: false,
@@ -265,6 +266,7 @@
       out.reset = yEdge;
       out.prevVehicle = lb || dLeft;
       out.nextVehicle = rb || dRight;
+      out.dpadRight = dRight;
       out.weaponWheel = lb;
       out.weaponPrev = dLeft;
       out.weaponNext = rb || dRight;

@@ -833,10 +833,11 @@
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
       if (!o || !isFinite(o.x) || !isFinite(o.z) || !(o.r > 0)) continue;
-      const minX = Math.floor((o.x - o.r) / OBSTACLE_CELL);
-      const maxX = Math.floor((o.x + o.r) / OBSTACLE_CELL);
-      const minZ = Math.floor((o.z - o.r) / OBSTACLE_CELL);
-      const maxZ = Math.floor((o.z + o.r) / OBSTACLE_CELL);
+      const br = o.box && o.hx > 0 && o.hz > 0 ? Math.hypot(o.hx, o.hz) : o.r;
+      const minX = Math.floor((o.x - br) / OBSTACLE_CELL);
+      const maxX = Math.floor((o.x + br) / OBSTACLE_CELL);
+      const minZ = Math.floor((o.z - br) / OBSTACLE_CELL);
+      const maxZ = Math.floor((o.z + br) / OBSTACLE_CELL);
       for (let cx = minX; cx <= maxX; cx++) {
         for (let cz = minZ; cz <= maxZ; cz++) {
           const key = obstacleKey(cx, cz);
@@ -904,17 +905,44 @@
           if (o._inWoods == null) o._inWoods = CC.inWoods(o.x, o.z);
           if (allowWoods && o._inWoods) return;
         }
-        const minD = o.r + radius + padding;
-        let dx = pos.x - o.x, dz = pos.z - o.z;
-        let d = Math.hypot(dx, dz);
-        if (d >= minD) return;
-        if (d < 0.0001) {
-          dx = pos.x - oldX; dz = pos.z - oldZ;
-          d = Math.hypot(dx, dz);
-          if (d < 0.0001) { dx = 1; dz = 0; d = 1; }
-        }
-        const nx = dx / d, nz = dz / d;
+        const minD = (o.box && o.hx > 0 && o.hz > 0 ? 0 : o.r) + radius + padding;
+        let nx, nz, pushX, pushZ, d;
         const vx = pos.x - oldX, vz = pos.z - oldZ;
+        if (o.box && o.hx > 0 && o.hz > 0) {
+          // Axis-aligned rectangular footprint (house walls, sheds): collide
+          // against the true box instead of an oversized bounding circle.
+          const minX = o.x - o.hx, maxX = o.x + o.hx;
+          const minZ = o.z - o.hz, maxZ = o.z + o.hz;
+          const cx = Math.max(minX, Math.min(pos.x, maxX));
+          const cz = Math.max(minZ, Math.min(pos.z, maxZ));
+          let dx = pos.x - cx, dz = pos.z - cz;
+          d = Math.hypot(dx, dz);
+          if (d >= minD) return;
+          if (d > 0.0001) {
+            nx = dx / d; nz = dz / d;
+            pushX = cx + nx * minD; pushZ = cz + nz * minD;
+          } else {
+            const dl = pos.x - minX, dr = maxX - pos.x;
+            const db = pos.z - minZ, dt = maxZ - pos.z;
+            const m = Math.min(dl, dr, db, dt);
+            if (m === dl) { nx = -1; nz = 0; pushX = minX - minD; pushZ = pos.z; }
+            else if (m === dr) { nx = 1; nz = 0; pushX = maxX + minD; pushZ = pos.z; }
+            else if (m === db) { nx = 0; nz = -1; pushX = pos.x; pushZ = minZ - minD; }
+            else { nx = 0; nz = 1; pushX = pos.x; pushZ = maxZ + minD; }
+          }
+        } else {
+          const cMinD = o.r + radius + padding;
+          let dx = pos.x - o.x, dz = pos.z - o.z;
+          d = Math.hypot(dx, dz);
+          if (d >= cMinD) return;
+          if (d < 0.0001) {
+            dx = pos.x - oldX; dz = pos.z - oldZ;
+            d = Math.hypot(dx, dz);
+            if (d < 0.0001) { dx = 1; dz = 0; d = 1; }
+          }
+          nx = dx / d; nz = dz / d;
+          pushX = o.x + nx * cMinD; pushZ = o.z + nz * cMinD;
+        }
         const inward = vx * nx + vz * nz;
         let slideX = 0, slideZ = 0;
         if (inward < 0) {
@@ -927,8 +955,8 @@
             slideZ *= maxSlide / slideLen;
           }
         }
-        pos.x = o.x + nx * minD + slideX;
-        pos.z = o.z + nz * minD + slideZ;
+        pos.x = pushX + slideX;
+        pos.z = pushZ + slideZ;
         moved = true;
         if (!hit) hit = { obstacle: o, nx: nx, nz: nz };
       });
@@ -953,7 +981,7 @@
       serviceZoneCache = Object.assign({
         nightclub: { x: -240, z: 30, w: 46, h: 36 },
         pawn: { x: -210, z: -120, w: 40, h: 32 },
-        liquor: { x: 214, z: -176, w: 40, h: 32 },
+        liquor: { x: 268, z: -176, w: 28, h: 32 },
         postOffice: { x: 0, z: 90, w: 46, h: 36 },
         police: { x: 200, z: 20, w: 52, h: 44 },
         massage: { x: -60, z: 100, w: 40, h: 32 },
@@ -1561,6 +1589,7 @@
       key: '7', label: 'Marina Boat', water: true, maxSpeed: 20, accel: 14, brake: 16,
       turn: 1.85, grip: 2.4, driftGrip: 1.7, suspension: 0.25, sandFactor: 0, grassFactor: 0,
       boost: 1.5, radius: 2.1, wheelRadius: 0, lean: 0.16,
+      maxFuel: 100, fuel: 65,
       audio: { wave: 'sine', base: 38, mult: 1.6, gain: 0.055, filter: 520 },
       color: 0xf2eee0, desc: 'Putt around the bay — board at the marina'
     },
@@ -1569,6 +1598,7 @@
       maxSpeed: 16, accel: 10, brake: 13, turn: 1.35, grip: 2.0, driftGrip: 1.4,
       suspension: 0.12, sandFactor: 0, grassFactor: 0, boost: 1.35,
       radius: 4.2, wheelRadius: 0, lean: 0.06, maxDepth: 10,
+      maxFuel: 100, fuel: 100,
       audio: { wave: 'sine', base: 30, mult: 1.2, gain: 0.06, filter: 360 },
       color: 0x344a52, desc: 'Surface or dive to 10 m — Space / A dives, Shift / B surfaces'
     },
@@ -1842,6 +1872,34 @@
     return false;
   };
 
+  /* ---------- shared street furniture spacing ---------- */
+  // Details, EnvironmentManager and PSXDetailPass all dress the same roads.
+  // Their independent generators used to drop hydrants ~1 m apart and double
+  // up trash cans beside each other. Keep one shared registry so later passes
+  // skip any spot already claimed, and seed destructible yard trash first.
+  CC._streetPropClaims = CC._streetPropClaims || { hydrant: [], trash: [] };
+  CC.claimStreetProp = function (type, x, z, minDist) {
+    const claims = CC._streetPropClaims;
+    const list = claims[type] || (claims[type] = []);
+    if (type === 'trash' && !claims._trashSeeded) {
+      claims._trashSeeded = true;
+      const dlist = (CC.World && CC.World.destructibles) || [];
+      for (let i = 0; i < dlist.length; i++) {
+        const d = dlist[i];
+        if (!d || d.type !== 'trash' || d.alive === false || !d.mesh) continue;
+        list.push({ x: d.mesh.position.x, z: d.mesh.position.z });
+      }
+    }
+    const md = minDist != null ? minDist : (type === 'hydrant' ? 18 : 3.8);
+    const md2 = md * md;
+    for (let i = 0; i < list.length; i++) {
+      const dx = list[i].x - x, dz = list[i].z - z;
+      if (dx * dx + dz * dz < md2) return false;
+    }
+    list.push({ x: x, z: z });
+    return true;
+  };
+
   /* ---------- blank-back sign material ---------- */
   // Sign planes stay single-mesh with a double-sided material, but fragment
   // shading replaces the map colour with a plain sign-back grey on back faces
@@ -1884,4 +1942,70 @@
     material.userData.blankBackSign = true;
     return material;
   };
+
+  /* ---------- Shore Guns & Ammo driveway + roadside sign footprint ---------- */
+  // Shared geometry so vegetation, rocks and hydrants avoid the new approach
+  // road before the 3D world is built.
+  CC.gunStoreDriveway = {
+    start: [-70.35, -133.38],
+    end: [-27.5, -121.88],
+    waypoints: [[-66.5, -128.0], [-53.0, -123.0], [-39.0, -121.88]],
+    halfWidth: 2.4,
+    signX: -66.5,
+    signZ: -134.86
+  };
+  CC.gunStoreDrivewayCenterline = function (step) {
+    const gd = CC.gunStoreDriveway;
+    if (!gd) return [];
+    const pts = [gd.start].concat(gd.waypoints || [], [gd.end]);
+    const out = [];
+    const d2 = function (a, b) { return Math.hypot(b[0] - a[0], b[1] - a[1]); };
+    const stepLen = step || 1.5;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p1 = pts[i], p2 = pts[i + 1];
+      const p0 = i > 0 ? pts[i - 1] : [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]];
+      const p3 = i + 2 < pts.length ? pts[i + 2] : [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]];
+      const n = Math.max(1, Math.ceil(d2(p1, p2) / stepLen));
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t +
+          (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+          (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+        const z = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t +
+          (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+          (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+        out.push([x, z]);
+      }
+    }
+    out.push(gd.end.slice());
+    return out;
+  };
+  (function registerGunStoreDrivewayClearance() {
+    const gd = CC.gunStoreDriveway;
+    if (!gd) return;
+    const line = CC.gunStoreDrivewayCenterline(1.5);
+    const pad = gd.halfWidth + 1.2;
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i], b = line[i + 1];
+      CC._pavedRects.push({
+        x0: Math.min(a[0], b[0]) - pad, z0: Math.min(a[1], b[1]) - pad,
+        x1: Math.max(a[0], b[0]) + pad, z1: Math.max(a[1], b[1]) + pad
+      });
+    }
+    // Clear the road mouth behind the start point (toward Park Loop B).
+    const s = line[0], n = line[1];
+    let tx = n[0] - s[0], tz = n[1] - s[1];
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    for (let k = 1; k <= 3; k++) {
+      const px = s[0] - tx * 1.5 * k, pz = s[1] - tz * 1.5 * k;
+      CC._pavedRects.push({ x0: px - pad, z0: pz - pad, x1: px + pad, z1: pz + pad });
+    }
+    // Keep the roadside sign pad clear of trees, bushes and ground clutter.
+    CC._pavedRects.push({
+      x0: gd.signX - 3.4, z0: gd.signZ - 3.4,
+      x1: gd.signX + 3.4, z1: gd.signZ + 3.4
+    });
+  })();
+
 })();

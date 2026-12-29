@@ -1,6 +1,6 @@
 /* Coastal Cruise - modular Mission Manager.
  *
- * Nine jobs across five categories:
+ * Twelve jobs across six categories:
  *   0. NWO Airbase — First Shipment (intro cutscene, then Me-163 air drop; unlocks job 1)
  *   1. Food & Fuel Deliveries (Harbor Grill Hot Dash, Refinery Tanker Run)
  *   2. Smuggling & Police Evasion (Trailer Park Contraband Run, Drawbridge Getaway)
@@ -225,6 +225,8 @@
     });
     addBox(g, 0.14, 0.14, 0.14, redMat, -0.94, 1.06, 2.3);
     addBox(g, 0.14, 0.14, 0.14, greenMat, 0.94, 1.06, 2.3);
+    // Model origin at the waterline with the keel ~0.35 m submerged.
+    g.children.forEach(function (o) { o.position.y -= 0.35; });
     return g;
   }
 
@@ -729,6 +731,67 @@
         { id: 'relay', kind: 'relay', label: 'HILLTOP MICROWAVE RELAY STATION', short: 'HILLTOP RELAY', x: 100, z: -690 },
         { id: 'radar', kind: 'radar', label: 'PORT RADAR DISH', short: 'PORT RADAR', x: 100, z: -190 }
       ]
+    },
+    {
+      id: 'beakon-dispensary-supply',
+      title: 'Beakon Seafood Supply Run',
+      category: 'Contraband & Street Sales',
+      tag: 'SUPPLY RUN',
+      startLocation: 'Beakon Seafood parking lot',
+      objective: 'Haul the concealed seafood shipment from Beakon Seafood to the Pine Market Dispensary loading curb within 105 seconds. Keep the pickup steady inside the yellow drop cone to unload.',
+      payout: 1800,
+      timeLimit: 105,
+      type: 'drug-supply',
+      vehicleKey: 'truck',
+      vehicleColor: 0x334b3c,
+      vehiclePose: { x: -283, z: 179.8, h: 0 },
+      drop: { x: 215.5, z: -72, radius: 8.5, maxSpeed: 9.0, label: 'PINE MARKET DISPENSARY' },
+      menuNote: 'Starts behind the wheel at Beakon Seafood; deliver the product to Pine Market Dispensary.'
+    },
+    {
+      id: 'pine-market-street-sales',
+      title: 'Pine Market Street Sales',
+      category: 'Contraband & Street Sales',
+      tag: 'STREET SALES',
+      startLocation: 'Pine Market Dispensary',
+      objective: 'Leave Pine Market Dispensary with a loaded courier car and hit 3 sequential buyer cones around the east-side neighborhoods within 115 seconds. Slow down inside each cone to close the sale.',
+      payout: 2200,
+      timeLimit: 115,
+      type: 'drug-street-sales',
+      vehicleKey: 'coupe',
+      vehicleColor: 0x2f6f55,
+      vehiclePose: { x: 218, z: -72, h: -Math.PI / 2 },
+      stopRadius: 10.0,
+      maxSaleSpeed: 8.5,
+      sales: [
+        { x: 240.6, z: -7.3, label: 'EAST BLOCK BUYER' },
+        { x: 237.2, z: 25.3, label: 'PALM COURT BUYER' },
+        { x: 277.6, z: 64, label: 'MARINA HILLS BUYER' }
+      ],
+      menuNote: 'A three-stop street distribution run from the Pine Market Dispensary.'
+    },
+    {
+      id: 'beakon-food-front',
+      title: 'Beakon Food Front Delivery',
+      category: 'Contraband & Street Sales',
+      tag: 'FOOD FRONT',
+      startLocation: 'Beakon Seafood',
+      objective: 'Pick up the catering seafood order at Beakon Seafood, then run 3 doorstep deliveries around the west side within 130 seconds. Each box hides a Pine Market product packet paid out with the order.',
+      payout: 2400,
+      timeLimit: 130,
+      type: 'drug-food-front',
+      vehicleKey: 'compact',
+      vehicleColor: 0xe2d8bd,
+      vehiclePose: { x: -279, z: 188.2, h: Math.PI },
+      pickup: { x: -283, z: 179.8, radius: 7.5, label: 'BEAKON SEAFOOD ORDER PICKUP' },
+      dropRadius: 10.5,
+      maxDropSpeed: 9.5,
+      drops: [
+        { x: -252.8, z: 162.4, label: '#895 QUINN HOUSEHOLD' },
+        { x: -170.6, z: 131.5, label: '#419 JENSEN HOUSEHOLD' },
+        { x: -181.5, z: 96.1, label: '#722 KOWALSKI HOUSEHOLD' }
+      ],
+      menuNote: 'Food delivery as a front for distributing Pine Market product.'
     }
   ];
 
@@ -1046,7 +1109,9 @@
       if (!cfg) return false;
       const lock = this.lockRequirement(cfg);
       if (lock) {
-        if (G.showMessage) G.showMessage('LOCKED — complete ' + lock.titles.join(', ') + ' first', 3.0);
+        const lockTitle = lock.titles && lock.titles.length
+          ? lock.titles[lock.titles.length - 1] : 'the previous mission';
+        if (G.showMessage) G.showMessage('LOCKED — complete ' + lockTitle + ' first', 3.0);
         return false;
       }
       if (CC.MissionMenu && CC.MissionMenu.isOpen()) CC.MissionMenu.close(true);
@@ -1230,6 +1295,9 @@
 
       // 8. Outcome banner + reward/cleanup rules.
       if (outcome === 'passed') {
+        // Capture which jobs were already playable before this completion so
+        // the next sequential mission can be announced below.
+        const unlockedBefore = new Set(this.missions.filter((m) => m && !this.lockRequirement(m)).map((m) => m.id));
         this.stats.passed++;
         if (rt.cfg && rt.cfg.id) this.completed[rt.cfg.id] = true;
         if (N && N.clearWanted) N.clearWanted();
@@ -1251,9 +1319,8 @@
         }
         // Announce any jobs that just became playable.
         const unlocked = this.missions.filter((m) => {
-          if (!m || !m.requires) return false;
-          const reqs = Array.isArray(m.requires) ? m.requires : [m.requires];
-          return reqs.indexOf(rt.cfg.id) >= 0;
+          if (!m || !m.id) return false;
+          return !unlockedBefore.has(m.id) && !this.lockRequirement(m);
         });
         if (unlocked.length && G && G.showMessage) {
           G.showMessage('NEW JOB UNLOCKED: ' + unlocked.map((m) => m.title.toUpperCase()).join(', '), 4.0);
@@ -1500,11 +1567,24 @@
       return m ? m.title : id;
     },
 
-    // A job with `requires` stays locked until every listed mission id has
-    // been completed (passed). Returns null when the job is playable.
+    // Missions form a strict sequence: every job is locked until all jobs
+    // before it in the mission list have been completed (passed). Explicit
+    // `requires` entries are merged in as additional prerequisites.
     lockRequirement(cfg) {
-      if (!cfg || !cfg.requires) return null;
-      const reqs = Array.isArray(cfg.requires) ? cfg.requires : [cfg.requires];
+      if (!cfg) return null;
+      const reqs = [];
+      const idx = this.missions.indexOf(cfg);
+      if (idx > 0) {
+        for (let i = 0; i < idx; i++) {
+          const prev = this.missions[i];
+          if (prev && prev.id) reqs.push(prev.id);
+        }
+      }
+      if (cfg.requires) {
+        const extra = Array.isArray(cfg.requires) ? cfg.requires : [cfg.requires];
+        extra.forEach((id) => { if (reqs.indexOf(id) < 0) reqs.push(id); });
+      }
+      if (!reqs.length) return null;
       const missing = reqs.filter((id) => !this.completed[id]);
       if (!missing.length) return null;
       return {
@@ -3305,6 +3385,218 @@
       rt.hint = 'FPV STRIKE — COMMS TARGETS ' + (rt.targets.length - alive) + '/' + rt.targets.length;
       fpvTick(rt, dt);
       void v;
+    }
+  };
+
+  // 9. Beakon Seafood Supply Run --------------------------------------
+  Handlers['drug-supply'] = {
+    setup(rt, cfg) {
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.drugDropDwell = 0;
+      rt.dropMarker = M.createMarker({
+        x: cfg.drop.x, z: cfg.drop.z, yMode: 'ground', ringOuter: 2.4, beamHeight: 20, name: 'DrugSupplyDropCone'
+      }, rt);
+      rt.objectiveText = 'Drive the concealed shipment from Beakon Seafood to the Pine Market Dispensary loading curb.';
+      rt.nav = { x: cfg.drop.x, z: cfg.drop.z, label: 'PINE MARKET DISPENSARY' };
+      rt.blips = [{ x: cfg.drop.x, z: cfg.drop.z, color: '#ffd500', size: 9.5 }];
+      rt.hint = 'E / R3 • DRIVE THE LOADED PICKUP TO PINE MARKET';
+      void rec;
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, rec = rt.vehicle, car = rec && rec.obj;
+      if (!car) return;
+      const inCar = CC.Game.activeKey === rec.key && v === car;
+      const d = dist2D(car.pos, cfg.drop);
+      rt.nav = { x: cfg.drop.x, z: cfg.drop.z, label: 'PINE MARKET DISPENSARY' };
+      rt.blips = [{ x: cfg.drop.x, z: cfg.drop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Deliver the Beakon Seafood contraband shipment to Pine Market Dispensary.';
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE PICKUP TRUCK';
+        rt.sub = '';
+        return;
+      }
+      const spd = Math.abs(car.speed || 0);
+      if (d < cfg.drop.radius) {
+        if (spd <= cfg.drop.maxSpeed) {
+          rt.drugDropDwell = (rt.drugDropDwell || 0) + dt;
+          rt.hint = 'STOP IN THE PINE MARKET LOADING CONE';
+          rt.sub = 'UNLOADING CONTraband — ' + rt.drugDropDwell.toFixed(1) + 's';
+          if (rt.drugDropDwell >= 0.6) {
+            M.complete(cfg.payout, 'SUPPLY DELIVERED TO PINE MARKET');
+          }
+        } else {
+          rt.drugDropDwell = 0;
+          rt.hint = 'SLOW DOWN IN THE PINE MARKET CONE';
+          rt.sub = '';
+        }
+      } else {
+        rt.drugDropDwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO PINE MARKET DISPENSARY · ' + Math.round(d) + 'm';
+        rt.sub = 'CARGO ON BOARD · KEEP THE PICKUP STEADY';
+      }
+    }
+  };
+
+  // 10. Pine Market Street Sales ---------------------------------------
+  Handlers['drug-street-sales'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.saleIndex = 0;
+      rt.saleDwell = 0;
+      rt.currentSaleMarker = null;
+      this.spawnSaleMarker(rt);
+      rt.objectiveText = 'Drive to the first buyer cone and slow down to make the sale.';
+      rt.hint = 'FOLLOW THE YELLOW BUYER CONE';
+    },
+    spawnSaleMarker(rt) {
+      const cfg = rt.cfg, stop = cfg.sales[rt.saleIndex];
+      if (rt.currentSaleMarker) M.removeRtMarker(rt, rt.currentSaleMarker);
+      if (!stop) { rt.currentSaleMarker = null; return; }
+      rt.currentSaleMarker = M.createMarker({
+        x: stop.x, z: stop.z, yMode: 'ground', ringOuter: 2.5, beamHeight: 20, name: 'DrugSaleBuyerCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, rec = rt.vehicle, car = rec && rec.obj;
+      if (!car) return;
+      const stop = cfg.sales[rt.saleIndex];
+      if (!stop) return;
+      const inCar = CC.Game.activeKey === rec.key && v === car;
+      const d = dist2D(car.pos, stop);
+      rt.nav = { x: stop.x, z: stop.z, label: stop.label };
+      rt.blips = [{ x: stop.x, z: stop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Sell to street buyer ' + (rt.saleIndex + 1) + ' of ' + cfg.sales.length + ' — ' + stop.label + '.';
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE COURIER CAR';
+        rt.sub = '';
+        return;
+      }
+      const spd = Math.abs(car.speed || 0);
+      if (d < cfg.stopRadius) {
+        if (spd <= cfg.maxSaleSpeed) {
+          rt.saleDwell += dt;
+          rt.hint = 'STOP IN THE BUYER CONE — HANDING OVER PRODUCT';
+          rt.sub = 'CLOSING SALE ' + (rt.saleIndex + 1) + '/' + cfg.sales.length + ' — ' + rt.saleDwell.toFixed(1) + 's';
+          if (rt.saleDwell >= 0.45) {
+            const done = rt.saleIndex + 1;
+            const share = Math.round(cfg.payout * done / cfg.sales.length);
+            rt.saleIndex++;
+            rt.saleDwell = 0;
+            if (rt.saleIndex >= cfg.sales.length) {
+              if (CC.Game.showMessage) CC.Game.showMessage('Final street sale closed — +$' + cfg.payout, 3.0);
+              M.complete(cfg.payout, cfg.sales.length + '/' + cfg.sales.length + ' STREET SALES');
+              return;
+            }
+            this.spawnSaleMarker(rt);
+            if (CC.Game.showMessage) CC.Game.showMessage('Sale ' + done + '/' + cfg.sales.length + ' closed — $' + share + ' banked, next buyer marked', 2.6);
+          }
+        } else {
+          rt.saleDwell = 0;
+          rt.hint = 'SLOW DOWN IN THE BUYER CONE';
+          rt.sub = '';
+        }
+      } else {
+        rt.saleDwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO ' + stop.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = 'STREET SALES ' + (rt.saleIndex + 1) + '/' + cfg.sales.length + ' · PRODUCT ON BOARD';
+      }
+    }
+  };
+
+  // 11. Beakon Food Front Delivery -------------------------------------
+  Handlers['drug-food-front'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.frontPickupDone = false;
+      rt.frontDropIndex = 0;
+      rt.frontDwell = 0;
+      rt.currentFrontMarker = M.createMarker({
+        x: cfg.pickup.x, z: cfg.pickup.z, yMode: 'ground', ringOuter: 2.2, beamHeight: 18, name: 'FoodFrontPickupCone'
+      }, rt);
+      rt.objectiveText = 'Pick up the catering seafood order at Beakon Seafood.';
+      rt.nav = { x: cfg.pickup.x, z: cfg.pickup.z, label: cfg.pickup.label };
+      rt.blips = [{ x: cfg.pickup.x, z: cfg.pickup.z, color: '#ffd500', size: 9 }];
+      rt.hint = 'DRIVE TO THE BEAKON SEAFOOD PICKUP CONE';
+    },
+    spawnDropMarker(rt) {
+      const cfg = rt.cfg, drop = cfg.drops[rt.frontDropIndex];
+      if (rt.currentFrontMarker) M.removeRtMarker(rt, rt.currentFrontMarker);
+      if (!drop) { rt.currentFrontMarker = null; return; }
+      rt.currentFrontMarker = M.createMarker({
+        x: drop.x, z: drop.z, yMode: 'ground', ringOuter: 2.4, beamHeight: 19, name: 'FoodFrontDropCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, rec = rt.vehicle, car = rec && rec.obj;
+      if (!car) return;
+      const inCar = CC.Game.activeKey === rec.key && v === car;
+      const spd = Math.abs(car.speed || 0);
+      if (!rt.frontPickupDone) {
+        const d = dist2D(car.pos, cfg.pickup);
+        rt.nav = { x: cfg.pickup.x, z: cfg.pickup.z, label: cfg.pickup.label };
+        rt.blips = [{ x: cfg.pickup.x, z: cfg.pickup.z, color: '#ffd500', size: 9 }];
+        rt.objectiveText = 'Pick up the catering seafood order at Beakon Seafood.';
+        if (!inCar) { rt.hint = 'GET BACK IN THE DELIVERY CAR'; rt.sub = ''; return; }
+        if (d < cfg.pickup.radius) {
+          if (spd <= cfg.maxDropSpeed) {
+            rt.frontDwell += dt;
+            rt.hint = 'STOP IN THE BEAKON PICKUP CONE';
+            rt.sub = 'LOADING ORDERS — ' + rt.frontDwell.toFixed(1) + 's';
+            if (rt.frontDwell >= 0.5) {
+              rt.frontPickupDone = true;
+              rt.frontDwell = 0;
+              rt.frontDropIndex = 0;
+              this.spawnDropMarker(rt);
+              if (CC.Game.showMessage) CC.Game.showMessage('Seafood orders loaded — product packets tucked inside', 2.8);
+            }
+          } else {
+            rt.frontDwell = 0;
+            rt.hint = 'SLOW DOWN IN THE BEAKON PICKUP CONE';
+            rt.sub = '';
+          }
+        } else {
+          rt.frontDwell = 0;
+          rt.hint = 'FOLLOW THE YELLOW CONE TO BEAKON SEAFOOD · ' + Math.round(d) + 'm';
+          rt.sub = '';
+        }
+        return;
+      }
+      const drop = cfg.drops[rt.frontDropIndex];
+      if (!drop) return;
+      const d = dist2D(car.pos, drop);
+      rt.nav = { x: drop.x, z: drop.z, label: drop.label };
+      rt.blips = [{ x: drop.x, z: drop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Deliver the seafood order and product packet to ' + drop.label + ' (' + (rt.frontDropIndex + 1) + '/' + cfg.drops.length + ').';
+      if (!inCar) { rt.hint = 'GET BACK IN THE DELIVERY CAR'; rt.sub = ''; return; }
+      if (d < cfg.dropRadius) {
+        if (spd <= cfg.maxDropSpeed) {
+          rt.frontDwell += dt;
+          rt.hint = 'STOP AT THE DOORSTEP CONE';
+          rt.sub = 'DELIVERING ORDER + PRODUCT PACKET — ' + rt.frontDwell.toFixed(1) + 's';
+          if (rt.frontDwell >= 0.45) {
+            const done = rt.frontDropIndex + 1;
+            rt.frontDropIndex++;
+            rt.frontDwell = 0;
+            if (rt.frontDropIndex >= cfg.drops.length) {
+              M.complete(cfg.payout, cfg.drops.length + '/' + cfg.drops.length + ' FRONT DELIVERIES');
+              return;
+            }
+            this.spawnDropMarker(rt);
+            if (CC.Game.showMessage) CC.Game.showMessage('Delivery ' + done + '/' + cfg.drops.length + ' done — side packet moved, next house marked', 2.6);
+          }
+        } else {
+          rt.frontDwell = 0;
+          rt.hint = 'SLOW DOWN IN THE DOORSTEP CONE';
+          rt.sub = '';
+        }
+      } else {
+        rt.frontDwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO ' + drop.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = 'FOOD FRONT ' + (rt.frontDropIndex + 1) + '/' + cfg.drops.length + ' · 2 ITEMS PER ORDER';
+      }
     }
   };
 

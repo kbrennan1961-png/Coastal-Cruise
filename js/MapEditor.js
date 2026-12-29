@@ -6,6 +6,83 @@
   const CC = window.CC;
   const C = CC.C;
   const DEFAULT_WORLD = C.WORLD;
+
+  /* ---------- runtime prefab catalog (3D scene / map placement schemas) ---------- */
+  const PREFAB_CATALOG = (CC.PrefabCatalog = Array.isArray(CC.PrefabCatalog) ? CC.PrefabCatalog : []);
+  function registerRuntimePrefab(def) {
+    if (!def || !def.id) return null;
+    const existing = PREFAB_CATALOG.findIndex(function (p) { return p.id === def.id; });
+    if (existing >= 0) PREFAB_CATALOG[existing] = def;
+    else PREFAB_CATALOG.push(def);
+    return def;
+  }
+  CC.registerPrefabCatalogEntry = registerRuntimePrefab;
+  CC.findPrefabCatalogEntry = function (id) {
+    return PREFAB_CATALOG.find(function (p) { return p.id === id; }) || null;
+  };
+  CC.placePrefabFromSchema = function (scene, schema, parent) {
+    if (!scene || !schema || !schema.prefabId) return null;
+    const def = CC.findPrefabCatalogEntry(schema.prefabId);
+    if (!def || typeof def.factory !== 'function') return null;
+    const params = Object.assign({}, schema.params || {});
+    const inst = def.factory(params);
+    if (!inst) return null;
+    if (schema.position) {
+      inst.position.set(Number(schema.position.x) || 0,
+        Number(schema.position.y) || 0, Number(schema.position.z) || 0);
+    }
+    inst.rotation.y = Number(schema.rotationY) || 0;
+    inst.userData = inst.userData || {};
+    inst.userData.prefabId = schema.prefabId;
+    if (schema.id) inst.userData.placementId = schema.id;
+    (parent || scene).add(inst);
+    if (typeof def.onPlace === 'function') def.onPlace(inst, schema);
+    if (typeof def.syncNightMode === 'function') {
+      def.syncNightMode(inst, !!(params.isNight || schema.isNight));
+    }
+    return inst;
+  };
+  CC.PrefabCatalogExamples = [
+    {
+      prefabId: 'marina_dock_fuel',
+      id: 'harbor_main_marina_01',
+      position: { x: 142.0, y: 0.0, z: -64.0 },
+      rotationY: 1.5708,
+      params: {
+        slipPairs: 4,
+        slipWidth: 8.0,
+        fingerLength: 8.5,
+        hasFuelCanopy: true,
+        hasShoreShack: true,
+        mooredBoats: [
+          { slipIndex: 0, type: 'fishing_skiff', hullColor: '#9e2a2b' },
+          { slipIndex: 2, type: 'cabin_cruiser', hullColor: '#f4f1de' },
+          { slipIndex: 5, type: 'cabin_cruiser', hullColor: '#2b4c7e' },
+          { slipIndex: 7, type: 'fishing_skiff', hullColor: '#e09f3e' }
+        ]
+      }
+    }
+  ];
+  registerRuntimePrefab({
+    id: 'marina_dock_fuel',
+    label: 'Harbor Marina Dock & Fuel Pier',
+    factory: function (params) {
+      if (typeof CC.createMarinaDock !== 'function') return null;
+      return CC.createMarinaDock(params || {});
+    },
+    syncNightMode: function (instance, isNight) {
+      if (instance && instance.userData && typeof instance.userData.setNightMode === 'function') {
+        instance.userData.setNightMode(isNight);
+      }
+    }
+  });
+  CC.MapEditorPrefabs = CC.PrefabCatalog;
+  if (CC.EditorPrefabs) {
+    CC.EditorPrefabs.catalog = PREFAB_CATALOG;
+    CC.EditorPrefabs.findCatalog = CC.findPrefabCatalogEntry;
+    CC.EditorPrefabs.placeFromSchema = CC.placePrefabFromSchema;
+  }
+
   const canvas = document.getElementById('mapCanvas');
   const ctx = canvas.getContext('2d');
   const $ = function (id) { return document.getElementById(id); };

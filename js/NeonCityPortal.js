@@ -102,29 +102,6 @@
     document.body.appendChild(prompt);
   }
 
-  function signTexture() {
-    var c = document.createElement('canvas');
-    c.width = 512; c.height = 128;
-    var x = c.getContext('2d');
-    x.fillStyle = '#050014';
-    x.fillRect(0, 0, c.width, c.height);
-    x.strokeStyle = '#2ce8ff';
-    x.lineWidth = 6;
-    x.strokeRect(8, 8, c.width - 16, c.height - 16);
-    x.font = 'bold 54px system-ui, sans-serif';
-    x.textAlign = 'center';
-    x.textBaseline = 'middle';
-    x.direction = 'rtl';
-    x.shadowColor = '#ff4fd8';
-    x.shadowBlur = 18;
-    x.fillStyle = '#ffffff';
-    // Big portal sign: "Amusement Park" in Arabic.
-    x.fillText('منطقة الترفيه', c.width / 2, c.height / 2 + 2);
-    var tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
   function buildPortal() {
     if (group) return;
     if (!CC.Game || !CC.Game.scene || !window.THREE) { setTimeout(buildPortal, 120); return; }
@@ -166,14 +143,6 @@
     var beam = new THREE.Mesh(new THREE.BoxGeometry(18.4, 1.5, 1.5), cyan);
     beam.position.set(0, 18, 0);
     g.add(left, right, beam);
-
-    var sign = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: signTexture(), transparent: true, depthTest: false, fog: false
-    }));
-    sign.position.set(0, 22, 0);
-    sign.scale.set(34, 8.5, 1);
-    sign.renderOrder = 20;
-    g.add(sign);
 
     var spire = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 3.4, 68, 10, 1, true), glow);
     spire.position.y = 34;

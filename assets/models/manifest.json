@@ -46,7 +46,7 @@
         "length": 4.7
       },
       "fit": "stretch",
-      "yRotationOffset": -1.5707963267948966
+      "yRotationOffset": 1.5707963267948966
     },
     {
       "id": "psx_van",
@@ -98,7 +98,7 @@
       "id": "psx_soviet_car",
       "path": "assets/models/cars/psx_soviet_car.glb",
       "type": "car",
-      "name": "Old Soviet Car — PSX Style / Low Poly",
+      "name": "Old Soviet Car \u2014 PSX Style / Low Poly",
       "author": "My Name Is This",
       "license": "CC Attribution",
       "source": "https://sketchfab.com/models/e83d3048ebf34739a6c2a7163329360e",
@@ -287,9 +287,9 @@
       "source": "https://sketchfab.com/3d-models/stylized-low-poly-german-shepherd-18d8fbe184c5448283762893b6ea9752",
       "triangles": 852,
       "target": {
-        "length": 1.5
+        "height": 0.62
       },
-      "fit": "length",
+      "fit": "height",
       "yRotationOffset": 0,
       "roles": [
         "dog"
@@ -310,7 +310,7 @@
       "source": "https://sketchfab.com/3d-models/low-poly-black-dog-ccb46d74399f442aad3f70341fd823ac",
       "triangles": 876,
       "target": {
-        "height": 0.85
+        "height": 0.55
       },
       "fit": "height",
       "yRotationOffset": -1.5707963267948966,
@@ -334,7 +334,7 @@
       "source": "https://sketchfab.com/3d-models/low-poly-seagull-with-animation-rigged-985024328902444c8270c0f09acc897e",
       "triangles": 580,
       "target": {
-        "height": 1.0
+        "height": 0.45
       },
       "fit": "height",
       "yRotationOffset": 0,
@@ -357,7 +357,7 @@
       "source": "https://sketchfab.com/3d-models/free-low-poly-duck-rigged-dec7a249f4974e21b430b67f271c6728",
       "triangles": 824,
       "target": {
-        "height": 0.82
+        "height": 0.32
       },
       "fit": "height",
       "yRotationOffset": 3.141592653589793,
@@ -380,9 +380,9 @@
       "source": "https://sketchfab.com/3d-models/low-poly-gator-63746b213fc641af965ec9969c012c84",
       "triangles": 380,
       "target": {
-        "length": 5.8
+        "height": 0.62
       },
-      "fit": "length",
+      "fit": "height",
       "yRotationOffset": 0,
       "roles": [
         "alligator"
@@ -586,7 +586,7 @@
       "source": "https://sketchfab.com/3d-models/low-poly-rabbit-284412021a4c42879b894271c0bcc634",
       "triangles": 502,
       "target": {
-        "height": 0.7
+        "height": 0.36
       },
       "fit": "height",
       "yRotationOffset": 0,
@@ -610,9 +610,9 @@
       "source": "https://sketchfab.com/3d-models/low-poly-fox-4a1f06634d6b467483bd1640275b5f69",
       "triangles": 410,
       "target": {
-        "length": 1.35
+        "height": 0.32
       },
-      "fit": "length",
+      "fit": "height",
       "yRotationOffset": 0,
       "roles": [
         "fox"
@@ -1600,10 +1600,12 @@
       "fit": "height",
       "centerXZ": true,
       "runTimeScale": 1,
+      "animationSource": "itch_farm_cow",
+      "idleFromSelf": true,
       "clips": {
         "Idle": "Idle",
-        "Walk": "Idle",
-        "Run": "Idle"
+        "Walk": "Walk",
+        "Run": "Run"
       },
       "yRotationOffset": 0.0,
       "importedAt": "2026-12-21T23:50:00Z"
@@ -1631,10 +1633,12 @@
       "fit": "height",
       "centerXZ": true,
       "runTimeScale": 1,
+      "animationSource": "itch_farm_cow",
+      "idleFromSelf": true,
       "clips": {
         "Idle": "Idle",
-        "Walk": "Idle",
-        "Run": "Idle"
+        "Walk": "Walk",
+        "Run": "Run"
       },
       "yRotationOffset": 0.0,
       "importedAt": "2026-12-21T23:50:00Z"
@@ -1662,10 +1666,12 @@
       "fit": "height",
       "centerXZ": true,
       "runTimeScale": 1,
+      "animationSource": "itch_farm_cow",
+      "idleFromSelf": true,
       "clips": {
         "Idle": "Idle",
-        "Walk": "Idle",
-        "Run": "Idle"
+        "Walk": "Walk",
+        "Run": "Run"
       },
       "yRotationOffset": 0.0,
       "importedAt": "2026-12-21T23:50:00Z"
@@ -1688,15 +1694,17 @@
       "triangles": 644,
       "faceCount": 644,
       "target": {
-        "height": 0.42
+        "height": 0.35
       },
       "fit": "height",
       "centerXZ": true,
+      "animationSource": "itch_farm_cow",
+      "idleFromSelf": true,
       "runTimeScale": 1,
       "clips": {
         "Idle": "Idle",
-        "Walk": "Idle",
-        "Run": "Idle"
+        "Walk": "Walk",
+        "Run": "Run"
       },
       "yRotationOffset": 0.0,
       "importedAt": "2026-12-21T23:50:00Z"

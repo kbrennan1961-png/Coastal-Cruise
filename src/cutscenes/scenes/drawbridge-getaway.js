@@ -8,13 +8,13 @@
   const ID = 'drawbridge-getaway';
   const DURATION = 26.5;
 
-  function bridgePose(p) {
-    const x = M.lerp(200, 42, M.clamp(p, 0, 1));
-    const z = x > 100 ? 184.1 : M.lerp(184.1, 179, (100 - x) / 58);
-    return { x: x, z: z, h: -Math.PI / 2 };
+  function drivePose(ctx, metres) {
+    const len = M.routeLength(ctx.route);
+    return M.roadDrive(ctx.route, M.clamp(metres, 0, len));
   }
-  function safePose(c, p) {
-    return M.sample([[42, 179], [-20, 177], [-92, 158], [c.safeHouse.x, c.safeHouse.z]], p);
+  function approachPose(ctx, metres) {
+    const len = M.routeLength(ctx.approach);
+    return M.roadDrive(ctx.approach, M.clamp(metres, 0, len));
   }
   function flash(car, time, offset) {
     const mats = car && car.sirenMats;
@@ -33,7 +33,13 @@
     },
     init: function (api) {
       const ctx = api.ctx, c = ctx.cfg = M.mission(ID);
+      M.suppressTraffic(api);
       const stage = ctx.stage = M.stage(api, 'DrawbridgeGetawayBriefing');
+      ctx.route = M.roadRoute([
+        [c.vehiclePose.x, c.vehiclePose.z],
+        [c.safeHouse.x, c.safeHouse.z]
+      ]);
+      ctx.approach = M.roadRoute([[300, 190], [c.vehiclePose.x, c.vehiclePose.z]]);
       ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'DrawbridgeMuscleCar');
       ctx.cops = [
         M.vehicle(stage, 'car', 0xf3f4f0, 'DrawbridgePoliceOne', 'police'),
@@ -44,7 +50,8 @@
       ctx.bridgeBeacon = M.beacon(stage, 100, 179, 0xff8a3d, 3.0, false);
       M.place(ctx.hero, c.vehiclePose, 0);
       ctx.cops.forEach(function (cop, i) {
-        M.place(cop, { x: 230 + i * 13, z: 184.1 + i * 1.2, h: -Math.PI / 2 }, 0);
+        const p = approachPose(ctx, M.routeLength(ctx.approach) - 42 - i * 15);
+        M.place(cop, p, 0);
       });
       M.placeWater(ctx.ship, M.sample(c.shipRoute, 0), 0, 0.14);
       M.finish(stage);
@@ -61,7 +68,9 @@
         update: function (t, dt, ctx) {
           M.place(ctx.hero, ctx.cfg.vehiclePose, 0);
           ctx.cops.forEach(function (cop, i) {
-            M.place(cop, { x: 238 - t * 4 + i * 13, z: 184.1 + i * 1.2, h: -Math.PI / 2 }, ctx.time);
+            const pose = approachPose(ctx, M.routeLength(ctx.approach) - 46 + t * 3 - i * 14);
+            M.place(cop, pose, ctx.time);
+            M.animateVehicle(cop, ctx.time, 12);
             flash(cop, ctx.time, i * 2.2);
           });
         },
@@ -79,7 +88,9 @@
           M.place(ctx.hero, ctx.cfg.vehiclePose, 0);
           M.animateVehicle(ctx.hero, ctx.time, 0);
           ctx.cops.forEach(function (cop, i) {
-            M.place(cop, { x: 222 - t * 3 + i * 12, z: 184.1 + i * 1.2, h: -Math.PI / 2 }, ctx.time);
+            const pose = approachPose(ctx, M.routeLength(ctx.approach) - 33 + t * 3 - i * 13);
+            M.place(cop, pose, ctx.time);
+            M.animateVehicle(cop, ctx.time, 12);
             flash(cop, ctx.time, i * 2.2);
           });
         },
@@ -93,16 +104,14 @@
         id: 'westbound', start: 8.0, end: 12.6,
         enter: function (ctx) { K.hidePed(ctx); ctx.bridgeBeacon.visible = true; },
         update: function (t, dt, ctx) {
-          const p = M.smooth(t / 4.6) * 0.55;
-          M.place(ctx.hero, bridgePose(p), ctx.time, { tiltRoll: Math.sin(t * 3) * 0.035 });
+          const d = M.lerp(0, 70, M.smooth(t / 4.6));
+          M.place(ctx.hero, drivePose(ctx, d), ctx.time, { tiltRoll: Math.sin(t * 3) * 0.035 });
           ctx.cops.forEach(function (cop, i) {
-            const pose = bridgePose(Math.max(0, p - 0.09 - i * 0.055));
-            pose.z += i * 1.2;
-            M.place(cop, pose, ctx.time);
-            M.animateVehicle(cop, ctx.time, 23);
+            M.place(cop, drivePose(ctx, Math.max(0, d - 14 * (i + 1))), ctx.time);
+            M.animateVehicle(cop, ctx.time, 19);
             flash(cop, ctx.time, i * 2.2);
           });
-          M.animateVehicle(ctx.hero, ctx.time, 25);
+          M.animateVehicle(ctx.hero, ctx.time, 19);
         },
         camera: function (t, shot, ctx) {
           return M.tracking(ctx.hero, 12, 4.4, 3.0, 10, 60);
@@ -112,15 +121,16 @@
         id: 'shipAndSpan', start: 12.6, end: 17.4,
         enter: function (ctx) { K.hidePed(ctx); ctx.ship.visible = true; },
         update: function (t, dt, ctx) {
-          const c = ctx.cfg, p = M.lerp(0.55, 1, M.smooth(t / 4.8));
-          M.place(ctx.hero, bridgePose(p), ctx.time);
-          M.animateVehicle(ctx.hero, ctx.time, 20);
+          const c = ctx.cfg, e = M.smooth(t / 4.8);
+          const d = M.lerp(72, 182, e);
+          M.place(ctx.hero, drivePose(ctx, d), ctx.time);
+          M.animateVehicle(ctx.hero, ctx.time, 24);
           ctx.cops.forEach(function (cop, i) {
-            const pose = bridgePose(Math.max(0, p - 0.14 - i * 0.06));
-            M.place(cop, pose, ctx.time);
+            M.place(cop, drivePose(ctx, Math.max(0, d - 15 * (i + 1))), ctx.time);
+            M.animateVehicle(cop, ctx.time, 24);
             flash(cop, ctx.time, i * 2.2);
           });
-          M.placeWater(ctx.ship, M.sample(c.shipRoute, M.lerp(0.05, 0.56, t / 4.8)),
+          M.placeWater(ctx.ship, M.sample(c.shipRoute, M.lerp(0.05, 0.56, e)),
             ctx.time, 0.14, Math.sin(ctx.time * 1.4) * 0.07, 0, Math.sin(ctx.time) * 0.018);
         },
         camera: function (t, shot, ctx) {
@@ -138,10 +148,10 @@
           ctx.safeBeacon.visible = true; ctx.bridgeBeacon.visible = false;
         },
         update: function (t, dt, ctx) {
-          const c = ctx.cfg;
-          M.place(ctx.hero, safePose(c, M.smooth(t / 4.6)), ctx.time);
-          M.animateVehicle(ctx.hero, ctx.time, 13 * (1 - t / 4.6));
-          M.placeWater(ctx.ship, M.sample(c.shipRoute, M.lerp(0.56, 0.9, t / 4.6)),
+          const c = ctx.cfg, e = M.smooth(t / 4.6);
+          M.place(ctx.hero, drivePose(ctx, M.lerp(305, M.routeLength(ctx.route), e)), ctx.time);
+          M.animateVehicle(ctx.hero, ctx.time, 16 * (1 - e));
+          M.placeWater(ctx.ship, M.sample(c.shipRoute, M.lerp(0.56, 0.9, e)),
             ctx.time, 0.14, Math.sin(ctx.time * 1.4) * 0.07);
           ctx.safeBeacon.rotation.y = ctx.time * 0.4;
         },

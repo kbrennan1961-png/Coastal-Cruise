@@ -55,6 +55,7 @@
       this.openFlag = false;
       this.selected = 0;
       this.lastSelected = 0;
+      this.status = '';
       this.dom = null;
       this._pad = { up: false, down: false, confirm: false, cancel: false, menu: false, lastMove: 0 };
     }
@@ -81,8 +82,9 @@
             '<div id="missionMenuDetail" class="missionMenuDetail"></div>' +
           '</div>' +
           '<div class="missionMenuFoot">' +
-            '<span><b>&uarr;/&darr; W/S</b> HIGHLIGHT</span>' +
-            '<span><b>CLICK / ENTER / SPACE</b> PLAY BRIEFING</span>' +
+            '<span><b>&uarr;/&darr; W/S</b> SELECT</span>' +
+            '<span><b>ENTER / SPACE</b> START JOB</span>' +
+            '<span><b>C</b> VIEW CUTSCENE</span>' +
             '<span><b>ESC / M</b> CLOSE</span>' +
             '<span class="mmPadHint"><b>D-PAD / L-STICK</b> SELECT &nbsp;·&nbsp; <b>A / CROSS</b> START &nbsp;·&nbsp; <b>B / CIRCLE / START / Y</b> CLOSE</span>' +
           '</div>' +
@@ -96,13 +98,24 @@
         card: root.querySelector('.missionMenuCard')
       };
       this.dom.root.addEventListener('click', (ev) => {
+        const actionEl = ev.target && ev.target.closest ? ev.target.closest('[data-mm-action]') : null;
+        if (actionEl) {
+          const action = actionEl.dataset.mmAction;
+          if (action === 'close') { this.close(); return; }
+          if (action === 'cutscene') { this.playCutscene(this.selected); return; }
+          if (action === 'start') { this.activate(); return; }
+        }
         const row = ev.target && ev.target.closest ? ev.target.closest('.mmRow') : null;
         if (row) {
           const idx = Number(row.dataset.index);
           if (Number.isFinite(idx)) {
+            // Single click selects and shows the job detail; use the explicit
+            // START MISSION / VIEW CUTSCENE buttons (or Enter/Space/C) to act.
             this.selected = idx;
+            this.lastSelected = Math.min(idx, Math.max(0, this.manager.missions.length - 1));
+            this.status = '';
             this.render();
-            this.activate();
+            if (ev.detail >= 2) this.activate();
           }
           return;
         }
@@ -153,6 +166,7 @@
       if (CC.WeaponWheel && CC.WeaponWheel.forceClose) CC.WeaponWheel.forceClose();
       if (CC.WeaponSystem && CC.WeaponSystem.endAim) CC.WeaponSystem.endAim();
       this.openFlag = true;
+      this.status = '';
       G.paused = true;
       G.keys = {};
       ['settings', 'help', 'volumePopup', 'vehiclePanel'].forEach((id) => {
@@ -209,6 +223,7 @@
       if (!items.length) return;
       this.selected = (this.selected + delta + items.length) % items.length;
       this.lastSelected = Math.min(this.selected, Math.max(0, this.manager.missions.length - 1));
+      this.status = '';
       this.render();
     }
 
@@ -222,32 +237,67 @@
         return;
       }
       if (item.locked) {
-        const names = item.lock && item.lock.titles && item.lock.titles.length
-          ? item.lock.titles.join(', ') : 'the previous mission';
+        const lockTitles = item.lock && item.lock.titles && item.lock.titles.length
+          ? item.lock.titles : [];
+        // Sequential progression: the next job is always the immediate
+        // predecessor, so show that title rather than the whole backlog.
+        const names = lockTitles.length
+          ? lockTitles[lockTitles.length - 1] : 'the previous mission';
         const G = CC.Game;
         if (CC.Audio && CC.Audio.uiClick) { try { CC.Audio.uiClick(); } catch (e) {} }
-        // Clicking a locked job still plays its briefing cutscene as a
-        // preview, then returns to the job board with the lock reminder.
-        const self = this;
-        const played = this.manager && this.manager.playBriefing
-          ? this.manager.playBriefing(item.index, { onComplete: function () {
-            if (G && G.showMessage) G.showMessage('LOCKED — complete ' + names + ' first', 2.6);
-            self.lastSelected = item.index;
-            if (self.canOpen()) {
-              if (self.open()) {
-                self.selected = Math.min(item.index, Math.max(0, self.items().length - 1));
-                self.render();
-              }
-            }
-          } })
-          : false;
-        if (played) return;
+        this.status = 'LOCKED — complete ' + names + ' first. You can still watch this briefing with VIEW CUTSCENE.';
+        this.render();
         if (G && G.showMessage) G.showMessage('LOCKED — complete ' + names + ' first', 2.6);
         return;
       }
       // Close first so the manager starts from a clean unpaused state.
       this.close(true);
       this.manager.start(item.index, { fromMenu: true });
+    }
+
+    playCutscene(index) {
+      const mgr = this.manager || CC.MissionManager;
+      if (!mgr || !CC.CutsceneManager) return false;
+      const items = this.items();
+      const idx = index != null ? index : this.selected;
+      const item = items[idx];
+      if (!item || item.abort) return false;
+      const id = item.mission && item.mission.id;
+      const hasDef = !!(id && CC.CutsceneManager.definitions && CC.CutsceneManager.definitions[id]);
+      if (!hasDef) {
+        this.status = 'NO CUTSCENE — this job has no briefing.';
+        this.render();
+        return false;
+      }
+      const G = CC.Game;
+      const self = this;
+      this.lastSelected = Math.min(idx, Math.max(0, mgr.missions.length - 1));
+      this.status = '';
+      // Unpause and close the menu so the live cutscene director can run.
+      this.close(true);
+      if (G && G.mapOpen && G.toggleFullMap) G.toggleFullMap(false);
+      if (CC.InteriorSystem && CC.InteriorSystem.current) {
+        try { CC.InteriorSystem.leave(); } catch (e) {}
+      }
+      const played = typeof mgr.playBriefing === 'function'
+        ? mgr.playBriefing(idx, { onComplete: function () {
+          if (G && G.started && self.canOpen()) {
+            if (self.open()) {
+              const list = self.items();
+              self.selected = Math.min(idx, Math.max(0, list.length - 1));
+              self.render();
+            }
+          }
+        } })
+        : false;
+      if (!played && G && G.started && self.canOpen()) {
+        if (self.open()) {
+          self.selected = Math.min(idx, Math.max(0, self.items().length - 1));
+          self.status = 'CUTSCENE COULD NOT START';
+          self.render();
+        }
+      }
+      return played;
     }
 
     handleKey(k, e) {
@@ -262,6 +312,10 @@
       }
       if (k === 'enter' || k === ' ') {
         this.activate();
+        return true;
+      }
+      if (k === 'c' || k === 'v' || k === 'b') {
+        this.playCutscene(this.selected);
         return true;
       }
       if (k === 'escape' || k === 'm') {
@@ -372,7 +426,11 @@
           '</div>' +
           '<p class="mmDetailObjective">Cancel the current mission and return to free roam. Any mission vehicles, targets, markers and overlays will be cleaned up.</p>' +
           '<div class="mmDetailWarn">Press <b>ENTER / SPACE / A</b> to abort the active job.</div>' +
-          '<div class="mmDetailCloseRow"><button id="missionMenuCloseBtn" class="mmCloseBtn" type="button">CLOSE MENU</button></div>';
+          (this.status ? '<div class="mmActionStatus">' + escHtml(this.status) + '</div>' : '') +
+          '<div class="mmActionRow">' +
+            '<button id="missionMenuAbortBtn" class="mmActionBtn mmAbortBtn" data-mm-action="start" type="button">ABORT MISSION</button>' +
+            '<button id="missionMenuCloseBtn" class="mmCloseBtn" data-mm-action="close" type="button">CLOSE MENU</button>' +
+          '</div>';
       } else {
         const locked = !!item.locked;
         const timed = m.timeLimit ? fmtTime(m.timeLimit) + ' TIME LIMIT' : 'NO TIME LIMIT';
@@ -384,8 +442,9 @@
           : escHtml(m.tag || m.category) + ' &nbsp;·&nbsp; ' + escHtml(timed);
         const reqTitles = locked && item.lock && item.lock.titles ? item.lock.titles : [];
         const lockWarn = locked
-          ? '<div class="mmDetailWarn">LOCKED — complete <b>' + escHtml(reqTitles.join(', ')) +
-            '</b> first to unlock this job. Clicking still plays its briefing preview.</div>'
+          ? '<div class="mmDetailWarn">LOCKED — complete <b>' +
+            escHtml(reqTitles.length ? reqTitles[reqTitles.length - 1] : 'the previous mission') +
+            '</b> first to unlock this job. Missions must be completed in order.</div>'
           : '';
         const hasBriefing = !!(CC.CutsceneManager && CC.CutsceneManager.definitions &&
           CC.CutsceneManager.definitions[m.id]);
@@ -407,7 +466,15 @@
           lockWarn +
           note +
           (m.fpv ? '<div class="mmDetailNote">FPV mission — launches directly from your current position. No teleport.</div>' : '') +
-          '<div class="mmDetailCloseRow"><button id="missionMenuCloseBtn" class="mmCloseBtn" type="button">CLOSE MENU</button></div>';
+          (this.status ? '<div class="mmActionStatus">' + escHtml(this.status) + '</div>' : '') +
+          '<div class="mmActionRow">' +
+            '<button id="missionMenuCutsceneBtn" class="mmActionBtn mmCutsceneBtn" data-mm-action="cutscene" type="button"' + (hasBriefing ? '' : ' disabled') + '>' +
+              (hasBriefing ? '&#9654; VIEW CUTSCENE' : 'NO CUTSCENE') + '</button>' +
+            '<button id="missionMenuStartBtn" class="mmActionBtn mmStartBtn" data-mm-action="start" type="button"' + (locked ? ' disabled' : '') + '>' +
+              (locked ? 'LOCKED' : '&#9654; START MISSION') + '</button>' +
+            '<button id="missionMenuCloseBtn" class="mmCloseBtn" data-mm-action="close" type="button">CLOSE</button>' +
+          '</div>' +
+          (hasBriefing ? '<div class="mmActionHint">VIEW CUTSCENE plays this briefing immediately without starting the job or affecting progression.</div>' : '');
       }
     }
   }

@@ -2354,7 +2354,12 @@
     return neTplPromise;
   }
   function cloneGLB(tpl) {
-    const root = tpl.scene.clone(true);
+    // Skinned meshes (the GLB stag) need SkeletonUtils.clone so their body
+    // skeletons rebind to the cloned bones instead of collapsing and leaving
+    // only the non-skinned antlers visible.
+    const root = (THREE.SkeletonUtils && typeof THREE.SkeletonUtils.clone === 'function')
+      ? THREE.SkeletonUtils.clone(tpl.scene)
+      : tpl.scene.clone(true);
     root.traverse(function (o) {
       if (o.isMesh && o.material) {
         o.material = Array.isArray(o.material) ? o.material.map(function (m) { return m.clone(); }) : o.material.clone();
