@@ -950,13 +950,17 @@
         const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
         return [dx / l, dz / l];
       });
+      // Expanded hill roads render their pavement out to +0.9 m beyond the
+      // nominal width. Keep the guardrail right on that edge (no gap for a
+      // wheel or a walker to slip through).
+      const railEdge = road.width * 0.5 + 0.9 + 0.04;
       for (const side of [-1, 1]) {
         let prev = null;
         for (let i = 0; i < gpts.length; i++) {
           const p = gpts[i], tg = grad[i];
           const nx = tg[1] * side, nz = -tg[0] * side;
-          const ex = p[0] + nx * (road.width * 0.5 + 1.1);
-          const ez = p[1] + nz * (road.width * 0.5 + 1.1);
+          const ex = p[0] + nx * railEdge;
+          const ez = p[1] + nz * railEdge;
           // Cut the guardrail where the oil refinery service road branches
           // off the map road and along the refinery access corridor. The
           // refinery road defs are registered later, so nearOtherRoad() alone
@@ -995,6 +999,9 @@
     const railMesh = new THREE.InstancedMesh(railGeo, getMat('guardrailSteel', 0xa7b0b6), rails.length);
     const xAxis = new THREE.Vector3(1, 0, 0);
     const dirV = new THREE.Vector3();
+    // Continuous collision along every rendered guardrail run. Spacing is
+    // tight enough that cars and pedestrians cannot thread between circles.
+    let obsCount = 0;
     rails.forEach(function (r, i) {
       const top = 0.62;
       const ax = r.a.x, ay = r.a.y + top, az = r.a.z;
@@ -1006,7 +1013,24 @@
       dummy.scale.set(len, 1, 1);
       dummy.updateMatrix();
       railMesh.setMatrixAt(i, dummy.matrix);
+      const dxr = r.b.x - r.a.x, dzr = r.b.z - r.a.z;
+      const segLen = Math.hypot(dxr, dzr) || 1;
+      const n = Math.max(1, Math.ceil(segLen / 1.4));
+      for (let k = 0; k <= n; k++) {
+        if (k === 0 && i > 0) {
+          const pa = rails[i - 1].b;
+          if (Math.abs(pa.x - r.a.x) < 0.01 && Math.abs(pa.z - r.a.z) < 0.01) continue;
+        }
+        const t = k / n;
+        CC.World.obstacles.push({
+          x: r.a.x + dxr * t, z: r.a.z + dzr * t,
+          y: r.a.y + (r.b.y - r.a.y) * t,
+          r: 0.5, type: 'guardrail'
+        });
+        obsCount++;
+      }
     });
+    World.guardrailObstacles = obsCount;
     railMesh.instanceMatrix.needsUpdate = true;
     railMesh.castShadow = false;
     railMesh.receiveShadow = true;
@@ -2627,6 +2651,89 @@
     return explosion;
   };
 
+  // Sample the actual road centreline across a bridge span so rails and
+  // barriers can follow the road contour instead of cutting straight across.
+  function bridgeRoadInfo(s) {
+    if (s._railInfo) return s._railInfo;
+    const road = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || null;
+    const dx = s.bx - s.ax, dz = s.bz - s.az;
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const info = {
+      road: road, ax: s.ax, az: s.az, dx: dx, dz: dz, len: len,
+      ux: ux, uz: uz, rx: uz, rz: -ux,
+      roadWidth: (road && road.width) || s.width || 10,
+      lats: null
+    };
+    if (road && road._length && CC.sampleRoad) {
+      let s0 = 0, s1 = 0, d0 = Infinity, d1 = Infinity;
+      for (let ss = 0; ss <= road._length; ss += 1) {
+        const p = CC.sampleRoad(road, ss);
+        const da = (p.x - s.ax) * (p.x - s.ax) + (p.z - s.az) * (p.z - s.az);
+        const db = (p.x - s.bx) * (p.x - s.bx) + (p.z - s.bz) * (p.z - s.bz);
+        if (da < d0) { d0 = da; s0 = ss; }
+        if (db < d1) { d1 = db; s1 = ss; }
+      }
+      if (Math.abs(s1 - s0) < 1) s1 = Math.min(road._length, s0 + len);
+      const lats = new Float32Array(101);
+      const heights = new Float32Array(101);
+      for (let i = 0; i <= 100; i++) {
+        const t = i / 100;
+        const ss = Math.max(0, Math.min(road._length, s0 + (s1 - s0) * t));
+        const p = CC.sampleRoad(road, ss);
+        const ex = s.ax + dx * t, ez = s.az + dz * t;
+        lats[i] = (p.x - ex) * uz - (p.z - ez) * ux;
+        const cx = ex + uz * lats[i], cz = ez - ux * lats[i];
+        heights[i] = CC.heightAt ? CC.heightAt(cx, cz) : 0;
+      }
+      info.lats = lats;
+      info.heights = heights;
+    }
+    s._railInfo = info;
+    return info;
+  }
+  function bridgeLateralAt(info, t) {
+    if (!info || !info.lats) return 0;
+    const f = Math.max(0, Math.min(1, t)) * 100;
+    const i = Math.floor(f), j = Math.min(100, i + 1), k = f - i;
+    return info.lats[i] * (1 - k) + info.lats[j] * k;
+  }
+  function bridgeHeightAt(info, t) {
+    if (!info || !info.heights) return 0;
+    const f = Math.max(0, Math.min(1, t)) * 100;
+    const i = Math.floor(f), j = Math.min(100, i + 1), k = f - i;
+    return info.heights[i] * (1 - k) + info.heights[j] * k;
+  }
+  function bridgeRailOffset(info) {
+    return info.roadWidth * 0.5 + 0.10;
+  }
+  function addBridgeRailObstacles(s, intervals) {
+    if (!CC.World || !CC.World.obstacles) return;
+    const info = bridgeRoadInfo(s);
+    const obs = CC.World.obstacles;
+    const edgeHalf = bridgeRailOffset(info);
+    // Dense circles so neither a car nor a pedestrian can slip between them.
+    const spacing = 1.5;
+    const radius = 0.5;
+    intervals.forEach(function (part) {
+      const lo = part[0], hi = part[1];
+      if (!(hi - lo > 0.5)) return;
+      const n = Math.max(1, Math.ceil((hi - lo) / spacing));
+      for (let i = 0; i <= n; i++) {
+        const along = lo + (hi - lo) * i / n;
+        const t = Math.max(0, Math.min(1, along / info.len));
+        const lat = bridgeLateralAt(info, t);
+        const y = bridgeHeightAt(info, t);
+        const cx = s.ax + info.dx * t, cz = s.az + info.dz * t;
+        [-1, 1].forEach(function (side) {
+          const off = lat + side * edgeHalf;
+          const x = cx + info.rx * off, z = cz + info.rz * off;
+          obs.push({ x: x, z: z, r: radius, y: y, type: 'guardrail' });
+        });
+      }
+    });
+  }
+
   // Rails must stop where another street meets a bridge. A continuous rail
   // would fence off every junction on the long middle crossings, so find the
   // closest approach of each other road and leave a gap around it.
@@ -2720,15 +2827,36 @@
   // direction). Tilting each piece by its own elevation change keeps them
   // parallel to the roadway instead of cutting across it.
   function bridgeSlopePiece(s, dx, dz, len, t0, t1, side, offset, yOffset, w, h, mat) {
-    const y0 = CC.heightAt(s.ax + dx * t0 * len, s.az + dz * t0 * len) + yOffset;
-    const y1 = CC.heightAt(s.ax + dx * t1 * len, s.az + dz * t1 * len) + yOffset;
+    const info = bridgeRoadInfo(s);
+    const lat0 = bridgeLateralAt(info, t0), lat1 = bridgeLateralAt(info, t1);
+    const y0 = bridgeHeightAt(info, t0) + yOffset;
+    const y1 = bridgeHeightAt(info, t1) + yOffset;
     const horizontal = (t1 - t0) * len;
     const dy = y1 - y0;
+    const x0 = side * offset + lat0, x1 = side * offset + lat1;
     const m = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, Math.hypot(horizontal, dy) + 0.14), mat);
-    m.position.set(side * offset, (y0 + y1) * 0.5, ((t0 + t1) * 0.5 - 0.5) * len);
+      new THREE.BoxGeometry(w, h, Math.hypot(horizontal, dy, x1 - x0) + 0.14), mat);
+    m.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, ((t0 + t1) * 0.5 - 0.5) * len);
+    m.rotation.order = 'YXZ';
+    m.rotation.y = Math.atan2(x1 - x0, horizontal);
     m.rotation.x = -Math.atan2(dy, horizontal);
     m.castShadow = false; m.receiveShadow = true;
+    return m;
+  }
+
+  // A free-standing rail beam between two local-space points (follows both
+  // the horizontal road contour and the vertical bridge profile).
+  function addLocalBeam(parent, a, b, thick, mat) {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const len = Math.hypot(dx, dy, dz) || 0.01;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(thick, thick, len + 0.06), mat);
+    m.position.set((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5);
+    m.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 0, 1),
+      new THREE.Vector3(dx / len, dy / len, dz / len)
+    );
+    m.castShadow = false; m.receiveShadow = true;
+    parent.add(m);
     return m;
   }
 
@@ -2748,8 +2876,19 @@
     const asphalt = getMat('roadPaved', 0xffffff, { map: CC.TextureGenerator ? CC.TextureGenerator.asphalt ? CC.TextureGenerator.asphalt() : null : null });
     const stripe = getMat('roadStripe', 0xe2d06a);
     const wood = getMat('bridgeWood', 0x6d5135);
+    const info = bridgeRoadInfo(s);
+    const railOff = bridgeRailOffset(info);
 
-    const deckYAt = function (t) { return CC.heightAt(s.ax + dx * len * t, s.az + dz * len * t); };
+    const deckYAt = function (t) { return bridgeHeightAt(info, t); };
+    // Rail point in the bridge group's local frame (follows road contour).
+    const railPointAt = function (t, side, height) {
+      const lat = bridgeLateralAt(info, t);
+      return {
+        x: lat + side * railOff,
+        y: bridgeHeightAt(info, t) + height,
+        z: (t - 0.5) * len
+      };
+    };
     const ws = s.waterStart == null ? len * 0.3 : s.waterStart;
     const we = s.waterEnd == null ? len * 0.7 : s.waterEnd;
     const channelMid = (ws + we) * 0.5;
@@ -2759,44 +2898,53 @@
     const deckW = s.width * 0.5 + 0.7;
 
     function addFixedSegment(t0, t1) {
-      const z0 = (t0 - 0.5) * len, z1 = (t1 - 0.5) * len;
-      const segLen = Math.abs(z1 - z0);
-      const y0 = deckYAt(t0), y1 = deckYAt(t1);
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(s.width + 1.4, 0.6, segLen + 0.1), concrete);
-      slab.position.set(0, (y0 + y1) * 0.5 - 0.35, (z0 + z1) * 0.5);
-      slab.rotation.x = -Math.atan2(y1 - y0, segLen);
-      slab.receiveShadow = true; g.add(slab);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(s.width, 0.14, segLen + 0.1), asphalt);
-      top.position.set(0, (y0 + y1) * 0.5 + 0.03, (z0 + z1) * 0.5);
-      top.rotation.x = slab.rotation.x; top.receiveShadow = true; g.add(top);
-      const line = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, segLen * 0.8), stripe);
-      line.position.set(0, (y0 + y1) * 0.5 + 0.08, (z0 + z1) * 0.5);
-      line.rotation.x = slab.rotation.x; g.add(line);
+      const segLen = (t1 - t0) * len;
+      const sliceCount = Math.max(1, Math.ceil(segLen / 3));
+      // Slice the fixed approach so its concrete deck, asphalt cap and stripe
+      // follow the curved road contour and the smooth arched height profile
+      // instead of cutting straight across it (which buried the roadway and
+      // made walkers and cars sink into the high mid-ramp section).
+      for (let si = 0; si < sliceCount; si++) {
+        const ta = t0 + (t1 - t0) * (si / sliceCount);
+        const tb = t0 + (t1 - t0) * ((si + 1) / sliceCount);
+        const tm = (ta + tb) * 0.5;
+        const za = (ta - 0.5) * len, zb = (tb - 0.5) * len;
+        const dzs = zb - za;
+        const y0 = bridgeHeightAt(info, ta), y1 = bridgeHeightAt(info, tb);
+        const ymid = (y0 + y1) * 0.5;
+        const latMid = bridgeLateralAt(info, tm);
+        const sliceLen = Math.hypot(dzs, y1 - y0) + 0.08;
+        const tilt = -Math.atan2(y1 - y0, Math.abs(dzs) || 1);
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(s.width + 1.4, 0.6, sliceLen), concrete);
+        slab.position.set(latMid, ymid - 0.33, (za + zb) * 0.5);
+        slab.rotation.x = tilt;
+        slab.receiveShadow = true; g.add(slab);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(s.width + 0.4, 0.14, sliceLen), asphalt);
+        top.position.set(latMid, ymid - 0.01, (za + zb) * 0.5);
+        top.rotation.x = tilt; top.receiveShadow = true; g.add(top);
+        const line = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, sliceLen * 0.9), stripe);
+        line.position.set(latMid, ymid + 0.04, (za + zb) * 0.5);
+        line.rotation.x = tilt; g.add(line);
+      }
       [-1,1].forEach(function(side){
-        const sw = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, segLen + 0.1), concrete);
-        sw.position.set(side * (s.width * 0.5 + 0.8), (y0 + y1) * 0.5 + 0.08, (z0 + z1) * 0.5);
-        sw.rotation.x = slab.rotation.x; g.add(sw);
-        // Continuous double guardrails with posts, matching the generic
-        // bridge treatment (MAIN STREET BRIDGE by the police station) over
-        // the whole span instead of only above the moving leaves.
-        const railOff = s.width * 0.5 + 0.7;
+        // Continuous double guardrails with posts, hugging the curved road
+        // edge and the vertical bridge profile over the whole fixed approach.
+        const railSegs = Math.max(1, Math.ceil(segLen / 3));
         [[1.08, 0.18], [0.62, 0.18]].forEach(function (railDef) {
-          const railMesh = new THREE.Mesh(
-            new THREE.BoxGeometry(railDef[1], railDef[1], segLen + 0.14), rail);
-          railMesh.name = 'bridgeRail';
-          railMesh.userData.bridgeSpan = s;
-          railMesh.position.set(side * railOff, (y0 + y1) * 0.5 + railDef[0], (z0 + z1) * 0.5);
-          railMesh.rotation.x = slab.rotation.x;
-          railMesh.castShadow = false; railMesh.receiveShadow = true;
-          g.add(railMesh);
+          for (let k = 0; k < railSegs; k++) {
+            const ta = t0 + (t1 - t0) * (k / railSegs);
+            const tb = t0 + (t1 - t0) * ((k + 1) / railSegs);
+            const beam = addLocalBeam(g, railPointAt(ta, side, railDef[0]),
+              railPointAt(tb, side, railDef[0]), railDef[1], rail);
+            beam.name = 'bridgeRail';
+            beam.userData.bridgeSpan = s;
+          }
         });
         const postCount = Math.max(1, Math.round(segLen / 4));
         for (let pi = 0; pi <= postCount; pi++) {
           const tt = t0 + (t1 - t0) * pi / postCount;
-          const wx = s.ax + dx * tt * len, wz = s.az + dz * tt * len;
-          const post = box(0.14, 1.2, 0.14, steel,
-            side * railOff, deckYAt(tt) + 0.5, (tt - 0.5) * len);
-          g.add(post);
+          const p = railPointAt(tt, side, 0.5);
+          g.add(box(0.14, 1.2, 0.14, steel, p.x, p.y, p.z));
         }
       });
       // pylons under fixed approaches
@@ -2804,7 +2952,7 @@
       for (let i = 0; i <= n; i++) {
         const tt = t0 + (t1 - t0) * i / n;
         const wx = s.ax + dx * tt * len, wz = s.az + dz * tt * len;
-        const pyTop = deckYAt(tt) - 0.5;
+        const pyTop = bridgeHeightAt(info, tt) - 0.5;
         const groundY = CC.groundHeightAt(wx, wz);
         const h = Math.max(1.2, pyTop - groundY + 0.2);
         [-1,1].forEach(function(side){
@@ -2829,27 +2977,45 @@
       g.add(leaf);
       const dir = sideSign < 0 ? 1 : -1; // local z direction leaf extends
       const L = leafLen;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(s.width, 0.55, L), concrete);
-      deck.position.set(0, -0.28, dir * L * 0.5);
+      const tEnd = hingeT + dir * L / len;
+      const leafMidT = (hingeT + tEnd) * 0.5;
+      const leafLat = bridgeLateralAt(info, leafMidT);
+      // The deck spans the full fenced footprint so the curved road edge and
+      // its edge-mounted guardrail always sit on structure, never in mid-air.
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(s.width + 1.4, 0.55, L), concrete);
+      deck.position.set(leafLat, -0.28, dir * L * 0.5);
       deck.receiveShadow = true; leaf.add(deck);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(s.width - 0.2, 0.14, L - 0.1), asphalt);
-      top.position.set(0, 0.04, dir * L * 0.5); top.receiveShadow = true; leaf.add(top);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(s.width + 0.4, 0.14, L - 0.1), asphalt);
+      top.position.set(leafLat, 0.04, dir * L * 0.5); top.receiveShadow = true; leaf.add(top);
       const line = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, L * 0.7), stripe);
-      line.position.set(0, 0.08, dir * L * 0.5); leaf.add(line);
-      // truss railings — same offset/height as the fixed approaches and the
-      // generic police-station bridge so the whole span reads as one rail.
+      line.position.set(leafLat, 0.08, dir * L * 0.5); leaf.add(line);
+      // Point in the leaf's rotating local frame (relative to the hinge).
+      const leafRailPointAt = function (t, side, height) {
+        const lat = bridgeLateralAt(info, t);
+        return {
+          x: lat + side * railOff,
+          y: bridgeHeightAt(info, t) - hingeY + height,
+          z: (t - hingeT) * len
+        };
+      };
+      // truss railings follow the curved road edge and stay flush with the
+      // fixed approach rails at both hinges.
       [-1,1].forEach(function(side){
-        const railTop = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, L), rail);
-        railTop.name = 'bridgeRail';
-        railTop.userData.bridgeSpan = s;
-        railTop.position.set(side * (s.width * 0.5 + 0.7), 1.08, dir * L * 0.5); leaf.add(railTop);
-        const railBot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, L), rail);
-        railBot.name = 'bridgeRail';
-        railBot.userData.bridgeSpan = s;
-        railBot.position.set(side * (s.width * 0.5 + 0.7), 0.62, dir * L * 0.5); leaf.add(railBot);
-        for (let i=0;i<=4;i++){
-          const pz = dir * L * i / 4;
-          leaf.add(box(0.14,1.2,0.14, steel, side*(s.width*0.5+0.7), 0.5, pz));
+        const leafSegs = Math.max(2, Math.ceil(L / 3));
+        [[1.08, 0.18], [0.62, 0.18]].forEach(function (railDef) {
+          for (let k = 0; k < leafSegs; k++) {
+            const ta = hingeT + (tEnd - hingeT) * (k / leafSegs);
+            const tb = hingeT + (tEnd - hingeT) * ((k + 1) / leafSegs);
+            const beam = addLocalBeam(leaf, leafRailPointAt(ta, side, railDef[0]),
+              leafRailPointAt(tb, side, railDef[0]), railDef[1], rail);
+            beam.name = 'bridgeRail';
+            beam.userData.bridgeSpan = s;
+          }
+        });
+        for (let i = 0; i <= 4; i++) {
+          const tt = hingeT + (tEnd - hingeT) * (i / 4);
+          const p = leafRailPointAt(tt, side, 0.5);
+          leaf.add(box(0.14, 1.2, 0.14, steel, p.x, p.y, p.z));
         }
       });
       // counterweight / pivot housing - keep clear of roadway
@@ -2862,6 +3028,7 @@
     }
     addLeaf(-1);
     addLeaf(1);
+    addBridgeRailObstacles(s, [[0, len]]);
 
     // fenders and marine signals - keep to water channel only, avoid roadway/debris
     const fz0 = (ws/len - 0.5) * len + 1.2;
@@ -2908,6 +3075,8 @@
       const len = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
       const layout = bridgeRailLayout(s, len);
       World.bridgeRailGaps += layout.gaps.length;
+      const info = bridgeRoadInfo(s);
+      const railOff = bridgeRailOffset(info);
       const g = new THREE.Group();
       g.position.set((s.ax + s.bx) * 0.5, 0, (s.az + s.bz) * 0.5);
       g.rotation.y = Math.atan2(dx, dz);
@@ -2929,21 +3098,21 @@
             s.width * 0.5 + 0.35, -0.42, 0.32, 0.65, steel));
           if (!railHere) return;
           const upperRail = bridgeSlopePiece(s, dx, dz, len, t0, t1, side,
-            s.width * 0.5 + 0.7, 1.08, 0.18, 0.18, rail);
+            railOff, 1.08, 0.18, 0.18, rail);
           upperRail.name = 'bridgeRail';
           upperRail.userData.bridgeSpan = s;
           piece.add(upperRail);
           const lowerRail = bridgeSlopePiece(s, dx, dz, len, t0, t1, side,
-            s.width * 0.5 + 0.7, 0.62, 0.18, 0.18, rail);
+            railOff, 0.62, 0.18, 0.18, rail);
           lowerRail.name = 'bridgeRail';
           lowerRail.userData.bridgeSpan = s;
           piece.add(lowerRail);
           const posts = Math.max(1, Math.round((t1 - t0) * len / 4));
           for (let j = 0; j <= posts; j++) {
             const tt = t0 + (t1 - t0) * j / posts;
-            const wx = s.ax + dx * tt * len, wz = s.az + dz * tt * len;
+            const lat = bridgeLateralAt(info, tt);
             piece.add(box(0.14, 1.2, 0.14, steel,
-              side * (s.width * 0.5 + 0.7), CC.heightAt(wx, wz) + 0.5,
+              lat + side * railOff, bridgeHeightAt(info, tt) + 0.5,
               (tt - 0.5) * len));
           }
         });
@@ -2953,6 +3122,7 @@
           if (weight > 0.01) CC.Drawbridges.registerVisual(piece, 0, weight, s);
         }
       }
+      addBridgeRailObstacles(s, layout.intervals);
       // Bank abutments reach from the approach deck down to dry land, but stay
       // outside the navigable channel so boats pass beneath the high span.
       const abutRoad = (CC.roadDefs && CC.roadDefs[s.roadIndex]) || {};
@@ -3083,6 +3253,12 @@
     add('ne.prepare', function () {
       if (CC.NortheastExpansion && CC.NortheastExpansion.prepare) CC.NortheastExpansion.prepare();
     });
+    add('cartelPrepare', function () {
+      if (CC.prepareCartelWhiteHouse) {
+        try { CC.prepareCartelWhiteHouse(); }
+        catch (err) { if (window.console) console.warn('[CartelWhiteHouse] prepare failed:', err); }
+      }
+    });
     if (!World.imageMode) add('ocean', function () { buildOcean(scene); });
     add('terrain', function () { buildTerrain(scene); });
     add('roads', function () { buildRoads(scene); });
@@ -3148,6 +3324,12 @@
       add('refinery', function () {
         try { CC.buildOilRefinery(scene); }
         catch (err) { if (window.console) console.warn('[OilRefinery] build failed:', err); }
+      });
+    }
+    if (CC.buildCartelWhiteHouse) {
+      add('cartelWhiteHouse', function () {
+        try { CC.buildCartelWhiteHouse(scene); }
+        catch (err) { if (window.console) console.warn('[CartelWhiteHouse] build failed:', err); }
       });
     }
     // Procedural PSX/PS2 grass & coastal foliage (replaces all legacy grass).

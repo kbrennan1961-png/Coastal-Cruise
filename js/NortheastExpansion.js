@@ -1198,7 +1198,8 @@
       scene.add(sm);
     });
     // --- guardrails: instanced posts + continuous rail ribbons ---
-    const railOff = hw + 0.9;
+    // Mounted right on the pavement edge so no wheel can drop into a gap.
+    const railOff = hw + 0.10;
     const dummy = new THREE.Object3D();
     const postMats = [], reflMats = [], railMats = [];
     const colliders = [];
@@ -1220,8 +1221,10 @@
           dummy.position.set(gx2 - px * side * 0.16, y + 0.62, gz2 - pz * side * 0.16);
           dummy.updateMatrix();
           reflMats.push(dummy.matrix.clone());
-          if (i % 6 === 0) colliders.push({ x: gx2, z: gz2, r: 1.3, y: y });
         }
+        // One collider per sample (<=1.8 m) so the shoulder barrier is a
+        // continuous wall rather than isolated posts cars can drive between.
+        colliders.push({ x: gx2, z: gz2, r: 0.5, y: y });
         if (i < spaced.length - 1) {
           const pn = spaced[i + 1];
           const yn = profY((i + 1) / (spaced.length - 1));
@@ -3410,6 +3413,14 @@
         NE._trailClip.bridgeErased = (NE._trailClip.bridgeErased || 0) + 1;
         continue;
       }
+      // Remove gravel/dirt trail runs from inside the Cartel White House
+      // perimeter and its connecting-road corridor.
+      if (CC.isCartelWhiteHouseClearZone && CC.isCartelWhiteHouseClearZone(p.x, p.z, 1.5)) {
+        if (cur.length) runs.push(cur);
+        cur = [];
+        NE._trailClip.cartelErased = (NE._trailClip.cartelErased || 0) + 1;
+        continue;
+      }
       // The carved deep water is harbor: trails end at its shoreline.
       if (carveWaterAt && carveWaterAt(p.x, p.z) != null) {
         if (cur.length) runs.push(cur);
@@ -3546,7 +3557,7 @@
     dirtMat.polygonOffsetFactor = -2;
     dirtMat.polygonOffsetUnits = -2;
     NE.trails = [];
-    NE._trailClip = { roadPoints: 0, depotTruncated: 0, sandTrimmed: 0 };
+    NE._trailClip = { roadPoints: 0, depotTruncated: 0, sandTrimmed: 0, cartelErased: 0 };
     edges.forEach(function (e) {
       const pts = trailPath(e[0], e[1], 26);
       // Keep the compound end aimed at the gate, not the tower centre.

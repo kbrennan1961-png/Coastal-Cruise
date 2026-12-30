@@ -328,40 +328,22 @@
 
     tick(dt) {
       if (!this.openFlag) return;
-      const step = Math.min(0.05, Math.max(0, Number(dt) || 0));
-      const pad = activePad();
+      // Use Gamepad.read() while paused so the shared service refreshes the
+      // controller snapshot and gives us reliable per-frame button edges.
+      // Reading raw navigator pads (or a cached activePad) here left the menu
+      // frozen because the normal gameplay poll does not run while paused.
+      const pad = CC.Gamepad && CC.Gamepad.read ? CC.Gamepad.read() : null;
       const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
-      if (!pad) { this._pad = { up: false, down: false, confirm: false, cancel: false, menu: false, lastMove: 0, nextMove: 0 }; return; }
+      if (!pad) { this._pad = { up: false, down: false, lastMove: 0, nextMove: 0 }; return; }
 
-      const upBtn = btn(pad, 12);
-      const downBtn = btn(pad, 13);
-      const ay = axis(pad.axes && pad.axes[1], 0.48); // browser up = -1
-      const up = upBtn || ay < -0.55;
-      const down = downBtn || ay > 0.55;
-      const confirm = btn(pad, 0); // A / Cross
-      const cancel = btn(pad, 1);  // B / Circle
-      const menuBtn = btn(pad, 9) || btn(pad, 3); // Start / Y / Triangle
+      if (pad.confirm) { this.activate(); return; }
+      if (pad.cancel || pad.menuOpen || pad.pause || pad.map) { this.close(); return; }
+      if (pad.camera) { this.playCutscene(this.selected); return; }
 
-      if (confirm && !this._pad.confirm) {
-        this._pad.confirm = true;
-        this.activate();
-        return;
-      }
-      if (cancel && !this._pad.cancel) {
-        this._pad.cancel = true;
-        this.close();
-        return;
-      }
-      if (menuBtn && !this._pad.menu) {
-        this._pad.menu = true;
-        this.close();
-        return;
-      }
-      this._pad.confirm = confirm;
-      this._pad.cancel = cancel;
-      this._pad.menu = menuBtn;
+      const up = !!pad.menuUp;
+      const down = !!pad.menuDown;
 
-      // D-pad fires once per press; held direction repeats after a delay.
+      // D-pad / left stick fires once per press; held direction repeats.
       let delta = 0;
       if (up && !this._pad.up) { this._pad.up = true; delta = -1; this._pad.nextMove = now + 0.30; }
       else if (down && !this._pad.down) { this._pad.down = true; delta = 1; this._pad.nextMove = now + 0.30; }
@@ -374,7 +356,7 @@
         this.move(delta);
         this._pad.lastMove = now;
       }
-      void step;
+      void dt;
     }
 
     render() {

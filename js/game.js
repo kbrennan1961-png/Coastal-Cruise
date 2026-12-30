@@ -2374,7 +2374,10 @@
     if (pad.music) Audio.toggleMusic();
     if (pad.radio) Audio.cycleStation(1);
     if (pad.horn && !missionFpv) Game.horn();
-    if (pad.exit && !missionFpv) toggleOnFoot();
+    if (pad.exit && !missionFpv) {
+      if (!(CC.CartelWhiteHouse && CC.CartelWhiteHouse.interact &&
+            CC.CartelWhiteHouse.interact(Game.vehicles[Game.activeKey]))) toggleOnFoot();
+    }
     if (pad.camera && CC.RocketTelSite && CC.RocketTelSite.activate && CC.RocketTelSite.activate()) return;
     if (pad.camera && !missionOwnsCamera) cycleCamera();
     if (pad.reset) {
@@ -2572,6 +2575,11 @@
         if (key && key !== Game.activeKey) selectVehicle(key);
       }
       if (k === 'e') {
+        if (CC.CartelWhiteHouse && CC.CartelWhiteHouse.interact &&
+            CC.CartelWhiteHouse.interact(Game.vehicles[Game.activeKey])) {
+          e.preventDefault();
+          return;
+        }
         const activeBoat = Game.vehicles[Game.activeKey];
         const fuelSys = CC.Details && CC.Details.marinaFuelSystem;
         if (fuelSys && activeBoat && fuelSys.isInZone && fuelSys.isInZone(activeBoat) &&
@@ -3699,6 +3707,10 @@
     setLoadingProgress(89, 'populating town 89%');
     mark('scene/npcs');
     CC.NPCSystem.init(scene);
+    if (CC.CartelWhiteHouse && CC.CartelWhiteHouse.initExtras) {
+      try { CC.CartelWhiteHouse.initExtras(scene); }
+      catch (err) { if (window.console) console.warn('[CartelWhiteHouse] extras failed:', err); }
+    }
     if (CC.SubmarineFleet && CC.SubmarineFleet.init) CC.SubmarineFleet.init(scene);
     if (CC.AnimalSystem) CC.AnimalSystem.init(scene);
     if (CC.FishSystem) CC.FishSystem.init(scene);
@@ -6016,9 +6028,11 @@
       CC.World.update(dt, Game.time);
       if (CC.updateMapEditAnimations) CC.updateMapEditAnimations(dt);
       CC.NPCSystem.update(dt, v, CC.World, Audio);
+      if (CC.CartelWhiteHouse && CC.CartelWhiteHouse.update) CC.CartelWhiteHouse.update(dt, v);
       if (CC.ModelAdapter && CC.ModelAdapter.update) CC.ModelAdapter.update(dt);
       if (CC.NpcCasting && CC.NpcCasting.update) CC.NpcCasting.update(dt);
       if (CC.AnimalSystem) CC.AnimalSystem.update(dt, v.pos);
+      if (CC.NPCSystem.resolveDynamicWalkers) CC.NPCSystem.resolveDynamicWalkers(v);
       if (CC.FishSystem) CC.FishSystem.update(dt, v.pos, CC.NPCSystem);
       if (CC.UFOSystem) CC.UFOSystem.update(dt, Game.time);
       if (CC.TeenGangSystem) CC.TeenGangSystem.update(dt, v);
@@ -6120,12 +6134,15 @@
       const actionEl = $('actionHint');
       if (actionEl) {
         let action = '';
-        if (CC.InteriorSystem && CC.InteriorSystem.current) {
+        if (CC.CartelWhiteHouse && CC.CartelWhiteHouse.currentHint && !CC.Game.mapOpen) {
+          action = CC.CartelWhiteHouse.currentHint(v.pos) || '';
+        }
+        if (!action && CC.InteriorSystem && CC.InteriorSystem.current) {
           action = CC.InteriorSystem.currentHint(v.pos);
-        } else if (Game.safeHouse) action = 'E / R3 &nbsp;•&nbsp; LEAVE SAFE HOUSE';
-        else if (CC.DeliverySystem && CC.DeliverySystem.active) {
+        } else if (!action && Game.safeHouse) action = 'E / R3 &nbsp;•&nbsp; LEAVE SAFE HOUSE';
+        else if (!action && CC.DeliverySystem && CC.DeliverySystem.active) {
           action = CC.DeliverySystem.currentHint(v.pos, v);
-        } else if (v.isPedestrian) {
+        } else if (!action && v.isPedestrian) {
           const car = CC.NPCSystem && CC.NPCSystem.nearestStealableCar &&
             CC.NPCSystem.nearestStealableCar(v.pos);
           const safe = nearestSafeHouse(v.pos);
@@ -6143,7 +6160,7 @@
           else if (Game.lastVehicle && Game.vehicles[Game.lastVehicle]) {
             action = 'E / R3 &nbsp;•&nbsp; ENTER ' + Game.vehicles[Game.lastVehicle].spec.label.toUpperCase();
           }
-        } else if (CC.NPCSystem && CC.NPCSystem.hookerHint) {
+        } else if (!action && CC.NPCSystem && CC.NPCSystem.hookerHint) {
           const hookerAction = CC.NPCSystem.hookerHint(v);
           if (hookerAction) action = hookerAction;
         }

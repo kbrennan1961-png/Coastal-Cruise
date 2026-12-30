@@ -91,6 +91,60 @@
     return adopt(parent, built, name || ('Cutscene_' + builder));
   }
 
+  // Staged downloaded-character NPC for cutscenes. The rig loads
+  // asynchronously from the embedded asset pack; callers can place/update the
+  // returned actor's group immediately.
+  function character(parent, key, name, opts) {
+    opts = opts || {};
+    const group = new THREE.Group();
+    group.name = name || ('Cutscene_' + key);
+    adopt(parent, group, group.name);
+    const actor = {
+      group: group,
+      rig: null,
+      ready: false,
+      _moving: false,
+      setMoving: function (moving) {
+        actor._moving = !!moving;
+        if (actor.rig) actor.rig.setMoving(!!moving);
+      },
+      setClip: function (clip, loop) {
+        if (actor.rig) return actor.rig.setClip(clip, loop !== false);
+        return false;
+      },
+      update: function (dt) {
+        if (actor.rig) actor.rig.update(dt || 0);
+      }
+    };
+    const DL = CC.DownloadedCharacterLoader;
+    if (DL && typeof DL.build === 'function') {
+      Promise.resolve(DL.build(key, { clip: opts.clip || 'Idle', moving: false })).then(function (rig) {
+        if (!rig || !rig.group) return;
+        actor.rig = rig;
+        actor.ready = true;
+        rig.group.name = group.name + '_Rig';
+        rig.group.traverse(function (o) {
+          o.userData = o.userData || {};
+          o.userData.dynamic = true;
+          if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+        });
+        group.add(rig.group);
+        if (actor._moving) rig.setMoving(true);
+      }).catch(function (err) {
+        if (CC.DownloadedCharacterLoader) {
+          CC.DownloadedCharacterLoader.lastError = String((err && (err.stack || err)) || err);
+        }
+      });
+    }
+    return actor;
+  }
+  function redneck(parent, name, opts) {
+    return character(parent, 'redneck', name || 'CutsceneRedneck', opts);
+  }
+  function nechaev(parent, name, opts) {
+    return character(parent, 'nechaev', name || 'CutsceneMajorNechaev', opts);
+  }
+
   function surfaceAt(x, z) {
     if (CC.getSurfaceHeight) {
       try {
@@ -430,6 +484,162 @@
     };
   }
 
+  // Stateful road driver for cutscene couriers. It advances along a roadRoute
+  // using roadDrive (right-hand lane) and brakes for red/amber traffic signals
+  // using the same signal table as NPC traffic, so briefing cars stay on the
+  // road and never run a light.
+  let _cutsceneCarCache = null;
+  function cutsceneSolidCars() {
+    if (_cutsceneCarCache) return _cutsceneCarCache;
+    const cars = [];
+    const v = new THREE.Vector3(), q = new THREE.Quaternion(), f = new THREE.Vector3();
+    function addCar(x, z, heading, hw, hl) {
+      if (!isFinite(x) || !isFinite(z) || !(hw > 0) || !(hl > 0)) return;
+      cars.push({ x: x, z: z, c: Math.cos(heading || 0), s: Math.sin(heading || 0), hw: hw, hl: hl });
+    }
+    (CC.staticParkedCars || []).forEach(function (g) {
+      if (!g || !g.parent) return;
+      const col = g.userData && g.userData.vehicleCollision;
+      if (!col) return;
+      g.updateWorldMatrix(true, false);
+      g.getWorldPosition(v);
+      g.getWorldQuaternion(q);
+      f.set(0, 0, 1).applyQuaternion(q);
+      addCar(v.x, v.z, Math.atan2(f.x, f.z), col.halfWidth, col.halfLength);
+    });
+    const N = CC.NPCSystem;
+    if (N && N.parkedCars) {
+      for (let i = 0; i < N.parkedCars.length; i++) {
+        const a = N.parkedCars[i];
+        if (!a || a.disabled || a.stolen || !a.group || a.group.visible === false) continue;
+        const col = a.visual && a.visual.collision;
+        if (!col) continue;
+        addCar(a.group.position.x, a.group.position.z, a.group.rotation.y, col.halfWidth, col.halfLength);
+      }
+    }
+    _cutsceneCarCache = cars;
+    return cars;
+  }
+  function cutsceneBlocked(pose, radius) {
+    if (!pose) return false;
+    let hit = false;
+    if (typeof CC.forEachNearbyObstacle === 'function') {
+      CC.forEachNearbyObstacle(pose.x, pose.z, radius + 4, function (o) {
+        if (hit || !o || o.disabled) return;
+        if (o.box && o.hx > 0 && o.hz > 0) {
+          const cx = clamp(pose.x, o.x - o.hx, o.x + o.hx);
+          const cz = clamp(pose.z, o.z - o.hz, o.z + o.hz);
+          if (Math.hypot(pose.x - cx, pose.z - cz) < radius) hit = true;
+        } else if (Math.hypot(pose.x - o.x, pose.z - o.z) < (o.r || 0.5) + radius) {
+          hit = true;
+        }
+      });
+    }
+    if (hit) return true;
+    const cars = cutsceneSolidCars();
+    for (let i = 0; i < cars.length; i++) {
+      const car = cars[i];
+      const dx = pose.x - car.x, dz = pose.z - car.z;
+      const lx = dx * car.c - dz * car.s;
+      const lz = dx * car.s + dz * car.c;
+      const ex = Math.max(Math.abs(lx) - car.hw, 0);
+      const ez = Math.max(Math.abs(lz) - car.hl, 0);
+      if (Math.hypot(ex, ez) < radius) return true;
+    }
+    const N = CC.NPCSystem;
+    if (N) {
+      const peds = N.pedestrians || [];
+      for (let i = 0; i < peds.length; i++) {
+        const p = peds[i];
+        if (!p || p.inVehicle || p.disposed || !p.position || !p.group || p.group.visible === false) continue;
+        if (Math.hypot(pose.x - p.position.x, pose.z - p.position.z) < radius + 0.42) return true;
+      }
+      const dogs = N.dogs || [], critters = N.critters || [];
+      for (let i = 0; i < dogs.length; i++) {
+        const d = dogs[i];
+        if (!d || !d.position || !d.group || d.group.visible === false) continue;
+        if (Math.hypot(pose.x - d.position.x, pose.z - d.position.z) < radius + 0.32) return true;
+      }
+      for (let i = 0; i < critters.length; i++) {
+        const c = critters[i];
+        if (!c || !c.position || !c.group || c.group.visible === false) continue;
+        if (Math.hypot(pose.x - c.position.x, pose.z - c.position.z) < radius + 0.24) return true;
+      }
+    }
+    return false;
+  }
+
+  function routeDriver(route, opts) {
+    const o = opts || {};
+    const driveOpts = o.drive || o;
+    const carRadius = o.radius == null ? 1.15 : Number(o.radius);
+    const state = {
+      route: route, d: 0, speed: 0, holding: false, blocked: false,
+      pose: roadDrive(route, 0, driveOpts)
+    };
+    function signalAhead(pose, maxDist) {
+      const sigs = (CC.Details && CC.Details.signals) || [];
+      if (!sigs.length) return 0;
+      const fx = Math.sin(pose.h || 0), fz = Math.cos(pose.h || 0);
+      let nearest = 0;
+      for (let i = 0; i < sigs.length; i++) {
+        const s = sigs[i];
+        if (!s || (s.state !== 'red' && s.state !== 'yellow')) continue;
+        const dx = s.x - pose.x, dz = s.z - pose.z;
+        const along = dx * fx + dz * fz;
+        if (along <= 0.5 || along > maxDist) continue;
+        const lateral = Math.abs(dx * fz - dz * fx);
+        if (lateral > 8.5) continue;
+        if (!nearest || along < nearest) nearest = along;
+      }
+      return nearest;
+    }
+    state.reset = function (d) {
+      state.d = clamp(Number(d) || 0, 0, routeLength(route));
+      state.speed = 0;
+      state.holding = false;
+      state.blocked = false;
+      state.pose = roadDrive(route, state.d, driveOpts);
+      return state.pose;
+    };
+    state.update = function (dt, speed, drive) {
+      const step = clamp(Number(dt) || 0, 0, 0.1);
+      const target = speed == null ? (o.speed == null ? 12 : o.speed) : speed;
+      const dOpts = drive || driveOpts;
+      const pose = state.pose || roadDrive(route, state.d, dOpts);
+      const stopDist = signalAhead(pose, Math.max(6, state.speed * 0.8 + 4));
+      state.holding = stopDist > 0;
+      if (state.holding) {
+        state.speed = Math.max(0, state.speed - 18 * step);
+        if (state.speed < 0.35) state.speed = 0;
+      } else {
+        const accel = o.accel == null ? 8 : o.accel;
+        if (state.speed < target) state.speed = Math.min(target, state.speed + accel * step);
+        else state.speed = Math.max(target, state.speed - 14 * step);
+      }
+      const total = routeLength(route);
+      const nextD = Math.min(total, state.d + state.speed * step);
+      if (nextD > state.d) {
+        const nextPose = roadDrive(route, nextD, dOpts);
+        if (!state.holding && cutsceneBlocked(nextPose, carRadius)) {
+          // Solid courier: stop before fences, buildings, parked cars, people
+          // or trees instead of clipping through them.
+          state.speed = 0;
+          state.blocked = true;
+          state.pose = roadDrive(route, state.d, dOpts);
+          return state.pose;
+        }
+        state.blocked = false;
+        state.d = nextD;
+        state.pose = nextPose;
+      } else {
+        state.pose = roadDrive(route, state.d, dOpts);
+      }
+      return state.pose;
+    };
+    return state;
+  }
+
   // Cutscenes drive through the live world, so move ambient traffic out of the
   // shot temporarily and restore every car when the briefing ends.
   function suppressTraffic(api) {
@@ -626,11 +836,12 @@
 
   CC.MissionSceneKit = {
     mission: mission, stage: stage, adopt: adopt, vehicle: vehicle, plane: plane, model: model,
+    character: character, redneck: redneck, nechaev: nechaev,
     surfaceAt: surfaceAt, waterAt: waterAt, groundOrWaterAt: groundOrWaterAt,
     free: free, place: place, placeWater: placeWater, placeGround: placeGround,
     animateVehicle: animateVehicle, sample: sample, cam: cam, orbit: orbit, tracking: tracking,
     roadRoute: roadRoute, roadDrive: roadDrive, routeLength: routeLength,
-    suppressTraffic: suppressTraffic,
+    routeDriver: routeDriver, suppressTraffic: suppressTraffic,
     blendCam: blendCam, normalChase: normalChase, vehicleCamera: vehicleCamera, pedCamera: pedCamera,
     captureCurrent: captureCurrent, holdCurrent: holdCurrent, currentCamera: currentCamera,
     box: box, cylinder: cylinder, beacon: beacon, finish: finish,

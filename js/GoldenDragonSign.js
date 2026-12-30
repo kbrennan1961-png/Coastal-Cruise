@@ -580,15 +580,18 @@
     faceMat.name = 'goldenDragonNeonFaceMaterial';
 
     const scaleMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff, map: createScaleTexture(), roughness: 0.86, metalness: 0.06, flatShading: true
+      color: 0xffffff, map: createScaleTexture(), emissive: new THREE.Color(0x4a3210),
+      emissiveIntensity: 0.35, roughness: 0.86, metalness: 0.06, flatShading: true
     });
     scaleMat.name = 'goldenDragonOliveGoldScales';
     const bellyMat = new THREE.MeshStandardMaterial({
-      color: 0xe8c872, roughness: 0.84, metalness: 0.02, flatShading: true
+      color: 0xe8c872, emissive: new THREE.Color(0x5a441a), emissiveIntensity: 0.3,
+      roughness: 0.84, metalness: 0.02, flatShading: true
     });
     bellyMat.name = 'goldenDragonCreamBelly';
     const hornMat = new THREE.MeshStandardMaterial({
-      color: 0xd9c58c, roughness: 0.82, metalness: 0.03, flatShading: true
+      color: 0xd9c58c, emissive: new THREE.Color(0x4a3a18), emissiveIntensity: 0.3,
+      roughness: 0.82, metalness: 0.03, flatShading: true
     });
     hornMat.name = 'goldenDragonHornCream';
 
@@ -659,7 +662,7 @@
     const face = new THREE.Mesh(
       new THREE.PlaneGeometry(CAB_W - 0.26, CAB_H - 0.26), faceMat);
     face.name = 'GoldenDragonFaceFront';
-    face.position.set(0, CAB_CY, CAB_D * 0.5 - 0.012);
+    face.position.set(0, CAB_CY, CAB_D * 0.5 + 0.012);
     face.castShadow = false;
     face.receiveShadow = false;
     group.add(face);
@@ -706,10 +709,16 @@
     let nextBorderFlicker = 3 + Math.random() * 5;
 
     function applyDayNight() {
+      // The Golden Dragon neon stays lit in broad daylight as well as at
+      // night; it needs to read clearly against the sunlit roof.
       if (!isNight) {
-        faceMat.emissiveIntensity = 0.15;
-        dragonNeonGold.emissiveIntensity = 0.15;
-        dragonNeonJade.emissiveIntensity = 0.15;
+        const dayPulse = 1.08 + 0.12 * Math.sin(elapsed * Math.PI * 2 * 1.5);
+        faceMat.emissiveIntensity = 1.05;
+        dragonNeonGold.emissiveIntensity = dayPulse;
+        dragonNeonJade.emissiveIntensity = dayPulse;
+        scaleMat.emissiveIntensity = 0.38;
+        bellyMat.emissiveIntensity = 0.34;
+        hornMat.emissiveIntensity = 0.32;
         warmLight.visible = false;
         jadeLight.visible = false;
         warmLight.intensity = 0;
@@ -720,6 +729,9 @@
       faceMat.emissiveIntensity = borderFlicker > 0 ? 1.08 : 1.45;
       dragonNeonGold.emissiveIntensity = pulse;
       dragonNeonJade.emissiveIntensity = pulse;
+      scaleMat.emissiveIntensity = 0.6;
+      bellyMat.emissiveIntensity = 0.52;
+      hornMat.emissiveIntensity = 0.46;
       warmLight.visible = true;
       jadeLight.visible = true;
       warmLight.intensity = 1.5;
@@ -745,8 +757,13 @@
 
     function update(dt) {
       const step = Number(dt);
-      if (!(step > 0) || !isNight) {
+      if (!(step > 0)) {
         if (!isNight) applyDayNight();
+        return;
+      }
+      if (!isNight) {
+        elapsed += step;
+        applyDayNight();
         return;
       }
       elapsed += step;

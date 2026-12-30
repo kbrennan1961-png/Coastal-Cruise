@@ -158,7 +158,7 @@
         stock: new THREE.BoxGeometry(0.12, 0.92, 0.12),
         barrel: new THREE.CylinderGeometry(0.035, 0.035, 1.35, 6),
         magazine: new THREE.BoxGeometry(0.1, 0.3, 0.09),
-        pole: new THREE.CylinderGeometry(0.045, 0.055, 3.4, 7),
+        pole: new THREE.CylinderGeometry(0.045, 0.055, 1.7, 7),
         finial: new THREE.SphereGeometry(0.09, 6, 5),
         flag: new THREE.PlaneGeometry(1.7, 0.9)
       },
@@ -663,6 +663,9 @@
 
       this.hornCooldown = Math.max(0, this.hornCooldown - dt);
       if (!player || !player.pos) return;
+      // On foot the OBB walker pass resolves the full bus body (not just a
+      // small centre circle), so the bus is solid along its entire length.
+      if (player.isPedestrian) return;
       const ddx = player.pos.x - p.x, ddz = player.pos.z - p.z;
       const dist = Math.hypot(ddx, ddz);
       const minD = this.radius + ((player.spec && player.spec.radius) || 0.8);
@@ -3646,17 +3649,17 @@
     addFlag(o) {
       const a = soldierAssets();
       const pole = new THREE.Mesh(a.geo.pole, a.mats.rifleMetal);
-      pole.position.set(-0.5, 2.55, 0.18);
+      pole.position.set(-0.5, 1.7, 0.18);
       pole.castShadow = true;
       this.group.add(pole);
       const finial = new THREE.Mesh(a.geo.finial, a.mats.rifleMetal);
-      finial.position.set(-0.5, 4.28, 0.18);
+      finial.position.set(-0.5, 2.55, 0.18);
       this.group.add(finial);
       // Hoist the cloth at the pole top and trail it backward (-Z), in line
       // with the marching direction rather than across it.
       const flagPivot = new THREE.Group();
       flagPivot.name = 'SoldierFlagPivot';
-      flagPivot.position.set(-0.5, 3.78, 0.18);
+      flagPivot.position.set(-0.5, 2.08, 0.18);
       flagPivot.rotation.y = Math.PI / 2;
       this.group.add(flagPivot);
       this.flagPivot = flagPivot;
@@ -6511,6 +6514,328 @@
     }
   }
 
+  /* ---------- walking NPC collisions against cars, people and animals ----
+     Static scenery is already handled by CC.resolveObstacleSlide inside each
+     walker's update. This pass adds the dynamic solids that move every frame:
+     ground vehicles, the player on foot, other pedestrians, soldiers/guards
+     and roaming animals. It runs after all actors have moved and before the
+     frame is rendered, so walkers bump/slide around them instead of clipping
+     through. */
+  const _dynamicWalkers = [];
+  const _walkerVehicles = [];
+  // Reusable spatial grids for the per-frame dynamic collision pass. Grids
+  // are anchored to the player (walkers are already culled to a 220 m radius).
+  const WALK_GRID_CELL = 6;
+  const WALK_GRID_HALF = 222;
+  const WALK_GRID_N = Math.ceil((WALK_GRID_HALF * 2) / WALK_GRID_CELL);
+  const WALK_GRID_HEAD = new Int32Array(WALK_GRID_N * WALK_GRID_N);
+  let _walkerGridNext = new Int32Array(512);
+  const CAR_GRID_CELL = 8;
+  const CAR_GRID_HALF = 234;
+  const CAR_GRID_N = Math.ceil((CAR_GRID_HALF * 2) / CAR_GRID_CELL);
+  const CAR_GRID_HEAD = new Int32Array(CAR_GRID_N * CAR_GRID_N);
+  let _carGridNext = new Int32Array(512);
+
+  function collectWalkerVehicles(sys, player, out) {
+    out.length = 0;
+    const px = player && player.pos ? player.pos.x : 0;
+    const pz = player && player.pos ? player.pos.z : 0;
+    const maxCarD2 = 232 * 232;
+    function addCar(x, z, heading, hw, hl, y, isBus) {
+      if (!isFinite(x) || !isFinite(z) || !(hw > 0) || !(hl > 0)) return;
+      const cdx = x - px, cdz = z - pz;
+      if (cdx * cdx + cdz * cdz > maxCarD2) return;
+      const h = heading || 0;
+      const c = Math.cos(h), s = Math.sin(h);
+      out.push({
+        x: x, z: z, y: isFinite(y) ? y : 0, c: c, s: s,
+        hw: hw, hl: hl, rad: Math.hypot(hw, hl), isBus: !!isBus
+      });
+    }
+    // Player's current ground vehicle (if driving).
+    if (player && !player.isPedestrian && !player.isAircraft && !player.isFpv &&
+        !(player.spec && (player.spec.water || player.spec.submarine)) &&
+        !player.exploded && player.group && player.group.visible && player.pos) {
+      const pc = actorCollisionDims(player, player.group);
+      addCar(player.pos.x, player.pos.z,
+        player.heading != null ? player.heading : player.group.rotation.y,
+        pc.halfWidth, pc.halfLength, player.pos.y);
+    }
+    function addList(list, useActorPos, isBus) {
+      if (!list) return;
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (!a || a.disabled || a.stolen || !a.group) continue;
+        const g = a.group;
+        if (g.parent == null) continue;
+        const c = actorCollisionDims(a, g);
+        const x = useActorPos && a.pos ? a.pos.x : g.position.x;
+        const z = useActorPos && a.pos ? a.pos.z : g.position.z;
+        const h = useActorPos && a.heading != null ? a.heading : g.rotation.y;
+        addCar(x, z, h, c.halfWidth, c.halfLength, g.position.y, isBus);
+      }
+    }
+    addList(sys.traffic, false);
+    addList(sys.gangCars, false);
+    addList(sys.policeCars, true);
+    addList(sys.buses, false, true);
+    addList(sys.parkedCars, false);
+    const statics = getStaticVehicleColliders();
+    for (let i = 0; i < statics.length; i++) {
+      const st = statics[i];
+      if (st.group && st.group.parent == null) continue;
+      addCar(st.x, st.z, st.heading, st.hw, st.hl,
+        st.group ? st.group.position.y : 0);
+    }
+    return out;
+  }
+
+  function collectDynamicWalkers(sys, player, out) {
+    out.length = 0;
+    const px = player && player.pos ? player.pos.x : 0;
+    const pz = player && player.pos ? player.pos.z : 0;
+    const maxD2 = 220 * 220;
+    function near(x, z) {
+      const dx = x - px, dz = z - pz;
+      return dx * dx + dz * dz <= maxD2;
+    }
+    function addWalker(x, z, y, r, vec, obj, group, flags) {
+      if (!isFinite(x) || !isFinite(z) || !(r > 0)) return;
+      if (!near(x, z)) return;
+      out.push({
+        x: x, z: z, y: isFinite(y) ? y : 0, r: r,
+        vec: vec || null, obj: obj || null, group: group || null,
+        pairWeight: flags && flags.pairWeight != null ? flags.pairWeight : 1,
+        vehicleSolid: !(flags && flags.vehicleSolid === false)
+      });
+    }
+    // Player pedestrian: solid for NPCs so they walk around the player rather
+    // than through them, but don't change the player's own movement/collision.
+    if (player && player.isPedestrian && player.group && player.group.visible &&
+        player.pos && !player.isSwimming && near(player.pos.x, player.pos.z)) {
+      out.push({
+        x: player.pos.x, z: player.pos.z, y: player.pos.y, r: 0.46,
+        vec: player.pos, obj: null, group: player.group || null,
+        pairWeight: 0, vehicleSolid: false, player: true
+      });
+    }
+    // Townsfolk, workers, cops, escorts, dogs, critters, etc.
+    const peds = sys.pedestrians || [];
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i];
+      if (!p || p.disposed || p.inVehicle || p.abducted || p._crimeDown) continue;
+      if (!p.position || !p.group || p.group.visible === false) continue;
+      // Scripted hooker boarding/exit paths intentionally cross the car body.
+      if (p.hookerScript) continue;
+      if (p.isRoach && p.inFlight) continue;
+      const r = p.role === 'dog' ? 0.32 : (p.isRoach ? 0.42 : 0.42);
+      addWalker(p.position.x, p.position.z, p.position.y, r,
+        p.position, null, p.group, { pairWeight: 1 });
+    }
+    const dogs = sys.dogs || [];
+    for (let i = 0; i < dogs.length; i++) {
+      const d = dogs[i];
+      if (!d || !d.position || !d.group || d.group.visible === false) continue;
+      addWalker(d.position.x, d.position.z, d.position.y, 0.32,
+        d.position, null, d.group, { pairWeight: 1 });
+    }
+    const critters = sys.critters || [];
+    for (let i = 0; i < critters.length; i++) {
+      const c = critters[i];
+      if (!c || !c.position || !c.group || c.group.visible === false) continue;
+      addWalker(c.position.x, c.position.z, c.position.y, 0.24,
+        c.position, null, c.group, { pairWeight: 1 });
+    }
+    const gators = sys.alligators || [];
+    for (let i = 0; i < gators.length; i++) {
+      const g = gators[i];
+      if (!g || !g.group || g.group.visible === false) continue;
+      if (!isFinite(g.x) || !isFinite(g.z)) continue;
+      addWalker(g.x, g.z, g.group.position.y, 0.72,
+        null, g, g.group, { pairWeight: 1 });
+    }
+    // Marching soldiers and base/refinery guards.
+    const soldiers = sys.soldiers || [];
+    for (let i = 0; i < soldiers.length; i++) {
+      const s = soldiers[i];
+      if (!s || !s.group || s.group.visible === false || s.staged) continue;
+      if (!isFinite(s.x) || !isFinite(s.z)) continue;
+      addWalker(s.x, s.z, s.group.position.y, 0.45,
+        null, s, s.group, { pairWeight: 1 });
+    }
+    // Farm animals wander their pen (world positions on their groups).
+    const farm = (CC.Details && CC.Details.farmAnimals) || [];
+    for (let i = 0; i < farm.length; i++) {
+      const a = farm[i];
+      if (!a || !a.group || a.group.parent == null) continue;
+      const p = a.group.position;
+      addWalker(p.x, p.z, p.y, 0.62,
+        p, null, null, { pairWeight: 1 });
+    }
+    // Wild animals (foxes, rabbits, deer, etc.) from the animal system.
+    const wild = (CC.AnimalSystem && CC.AnimalSystem.animals) || [];
+    for (let i = 0; i < wild.length; i++) {
+      const a = wild[i];
+      if (!a || !a.alive || !a.pos || !a.group || a.group.visible === false) continue;
+      addWalker(a.pos.x, a.pos.z, a.group.position.y,
+        a.colliderRadius || 0.42, a.pos, null, a.group, { pairWeight: 1 });
+    }
+  }
+
+  // Push a walker's circle out of an oriented vehicle footprint.
+  function resolveWalkerVehicle(w, car) {
+    const dx = w.x - car.x, dz = w.z - car.z;
+    const lx = dx * car.c - dz * car.s;
+    const lz = dx * car.s + dz * car.c;
+    const hw = car.hw, hl = car.hl;
+    const cx = lx < -hw ? -hw : (lx > hw ? hw : lx);
+    const cz = lz < -hl ? -hl : (lz > hl ? hl : lz);
+    let ox = lx - cx, oz = lz - cz;
+    const r = w.r + 0.04;
+    const d2 = ox * ox + oz * oz;
+    if (d2 >= r * r) return false;
+    let plx, plz;
+    if (d2 > 1e-8) {
+      const d = Math.sqrt(d2);
+      const nx = ox / d, nz = oz / d;
+      plx = cx + nx * r;
+      plz = cz + nz * r;
+    } else {
+      const dl = lx + hw, dr = hw - lx, db = lz + hl, df = hl - lz;
+      const m = Math.min(dl, dr, db, df);
+      if (m === dl) { plx = -hw - r; plz = lz; }
+      else if (m === dr) { plx = hw + r; plz = lz; }
+      else if (m === db) { plx = lx; plz = -hl - r; }
+      else { plx = lx; plz = hl + r; }
+    }
+    w.x = car.x + plx * car.c + plz * car.s;
+    w.z = car.z - plx * car.s + plz * car.c;
+    return true;
+  }
+
+  function resolveDynamicWalkerCollisions(sys, player) {
+    const cars = collectWalkerVehicles(sys, player, _walkerVehicles);
+    const walkers = _dynamicWalkers;
+    collectDynamicWalkers(sys, player, walkers);
+    if (!walkers.length) return;
+    const px = player && player.pos ? player.pos.x : 0;
+    const pz = player && player.pos ? player.pos.z : 0;
+    for (let iter = 0; iter < 2; iter++) {
+      let moved = false;
+
+      // Walkers vs vehicles using an oriented footprint grid.
+      if (cars.length) {
+        CAR_GRID_HEAD.fill(-1);
+        if (_carGridNext.length < cars.length) {
+          _carGridNext = new Int32Array(Math.max(cars.length, _carGridNext.length * 2));
+        }
+        for (let j = 0; j < cars.length; j++) {
+          const c = cars[j];
+          let ix = Math.floor((c.x - px + CAR_GRID_HALF) / CAR_GRID_CELL);
+          let iz = Math.floor((c.z - pz + CAR_GRID_HALF) / CAR_GRID_CELL);
+          if (ix < 0) ix = 0; else if (ix >= CAR_GRID_N) ix = CAR_GRID_N - 1;
+          if (iz < 0) iz = 0; else if (iz >= CAR_GRID_N) iz = CAR_GRID_N - 1;
+          const cell = iz * CAR_GRID_N + ix;
+          _carGridNext[j] = CAR_GRID_HEAD[cell];
+          CAR_GRID_HEAD[cell] = j;
+        }
+        for (let i = 0; i < walkers.length; i++) {
+          const w = walkers[i];
+          const skipPlayerVehiclePush = !!(w.player && CC.Game && CC.Game.entryAnim);
+          let ix = Math.floor((w.x - px + CAR_GRID_HALF) / CAR_GRID_CELL);
+          let iz = Math.floor((w.z - pz + CAR_GRID_HALF) / CAR_GRID_CELL);
+          if (ix < 0 || ix >= CAR_GRID_N || iz < 0 || iz >= CAR_GRID_N) continue;
+          const x0 = ix > 0 ? ix - 1 : 0, x1 = ix < CAR_GRID_N - 1 ? ix + 1 : ix;
+          const z0 = iz > 0 ? iz - 1 : 0, z1 = iz < CAR_GRID_N - 1 ? iz + 1 : iz;
+          for (let cz = z0; cz <= z1; cz++) {
+            const row = cz * CAR_GRID_N;
+            for (let cx = x0; cx <= x1; cx++) {
+              let j = CAR_GRID_HEAD[row + cx];
+              while (j !== -1) {
+                const c = cars[j];
+                j = _carGridNext[j];
+                // City buses are solid to the player on foot too; other vehicles
+                // keep their existing player-pedestrian handling.
+                if (!w.vehicleSolid && !(w.player && c.isBus && !skipPlayerVehiclePush)) continue;
+                if (Math.abs(w.y - c.y) > 2.6) continue;
+                const dx = w.x - c.x, dz = w.z - c.z;
+                const rr = c.rad + w.r + 0.04;
+                if (dx * dx + dz * dz > rr * rr) continue;
+                if (resolveWalkerVehicle(w, c)) moved = true;
+              }
+            }
+          }
+        }
+      }
+
+      // Walkers vs other walkers (circle separation). The player has weight 0
+      // so NPCs move out of the player's space instead of shifting the player.
+      WALK_GRID_HEAD.fill(-1);
+      if (_walkerGridNext.length < walkers.length) {
+        _walkerGridNext = new Int32Array(Math.max(walkers.length, _walkerGridNext.length * 2));
+      }
+      for (let i = 0; i < walkers.length; i++) {
+        const w = walkers[i];
+        let ix = Math.floor((w.x - px + WALK_GRID_HALF) / WALK_GRID_CELL);
+        let iz = Math.floor((w.z - pz + WALK_GRID_HALF) / WALK_GRID_CELL);
+        if (ix < 0) ix = 0; else if (ix >= WALK_GRID_N) ix = WALK_GRID_N - 1;
+        if (iz < 0) iz = 0; else if (iz >= WALK_GRID_N) iz = WALK_GRID_N - 1;
+        const cell = iz * WALK_GRID_N + ix;
+        _walkerGridNext[i] = WALK_GRID_HEAD[cell];
+        WALK_GRID_HEAD[cell] = i;
+      }
+      for (let i = 0; i < walkers.length; i++) {
+        const a = walkers[i];
+        let ix = Math.floor((a.x - px + WALK_GRID_HALF) / WALK_GRID_CELL);
+        let iz = Math.floor((a.z - pz + WALK_GRID_HALF) / WALK_GRID_CELL);
+        if (ix < 0 || ix >= WALK_GRID_N || iz < 0 || iz >= WALK_GRID_N) continue;
+        const x0 = ix > 0 ? ix - 1 : 0, x1 = ix < WALK_GRID_N - 1 ? ix + 1 : ix;
+        const z0 = iz > 0 ? iz - 1 : 0, z1 = iz < WALK_GRID_N - 1 ? iz + 1 : iz;
+        for (let cz = z0; cz <= z1; cz++) {
+          const row = cz * WALK_GRID_N;
+          for (let cx = x0; cx <= x1; cx++) {
+            let j = WALK_GRID_HEAD[row + cx];
+            while (j !== -1) {
+              const next = _walkerGridNext[j];
+              if (j > i) {
+                const b = walkers[j];
+                const wsum = a.pairWeight + b.pairWeight;
+                if (wsum > 0 && Math.abs(a.y - b.y) <= 2.2) {
+                  let dx = b.x - a.x, dz = b.z - a.z;
+                  const minD = a.r + b.r;
+                  const d2 = dx * dx + dz * dz;
+                  if (d2 < minD * minD) {
+                    let d = Math.sqrt(d2);
+                    if (d < 1e-4) {
+                      const ang = ((i * 37 + j * 91) % 360) * Math.PI / 180;
+                      dx = Math.cos(ang); dz = Math.sin(ang); d = 1;
+                    }
+                    const nx = dx / d, nz = dz / d;
+                    const overlap = minD - d;
+                    const wa = a.pairWeight / wsum, wb = b.pairWeight / wsum;
+                    a.x -= nx * overlap * wa;
+                    a.z -= nz * overlap * wa;
+                    b.x += nx * overlap * wb;
+                    b.z += nz * overlap * wb;
+                    moved = true;
+                  }
+                }
+              }
+              j = next;
+            }
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    for (let i = 0; i < walkers.length; i++) {
+      const w = walkers[i];
+      if (w.vec) { w.vec.x = w.x; w.vec.z = w.z; }
+      if (w.obj) { w.obj.x = w.x; w.obj.z = w.z; }
+      if (w.group) { w.group.position.x = w.x; w.group.position.z = w.z; }
+    }
+  }
+
   const NPCSystem = (CC.NPCSystem = {
     traffic: [],
     buses: [],
@@ -6542,6 +6867,7 @@
     airDefenseGuards: [],
     aerodromeGuards: [],
     refineryGuards: [],
+    cartelGuards: [],
     platoonDepartures: 0,
     platoonReturns: 0,
     recklessEvents: 0,
@@ -6592,6 +6918,29 @@
         CC.Game.showMessage('SHARED-136 SQUADRON — 3 LAUNCHING FROM NEON CITY ISLAND', 3.5);
       }
       return created;
+    },
+
+    // Spawn a stealable, solid parked vehicle at an exact world pose.
+    spawnParkedCar(scene, x, z, heading, kind, color) {
+      if (!CC.VehicleFactory || !isFinite(x) || !isFinite(z)) return null;
+      const sc = scene || this.scene || (CC.Game && CC.Game.scene);
+      if (!sc) return null;
+      const car = new ParkedCar(sc, x, z, heading || 0, kind || 'car', color);
+      this.parkedCars.push(car);
+      return car;
+    },
+
+    // Spawn a Wehrmacht/other scripted guard on a world-space route.
+    spawnCartelGuard(scene, route, groupName) {
+      const sc = scene || this.scene || (CC.Game && CC.Game.scene);
+      if (!sc || !route) return null;
+      const opts = Object.assign({}, route, {
+        groupName: groupName || route.groupName || 'CartelGuard'
+      });
+      const guard = new AirportGuard(sc, opts, this.cartelGuards.length);
+      this.cartelGuards.push(guard);
+      this.soldiers.push(guard);
+      return guard;
     },
 
     // Beach stroller/dog spawner for the NE causeway beach: patrons wander
@@ -7835,6 +8184,7 @@
       this.airDefenseGuards.length = 0;
       this.aerodromeGuards.length = 0;
       this.refineryGuards.length = 0;
+      this.cartelGuards.length = 0;
       this.platoonDepartures = 0;
       this.platoonReturns = 0;
       this.recklessEvents = 0;
@@ -8766,6 +9116,13 @@
         }
       }
     },
+    // Resolve walking NPCs/animals against moving vehicles and each other.
+    // Called by the game loop after ground vehicles, pedestrians, animals and
+    // the animal systems have all updated for this frame.
+    resolveDynamicWalkers(player) {
+      resolveDynamicWalkerCollisions(this, player);
+    },
+
     update(dt, player, world, audio) {
       this.currentPlayer = player;
       this.policeSighting = false;
@@ -8866,6 +9223,11 @@
       for (let i = 0; i < this.refineryGuards.length; i++) {
         const guard = this.refineryGuards[i];
         const sdt = simDtFor(guard, i, guard.x, guard.z);
+        if (sdt > 0) guard.update(sdt, player);
+      }
+      for (let i = 0; i < this.cartelGuards.length; i++) {
+        const guard = this.cartelGuards[i];
+        const sdt = simDtFor(guard, i + 31, guard.x, guard.z);
         if (sdt > 0) guard.update(sdt, player);
       }
       const trafficCtx = this._trafficCtx;

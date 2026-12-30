@@ -934,7 +934,37 @@
           const cMinD = o.r + radius + padding;
           let dx = pos.x - o.x, dz = pos.z - o.z;
           d = Math.hypot(dx, dz);
-          if (d >= cMinD) return;
+          if (d >= cMinD) {
+            // Swept check for guardrail posts: a fast car (or a large frame
+            // step) must not jump clean over a rail and land on the far side.
+            if (o.type === 'guardrail') {
+              const a = vx * vx + vz * vz;
+              if (a > 1e-8) {
+                const fx = oldX - o.x, fz = oldZ - o.z;
+                const b = 2 * (fx * vx + fz * vz);
+                const c = fx * fx + fz * fz - cMinD * cMinD;
+                if (c > 0) {
+                  const disc = b * b - 4 * a * c;
+                  if (disc > 0) {
+                    const t = (-b - Math.sqrt(disc)) / (2 * a);
+                    if (t > 0 && t < 1) {
+                      const hx = oldX + vx * t, hz = oldZ + vz * t;
+                      let hnx = hx - o.x, hnz = hz - o.z;
+                      const hl = Math.hypot(hnx, hnz) || 1;
+                      hnx /= hl; hnz /= hl;
+                      const inward = vx * hnx + vz * hnz;
+                      const sx = vx - inward * hnx, sz = vz - inward * hnz;
+                      pos.x = hx + sx * (1 - t);
+                      pos.z = hz + sz * (1 - t);
+                      moved = true;
+                      if (!hit) hit = { obstacle: o, nx: hnx, nz: hnz };
+                    }
+                  }
+                }
+              }
+            }
+            return;
+          }
           if (d < 0.0001) {
             dx = pos.x - oldX; dz = pos.z - oldZ;
             d = Math.hypot(dx, dz);
@@ -1380,7 +1410,10 @@
   CC.bridgeLateral = function (span, dist) {
     // Arch spans carry wide hill-road ribbons (road half-width + 0.9 m of
     // paved verge), so their full-lift zone is wider than a river bridge's.
-    const deckEdge = span.width * 0.5 + (span.arch ? 1.35 : 0.45);
+    // Non-arch spans (the South Cross bascule bridge) carry a wide concrete
+    // deck and a curving roadway; keep the full deck footprint solid instead
+    // of dropping the ground height from the road edge to the parapet.
+    const deckEdge = span.width * 0.5 + (span.arch ? 1.35 : 0.9);
     const outer = deckEdge + (span.arch ? 0.4 : 0.75);
     if (dist <= deckEdge) return 1;
     if (dist >= outer) return 0;

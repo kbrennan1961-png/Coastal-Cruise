@@ -554,6 +554,138 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* MAQ-25 rotating Harbor Realty lab houses                            */
+  /* ------------------------------------------------------------------ */
+  const MAQ_LAB_HISTORY_KEY = 'coastalCruise.maq25LabHistory';
+  let _maqLabHouses = null;
+  function loadMaqLabHistory() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = JSON.parse(localStorage.getItem(MAQ_LAB_HISTORY_KEY) || '[]');
+        if (Array.isArray(raw)) return raw.filter(function (x) { return typeof x === 'string'; });
+      }
+    } catch (e) {}
+    return [];
+  }
+  function saveMaqLabHistory(list) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(MAQ_LAB_HISTORY_KEY, JSON.stringify(list.slice(-500)));
+      }
+    } catch (e) {}
+  }
+  function maqLabHouseClusters() {
+    if (_maqLabHouses) return _maqLabHouses;
+    const obs = (CC.World && CC.World.obstacles) || [];
+    const clusters = [];
+    for (let i = 0; i < obs.length; i++) {
+      const o = obs[i];
+      if (!o || o.type !== 'home' || !isFinite(o.x) || !isFinite(o.z)) continue;
+      let found = null, best = 8;
+      for (let j = 0; j < clusters.length; j++) {
+        const c = clusters[j];
+        const d = Math.hypot(c.x - o.x, c.z - o.z);
+        if (d < best) { best = d; found = c; }
+      }
+      if (!found) {
+        found = {
+          key: Math.round(o.x) + ',' + Math.round(o.z),
+          x: o.x, z: o.z, n: 0, sx: 0, sz: 0,
+          minX: o.x, maxX: o.x, minZ: o.z, maxZ: o.z,
+          members: []
+        };
+        clusters.push(found);
+      }
+      found.n++;
+      found.sx += o.x; found.sz += o.z;
+      found.minX = Math.min(found.minX, o.x); found.maxX = Math.max(found.maxX, o.x);
+      found.minZ = Math.min(found.minZ, o.z); found.maxZ = Math.max(found.maxZ, o.z);
+      found.members.push(o);
+    }
+    const out = [];
+    for (let i = 0; i < clusters.length; i++) {
+      const c = clusters[i];
+      const x = c.sx / Math.max(1, c.n), z = c.sz / Math.max(1, c.n);
+      // Mainland + northeast expansion only; the Neon City Island airbase
+      // homes sit across the map and cannot be reached by the courier truck.
+      if (z < -950 || z > 450 || x < -460 || x > 880) continue;
+      if (CC.coast && CC.coast.isWater && CC.coast.isWater(x, z)) continue;
+      if (CC.coast && CC.coast.distanceToWater && CC.coast.distanceToWater(x, z) < 2) continue;
+      out.push({ key: c.key, x: x, z: z, spot: null, members: c.members });
+    }
+    _maqLabHouses = out;
+    return out;
+  }
+  function maqLabApproachSpot(house) {
+    if (!house) return { x: 0, z: 0 };
+    if (house.spot) return house.spot;
+    const obstacles = (CC.World && CC.World.obstacles) || [];
+    let best = null;
+    for (let r = 6; r <= 20; r += 1.5) {
+      for (let a = 0; a < 20; a++) {
+        const ang = (a / 20) * Math.PI * 2;
+        const x = house.x + Math.cos(ang) * r;
+        const z = house.z + Math.sin(ang) * r;
+        if (CC.coast && CC.coast.isWater && CC.coast.isWater(x, z)) continue;
+        if (CC.coast && CC.coast.distanceToWater && CC.coast.distanceToWater(x, z) < 2.2) continue;
+        let clear = true;
+        for (let i = 0; i < obstacles.length; i++) {
+          const o = obstacles[i];
+          if (!o || o.disabled) continue;
+          const rr = o.box && o.hx > 0 && o.hz > 0 ? Math.hypot(o.hx, o.hz) : (o.r || 0.5);
+          if (Math.hypot(x - o.x, z - o.z) < rr + 1.35) { clear = false; break; }
+        }
+        if (!clear) continue;
+        let roadDist = 12;
+        let nr = null;
+        if (CC.nearestRoad) {
+          try { nr = CC.nearestRoad(x, z); if (nr && isFinite(nr.dist)) roadDist = nr.dist; } catch (e) {}
+        }
+        // The approach spot must be reachable from the nearest road without
+        // crossing a fence, pool, house or other solid obstacle.
+        if (nr && isFinite(nr.x) && isFinite(nr.z)) {
+          let blocked = false;
+          for (let step = 1; step <= 10 && !blocked; step++) {
+            const t = step / 10;
+            const sx = x + (nr.x - x) * t, sz = z + (nr.z - z) * t;
+            for (let k = 0; k < obstacles.length; k++) {
+              const o = obstacles[k];
+              if (!o || o.disabled) continue;
+              const rr = o.box && o.hx > 0 && o.hz > 0 ? Math.hypot(o.hx, o.hz) : (o.r || 0.5);
+              if (Math.hypot(sx - o.x, sz - o.z) < rr + 0.75) { blocked = true; break; }
+            }
+          }
+          if (blocked) continue;
+        }
+        const score = roadDist + r * 0.12;
+        if (!best || score < best.score) best = { x: x, z: z, score: score };
+      }
+      if (best && best.score < 18) break;
+    }
+    const spot = best ? { x: best.x, z: best.z } : findClearSpot(house.x + 7, house.z, 1.2, false);
+    house.spot = spot;
+    return spot;
+  }
+  function pickMaqLabHouse(excludeKeys) {
+    const houses = maqLabHouseClusters();
+    const excluded = excludeKeys || [];
+    if (!houses.length) return { key: 'fallback', x: 0, z: 0, spot: { x: 8, z: 0 } };
+    let history = loadMaqLabHistory();
+    let pool = houses.filter(function (h) {
+      return excluded.indexOf(h.key) < 0 && history.indexOf(h.key) < 0;
+    });
+    if (!pool.length) {
+      history = [];
+      pool = houses.filter(function (h) { return excluded.indexOf(h.key) < 0; });
+    }
+    if (!pool.length) pool = houses.slice();
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    history.push(chosen.key);
+    saveMaqLabHistory(history);
+    return { key: chosen.key, x: chosen.x, z: chosen.z, spot: maqLabApproachSpot(chosen) };
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Mission config array (plain data, easily extended)                  */
   /* ------------------------------------------------------------------ */
   const MISSIONS = [
@@ -792,6 +924,213 @@
         { x: -181.5, z: 96.1, label: '#722 KOWALSKI HOUSEHOLD' }
       ],
       menuNote: 'Food delivery as a front for distributing Pine Market product.'
+    },
+    {
+      id: 'maq25-coral-club-rollout',
+      title: 'MAQ-25: Coral Club Rollout',
+      category: 'MAQ-25 Designer Drug',
+      tag: 'CLUB ROLLOUT',
+      startLocation: 'The Coral Club',
+      requires: 'trailer-park-contraband',
+      skipSequential: true,
+      objective: 'MAQ-25 has taken the club scene by storm — only micrograms are needed for a quantum-grade mind. Take the sample case from the Coral Club and run it to 3 nightlife VIP cones around the west side before the crowd comes down.',
+      payout: 4500,
+      timeLimit: 140,
+      type: 'maq-delivery',
+      vehicleKey: 'coupe',
+      vehicleColor: 0x7b3fb5,
+      vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
+      stops: [
+        { x: -16.4, z: 153.5, label: 'NO TELL MOTEL · VIP SUITE' },
+        { x: -55, z: 134, label: 'SERENITY MASSAGE · BACK ROOM' },
+        { x: -190, z: -153, label: 'SEASIDE DINER · BOOTH 9' }
+      ],
+      stopRadius: 10.0,
+      maxSpeed: 9.0,
+      vehicleName: 'MAQ-25 COURIER COUPE',
+      productName: 'MAQ-25 SAMPLE CASE',
+      completeDetail: '3/3 NIGHTLIFE HANDOFFS',
+      menuNote: 'The first MAQ-25 run: leave the Coral Club with the sample case and hit 3 nightlife buyers.'
+    },
+    {
+      id: 'maq25-port-precursor',
+      title: 'MAQ-25: Port City Precursor Run',
+      category: 'MAQ-25 Designer Drug',
+      tag: 'PORT IMPORT',
+      startLocation: 'Port City container berth',
+      requires: 'maq25-coral-club-rollout',
+      skipSequential: true,
+      objective: 'Collect the suitcase of Chinese MAQ-25 precursor from the Port City berth — one suitcase carries enough doses for the entire East Coast — then drive it to the current Harbor Realty for-sale lab house. The lab never stays in the same house twice.',
+      payout: 7500,
+      timeLimit: 165,
+      type: 'maq-lab-run',
+      vehicleKey: 'truck',
+      vehicleColor: 0x2f3d4c,
+      vehiclePose: { x: 97.4, z: -173.4, h: Math.PI },
+      pickup: { x: 120, z: -196, radius: 10, label: 'PORT CITY PRECURSOR SUITCASE' },
+      drop: { type: 'lab', label: 'NEW LAB HOUSE · FOR SALE' },
+      carryCase: true,
+      dropRadius: 9.5,
+      maxSpeed: 11,
+      vehicleName: 'PORT COURIER PICKUP',
+      productName: 'CHINESE MAQ-25 PRECURSOR SUITCASE',
+      completeDetail: 'PRECURSOR DELIVERED TO THE LAB',
+      menuNote: 'Port City import run. The destination is a random empty Harbor Realty for-sale house; the lab house never repeats.'
+    },
+    {
+      id: 'maq25-lab-shuffle',
+      title: 'MAQ-25: Harbor Realty Lab Shuffle',
+      category: 'MAQ-25 Designer Drug',
+      tag: 'LAB MOVE',
+      startLocation: 'Harbor Realty office',
+      requires: 'maq25-port-precursor',
+      skipSequential: true,
+      objective: 'Harbor Realty keeps empty for-sale houses all over town. Pick up the mobile MAQ-25 lab from the current for-sale house and move it to a different empty house before the government task force connects the addresses. The lab never uses the same house twice.',
+      payout: 9500,
+      timeLimit: 170,
+      type: 'maq-lab-run',
+      vehicleKey: 'truck',
+      vehicleColor: 0xb8b29e,
+      vehiclePose: { x: -96.9, z: -42.6, h: 1.55 },
+      pickup: { type: 'lab', label: 'CURRENT LAB HOUSE · FOR SALE' },
+      drop: { type: 'lab', label: 'NEW LAB HOUSE · FOR SALE' },
+      dropRadius: 9.5,
+      maxSpeed: 11,
+      vehicleName: 'HARBOR REALTY MOVING TRUCK',
+      productName: 'MOBILE MAQ-25 LAB CRATE',
+      completeDetail: 'LAB MOVED TO A NEW FOR-SALE HOUSE',
+      menuNote: 'The lab moves to fresh Harbor Realty for-sale houses each run. Never the same address twice.'
+    },
+    {
+      id: 'maq25-coral-club-vip',
+      title: 'MAQ-25: Coral Club VIP Blowout',
+      category: 'MAQ-25 Designer Drug',
+      tag: 'VIP TOUR',
+      startLocation: 'The Coral Club',
+      requires: 'maq25-lab-shuffle',
+      skipSequential: true,
+      objective: 'Take the master suitcase from the Coral Club on a VIP nightlife tour: 4 handoffs at No Tell Motel, Harbor Marina, Serenity Massage and Bay Liquor. MAQ-25 users can no longer be steered by the narratives the system pushes — keep the courier car moving and bank the night.',
+      payout: 13500,
+      timeLimit: 180,
+      type: 'maq-delivery',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x1f2b3f,
+      vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
+      stops: [
+        { x: -16.4, z: 153.5, label: 'NO TELL MOTEL · AFTERPARTY' },
+        { x: -264.6, z: 100.9, label: 'HARBOR MARINA · YACHT DECK' },
+        { x: -55, z: 134, label: 'SERENITY MASSAGE · PRIVATE LOUNGE' },
+        { x: 291.5, z: -150.3, label: 'BAY LIQUOR · CLUB QUEUE' }
+      ],
+      stopRadius: 10.5,
+      maxSpeed: 9.5,
+      vehicleName: 'VIP COURIER MUSCLE CAR',
+      productName: 'MAQ-25 MASTER SUITCASE',
+      completeDetail: '4/4 VIP HANDOFFS',
+      menuNote: 'Four high-roller handoffs around the club circuit. The master suitcase pays for the whole East Coast.'
+    },
+    {
+      id: 'maq25-enemy-of-state',
+      title: 'MAQ-25: Enemy of the State',
+      category: 'MAQ-25 Designer Drug',
+      tag: 'FINAL RUN',
+      startLocation: 'The Coral Club',
+      requires: 'maq25-coral-club-vip',
+      skipSequential: true,
+      objective: 'You took the second dose. MAQ-25 has installed a quantum-grade mind: you are invincible, the government has declared you an enemy of the state, and a 4-star police response is closing in. Drive the master suitcase from the Coral Club through the crackdown to the Port City berth. You cannot be stopped.',
+      payout: 25000,
+      timeLimit: 180,
+      type: 'maq-final',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x0b0f14,
+      vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
+      target: { x: 116, z: -196, radius: 11, label: 'PORT CITY BERTH' },
+      menuNote: 'Final MAQ-25 job. Continued use makes you invincible — and an enemy of the state. 4★ wanted; the courier car cannot be destroyed.'
+    },
+    {
+      id: 'racket-weekly-round',
+      title: 'Protection Racket: Weekly PayPool Round',
+      category: 'Protection Racket',
+      tag: 'WEEKLY FEES',
+      startLocation: 'The Coral Club',
+      requires: 'nwo-airbase-intro',
+      skipSequential: true,
+      objective: 'Every business on the coast owes the cartel a $100 voluntary protection fee each week, sent by PayPool to Major Nechaev. Make the weekly round to 5 businesses and confirm their payments — five fees, $500 total.',
+      payout: 500,
+      timeLimit: 165,
+      type: 'racket-round',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x242a31,
+      vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
+      stops: [
+        { x: 87.9, z: 54, label: 'GOLDEN DRAGON · $100 PAYPOOL FEE' },
+        { x: -55, z: 134, label: 'SERENITY MASSAGE · $100 PAYPOOL FEE' },
+        { x: -162, z: -120, label: 'HARBOR PAWN · $100 PAYPOOL FEE' },
+        { x: -18.4, z: 79.6, label: 'COASTAL POST OFFICE · $100 PAYPOOL FEE' },
+        { x: 291.5, z: -150.3, label: 'BAY LIQUOR · $100 PAYPOOL FEE' }
+      ],
+      stopRadius: 10.5,
+      maxSpeed: 9.5,
+      vehicleName: 'CARTEL COLLECTIONS COUPE',
+      productName: 'PAYPOOL $100 PROTECTION FEE',
+      stopVerb: 'CONFIRM THE $100 PAYPOOL PROTECTION FEE',
+      completeDetail: '5/5 BUSINESSES PAID · $500',
+      menuNote: 'The weekly $100 voluntary protection fee is paid by PayPool to Major Nechaev. Confirm 5 businesses on the round.'
+    },
+    {
+      id: 'racket-deadbeats',
+      title: 'Protection Racket: Deadbeat Visits',
+      category: 'Protection Racket',
+      tag: 'MISSED PAYMENT',
+      startLocation: 'Harbor Pawn',
+      requires: 'racket-weekly-round',
+      skipSequential: true,
+      objective: 'Three businesses missed their $100 weekly protection payment. Major Nechaev visits deadbeats in person to persuade them to pay up in cash — collect the $100 fee plus a $50 late fee at each business, $450 total.',
+      payout: 450,
+      timeLimit: 150,
+      type: 'racket-round',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x16191d,
+      vehiclePose: { x: -162, z: -120, h: 0 },
+      stops: [
+        { x: 291.5, z: -150.3, label: 'BAY LIQUOR · MISSED PAYMENT' },
+        { x: -190, z: -153, label: 'SEASIDE DINER · MISSED PAYMENT' },
+        { x: -71.8, z: -146.6, label: 'SHORE GUNS & AMMO · MISSED PAYMENT' }
+      ],
+      stopRadius: 10.0,
+      maxSpeed: 9.0,
+      vehicleName: 'MAJOR NECHAEV BULLETPROOF SEDAN',
+      productName: 'CASH $100 FEE + $50 LATE FEE',
+      stopVerb: 'PERSUADE THE DEADBEAT IN PERSON',
+      completeDetail: '3/3 DEADBEATS PAID IN CASH · $450',
+      menuNote: 'Missed one payment: Major Nechaev makes a personal visit and collects the fee plus late cash.'
+    },
+    {
+      id: 'racket-shahed-strikes',
+      title: 'Protection Racket: Shahed Collection Call',
+      category: 'Protection Racket',
+      tag: 'SHAHED-136 STRIKE',
+      startLocation: 'The Coral Club',
+      requires: 'racket-deadbeats',
+      skipSequential: true,
+      objective: 'Three businesses missed two protection payments. Major Nechaev orders a Shahed-136 drone attack on each deadbeat business to change their mind. Drive to each target, stop in the strike cone to designate it, and watch the Shahed-136 hit.',
+      payout: 3000,
+      timeLimit: 180,
+      type: 'racket-strike',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x0c0e11,
+      vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
+      targets: [
+        { x: 87.9, z: 54, strikeX: 70, strikeZ: 70, label: 'GOLDEN DRAGON · TWO PAYMENTS MISSED' },
+        { x: -16.4, z: 153.5, strikeX: -20, strikeZ: 140, label: 'NO TELL MOTEL · TWO PAYMENTS MISSED' },
+        { x: -274.9, z: 221.3, strikeX: -300, strikeZ: 216, label: 'BEAKON SEAFOOD · TWO PAYMENTS MISSED' }
+      ],
+      stopRadius: 11.0,
+      maxSpeed: 10.0,
+      strikeDelay: 1.2,
+      vehicleName: 'MAJOR NECHAEV COMMAND SEDAN',
+      completeDetail: '3/3 SHAHED-136 STRIKES CONFIRMED',
+      menuNote: 'Two missed payments: Major Nechaev orders Shahed-136 drone strikes on the deadbeat businesses.'
     }
   ];
 
@@ -1574,7 +1913,7 @@
       if (!cfg) return null;
       const reqs = [];
       const idx = this.missions.indexOf(cfg);
-      if (idx > 0) {
+      if (idx > 0 && cfg.skipSequential !== true) {
         for (let i = 0; i < idx; i++) {
           const prev = this.missions[i];
           if (prev && prev.id) reqs.push(prev.id);
@@ -3596,6 +3935,507 @@
         rt.frontDwell = 0;
         rt.hint = 'FOLLOW THE YELLOW CONE TO ' + drop.label + ' · ' + Math.round(d) + 'm';
         rt.sub = 'FOOD FRONT ' + (rt.frontDropIndex + 1) + '/' + cfg.drops.length + ' · 2 ITEMS PER ORDER';
+      }
+    }
+  };
+
+  // MAQ-25 1 & 4. Couriers: nightlife / VIP handoff runs ---------------
+  Handlers['maq-delivery'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.maqDelivery = { stopIndex: 0, dwell: 0, marker: null };
+      this.spawnMarker(rt);
+      rt.objectiveText = 'Deliver the ' + (cfg.productName || 'MAQ-25 case') + ' to ' + cfg.stops[0].label + '.';
+      rt.hint = 'FOLLOW THE YELLOW VIP CONE';
+      rt.sub = 'MAQ-25 COURIER · 1/' + cfg.stops.length + ' HANDOFFS';
+    },
+    spawnMarker(rt) {
+      const cfg = rt.cfg, st = rt.maqDelivery, stop = cfg.stops[st.stopIndex];
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (!stop) return;
+      st.marker = M.createMarker({
+        x: stop.x, z: stop.z, yMode: 'ground', ringOuter: 2.5, beamHeight: 21, name: 'MAQDeliveryCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.maqDelivery;
+      if (!st) return;
+      const stop = cfg.stops[st.stopIndex];
+      const rec = rt.vehicle, car = rec && rec.obj;
+      if (!stop || !car) return;
+      const G = CC.Game;
+      const inCar = G.activeKey === rec.key && v === car;
+      const d = dist2D(car.pos, stop);
+      rt.nav = { x: stop.x, z: stop.z, label: stop.label };
+      rt.blips = [{ x: stop.x, z: stop.z, color: '#00e5ff', size: 9.5 }];
+      rt.objectiveText = 'Deliver the ' + (cfg.productName || 'MAQ-25 case') + ' to ' + stop.label +
+        ' (' + (st.stopIndex + 1) + '/' + cfg.stops.length + ').';
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE ' + (cfg.vehicleName || 'COURIER CAR');
+        rt.sub = '';
+        return;
+      }
+      const spd = Math.abs(car.speed || 0);
+      if (d < cfg.stopRadius) {
+        if (spd <= cfg.maxSpeed) {
+          st.dwell += dt;
+          rt.hint = 'STOP IN THE VIP CONE — HANDING OFF ' + (cfg.productName || 'MAQ-25');
+          rt.sub = 'HANDOFF ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' — ' + st.dwell.toFixed(1) + 's';
+          if (st.dwell >= 0.45) {
+            const done = st.stopIndex + 1;
+            st.stopIndex++;
+            st.dwell = 0;
+            if (st.stopIndex >= cfg.stops.length) {
+              M.complete(cfg.payout, cfg.completeDetail || 'MAQ-25 DELIVERED');
+              return;
+            }
+            this.spawnMarker(rt);
+            if (G.showMessage) G.showMessage('MAQ-25 handoff ' + done + '/' + cfg.stops.length + ' complete — next stop marked', 2.6);
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'SLOW DOWN IN THE VIP CONE';
+          rt.sub = '';
+        }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO ' + stop.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = 'MAQ-25 VIP TOUR ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' · ' + (cfg.productName || 'CASE') + ' ON BOARD';
+      }
+    }
+  };
+
+  function createMAQPrecursorSuitcase() {
+    const g = new THREE.Group();
+    g.name = 'MAQ25PrecursorSuitcase';
+    addBox(g, 0.78, 0.5, 0.36, lam(0x39434d), 0, 0.25, 0);
+    addBox(g, 0.84, 0.07, 0.4, lam(0x11161c), 0, 0.52, 0);
+    addBox(g, 0.012, 0.08, 0.06, lam(0x52f4ff, { emissive: 0x2dd9ff, emissiveIntensity: 0.9 }), 0, 0.4, 0.185);
+    addBox(g, 0.012, 0.08, 0.06, lam(0x52f4ff, { emissive: 0x2dd9ff, emissiveIntensity: 0.9 }), 0, 0.2, 0.185);
+    addBox(g, 0.24, 0.07, 0.12, lam(0x2e3740), 0, 0.59, 0);
+    addBox(g, 0.08, 0.08, 0.08, lam(0x2e3740), -0.28, 0.56, 0);
+    addBox(g, 0.08, 0.08, 0.08, lam(0x2e3740), 0.28, 0.56, 0);
+    g.scale.setScalar(1.1);
+    return g;
+  }
+
+  // MAQ-25 2 & 3. Port precursor import + rotating Harbor Realty lab house.
+  Handlers['maq-lab-run'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      const st = rt.maqLab = {
+        stage: 'pickup', dwell: 0, marker: null,
+        source: null, dest: null, target: null, caseMesh: null
+      };
+      if (cfg.carryCase && rt.vehicle && rt.vehicle.obj && rt.vehicle.obj.group) {
+        st.caseMesh = createMAQPrecursorSuitcase();
+        st.caseMesh.position.set(0, 1.32, -1.55);
+        st.caseMesh.visible = false;
+        rt.vehicle.obj.group.add(st.caseMesh);
+      }
+      if (cfg.pickup && cfg.pickup.type === 'lab') {
+        st.source = pickMaqLabHouse([]);
+        st.target = {
+          x: st.source.spot.x, z: st.source.spot.z,
+          radius: cfg.dropRadius || 9.5,
+          label: cfg.pickup.label || 'CURRENT LAB HOUSE · FOR SALE'
+        };
+      } else {
+        st.target = {
+          x: cfg.pickup.x, z: cfg.pickup.z,
+          radius: cfg.pickup.radius || 9.5,
+          label: cfg.pickup.label || 'PICKUP'
+        };
+      }
+      st.marker = M.createMarker({
+        x: st.target.x, z: st.target.z, yMode: 'ground', ringOuter: 2.6, beamHeight: 21, name: 'MAQLabPickupCone'
+      }, rt);
+      rt.objectiveText = 'Pick up the ' + (cfg.productName || 'MAQ-25 shipment') + ' at ' + st.target.label + '.';
+      rt.hint = 'DRIVE TO THE PICKUP CONE';
+      rt.sub = cfg.id === 'maq25-lab-shuffle'
+        ? 'HARBOR REALTY FOR-SALE HOUSE · NEVER THE SAME HOUSE TWICE'
+        : 'PORT CITY IMPORT · ONE SUITCASE = EAST COAST SUPPLY';
+    },
+    spawnDropMarker(rt) {
+      const cfg = rt.cfg, st = rt.maqLab;
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (cfg.drop && cfg.drop.type === 'lab') {
+        st.dest = pickMaqLabHouse(st.source ? [st.source.key] : []);
+        st.target = {
+          x: st.dest.spot.x, z: st.dest.spot.z,
+          radius: cfg.dropRadius || 9.5,
+          label: cfg.drop.label || 'NEW LAB HOUSE · FOR SALE'
+        };
+      } else {
+        st.target = {
+          x: cfg.drop.x, z: cfg.drop.z,
+          radius: cfg.dropRadius || 9.5,
+          label: cfg.drop.label || 'DROP'
+        };
+      }
+      st.marker = M.createMarker({
+        x: st.target.x, z: st.target.z, yMode: 'ground', ringOuter: 2.6, beamHeight: 22, name: 'MAQLabDropCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.maqLab;
+      if (!st || !st.target) return;
+      const rec = rt.vehicle, car = rec && rec.obj;
+      if (!car) return;
+      const G = CC.Game;
+      const inCar = G.activeKey === rec.key && v === car;
+      const target = st.target;
+      const d = dist2D(car.pos, target);
+      const pickup = st.stage === 'pickup';
+      rt.nav = { x: target.x, z: target.z, label: target.label };
+      rt.blips = [{ x: target.x, z: target.z, color: '#00e5ff', size: 9.5 }];
+      rt.objectiveText = (pickup ? 'Pick up the ' : 'Deliver the ') +
+        (cfg.productName || 'MAQ-25 shipment') + (pickup ? ' at ' : ' to ') + target.label + '.';
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE ' + (cfg.vehicleName || 'COURIER TRUCK');
+        rt.sub = '';
+        return;
+      }
+      const spd = Math.abs(car.speed || 0);
+      const maxSpeed = cfg.maxSpeed || 10;
+      const radius = target.radius || 9.5;
+      if (d < radius) {
+        if (spd <= maxSpeed) {
+          st.dwell += dt;
+          rt.hint = pickup ? 'STOP IN THE CONE TO LOAD THE CASE' : 'STOP IN THE LAB CONE TO UNLOAD';
+          rt.sub = (pickup ? 'LOADING ' : 'UNLOADING ') + (cfg.productName || 'MAQ-25 CARGO') + ' — ' + st.dwell.toFixed(1) + 's';
+          if (st.dwell >= (pickup ? 0.7 : 0.9)) {
+            if (pickup) {
+              st.stage = 'drop';
+              st.dwell = 0;
+              if (st.caseMesh) st.caseMesh.visible = true;
+              this.spawnDropMarker(rt);
+              if (G.showMessage) {
+                G.showMessage(cfg.id === 'maq25-lab-shuffle'
+                  ? 'Lab crate loaded — Harbor Realty marked a fresh for-sale house'
+                  : 'Precursor suitcase loaded — Harbor Realty has a for-sale lab house for you', 3.0);
+              }
+            } else {
+              M.complete(cfg.payout, cfg.completeDetail || 'MAQ-25 DELIVERED TO THE LAB');
+              return;
+            }
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'SLOW DOWN IN THE CONE';
+          rt.sub = '';
+        }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO ' + target.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = pickup
+          ? (cfg.id === 'maq25-lab-shuffle'
+            ? 'HARBOR REALTY FOR-SALE HOUSE · NEVER THE SAME HOUSE TWICE'
+            : 'PORT CITY IMPORT · ONE SUITCASE = EAST COAST SUPPLY')
+          : 'HARBOR REALTY LAB HOUSE · NEVER THE SAME HOUSE TWICE';
+      }
+    }
+  };
+
+  // MAQ-25 5. Enemy of the State ---------------------------------------
+  Handlers['maq-final'] = {
+    setup(rt, cfg) {
+      const G = CC.Game, N = CC.NPCSystem;
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      // Continued MAQ-25 use: the courier car cannot be destroyed and the
+      // player's vitals stay pinned at full while the state hunts them.
+      if (rec && rec.obj) rec.obj.registerCrash = function () {};
+      rt.appliedWanted = true;
+      if (N && N.setWantedStars) N.setWantedStars(4);
+      if (CC.GTA3UI && CC.GTA3UI.refillVitals) CC.GTA3UI.refillVitals();
+      rt.maqFinal = { dwell: 0, marker: null };
+      rt.maqFinal.marker = M.createMarker({
+        x: cfg.target.x, z: cfg.target.z, yMode: 'ground', ringOuter: 2.8, beamHeight: 24, name: 'MAQPortExtractionCone'
+      }, rt);
+      rt.objectiveText = 'MAQ-25 OVERDRIVE — reach the Port City berth with the master suitcase.';
+      rt.hint = 'YOU ARE INVINCIBLE — 4★ ENEMY OF THE STATE';
+      rt.sub = 'MAQ-25 OVERDRIVE · THE STATE CANNOT STOP YOU';
+      rt.nav = { x: cfg.target.x, z: cfg.target.z, label: cfg.target.label };
+      rt.blips = [{ x: cfg.target.x, z: cfg.target.z, color: '#00e5ff', size: 10 }];
+      if (G.showMessage) G.showMessage('MAQ-25 OVERDRIVE — invincible. Enemy of the state: 4★ wanted!', 4.5);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg;
+      const G = CC.Game, N = CC.NPCSystem;
+      if (N && N.wantedStars !== 4 && N.setWantedStars) N.setWantedStars(4);
+      if (CC.GTA3UI && CC.GTA3UI.setVitals) CC.GTA3UI.setVitals(100, 100);
+      const rec = rt.vehicle, car = rec && rec.obj;
+      if (!car) return;
+      const inCar = G.activeKey === rec.key && v === car;
+      const d = dist2D(car.pos, cfg.target);
+      rt.nav = { x: cfg.target.x, z: cfg.target.z, label: cfg.target.label };
+      rt.blips = [{ x: cfg.target.x, z: cfg.target.z, color: '#00e5ff', size: 10 }];
+      rt.objectiveText = 'MAQ-25 OVERDRIVE — reach the Port City berth · ' + Math.round(d) + 'm';
+      rt.sub = 'INVINCIBLE · ENEMY OF THE STATE · 4★ WANTED';
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE MAQ-25 COURIER CAR';
+        return;
+      }
+      const spd = Math.abs(car.speed || 0);
+      if (d < cfg.target.radius) {
+        if (spd > 12) {
+          rt.maqFinal.dwell = 0;
+          rt.hint = 'SLOW DOWN IN THE PORT CITY BERTH CONE';
+        } else {
+          rt.maqFinal.dwell += dt;
+          rt.hint = 'STOP AT THE PORT CITY BERTH — HAND OFF THE MASTER SUITCASE';
+          if (rt.maqFinal.dwell >= 0.8) {
+            M.complete(cfg.payout, cfg.completeDetail || 'MASTER SUITCASE DELIVERED — ENEMY OF THE STATE');
+          }
+        }
+      } else {
+        rt.maqFinal.dwell = 0;
+        rt.hint = 'FOLLOW THE CYAN CONE TO PORT CITY · ' + Math.round(d) + 'm';
+      }
+    }
+  };
+
+  // Protection Racket 1 & 2. Weekly PayPool rounds and deadbeat cash visits.
+  Handlers['racket-round'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.racket = { stopIndex: 0, dwell: 0, marker: null };
+      this.spawnMarker(rt);
+      rt.objectiveText = 'Collect the ' + (cfg.productName || 'protection fee') + ' from ' + cfg.stops[0].label + '.';
+      rt.hint = 'FOLLOW THE YELLOW CONE TO ' + cfg.stops[0].label;
+      rt.sub = 'PROTECTION RACKET · 1/' + cfg.stops.length + ' BUSINESSES';
+    },
+    spawnMarker(rt) {
+      const cfg = rt.cfg, st = rt.racket, stop = cfg.stops[st.stopIndex];
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (!stop) return;
+      st.marker = M.createMarker({
+        x: stop.x, z: stop.z, yMode: 'ground', ringOuter: 2.5, beamHeight: 20, name: 'ProtectionFeeCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.racket;
+      if (!st) return;
+      const stop = cfg.stops[st.stopIndex];
+      const rec = rt.vehicle, car = rec && rec.obj;
+      if (!stop || !car) return;
+      const G = CC.Game;
+      const inCar = G.activeKey === rec.key && v === car;
+      const d = dist2D(car.pos, stop);
+      rt.nav = { x: stop.x, z: stop.z, label: stop.label };
+      rt.blips = [{ x: stop.x, z: stop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = (cfg.stopVerb || 'COLLECT THE PROTECTION FEE') + ' — ' + stop.label +
+        ' (' + (st.stopIndex + 1) + '/' + cfg.stops.length + ').';
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE ' + (cfg.vehicleName || 'COLLECTIONS CAR');
+        rt.sub = '';
+        return;
+      }
+      const spd = Math.abs(car.speed || 0);
+      if (d < cfg.stopRadius) {
+        if (spd <= cfg.maxSpeed) {
+          st.dwell += dt;
+          rt.hint = (cfg.stopVerb || 'COLLECT THE PROTECTION FEE');
+          rt.sub = 'COLLECTING ' + (cfg.productName || 'FEE') + ' — ' + st.dwell.toFixed(1) + 's';
+          if (st.dwell >= 0.45) {
+            const done = st.stopIndex + 1;
+            st.stopIndex++;
+            st.dwell = 0;
+            if (st.stopIndex >= cfg.stops.length) {
+              M.complete(cfg.payout, cfg.completeDetail || 'PROTECTION FEES COLLECTED');
+              return;
+            }
+            this.spawnMarker(rt);
+            if (G.showMessage) G.showMessage('Payment confirmed ' + done + '/' + cfg.stops.length + ' — next business marked', 2.6);
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'SLOW DOWN IN THE BUSINESS CONE';
+          rt.sub = '';
+        }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO ' + stop.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = 'PROTECTION RACKET ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' · $100 A WEEK';
+      }
+    }
+  };
+
+  // Protection Racket 3. Shahed-136 strikes on two-time deadbeats.
+  function makeShahedStrikeMesh() {
+    const g = new THREE.Group();
+    g.name = 'MissionShahed136';
+    const wingGeo = new THREE.BufferGeometry();
+    wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+      -3.4, 0, -2.5, 3.4, 0, -2.5, 0, 0, 3.6
+    ], 3));
+    wingGeo.setIndex([0, 1, 2]);
+    wingGeo.computeVertexNormals();
+    const wing = new THREE.Mesh(wingGeo, new THREE.MeshLambertMaterial({
+      color: 0x70797a, side: THREE.DoubleSide, flatShading: true
+    }));
+    g.add(wing);
+    addBox(g, 0.62, 0.38, 4.8, lam(0x3f484a), 0, 0.08, 0.15);
+    addBox(g, 0.28, 0.16, 2.2, lam(0x9a8f72), 0, 0.3, 0.55);
+    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 1.2, 8), lam(0x242b2d));
+    engine.rotation.x = Math.PI / 2;
+    engine.position.set(0, 0.02, -2.35);
+    g.add(engine);
+    [-1, 1].forEach(function (side) {
+      const fin = addBox(g, 0.1, 0.85, 1.1, lam(0x3f484a), side * 1.15, 0.42, -1.95);
+      fin.rotation.z = side * 0.16;
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 5, 4),
+        new THREE.MeshBasicMaterial({ color: side < 0 ? 0xe64b43 : 0x66dd88 }));
+      lamp.position.set(side * 3.0, 0.08, -1.9);
+      g.add(lamp);
+      addBox(g, 1.05, 0.02, 0.38, lam(0xf2efe4), side * 1.55, 0.04, 0.7, 0, Math.PI / 2, 0);
+      addBox(g, 1.05, 0.02, 0.12, lam(0x2149a8), side * 1.55, 0.045, 0.61, 0, Math.PI / 2, 0);
+      addBox(g, 1.05, 0.02, 0.12, lam(0xc23a2f), side * 1.55, 0.045, 0.79, 0, Math.PI / 2, 0);
+    });
+    g.scale.setScalar(1.25);
+    return g;
+  }
+
+  Handlers['racket-strike'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.racketStrike = {
+        targetIndex: 0, dwell: 0, marker: null, drones: [],
+        phase: 'drive', completeTimer: 0, strikeTarget: null
+      };
+      this.spawnTargetMarker(rt);
+      rt.objectiveText = 'Drive to the deadbeat business and hold in the strike cone to order a Shahed-136 attack.';
+      rt.hint = 'FOLLOW THE RED CONE TO THE DEADBEAT';
+      rt.sub = 'TWO PAYMENTS MISSED · SHAHED-136 ON STANDBY';
+    },
+    spawnTargetMarker(rt) {
+      const cfg = rt.cfg, st = rt.racketStrike, t = cfg.targets[st.targetIndex];
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (!t) return;
+      st.marker = M.createMarker({
+        x: t.x, z: t.z, yMode: 'ground', ringOuter: 2.8, beamHeight: 24,
+        color: 0xff3b2f, name: 'ShahedTargetCone'
+      }, rt);
+    },
+    launchDrone(rt, target) {
+      const st = rt.racketStrike;
+      const drone = makeShahedStrikeMesh();
+      const gy = groundOrWaterY(target.strikeX, target.strikeZ);
+      const from = {
+        x: target.strikeX - 120 + (Math.random() - 0.5) * 30,
+        y: gy + 74 + Math.random() * 18,
+        z: target.strikeZ - 95 + (Math.random() - 0.5) * 30
+      };
+      const to = { x: target.strikeX, y: gy + 3.2, z: target.strikeZ };
+      drone.position.set(from.x, from.y, from.z);
+      drone.lookAt(to.x, to.y, to.z);
+      M.scene.add(drone);
+      rt.objects.push(drone);
+      st.drones.push({
+        mesh: drone, from: from, to: to, age: 0, dur: 2.1, target: target,
+        struck: false
+      });
+      st.phase = 'strike';
+      if (CC.Game.showMessage) CC.Game.showMessage('SHAHED-136 INBOUND — clear the area!', 2.8);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.racketStrike;
+      if (!st) return;
+      const G = CC.Game;
+      const rec = rt.vehicle, car = rec && rec.obj;
+      // Animate strikes even while the player repositions.
+      for (let i = st.drones.length - 1; i >= 0; i--) {
+        const d = st.drones[i];
+        d.age += dt;
+        const k = clamp(d.age / d.dur, 0, 1);
+        const e = k * k * (3 - 2 * k);
+        d.mesh.position.set(
+          lerp(d.from.x, d.to.x, e),
+          lerp(d.from.y, d.to.y, e) + Math.sin(k * Math.PI) * 6,
+          lerp(d.from.z, d.to.z, e)
+        );
+        d.mesh.lookAt(d.to.x, d.to.y, d.to.z);
+        if (!d.struck && k >= 1) {
+          d.struck = true;
+          d.mesh.visible = false;
+          M.spawnBoom(d.to.x, d.to.y, d.to.z, 16, 'structure');
+          if (CC.Audio && CC.Audio.explosion) CC.Audio.explosion();
+          st.struckCount = (st.struckCount || 0) + 1;
+          if (G && G.showMessage) G.showMessage('SHAHED-136 IMPACT — ' + d.target.label.split('·')[0].trim() + ' hit!', 3.2);
+          st.targetDone = true;
+        }
+        if (d.age > d.dur + 0.15) {
+          if (d.mesh.parent) d.mesh.parent.remove(d.mesh);
+          const oi = rt.objects.indexOf(d.mesh);
+          if (oi >= 0) rt.objects.splice(oi, 1);
+          st.drones.splice(i, 1);
+        }
+      }
+      if (st.phase === 'strike') {
+        rt.nav = st.strikeTarget ? { x: st.strikeTarget.strikeX, z: st.strikeTarget.strikeZ, label: 'SHAHED-136 IMPACT' } : null;
+        rt.hint = 'SHAHED-136 INBOUND — CLEAR THE AREA';
+        rt.sub = 'STRIKE IN PROGRESS';
+        if (st.targetDone) {
+          st.targetDone = false;
+          st.phase = 'aftermath';
+          st.completeTimer = 0.9;
+          st.targetIndex++;
+          if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+        }
+        return;
+      }
+      if (st.phase === 'aftermath') {
+        st.completeTimer -= dt;
+        if (st.completeTimer <= 0) {
+          if (st.targetIndex >= cfg.targets.length) {
+            M.complete(cfg.payout, cfg.completeDetail || 'ALL SHAHED-136 STRIKES CONFIRMED');
+            return;
+          }
+          st.phase = 'drive';
+          st.dwell = 0;
+          this.spawnTargetMarker(rt);
+          if (G.showMessage) G.showMessage('Strike confirmed — next deadbeat business marked', 2.8);
+        }
+        return;
+      }
+      const target = cfg.targets[st.targetIndex];
+      if (!target || !car) return;
+      const inCar = G.activeKey === rec.key && v === car;
+      const d = dist2D(car.pos, target);
+      rt.nav = { x: target.x, z: target.z, label: target.label };
+      rt.blips = [{ x: target.x, z: target.z, color: '#ff3b2f', size: 10 }];
+      rt.objectiveText = 'Order a Shahed-136 strike on ' + target.label + ' (' + (st.targetIndex + 1) + '/' + cfg.targets.length + ').';
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE ' + (cfg.vehicleName || 'COMMAND SEDAN');
+        rt.sub = '';
+        return;
+      }
+      const spd = Math.abs(car.speed || 0);
+      if (d < cfg.stopRadius) {
+        if (spd <= cfg.maxSpeed) {
+          st.dwell += dt;
+          rt.hint = 'HOLD IN THE RED CONE TO DESIGNATE THE SHAHED-136 STRIKE';
+          rt.sub = 'TARGETING ' + target.label.split('·')[0].trim() + ' — ' + st.dwell.toFixed(1) + 's';
+          if (st.dwell >= (cfg.strikeDelay || 1.1)) {
+            st.dwell = 0;
+            st.strikeTarget = target;
+            st.targetDone = false;
+            this.launchDrone(rt, target);
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'SLOW DOWN IN THE RED STRIKE CONE';
+          rt.sub = '';
+        }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE RED CONE TO ' + target.label.split('·')[0].trim() + ' · ' + Math.round(d) + 'm';
+        rt.sub = 'SHAHED-136 STANDBY · ' + (st.targetIndex + 1) + '/' + cfg.targets.length + ' DEADBEATS';
       }
     }
   };

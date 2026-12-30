@@ -1794,8 +1794,8 @@
         const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), metal);
         cap.position.set(p.x, p.y + 1.2, p.z);
         scene.add(cap);
-        if (i % 2 === 0 && CC.World && CC.World.obstacles) {
-          CC.World.obstacles.push({ x: p.x, z: p.z, r: 1.15, type: 'guardrail' });
+        if (CC.World && CC.World.obstacles) {
+          CC.World.obstacles.push({ x: p.x, z: p.z, r: 0.8, type: 'guardrail' });
         }
       });
       Details.guardRails++;
@@ -2893,17 +2893,45 @@
       y + 0.055, 0x6a7075);
     const skateMetal = getMat('skateMetal', 0x9aa3a8);
     const skateCoping = getMat('skateCoping', 0xd6dde0);
+    const skateWallMat = getMat('skateWall', 0x555d62);
     const rampMat = getMat('skateRamp', 0x8a9296);
-    [[-9, 0], [9, 0], [0, -9], [0, 9]].forEach(function (p, i) {
-      const wall = box(i < 2 ? 0.4 : 19, 1.1, i < 2 ? 19 : 0.4,
-        getMat('skateWall', 0x555d62), skx + p[0], 0.55, skz + p[1]);
-      g.add(wall);
+    const skateSurfaces = [];
+    const addSkateFloor = function (cx, cz, hw, hd) {
+      if (CC.addStaticSurfacePatchRect) {
+        CC.addStaticSurfacePatchRect(q.x + cx, q.z + cz, hw, hd, y + 0.06, 0);
+      }
+    };
+    const addSkateObstacle = function (cx, cz, hx, hz) {
+      if (CC.World && CC.World.obstacles) {
+        CC.World.obstacles.push({
+          x: q.x + cx, z: q.z + cz, box: true, hx: hx, hz: hz,
+          r: Math.hypot(hx, hz), y: y, type: 'skatePark'
+        });
+      }
+    };
+    addSkateFloor(skx, skz, 10, 10);
+    // Perimeter walls: east/north/south are solid, and the west wall has a
+    // 4 m entrance gap centred on the park so walkers can step inside.
+    g.add(box(0.4, 1.1, 19, skateWallMat, skx + 9, 0.55, skz));
+    addSkateObstacle(skx + 9, skz, 0.2, 9.5);
+    g.add(box(19, 1.1, 0.4, skateWallMat, skx, 0.55, skz - 9));
+    addSkateObstacle(skx, skz - 9, 9.5, 0.2);
+    g.add(box(19, 1.1, 0.4, skateWallMat, skx, 0.55, skz + 9));
+    addSkateObstacle(skx, skz + 9, 9.5, 0.2);
+    [-5.75, 5.75].forEach(function (zo) {
+      g.add(box(0.4, 1.1, 7.5, skateWallMat, skx - 9, 0.55, skz + zo));
+      addSkateObstacle(skx - 9, skz + zo, 0.2, 3.75);
     });
     // Quarter pipes on two ends and a central funbox with a rail.
     [-6.4, 6.4].forEach(function (off) {
       const ramp = box(10, 0.3, 4.4, rampMat, skx, 1.1, skz + off);
       ramp.rotation.x = off < 0 ? -0.42 : 0.42;
       g.add(ramp);
+      skateSurfaces.push({
+        axis: 'x', cx: skx, cy: 1.1, cz: skz + off,
+        w: 10, h: 0.3, d: 4.4, angle: ramp.rotation.x,
+        c: Math.cos(ramp.rotation.x), s: Math.sin(ramp.rotation.x)
+      });
       g.add(cylinder(0.16, 0.16, 10, 8, skateCoping, skx, 2.0, skz + off * 0.62)
         .rotateZ(Math.PI / 2));
     });
@@ -2911,8 +2939,14 @@
       const ramp = box(4.4, 0.3, 8, rampMat, skx + off, 1.1, skz);
       ramp.rotation.z = off < 0 ? 0.42 : -0.42;
       g.add(ramp);
+      skateSurfaces.push({
+        axis: 'z', cx: skx + off, cy: 1.1, cz: skz,
+        w: 4.4, h: 0.3, d: 8, angle: ramp.rotation.z,
+        c: Math.cos(ramp.rotation.z), s: Math.sin(ramp.rotation.z)
+      });
     });
     g.add(box(4.4, 1.3, 3.4, rampMat, skx, 0.65, skz));
+    addSkateObstacle(skx, skz, 2.2, 1.7);
     const railTop = cylinder(0.09, 0.09, 4.6, 6, skateMetal, skx, 1.5, skz + 2.4);
     railTop.rotation.z = Math.PI / 2;
     g.add(railTop);
@@ -2927,10 +2961,17 @@
     const s2x = -12, s2z = -38;
     paintRect(scene, q.x + s2x - 6, q.z + s2z - 6, q.x + s2x + 6, q.z + s2z + 6,
       y + 0.055, 0x70787d);
+    addSkateFloor(s2x, s2z, 6, 6);
     const s2Ramp = box(7, 0.26, 3.2, rampMat, s2x, 0.95, s2z - 2.4);
     s2Ramp.rotation.x = -0.4; g.add(s2Ramp);
+    skateSurfaces.push({
+      axis: 'x', cx: s2x, cy: 0.95, cz: s2z - 2.4,
+      w: 7, h: 0.26, d: 3.2, angle: s2Ramp.rotation.x,
+      c: Math.cos(s2Ramp.rotation.x), s: Math.sin(s2Ramp.rotation.x)
+    });
     g.add(cylinder(0.13, 0.13, 7, 8, skateCoping, s2x, 1.7, s2z - 3.1).rotateZ(Math.PI / 2));
     g.add(box(3.4, 0.9, 2.2, rampMat, s2x + 1.2, 0.45, s2z + 2.1));
+    addSkateObstacle(s2x + 1.2, s2z + 2.1, 1.7, 1.1);
     const s2Rail = cylinder(0.08, 0.08, 4.2, 6, skateMetal, s2x + 1.2, 1.25, s2z + 3.1);
     s2Rail.rotation.z = Math.PI / 2; g.add(s2Rail);
     [-1, 3.4].forEach(function (lx) {
@@ -2938,6 +2979,38 @@
     });
     addShopSign(g, 'SKATEBOARD PARK', 7.6, 1.5, 0x23333a, 0xffd166, s2x, 2.4, s2z - 5.2, 0);
     Details.parkSkateboardPark = true;
+
+    // Walkable top height for the tilted ramp slabs. Without this the player
+    // (and cars) dropped to the painted ground plane and walked through the
+    // ramps; now every ramp top is a solid surface.
+    if (CC.registerSurfaceProvider && skateSurfaces.length) {
+      CC.registerSurfaceProvider(function (wx, wz) {
+        const lx = wx - q.x, lz = wz - q.z;
+        // Both skate parks live in this compact local box; reject everything
+        // else before touching the ramp list (this runs on every ground query).
+        if (lx < -24 || lx > 54 || lz < -52 || lz > 42) return null;
+        let best = null;
+        for (let i = 0; i < skateSurfaces.length; i++) {
+          const e = skateSurfaces[i];
+          const dx = lx - e.cx, dz = lz - e.cz;
+          const c = e.c, s = e.s;
+          let top = null;
+          if (e.axis === 'x') {
+            if (Math.abs(dx) > e.w * 0.5) continue;
+            const v = (dz - s * e.h * 0.5) / c;
+            if (Math.abs(v) > e.d * 0.5) continue;
+            top = y + e.cy + c * e.h * 0.5 - s * v;
+          } else if (e.axis === 'z') {
+            if (Math.abs(dz) > e.d * 0.5) continue;
+            const u = (dx + s * e.h * 0.5) / c;
+            if (Math.abs(u) > e.w * 0.5) continue;
+            top = y + e.cy + s * u + c * e.h * 0.5;
+          }
+          if (top != null && (best == null || top > best)) best = top;
+        }
+        return best;
+      }, true);
+    }
 
     // Park entrance sign, benches, bins and lamps.
     g.add(cylinder(0.14, 0.18, 3, 6, metal, -52, 1.5, 0));
@@ -10769,7 +10842,17 @@
       });
       beamBetween(g, -0.65, 1.3, d * 0.5 + 0.1, 0.65, 1.3, d * 0.5 + 0.1, 0.055, ladder);
       if (!skipFence) poolFence(g, w + 2.2, d + 2.2);
-      CC.World.obstacles.push({ x: cx, z: cz, r: Math.max(w, d) * 0.5 + 1.1, type: 'landmark' });
+      // Cover the full fenced pool footprint (not just the water circle) so
+      // bushes, vehicles and pedestrians cannot clip into the fence corners.
+      const fenceW = w + (skipFence ? 0 : 2.2);
+      const fenceD = d + (skipFence ? 0 : 2.2);
+      const hx = fenceW * 0.5, hz = fenceD * 0.5;
+      CC.World.obstacles.push({
+        x: cx, z: cz, hx: hx, hz: hz, box: true,
+        // Slightly inflated bounding radius for vegetation placement checks
+        // so shrubs/trees cannot grow into the fenced pool corners.
+        r: Math.hypot(hx, hz) + 1.6, type: 'landmark'
+      });
       Details.homePools++;
     }
 
