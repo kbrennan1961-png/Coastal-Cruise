@@ -65,7 +65,26 @@
     { id: 'extras_man_57', source: 'ma', entryId: 'extras_man_57', boardwalk: true }
   ];
 
-  const HUMANS = DL_HUMANS.concat(MA_HUMANS, EXTRAS_HUMANS);
+  // Citizen NPC Pack 1 by 00amza (CC-BY-4.0): 14 rigged static-mesh
+  // conversions (8 men, 6 women) added for public crowds and woman slots.
+  const CITIZEN_HUMANS = [
+    { id: 'citizen_001', source: 'ma', entryId: 'citizen_001' },
+    { id: 'citizen_002', source: 'ma', entryId: 'citizen_002', modelRole: 'woman' },
+    { id: 'citizen_003', source: 'ma', entryId: 'citizen_003' },
+    { id: 'citizen_004', source: 'ma', entryId: 'citizen_004' },
+    { id: 'citizen_005', source: 'ma', entryId: 'citizen_005', modelRole: 'woman' },
+    { id: 'citizen_006', source: 'ma', entryId: 'citizen_006' },
+    { id: 'citizen_007', source: 'ma', entryId: 'citizen_007', modelRole: 'woman' },
+    { id: 'citizen_008', source: 'ma', entryId: 'citizen_008' },
+    { id: 'citizen_009', source: 'ma', entryId: 'citizen_009', modelRole: 'woman' },
+    { id: 'citizen_010', source: 'ma', entryId: 'citizen_010' },
+    { id: 'citizen_011', source: 'ma', entryId: 'citizen_011' },
+    { id: 'citizen_012', source: 'ma', entryId: 'citizen_012' },
+    { id: 'citizen_013', source: 'ma', entryId: 'citizen_013', modelRole: 'woman' },
+    { id: 'citizen_014', source: 'ma', entryId: 'citizen_014', modelRole: 'woman' }
+  ];
+
+  const HUMANS = DL_HUMANS.concat(MA_HUMANS, EXTRAS_HUMANS, CITIZEN_HUMANS);
 
   // Curated women placed at the motel/hotel lots, Coral Club lot, liquor
   // store lot and bus stops. The secretary also remains in the general crowd

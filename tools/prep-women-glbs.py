@@ -359,7 +359,8 @@ def assign_weights(obj, cfg):
                                           (cfg['neckZ'] + 0.025) * H, z)
         else:
             arm_w = 0.0
-            if 0.44 * H < z < 0.87 * H:
+            if (cfg.get('armMinZ', 0.44) * H < z <
+                    cfg.get('armMaxZ', 0.87) * H):
                 # Approximate torso half-width at this height; anything clearly
                 # outside it and close to the shoulder-elbow-wrist line is arm.
                 pts = [(0.45, 0.100), (0.52, 0.110), (0.60, 0.128),

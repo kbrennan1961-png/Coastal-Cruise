@@ -52,6 +52,20 @@ are preserved.
 | `npcs/extras_man_56.glb` | Man 56 – shirtless beachgoer | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
 | `npcs/extras_woman_57.glb` | Woman 57 – swimwear | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
 | `npcs/extras_man_57.glb` | Man 57 – tattered jacket | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/citizen_001.glb` | Citizen 01 – olive suit | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_002.glb` | Citizen 02 – white blouse & floral skirt | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_003.glb` | Citizen 03 – dark cardigan | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_004.glb` | Citizen 04 – black suit | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_005.glb` | Citizen 05 – grey skirt suit | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_006.glb` | Citizen 06 – red sweater | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_007.glb` | Citizen 07 – white blouse & patterned skirt | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_008.glb` | Citizen 08 – dark jacket & khaki trousers | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_009.glb` | Citizen 09 – beige top & orange skirt | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_010.glb` | Citizen 10 – green overshirt | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_011.glb` | Citizen 11 – blue shirt | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_012.glb` | Citizen 12 – navy jacket & cream trousers | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_013.glb` | Citizen 13 – cream blouse & burgundy skirt | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/citizen_014.glb` | Citizen 14 – cream shirt & white trousers | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
 | `props/psx_street_lamp.glb` | Low Poly Psx Street lamp | SaukrDev | CC Attribution | https://sketchfab.com/models/81a8d1861bbd4cef8ab1aed2986bf873 |
 | `boats/psx_boat.glb` | Retro Low Poly Boat | LL (borymaster3) | CC Attribution | https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de |
 | `boats/psx_fishing_boat.glb` | Low Poly Fishing Boat | wasabicats | CC Attribution | https://sketchfab.com/models/3e929d6f6ee6452fa2a05a8e8faae7ab |

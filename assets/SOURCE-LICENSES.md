@@ -140,6 +140,19 @@ procedural town and low-poly coastal palette consistently.
   by Elbolillo, licensed under CC BY 4.0. The pack is also credited in
   `assets/models/ATTRIBUTION.md` and in `assets/downloaded_src/characters_extras_01/license.txt`.
 
+- **Citizen NPC Pack 1 Character Lowpoly Mobile** by **00amza**
+  (<https://sketchfab.com/00amza>) — CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>), supplied as
+  `citizen_npc_pack_1_character_lowpoly_mobile.zip`. The 14 static low-poly
+  citizen characters (8 men, 6 women in smart-casual / office clothing) were
+  split, rigged and animated locally with `tools/prep-citizen-pack-glbs.py`
+  and added as public NPCs (`citizen_*.glb`); the six women also fill the
+  public `woman` model category. Attribution: "Citizen NPC Pack 1 Character
+  Lowpoly Mobile" (https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c)
+  by 00amza, licensed under CC BY 4.0. The pack is also credited in
+  `assets/models/ATTRIBUTION.md` and in
+  `assets/downloaded_src/citizen_npc_pack_1/license.txt`.
+
 ## Runtime Sketchfab low-poly assets
 
 The optional GLB pack in `assets/models/` (cars, NPCs, props, foliage, street

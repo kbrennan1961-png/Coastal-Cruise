@@ -3026,6 +3026,360 @@
         "Run": "Run"
       },
       "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "citizen_001",
+      "path": "assets/models/npcs/citizen_001.glb",
+      "type": "npc",
+      "name": "Citizen 01 \u2013 olive suit",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 2376,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z"
+    },
+    {
+      "id": "citizen_002",
+      "path": "assets/models/npcs/citizen_002.glb",
+      "type": "npc",
+      "name": "Citizen 02 \u2013 white blouse & floral skirt",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1899,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "citizen_003",
+      "path": "assets/models/npcs/citizen_003.glb",
+      "type": "npc",
+      "name": "Citizen 03 \u2013 dark cardigan",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1722,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z"
+    },
+    {
+      "id": "citizen_004",
+      "path": "assets/models/npcs/citizen_004.glb",
+      "type": "npc",
+      "name": "Citizen 04 \u2013 black suit",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 2325,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z"
+    },
+    {
+      "id": "citizen_005",
+      "path": "assets/models/npcs/citizen_005.glb",
+      "type": "npc",
+      "name": "Citizen 05 \u2013 grey skirt suit",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 2576,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "citizen_006",
+      "path": "assets/models/npcs/citizen_006.glb",
+      "type": "npc",
+      "name": "Citizen 06 \u2013 red sweater",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1695,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z"
+    },
+    {
+      "id": "citizen_007",
+      "path": "assets/models/npcs/citizen_007.glb",
+      "type": "npc",
+      "name": "Citizen 07 \u2013 white blouse & patterned skirt",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1970,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "citizen_008",
+      "path": "assets/models/npcs/citizen_008.glb",
+      "type": "npc",
+      "name": "Citizen 08 \u2013 dark jacket & khaki trousers",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1516,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z"
+    },
+    {
+      "id": "citizen_009",
+      "path": "assets/models/npcs/citizen_009.glb",
+      "type": "npc",
+      "name": "Citizen 09 \u2013 beige top & orange skirt",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1544,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "citizen_010",
+      "path": "assets/models/npcs/citizen_010.glb",
+      "type": "npc",
+      "name": "Citizen 10 \u2013 green overshirt",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1750,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z"
+    },
+    {
+      "id": "citizen_011",
+      "path": "assets/models/npcs/citizen_011.glb",
+      "type": "npc",
+      "name": "Citizen 11 \u2013 blue shirt",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1387,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z"
+    },
+    {
+      "id": "citizen_012",
+      "path": "assets/models/npcs/citizen_012.glb",
+      "type": "npc",
+      "name": "Citizen 12 \u2013 navy jacket & cream trousers",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1816,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z"
+    },
+    {
+      "id": "citizen_013",
+      "path": "assets/models/npcs/citizen_013.glb",
+      "type": "npc",
+      "name": "Citizen 13 \u2013 cream blouse & burgundy skirt",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1584,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "citizen_014",
+      "path": "assets/models/npcs/citizen_014.glb",
+      "type": "npc",
+      "name": "Citizen 14 \u2013 cream shirt & white trousers",
+      "author": "00amza",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c",
+      "pack": "citizen_npc_pack_1_character_lowpoly_mobile.zip",
+      "triangles": 1701,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:30:00Z",
+      "roles": [
+        "woman"
+      ]
     }
   ]
 }
