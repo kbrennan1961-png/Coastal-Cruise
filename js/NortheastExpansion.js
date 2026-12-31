@@ -858,7 +858,53 @@
           arr.push(st);
         });
       });
+      // Regular town roads inside the expansion bounds already have their
+      // own smooth grades from MapEditsRuntime. Keep the expansion-road cut
+      // from spilling its (often elevated) ramp grade sideways onto those
+      // streets, especially where PLAYBACK FM GARAGE ROAD joins North Cross
+      // beside the amusement park.
+      const townRoadGrid = new Map();
+      const townCell = 16;
+      const gradedSet = new Set(gradeRoads.map(function (gr) { return gr.road; }));
+      (CC.roadDefs || []).forEach(function (road) {
+        if (!road || gradedSet.has(road)) return;
+        const pts = road.points;
+        if (!pts || pts.length < 2) return;
+        const half = (road.width || 10) * 0.5 + 8.6;
+        const count = road.closed ? pts.length : pts.length - 1;
+        for (let i = 0; i < count; i++) {
+          const a = pts[i], b = pts[(i + 1) % pts.length];
+          const seg = { ax: a[0], az: a[1], bx: b[0], bz: b[1], half: half };
+          const x0 = Math.floor((Math.min(a[0], b[0]) - half) / townCell);
+          const x1 = Math.floor((Math.max(a[0], b[0]) + half) / townCell);
+          const z0 = Math.floor((Math.min(a[1], b[1]) - half) / townCell);
+          const z1 = Math.floor((Math.max(a[1], b[1]) + half) / townCell);
+          for (let gx = x0; gx <= x1; gx++) {
+            for (let gz = z0; gz <= z1; gz++) {
+              const tk = gx + ',' + gz;
+              let arr = townRoadGrid.get(tk);
+              if (!arr) { arr = []; townRoadGrid.set(tk, arr); }
+              arr.push(seg);
+            }
+          }
+        }
+      });
+      const overTownRoad = function (x, z) {
+        const arr = townRoadGrid.get(Math.floor(x / townCell) + ',' + Math.floor(z / townCell));
+        if (!arr) return false;
+        for (let i = 0; i < arr.length; i++) {
+          const seg = arr[i];
+          const vx = seg.bx - seg.ax, vz = seg.bz - seg.az;
+          const l2 = vx * vx + vz * vz || 1e-6;
+          let t = ((x - seg.ax) * vx + (z - seg.az) * vz) / l2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const dx = x - (seg.ax + vx * t), dz = z - (seg.az + vz * t);
+          if (dx * dx + dz * dz <= seg.half * seg.half) return true;
+        }
+        return false;
+      };
       roadCutAt = function (x, z) {
+        if (overTownRoad(x, z)) return null;
         const cx = Math.floor(x / SB), cz = Math.floor(z / SB);
         let best = null, bestD2 = Infinity;
         for (let gx = cx - 1; gx <= cx + 1; gx++) {

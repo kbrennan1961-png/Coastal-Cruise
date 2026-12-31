@@ -850,9 +850,18 @@
       }
 
       // Red/amber signals stop ordinary drivers; red-light runners blow through.
-      if (this.behavior !== 'runLight' && CC.Details && CC.Details.signalFor) {
-        const signal = CC.Details.signalFor(this.group.position.x, this.group.position.z, fx0, fz0);
-        if (signal === 'red' || signal === 'yellow') this.target = Math.min(this.target, 0);
+      // Keep the concrete signal info so this car also refuses to overtake
+      // across the centre line while approaching a controlled junction.
+      let signalStop = false;
+      let signalNear = null;
+      if (CC.Details && CC.Details.signalAhead) {
+        signalNear = CC.Details.signalAhead(this.group.position.x, this.group.position.z, fx0, fz0, 34);
+      }
+      if (signalNear && this.behavior !== 'runLight') {
+        if (signalNear.state === 'red' || signalNear.state === 'yellow') {
+          this.target = Math.min(this.target, 0);
+          signalStop = true;
+        }
       }
 
       // React to a player cutting in front.
@@ -947,7 +956,11 @@
       // forever behind a jam. Only overtake when the other lane is clear.
       const flowCarX = this.group.position.x, flowCarZ = this.group.position.z;
       const myHw = (this.visual.collision && this.visual.collision.halfWidth) || 1.0;
-      const flowEnabled = this.behavior !== 'ramCar' && this.behavior !== 'chasePed';
+      const flowEnabled = this.behavior !== 'ramCar' && this.behavior !== 'chasePed' &&
+        !signalNear && !signalStop;
+      if (!flowEnabled && this._passPoint) {
+        this._passPoint = null; this._passLane = null;
+      }
       const laneBlocked = (candidate, ignorePoint) => {
         for (let i = 0; i < drivers.length; i++) {
           const o = drivers[i];
@@ -2129,6 +2142,7 @@
         const d = U.randRange(rng, 6, 24);
         const x = this.position.x + Math.cos(a) * d;
         const z = this.position.z + Math.sin(a) * d;
+        if (onKartTrack(x, z, 1.5)) continue;
         if (!CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) > 3) {
           const nr = CC.nearestRoad(x, z);
           if (!nr || nr.dist > 2) { this.target.set(x, z); return; }
@@ -2154,11 +2168,12 @@
 
     chooseEscortTarget() {
       const home = this.workHome;
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 16; i++) {
         const a = rng() * Math.PI * 2;
         const d = U.randRange(rng, 3, this.homeRadius);
         const x = home.x + Math.cos(a) * d;
         const z = home.y + Math.sin(a) * d;
+        if (onKartTrack(x, z, 1.8)) continue;
         if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 2) continue;
         this.target.set(x, z);
         return;
@@ -2659,6 +2674,22 @@
         if (this.role === 'fish') this.heading = U.angleLerp(this.heading, Math.atan2(-1, 0), 0.01);
       }
 
+      // Never let an NPC wander onto the go-kart circuit; bounce back to the
+      // last valid spot and pick a fresh target off the ribbon.
+      if (!roachFlying && this.deckY == null && onKartTrack(this.position.x, this.position.z, 0.9)) {
+        if (onKartTrack(startX, startZ, 0.9) && CC.nearestOffGoKartPoint) {
+          const safe = CC.nearestOffGoKartPoint(this.position.x, this.position.z, 1.1);
+          this.position.x = safe.x; this.position.z = safe.z;
+        } else {
+          this.position.x = startX;
+          this.position.z = startZ;
+        }
+        this.fleeTimer = 0;
+        moving = false;
+        if (this.isPatron || this.isEscort) this.chooseEscortTarget();
+        else this.chooseTarget();
+      }
+
       // Sidewalks and grass are full of solid props. Slide around them; only
       // trees inside the forest zones may be walked through.
       if (!roachFlying && this.deckY == null && CC.resolveObstacleSlide) {
@@ -2802,11 +2833,16 @@
     gatorEye: mat(0xd9d45a), gatorTooth: mat(0xf1ead4)
   };
 
+  function onKartTrack(x, z, margin) {
+    return !!(CC.isOnGoKartTrack && CC.isOnGoKartTrack(x, z, margin));
+  }
+
   function findLandSpot(margin) {
     margin = margin || 3;
     for (let i = 0; i < 50; i++) {
       const x = U.randRange(rng, C.ASSET_WORLD.minX + 16, C.ASSET_WORLD.maxX - 16);
       const z = U.randRange(rng, C.ASSET_WORLD.minZ + 16, C.ASSET_WORLD.maxZ - 16);
+      if (onKartTrack(x, z, 3)) continue;
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < margin) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 1.5) continue;
@@ -2865,6 +2901,7 @@
       const off = road.width * 0.5 + 3.4;
       const x = p.x + p.dz * side * off;
       const z = p.z - p.dx * side * off;
+      if (CC.inAirbaseZone && CC.inAirbaseZone(x, z, 4)) continue;
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 6) continue;
       if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, 1.2)) continue;
       let blocked = false;
@@ -2958,6 +2995,7 @@
           if (!CC.PortalIsland || !CC.PortalIsland.isLowerLevel(x, z)) continue;
           if (inIslandAerodromeCore(x, z)) continue;
         }
+        if (onKartTrack(x, z, 1.5)) continue;
         if (!CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) > 2) {
           this.target.set(x, z);
           return;
@@ -2967,6 +3005,7 @@
     }
 
     update(dt, player) {
+      const oldX = this.position.x, oldZ = this.position.z;
       const flee = fleeDir(this.position, player, 17, 6);
       if (flee) {
         this.fleeTimer = U.randRange(rng, 1.2, 2.4);
@@ -3005,6 +3044,17 @@
         this.phase += dt * (dash ? 16 : 9);
       }
 
+      if (onKartTrack(this.position.x, this.position.z, 0.9)) {
+        if (onKartTrack(oldX, oldZ, 0.9) && CC.nearestOffGoKartPoint) {
+          const safe = CC.nearestOffGoKartPoint(this.position.x, this.position.z, 1.1);
+          this.position.x = safe.x; this.position.z = safe.z;
+        } else {
+          this.position.x = oldX;
+          this.position.z = oldZ;
+        }
+        this.fleeTimer = 0;
+        this.chooseTarget();
+      }
       const wd = CC.coast.distanceToWater(this.position.x, this.position.z);
       const offLower = this.islandLower && CC.PortalIsland &&
         !CC.PortalIsland.isLowerLevel(this.position.x, this.position.z);
@@ -3146,6 +3196,7 @@
         const d = U.randRange(rng, minD, maxD);
         const x = this.position.x + Math.cos(a) * d;
         const z = this.position.z + Math.sin(a) * d;
+        if (onKartTrack(x, z, 1.5)) continue;
         if (!CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) > 1.5) {
           this.target.set(x, z);
           return;
@@ -3155,6 +3206,7 @@
     }
 
     update(dt, player) {
+      const oldX = this.position.x, oldZ = this.position.z;
       const flee = fleeDir(this.position, player, 12, 4);
       if (flee) {
         this.fleeTimer = U.randRange(rng, 0.8, 1.7);
@@ -3189,6 +3241,17 @@
         this.idleTimer -= dt;
       }
 
+      if (onKartTrack(this.position.x, this.position.z, 0.9)) {
+        if (onKartTrack(oldX, oldZ, 0.9) && CC.nearestOffGoKartPoint) {
+          const safe = CC.nearestOffGoKartPoint(this.position.x, this.position.z, 1.1);
+          this.position.x = safe.x; this.position.z = safe.z;
+        } else {
+          this.position.x = oldX;
+          this.position.z = oldZ;
+        }
+        this.fleeTimer = 0;
+        this.chooseTarget();
+      }
       const wd = CC.coast.distanceToWater(this.position.x, this.position.z);
       if (CC.coast.isWater(this.position.x, this.position.z) || wd < 1) {
         this.position.copy(this.lastSafe);
@@ -6293,6 +6356,8 @@
   }
 
   function spawnPoseClear(x, z, heading, hw, hl, margin, ignoreGroup) {
+    // Military airbase grounds are off-limits to civilian vehicle spawning.
+    if (CC.inAirbaseZone && CC.inAirbaseZone(x, z, 1)) return false;
     const m = margin == null ? 0.08 : margin;
     const cand = { x: x, z: z, heading: heading || 0, hw: hw, hl: hl };
     const statics = getStaticVehicleColliders();
@@ -6923,6 +6988,7 @@
     // Spawn a stealable, solid parked vehicle at an exact world pose.
     spawnParkedCar(scene, x, z, heading, kind, color) {
       if (!CC.VehicleFactory || !isFinite(x) || !isFinite(z)) return null;
+      if (CC.inAirbaseZone && CC.inAirbaseZone(x, z, 1)) return null;
       const sc = scene || this.scene || (CC.Game && CC.Game.scene);
       if (!sc) return null;
       const car = new ParkedCar(sc, x, z, heading || 0, kind || 'car', color);
@@ -7372,7 +7438,7 @@
       if (!st) return false;
       if (st.phase !== 'idle') {
         if (st.vehicle === player) {
-          if (st.phase === 'waiting') this.showHookerLine('are you looking for a good time?');
+          if (st.phase === 'waiting') this.showHookerLine('do you want to go on a date?');
           return true;
         }
         return false;
@@ -7387,6 +7453,17 @@
         if (d < bestD) { bestD = d; best = p; }
       }
       if (!best) return false;
+      // A curated woman waiting at a bus stop leaves the queue when she is
+      // called over for a date, so the bus cannot board her mid-approach.
+      if (best.isBusRider) {
+        const stop = best.busStop;
+        if (stop && stop.waiting) {
+          const wi = stop.waiting.indexOf(best);
+          if (wi >= 0) stop.waiting.splice(wi, 1);
+        }
+        best.isBusRider = false;
+        best.busStop = null;
+      }
       st.phase = 'approach';
       st.ped = best;
       st.vehicle = player;
@@ -7533,7 +7610,7 @@
           st.phase = 'waiting';
           st.t = 0;
           st.lineShown = true;
-          this.showHookerLine('are you looking for a good time?');
+          this.showHookerLine('do you want to go on a date?');
         }
         return;
       }
@@ -8138,15 +8215,19 @@
       const target = wanted == null ? 3 : wanted;
       while (stop.waiting.length < target) {
         const offset = (stop.waiting.length - 1) * 0.85;
+        const vipWoman = (this.busVipCursor++ % 2) === 0;
         const owner = {
           x: stop.waitX + offset * Math.cos(stop.yaw + Math.PI / 2),
           z: stop.waitZ + offset * Math.sin(stop.yaw + Math.PI / 2),
           yaw: stop.yaw + Math.PI,
-          spread: 2.4
+          spread: 2.4,
+          modelRole: vipWoman ? 'vip_woman' : undefined
         };
-        const rider = new Pedestrian(this.scene, owner.x, owner.z, 'worker', owner);
+        const riderRole = vipWoman ? 'escort' : 'worker';
+        const rider = new Pedestrian(this.scene, owner.x, owner.z, riderRole, owner);
         rider.isBusRider = true;
         rider.busStop = stop;
+        if (vipWoman) this.vipBusWomen++;
         this.pedestrians.push(rider);
         stop.waiting.push(rider);
       }
@@ -8195,6 +8276,8 @@
       this.busStopsServed = 0;
       this.busBoardings = 0;
       this.busAlightings = 0;
+      this.busVipCursor = 0;
+      this.vipBusWomen = 0;
       this.amusementPatrons = 0;
       this.businessPatrons = 0;
       this.amusementWorkers = 0;
@@ -8341,6 +8424,7 @@
 
       const makePedAt = function (x, z, role, owner) {
         if (CC.coast.isWater(x, z)) return null;
+        if (onKartTrack(x, z, 1.4)) return null;
         const p = new Pedestrian(scene, x, z, role, owner);
         NPCSystem.pedestrians.push(p);
         return p;
@@ -8398,11 +8482,18 @@
       if (az) {
         const guestColors = [0x2f95ad, 0xd45f3f, 0x7b4fbf, 0x4f9a6b, 0xd9a23c];
         for (let i = 0; i < 28; i++) {
-          const a = rng() * Math.PI * 2;
-          const d = U.randRange(rng, 8, Math.min(az.w, az.h) * 0.44);
-          const x = az.x + Math.cos(a) * d;
-          const z = az.z + Math.sin(a) * d;
-          const anchor = { x: x, z: z, spread: U.randRange(rng, 16, 30), yaw: a,
+          let x = az.x, z = az.z, spread = 20, yaw = 0;
+          for (let tries = 0; tries < 14; tries++) {
+            const a = rng() * Math.PI * 2;
+            const d = U.randRange(rng, 8, Math.min(az.w, az.h) * 0.44);
+            x = az.x + Math.cos(a) * d;
+            z = az.z + Math.sin(a) * d;
+            spread = U.randRange(rng, 16, 30);
+            yaw = a;
+            if (!onKartTrack(x, z, 2.0)) break;
+          }
+          if (onKartTrack(x, z, 2.0)) continue;
+          const anchor = { x: x, z: z, spread: spread, yaw: yaw,
             color: guestColors[i % guestColors.length] };
           const guest = makePedAt(x, z, 'patron', anchor);
           if (!guest) continue;
@@ -8426,19 +8517,37 @@
           makePedAt(anchor.x, anchor.z, 'escort', anchor);
         }
       });
-      // Coral Club parking lot: women wander the lot between parked cars.
+      // Coral Club parking lot: the curated women wander between parked cars.
       ((CC.Details && CC.Details.clubParkingSpots) || []).forEach(function (p) {
         const anchor = {
           x: p.x, z: p.z, spread: p.spread || 5.5,
-          yaw: Math.PI, modelRole: 'woman'
+          yaw: Math.PI, modelRole: 'vip_woman'
         };
         makePedAt(p.x, p.z, 'escort', anchor);
       });
-      // Massage parlor parking lot: women wander the lot between parked cars.
+      // Bay Liquor parking lot: the curated women work the aisle as escorts.
+      ((CC.Details && CC.Details.liquorParkingSpots) || []).forEach(function (p) {
+        const anchor = {
+          x: p.x, z: p.z, spread: p.spread || 4.6,
+          yaw: Math.PI, modelRole: 'vip_woman'
+        };
+        const ped = makePedAt(p.x, p.z, 'escort', anchor);
+        if (ped) ped.chooseEscortTarget();
+      });
+      // Driftwood Motel parking lot: curated women work the lot aisle as escorts.
+      ((CC.Details && CC.Details.hotelParkingSpots) || []).forEach(function (p) {
+        const anchor = {
+          x: p.x, z: p.z, spread: p.spread || 4.8,
+          yaw: Math.PI, modelRole: 'vip_woman'
+        };
+        const ped = makePedAt(p.x, p.z, 'escort', anchor);
+        if (ped) ped.chooseEscortTarget();
+      });
+      // Massage parlor parking lot: curated women work the lot as escorts.
       ((CC.Details && CC.Details.massageParkingSpots) || []).forEach(function (p) {
         const anchor = {
           x: p.x, z: p.z, spread: p.spread || 5.5,
-          yaw: Math.PI, modelRole: 'woman'
+          yaw: Math.PI, modelRole: 'vip_woman'
         };
         makePedAt(p.x, p.z, 'escort', anchor);
       });
@@ -8474,7 +8583,8 @@
           const anchor = {
             x: spot.x + U.randRange(rng, -15, 15),
             z: spot.z + U.randRange(rng, -5, 6),
-            spread: spot.spread, yaw: Math.PI, motel: true, slot: i
+            spread: spot.spread, yaw: Math.PI, motel: true, slot: i,
+            modelRole: 'vip_woman'
           };
           makePedAt(anchor.x, anchor.z, 'escort', anchor);
         }
@@ -8548,20 +8658,29 @@
         const ped = makePedAt(x, z, rng() < 0.4 ? 'fish' : 'walk');
         if (ped && ped.role === 'walk') ped.chooseTarget();
       }
-      // Boardwalk strollers keep to the wooden planks between the shops.
+      // Boardwalk strollers keep to the wooden planks of the wide promenade.
+      // Details.boardwalkPath(z, off) takes off in metres from the shoreline,
+      // so the deck centre is 18 m out; lateral path offsets are added to that.
       const bwx = CC.Details && CC.Details.boardwalkPath;
       if (bwx) {
-        const bwPath = { minZ: -338, maxZ: -204, xAt: bwx, offset: 0 };
+        const bwZone = (CC.Details && CC.Details.boardwalkZone) || {};
+        const bwWaterHalf = bwZone.waterHalf != null ? bwZone.waterHalf : 4.8;
+        const bwLandHalf = bwZone.landHalf != null ? bwZone.landHalf : 4.8;
+        const bwBase = 18;
+        const bwLatMin = -bwWaterHalf + 1.0;
+        const bwLatMax = bwLandHalf - 1.4;
+        const bwPathAt = function (z, lat) { return bwx(z, bwBase + (lat || 0)); };
+        const bwPath = { minZ: -338, maxZ: -204, xAt: bwPathAt, offset: 0 };
         for (let i = 0; i < 9; i++) {
           const z = U.randRange(rng, bwPath.minZ, bwPath.maxZ);
+          const lat = U.randRange(rng, bwLatMin, bwLatMax);
           const owner = {
-            path: { minZ: bwPath.minZ, maxZ: bwPath.maxZ, xAt: bwx,
-              offset: U.randRange(rng, -2.4, 2.4) },
+            path: { minZ: bwPath.minZ, maxZ: bwPath.maxZ, xAt: bwPathAt, offset: lat },
             // Surface resolver returns the boardwalk plank top (+1.07 m).
             deckOffset: 0,
             yaw: Math.PI * 0.5
           };
-          const walker = new Pedestrian(scene, bwx(z, owner.path.offset), z,
+          const walker = new Pedestrian(scene, bwPathAt(z, lat), z,
             'boardwalk', owner);
           NPCSystem.pedestrians.push(walker);
           walker.choosePathTarget();
@@ -8606,8 +8725,8 @@
           const h = homes[Math.floor(rng() * homes.length)];
           const a = rng() * Math.PI * 2;
           let s = { x: h.x + Math.cos(a) * U.randRange(rng, 5, 16), z: h.z + Math.sin(a) * U.randRange(rng, 5, 16) };
-          if (CC.coast.isWater(s.x, s.z)) s = findLandSpot(2);
-          NPCSystem.dogs.push(new Dog(scene, s.x, s.z));
+          if (CC.coast.isWater(s.x, s.z) || onKartTrack(s.x, s.z, 1.5)) s = findLandSpot(2);
+          if (!onKartTrack(s.x, s.z, 1.5)) NPCSystem.dogs.push(new Dog(scene, s.x, s.z));
         } else {
           const s = findLandSpot(2);
           NPCSystem.dogs.push(new Dog(scene, s.x, s.z));
@@ -8619,11 +8738,18 @@
       if (dogZone) {
         const home = { x: dogZone.x, z: dogZone.z, spread: Math.min(dogZone.w, dogZone.h) * 0.42 };
         for (let i = 0; i < 12; i++) {
-          const a = rng() * Math.PI * 2;
-          const d = U.randRange(rng, 6, home.spread);
-          const x = dogZone.x + Math.cos(a) * d;
-          const z = dogZone.z + Math.sin(a) * d;
-          if (CC.coast.isWater(x, z)) continue;
+          let x = dogZone.x, z = dogZone.z, ok = false;
+          for (let tries = 0; tries < 16; tries++) {
+            const a = rng() * Math.PI * 2;
+            const d = U.randRange(rng, 6, home.spread);
+            x = dogZone.x + Math.cos(a) * d;
+            z = dogZone.z + Math.sin(a) * d;
+            if (CC.coast.isWater(x, z)) continue;
+            if (onKartTrack(x, z, 2.0)) continue;
+            ok = true;
+            break;
+          }
+          if (!ok) continue;
           NPCSystem.dogs.push(new Dog(scene, x, z, home));
           this.amusementDogs++;
         }
@@ -9376,10 +9502,15 @@
         const dx = ped.position.x - px, dz = ped.position.z - pz;
         const d2 = dx*dx + dz*dz;
         const pedR = 170 * q;
-        const vis = d2 < pedR * pedR;
+        const missionPed = !!ped._missionEnemy;
+        if (missionPed && ped._missionHidden) {
+          ped.group.visible = false;
+          continue;
+        }
+        const vis = missionPed ? true : d2 < pedR * pedR;
         ped.group.visible = vis;
         if (!vis) continue;
-        if (d2 < 65*65 || this._doAnim || ped.isGang || ped.alerted || ped.fleeing) ped.update(dt, player, world);
+        if (missionPed || d2 < 65*65 || this._doAnim || ped.isGang || ped.alerted || ped.fleeing) ped.update(dt, player, world);
       }
       for (let i = 0; i < this.gangCars.length; i++) {
         const gc = this.gangCars[i];

@@ -147,11 +147,35 @@
   }
   applyNewMapBase();
 
+  // Guarantee a proper paved connector from the Harbor Amusement Park gate
+  // to the North Cross / Harbor Avenue junction. This runs before roads are
+  // flattened, painted and built so the road corridor, trees, lane markings,
+  // guardrails and junction signals all see it as a normal through-road.
+  function ensureAmusementConnectorRoad(edits) {
+    if (!edits || !Array.isArray(edits.roads)) return;
+    // Straighten North Cross through the junction so the connector and the
+    // road toward the airbase line up as one continuous east-west street.
+    const north = edits.roads.find(function (r) { return r && r.name === 'North Cross'; });
+    if (north) north.points = [[-170, -250], [-118, -250], [-40, -255]];
+    let road = edits.roads.find(function (r) { return r && r.name === 'Amusement Park Road'; });
+    if (!road) {
+      road = { name: 'Amusement Park Road', type: 'paved', width: 10, closed: false, points: [] };
+      edits.roads.push(road);
+    }
+    road.type = 'paved';
+    road.width = 10;
+    road.closed = false;
+    road.points = [[-215, -250], [-170, -250]];
+    road.noNpcCars = true;
+    road.noParkedCars = true;
+  }
+
   // Called from ImageMap.loadBaked() after simplifyBurgerBayRoads(), so the
   // exported view wins over the older baked/runtime road overrides.
   CC.applyMapEdits = function (IM) {
     const edits = CC.mapEdits;
     if (!edits || !edits.active) return false;
+    ensureAmusementConnectorRoad(edits);
     if (Array.isArray(edits.roads)) IM.roads = mergeContinuingRoads(edits.roads.map(cloneRoad));
     if (Array.isArray(edits.buildings)) IM.buildings = edits.buildings.map(cloneAsset);
     if (Array.isArray(edits.landmarks)) IM.landmarks = edits.landmarks.map(cloneAsset);
@@ -605,6 +629,18 @@
         });
         const lastPt = pts[pts.length - 1];
         samples.push({ x: lastPt[0], z: lastPt[1], s: dist, g: preFlatGround(lastPt[0], lastPt[1]), bridge: false });
+        // The park connector crosses a small natural rise just west of the
+        // junction; give it a clean linear grade between the gate and the
+        // main-road junction so the pavement stays smooth and cars never dip.
+        if (road.name === 'Amusement Park Road' && samples.length > 1) {
+          const g0 = samples[0].g;
+          const g1 = samples[samples.length - 1].g;
+          const sTotal = samples[samples.length - 1].s || 1;
+          samples.forEach(function (sm) {
+            const t = Math.max(0, Math.min(1, sm.s / sTotal));
+            sm.g = g0 + (g1 - g0) * t;
+          });
+        }
         for (let pass = 0; pass < 2; pass++) {
           const src = samples.map(function (sm) { return sm.g; });
           samples.forEach(function (sm, i) {

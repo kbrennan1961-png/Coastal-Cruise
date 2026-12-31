@@ -59,6 +59,7 @@
     for (let i = 0; i < (tries || 80); i++) {
       const x = U.randRange(rng, minX, maxX);
       const z = U.randRange(rng, minZ, maxZ);
+      if (CC.isOnGoKartTrack && CC.isOnGoKartTrack(x, z, 3)) continue;
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 3) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 2.5) continue;
@@ -276,6 +277,7 @@
       const z = home.z + Math.sin(a) * d;
       if (lower && (!CC.PortalIsland || !CC.PortalIsland.isLowerLevel(x, z))) continue;
       if (lower && x >= -100 && x <= 150 && z >= -1735 && z <= -1595) continue;
+      if (CC.isOnGoKartTrack && CC.isOnGoKartTrack(x, z, 2.5)) continue;
       if (CC.coast.isWater(x, z)) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 2.0) continue;
@@ -379,7 +381,8 @@
       for (let p = 0; p < this.packs.length; p++) {
         const pack = this.packs[p];
         pack.timer -= dt;
-        if (pack.timer <= 0 || pack.center.distanceTo(pack.target) < 2.5) {
+        if (pack.timer <= 0 || pack.center.distanceTo(pack.target) < 2.5 ||
+            (CC.isOnGoKartTrack && CC.isOnGoKartTrack(pack.target.x, pack.target.z, 3))) {
           pickTarget({ pack: pack, home: pack.center, target: pack.target, wanderR: pack.wanderR }, rng);
           pack.target.y = CC.heightAt(pack.target.x, pack.target.z);
           pack.timer = 4 + rng() * 6;
@@ -388,9 +391,15 @@
         const dz = pack.target.z - pack.center.z;
         const dist = Math.hypot(dx, dz) || 1;
         const step = Math.min(dist, pack.speed * dt);
-        pack.center.x += dx / dist * step;
-        pack.center.z += dz / dist * step;
-        pack.center.y = CC.heightAt(pack.center.x, pack.center.z);
+        const pcx = pack.center.x + dx / dist * step;
+        const pcz = pack.center.z + dz / dist * step;
+        if (!(CC.isOnGoKartTrack && CC.isOnGoKartTrack(pcx, pcz, 2.5))) {
+          pack.center.x = pcx;
+          pack.center.z = pcz;
+          pack.center.y = CC.heightAt(pack.center.x, pack.center.z);
+        } else {
+          pack.timer = 0;
+        }
       }
 
       const px = playerPos ? playerPos.x : 0;
@@ -398,6 +407,12 @@
       for (let i = 0; i < this.animals.length; i++) {
         const a = this.animals[i];
         if (!a.alive) continue;
+        if (CC.isOnGoKartTrack && CC.isOnGoKartTrack(a.pos.x, a.pos.z, 0.9) &&
+            CC.nearestOffGoKartPoint) {
+          const safe = CC.nearestOffGoKartPoint(a.pos.x, a.pos.z, 1.6);
+          a.pos.x = safe.x; a.pos.z = safe.z;
+          if (!a.pack) pickTarget(a, rng);
+        }
         const dPlayer = Math.hypot(a.pos.x - px, a.pos.z - pz);
         const visible = dPlayer < 260;
         a.group.visible = visible;
@@ -428,7 +443,8 @@
           const nz = a.pos.z + dz / dist * step;
           const offLower = a.islandLower && CC.PortalIsland &&
             !CC.PortalIsland.isLowerLevel(nx, nz);
-          if (!CC.coast.isWater(nx, nz) && !offLower) {
+          const onTrack = CC.isOnGoKartTrack && CC.isOnGoKartTrack(nx, nz, 2.2);
+          if (!CC.coast.isWater(nx, nz) && !offLower && !onTrack) {
             // nearestRoad scans the whole baked road network, so refresh the
             // answer a few times a second rather than on every movement step.
             // Roam freely across roads instead of freezing whenever the

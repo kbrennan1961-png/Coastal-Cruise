@@ -2383,8 +2383,10 @@
     }
   }
   function placeBoardwalkDirectionSigns(ctx) {
-    const path = CC.Details && CC.Details.boardwalkPath;
+    const D = CC.Details || {}, path = D.boardwalkPath;
     if (!path) return;
+    const deckOff = D.boardwalkDeckOffset || 1.07;
+    const bz = D.boardwalkZone;
     const cells = { boardwalk: uvCell(2, 4, 5), marina: uvCell(2, 4, 6), bait: uvCell(2, 4, 7) };
     const spots = [
       { z: -326, off: 24.1, cell: 'boardwalk', yaw: Math.PI / 2 },
@@ -2394,7 +2396,13 @@
     spots.forEach(function (sp) {
       const x = path(sp.z, sp.off);
       if (!isFinite(x) || !dryLand(x, sp.z, 0.8)) return;
-      const y = groundHeightAt(x, sp.z);
+      let y = groundHeightAt(x, sp.z);
+      if (bz && sp.z >= bz.z0 && sp.z <= bz.z1) {
+        const lat = sp.off - 18;
+        const wh = bz.waterHalf != null ? bz.waterHalf : bz.halfWidth;
+        const lh = bz.landHalf != null ? bz.landHalf : bz.halfWidth;
+        if (lat >= -wh && lat <= lh) y = CC.heightAt(path(sp.z, 18), sp.z) + deckOff;
+      }
       ctx.builders.staticPosts.addBox(0x7c8585, 0.12, 2.7, 0.12, x, y + 1.35, sp.z, 0, sp.yaw, 0);
       addBillboardQuad(ctx.builders.roadSign, x, y + 2.35, sp.z, sp.yaw, 1.8, 0.9, cells[sp.cell], 0, 1);
       ctx.propCount++;

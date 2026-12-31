@@ -2651,14 +2651,14 @@
       this.syncMesh(0);
     }
 
-    // The launch point is the on-foot pedestrian or car the player was using,
-    // never an airport pad. Keeping it on the drone also gives HUD home arrow
-    // and post-explosion respawn a single source of truth.
+    // The launch/respawn point is the airbase FPV pad. Keeping it on the drone
+    // gives the HUD home arrow and post-explosion respawn a single source of
+    // truth while the remote pilot stays behind.
 
     /**
-     * Captures and stores the current position as the pilot spawn point.
-     * Called when FPV is chosen from the pedestrian or vehicle.
-     * Sets home position, heading, and marks the pilot as locked to this location.
+     * Captures and stores the launch-pad position as the home spawn point.
+     * Called when FPV is chosen for the airbase launch pad.
+     * Sets home position, heading, and marks the launch point as locked.
      * @param {number} x - X coordinate of spawn position.
      * @param {number} z - Z coordinate of spawn position.
      * @param {number} heading - Heading angle in radians.
@@ -2937,8 +2937,7 @@
 
     /**
      * Respawns the drone after destruction.
-     * A replacement quad appears at the pilot's captured home position,
-     * not the airport.
+     * A replacement quad appears at the captured airbase launch pad.
      * @param {Object} world - World object for spawning particle effects.
      */
     respawn(world) {
@@ -2964,7 +2963,7 @@
         world.particles.spawn(this.pos.x, this.pos.y, this.pos.z, 18, 0x9fe6ff, 1.2);
       }
       if (CC.Game && CC.Game.fpvMessage) {
-        CC.Game.fpvMessage('NEW AIRFRAME AT PILOT — SORTIE ' + this.sortie, 2.2);
+        CC.Game.fpvMessage('NEW AIRFRAME AT LAUNCH PAD — SORTIE ' + this.sortie, 2.2);
       }
     }
   }

@@ -16,7 +16,8 @@
     imageBuildings: [],
     imageLandmarks: [],
     imageTexture: null,
-    bridgeRailGaps: 0
+    bridgeRailGaps: 0,
+    bridgeStreetLamps: 0
   });
 
   const rng = CC.rng(20261119);
@@ -38,6 +39,22 @@
     }
     return reservedZoneCache;
   }
+  // Keep the sand approaches to both boardwalk staircases open: trees and
+  // tall brush from the baked/extra vegetation passes were crowding the
+  // south end and hiding the BOARDWALK arch and steps.
+  CC.inBoardwalkApproachClear = function (x, z, pad) {
+    const IM = CC.ImageMap;
+    if (!IM || !IM.zones || !IM.shoreLine) return false;
+    const q = IM.zones.boardwalk;
+    if (!q) return false;
+    const z0 = q.z - q.h * 0.5 + 8, z1 = q.z + q.h * 0.5 - 8;
+    const cx0 = IM.shoreLine(z0) + 18 + 5.2;
+    const cx1 = IM.shoreLine(z1) + 18 + 5.2;
+    const hw = 23 + (pad || 0), reach = 19 + (pad || 0);
+    if (x >= cx0 - hw && x <= cx0 + hw && z >= z0 - reach && z <= z0 + 4) return true;
+    if (x >= cx1 - hw && x <= cx1 + hw && z >= z1 - 4 && z <= z1 + reach) return true;
+    return false;
+  };
 
   const plainMatCache = {};
   function mat(color, opts) {
@@ -199,6 +216,19 @@
         }
         uv.needsUpdate = true;
       }
+      // A solid dry-sand shelf along the boardwalk shoreline: coarse 5 m
+      // terrain cells used to slope from -12 m seabed to +1.2 m land across
+      // the beach, so walkers near the boardwalk sank into the mesh/water.
+      // Hold a narrow band of vertices on the beach side above sea level.
+      const SAND_SHELF_Y = 1.2;
+      function terrainSampleY(x, z) {
+        let y = (CC.groundHeightAt || CC.heightAt)(x, z);
+        if (z > -356 && z < -186 && CC.ImageMap && CC.ImageMap.shoreLine) {
+          const shore = CC.ImageMap.shoreLine(z);
+          if (x >= shore - 6.5 && x <= shore + 46 && y < SAND_SHELF_Y) y = SAND_SHELF_Y;
+        }
+        return y;
+      }
       function groundStrip(rect, segX, segZ) {
         const cx = (rect.minX + rect.maxX) * 0.5;
         const cz = (rect.minZ + rect.maxZ) * 0.5;
@@ -207,7 +237,7 @@
         geo.rotateX(-Math.PI / 2);
         const pos = geo.attributes.position;
         for (let i = 0; i < pos.count; i++) {
-          pos.setY(i, (CC.groundHeightAt || CC.heightAt)(pos.getX(i) + cx, pos.getZ(i) + cz));
+          pos.setY(i, terrainSampleY(pos.getX(i) + cx, pos.getZ(i) + cz));
         }
         pos.needsUpdate = true;
         geo.computeVertexNormals();
@@ -339,14 +369,16 @@
   };
 
   // Road surfaces follow the visible terrain exactly: on paved/gravel/dirt
-  // the mesh height (+ bridge lift) is authoritative, no agreement guard.
+  // the mesh height (+ bridge lift + the 11 cm pavement ribbon lift) is
+  // authoritative, so wheels sit on the asphalt instead of sinking into it.
   // Off-road callers get the analytic height back unchanged.
+  const ROAD_SURFACE_LIFT = 0.11;
   CC.roadMeshGround = function (x, z, analyticY, surface) {
     if (surface !== 'paved' && surface !== 'gravel' && surface !== 'dirt') return analyticY;
     if (CC.inUnderpassZone && CC.inUnderpassZone(x, z)) return analyticY;
     const mg = CC.meshGroundHeightAt ? CC.meshGroundHeightAt(x, z) : null;
     if (mg == null) return analyticY;
-    return mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
+    return mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0) + ROAD_SURFACE_LIFT;
   };
 
   /* ---------- continuous walkable/drivable surface resolution ----------
@@ -477,7 +509,10 @@
       const bz = D.boardwalkZone, path = D.boardwalkPath;
       CC.registerSurfaceProvider(function (x, z) {
         if (z < bz.z0 || z > bz.z1) return null;
-        if (Math.abs(x - path(z)) > bz.halfWidth) return null;
+        const dx = x - path(z);
+        const waterHalf = bz.waterHalf != null ? bz.waterHalf : bz.halfWidth;
+        const landHalf = bz.landHalf != null ? bz.landHalf : bz.halfWidth;
+        if (dx < -waterHalf || dx > landHalf) return null;
         return (CC.heightAt ? CC.heightAt(x, z) : 0) + bz.offset;
       });
     }
@@ -1219,7 +1254,7 @@
         const analytic = CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(p.x, p.z)
           : (CC.heightAt ? CC.heightAt(p.x, p.z) : 0);
         const base = CC.roadMeshGround ? CC.roadMeshGround(p.x, p.z, analytic, 'paved') : analytic;
-        heights.push(base + 0.13);
+        heights.push(base + 0.02);
       }
       const yVerts = [heights[0], heights[1], heights[2]];
       // Planar UVs kept inside the centre band of the causeway texture so
@@ -1738,6 +1773,7 @@
       const x = U.randRange(rng, C.ASSET_WORLD.minX + 25, C.ASSET_WORLD.maxX - 25);
       const z = U.randRange(rng, C.ASSET_WORLD.minZ + 25, C.ASSET_WORLD.maxZ - 25);
       if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 10) continue;
+      if (CC.inBoardwalkApproachClear && CC.inBoardwalkApproachClear(x, z, 1)) continue;
       const nr = CC.nearestRoad(x, z);
       if (nr && nr.dist < nr.width * 0.5 + 4) continue;
       if (!farFromObstacles(x, z, 3.5)) continue;
@@ -2182,6 +2218,7 @@
       if (IM && reservedZones().some(function (name) {
         return IM.inZone(x, z, name);
       })) continue;
+      if (CC.inBoardwalkApproachClear && CC.inBoardwalkApproachClear(x, z, 1)) continue;
       if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
       if (nearBusStop(x, z, 5.5)) continue;
       // Leave some open sand for umbrellas and beachgoers.
@@ -2219,6 +2256,7 @@
       if (IM.inZone && reservedZones().some(function (name) {
         return IM.inZone(x, z, name);
       })) continue;
+      if (CC.inBoardwalkApproachClear && CC.inBoardwalkApproachClear(x, z, 1)) continue;
       if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
       if (nearBusStop(x, z, 6)) continue;
       if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.9)) continue;
@@ -2248,6 +2286,7 @@
         if (IM && reservedZones().some(function (name) {
           return IM.inZone(x, z, name);
         })) continue;
+        if (CC.inBoardwalkApproachClear && CC.inBoardwalkApproachClear(x, z, 1)) continue;
         if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
         if (nearBusStop(x, z, 4.5)) continue;
         if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.6)) continue;
@@ -2344,6 +2383,7 @@
         if (IM && CC.serviceZoneNames().some(function (name) {
           return IM.inZone(x, z, name);
         })) continue;
+        if (CC.inBoardwalkApproachClear && CC.inBoardwalkApproachClear(x, z, 1)) continue;
         if (CC.nearNatureTrail && CC.nearNatureTrail(x, z)) continue;
         if (nearBusStop(x, z, 5)) continue;
         if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 0.9)) continue;
@@ -2860,6 +2900,87 @@
     return m;
   }
 
+  // Shared warm sodium fixtures / light pools for every bridge deck lamp.
+  let bridgeLampHeadMat = null, bridgeLampPoolMat = null, bridgeLampGlowMat = null;
+  function bridgeLampMaterials() {
+    if (bridgeLampHeadMat) return;
+    bridgeLampHeadMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8 });
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(255,238,194,0.95)');
+    gr.addColorStop(0.42, 'rgba(255,220,150,0.48)');
+    gr.addColorStop(0.75, 'rgba(255,211,134,0.16)');
+    gr.addColorStop(1, 'rgba(255,205,120,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+    bridgeLampPoolMat = new THREE.MeshBasicMaterial({
+      map: tex, color: 0xffdca4, transparent: true, opacity: 0.12,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    });
+    bridgeLampGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xffe2a8, transparent: true, opacity: 0.24,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    });
+  }
+  // Add one street lamp to a bridge/deck group. Local +Z is aimed across the
+  // roadway toward the centreline (side +1 = right/east, -1 = left/west).
+  function addBridgeStreetLamp(parent, x, y, z, side, opts) {
+    opts = opts || {};
+    bridgeLampMaterials();
+    const H = opts.height || 7.2;
+    const armLen = opts.armLength || 2.4;
+    const rig = new THREE.Group();
+    rig.name = 'BridgeStreetLamp';
+    rig.position.set(x, y, z);
+    rig.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    const poleMat = getMat('bridgeLampPole', 0x4d565b);
+    rig.add(box(0.18, H, 0.18, poleMat, 0, H * 0.5, 0));
+    rig.add(box(0.44, 0.30, 0.44, poleMat, 0, 0.15, 0));
+    rig.add(box(0.12, 0.12, armLen, poleMat, 0, H - 0.08, armLen * 0.5));
+    rig.add(box(0.72, 0.14, 1.05, getMat('bridgeLampHousing', 0x353d42), 0, H - 0.10, armLen));
+    rig.add(box(0.86, 0.12, 1.14, bridgeLampHeadMat, 0, H - 0.22, armLen));
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.54, 7, 5), bridgeLampGlowMat);
+    glow.position.set(0, H - 0.34, armLen);
+    glow.scale.set(1.25, 0.46, 1.0);
+    rig.add(glow);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), bridgeLampPoolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(0, 0.075, armLen * 0.9);
+    const across = Math.max(5.5, Math.min(9.0, (opts.roadWidth || 11) * 0.72));
+    pool.scale.set(opts.poolAlong || 11.5, across, 1);
+    pool.renderOrder = 3;
+    rig.add(pool);
+    parent.add(rig);
+    World.bridgeStreetLamps = (World.bridgeStreetLamps || 0) + 1;
+    return rig;
+  }
+  function addBridgeStreetLightsAlong(parent, s, info, len, t0, t1, count, opts) {
+    if (!(count > 0) || t1 <= t0 || len <= 0) return;
+    const railOff = bridgeRailOffset(info) + 0.34;
+    const points = [];
+    if (count === 1) {
+      points.push({ t: (t0 + t1) * 0.5, side: 1 });
+    } else {
+      for (let i = 0; i < count; i++) {
+        points.push({
+          t: t0 + (t1 - t0) * ((i + 0.5) / count),
+          side: (i % 2 === 0) ? 1 : -1
+        });
+      }
+    }
+    points.forEach(function (pt) {
+      const lat = bridgeLateralAt(info, pt.t);
+      const deckY = bridgeHeightAt(info, pt.t);
+      addBridgeStreetLamp(parent, lat + pt.side * railOff, deckY + 0.04,
+        (pt.t - 0.5) * len, pt.side,
+        Object.assign({ roadWidth: info.roadWidth || s.width || 10 }, opts || {}));
+    });
+  }
+
   // Road ribbons already cover the drivable deck. These meshes add the
   // girders, rails and abutments. Slicing the deck lets it follow the raised
   // road profile and lets the drawbridge leaves lift with the drivable surface.
@@ -2965,6 +3086,17 @@
 
     addFixedSegment(0, leftHinge / len);
     addFixedSegment(rightHinge / len, 1);
+    // Street lights on both fixed bridge approaches.
+    const leftApproach = leftHinge;
+    const rightApproach = len - rightHinge;
+    if (leftApproach > 5) {
+      addBridgeStreetLightsAlong(g, s, info, len, 0.06, leftHinge / len - 0.04,
+        Math.max(1, Math.min(4, Math.round(leftApproach / 18))));
+    }
+    if (rightApproach > 5) {
+      addBridgeStreetLightsAlong(g, s, info, len, rightHinge / len + 0.04, 0.94,
+        Math.max(1, Math.min(4, Math.round(rightApproach / 18))));
+    }
 
     function addLeaf(sideSign) {
       // sideSign -1: left leaf, hinge at leftHinge, extends toward center (+z local)
@@ -3018,6 +3150,19 @@
           leaf.add(box(0.14, 1.2, 0.14, steel, p.x, p.y, p.z));
         }
       });
+      // A pair of street lights rides on each moving leaf so the deck stays
+      // illuminated even while the bascule span is raised.
+      {
+        const lightT = hingeT + (tEnd - hingeT) * 0.58;
+        const lightLat = bridgeLateralAt(info, lightT);
+        const lightZ = (lightT - hingeT) * len;
+        [-1, 1].forEach(function (side) {
+          addBridgeStreetLamp(leaf, lightLat + side * (railOff + 0.34), 0.05, lightZ, side, {
+            roadWidth: info.roadWidth || s.width || 10,
+            height: 6.8, armLength: 2.2, poolAlong: 7.5
+          });
+        });
+      }
       // counterweight / pivot housing - keep clear of roadway
       const cw = new THREE.Mesh(new THREE.BoxGeometry(s.width + 1.8, 2.0, 2.2), concrete);
       cw.position.set(0, -1.25, -dir * 1.6); leaf.add(cw);
@@ -3080,6 +3225,10 @@
       const g = new THREE.Group();
       g.position.set((s.ax + s.bx) * 0.5, 0, (s.az + s.bz) * 0.5);
       g.rotation.y = Math.atan2(dx, dz);
+      // Street lights along the bridge deck, alternating sides so both lanes
+      // are washed by the warm sodium pools.
+      const bridgeLampCount = Math.max(2, Math.min(8, Math.round(len / 18)));
+      addBridgeStreetLightsAlong(g, s, info, len, 0.08, 0.92, bridgeLampCount);
       // 4.5 m slices keep the analytic slope smooth while cutting moving
       // drawbridge pieces (and their post/rail children) by almost half.
       const slices = Math.max(2, Math.ceil(len / 4.5));
@@ -3417,6 +3566,14 @@
   World.update = function (dt, time) {
     World.time = time;
     if (CC.WindTime) CC.WindTime.value = time;
+    if (bridgeLampHeadMat) {
+      const bn = CC.Weather && typeof CC.Weather.night === 'number'
+        ? Math.max(0, Math.min(1, CC.Weather.night)) : 0.2;
+      const bl = 0.24 + 0.76 * bn;
+      bridgeLampHeadMat.color.setRGB(bl, bl * 0.86, bl * 0.58);
+      if (bridgeLampPoolMat) bridgeLampPoolMat.opacity = 0.07 + 0.48 * bn;
+      if (bridgeLampGlowMat) bridgeLampGlowMat.opacity = 0.12 + 0.42 * bn;
+    }
     World._detailsTimer -= dt;
     if (CC.Details && World._detailsTimer <= 0) {
       // Sine-driven signs, bulbs and animals do not need 20 Hz. Halving the

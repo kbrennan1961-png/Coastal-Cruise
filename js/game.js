@@ -831,11 +831,14 @@
     lookMaxYaw: 1.65,
     lookMaxPitch: 0.78,
     fpvActive: false,
-    // Launch point captured from the pedestrian/car when FPV is chosen. The
-    // pilot stays there; the quad and its respawn always return to this spot.
+    // Remote pilot reference captured when FPV is chosen. The pilot stays
+    // behind while the quad launches from / respawns at the airbase FPV pad.
     fpvPilot: null,
+    // Last non-airbase street pose for ground vehicles and the boot fallback.
+    groundSpawn: null,
+    lastGroundPose: null,
     ride: null,
-    rideStats: { boardings: 0, revenue: 0, coaster: 0, ferris: 0, carousel: 0 },
+    rideStats: { boardings: 0, revenue: 0, coaster: 0, goKart: 0, parachute: 0, tiltAWhirl: 0, ferrisWheel: 0, merryGoRound: 0 },
     fpvMessageTimer: 0,
     lastFpvHudDraw: -1,
     hudCanvasTimer: 0,
@@ -1440,7 +1443,7 @@
     }
     const slot = seats[Game.rideStats[station.key] % seats.length];
     let rider = null;
-    const rideScale = station.key === 'coaster' ? 0.42 : 0.52;
+    const rideScale = station.key === 'coaster' || station.key === 'ferrisWheel' ? 0.42 : 0.52;
     if (CC.NpcCasting && typeof CC.NpcCasting.makeFigure === 'function') {
       rider = CC.NpcCasting.makeFigure({
         parent: slot.host, x: slot.offset.x, y: slot.offset.y, z: slot.offset.z,
@@ -1466,7 +1469,7 @@
       rider: rider,
       returnPos: ped.pos.clone(),
       returnHeading: ped.heading,
-      duration: { coaster: 20, ferris: 18, carousel: 14 }[station.key] || 16,
+      duration: { coaster: 20, goKart: 24, parachute: 16, tiltAWhirl: 14, ferrisWheel: 18, merryGoRound: 14 }[station.key] || 16,
       remaining: 0,
       elapsed: 0
     };
@@ -2945,21 +2948,39 @@
     let pose = { x: old.pos.x, z: old.pos.z, h: old.heading, s: old.speed * 0.7 };
     let usedSpawn = null;
     let fpvLaunch = null;
-    // FPV launches from the on-foot pedestrian or car the player is using.
-    // The pilot stays behind at these coordinates; the airport pad is unused.
+    const oldIsGround = old && !old.isAircraft && !old.isPedestrian &&
+      !(old.spec && (old.spec.water || old.spec.submarine));
+    if (oldIsGround && key !== Game.activeKey && old.pos &&
+        !(CC.inAirbaseZone && CC.inAirbaseZone(old.pos.x, old.pos.z, 1))) {
+      Game.lastGroundPose = { x: old.pos.x, z: old.pos.z, h: old.heading || 0 };
+    }
+    // FPV launches from the airbase launch pad; the remote pilot stays behind
+    // at the current vehicle/pedestrian coordinates.
     if (key === 'fpv' && old !== next && !aircraftSpawn) {
-      const ground = CC.heightAt(old.pos.x, old.pos.z);
-      const altitude = old.isAircraft
+      const matches = (CC.aircraftSpawns || []).filter(function (s) { return s.key === 'fpv'; });
+      const padSpawn = matches.length
+        ? matches[next.spawnIndex % matches.length]
+        : CC.aircraftSpawn('fpv', 0);
+      if (padSpawn) {
+        usedSpawn = padSpawn;
+        const idx = (CC.aircraftSpawns || []).indexOf(padSpawn);
+        if (idx >= 0) next.spawnIndex = idx;
+      }
+      const spot = padSpawn || { x: -48, z: -318, heading: 0, altitude: next.spec.defaultAltitude || 2.2 };
+      const ground = old.isAircraft ? CC.heightAt(old.pos.x, old.pos.z) : 0;
+      const pilotAltitude = old.isAircraft
         ? Math.max(next.spec.minAltitude || 0.8, old.pos.y - ground)
-        : (next.spec.defaultAltitude || 2.2);
+        : undefined;
       fpvLaunch = {
         key: old.key, x: old.pos.x, z: old.pos.z, h: old.heading,
-        s: old.speed * 0.7, altitude: altitude,
+        s: old.speed * 0.7, altitude: pilotAltitude,
         aircraftSpawn: Game.activeAircraftSpawn || null
       };
-      if (next.claimPilotPose) next.claimPilotPose(fpvLaunch.x, fpvLaunch.z, fpvLaunch.h, altitude);
-      else next.setPose(fpvLaunch.x, fpvLaunch.z, fpvLaunch.h, 0, altitude);
-      pose = { x: fpvLaunch.x, z: fpvLaunch.z, h: fpvLaunch.h, s: 0, altitude: altitude };
+      const launchAlt = spot.altitude == null
+        ? (next.spec.defaultAltitude || 2.2) : spot.altitude;
+      if (next.claimPilotPose) next.claimPilotPose(spot.x, spot.z, spot.heading || 0, launchAlt);
+      else next.setPose(spot.x, spot.z, spot.heading || 0, 0, launchAlt);
+      pose = { x: spot.x, z: spot.z, h: spot.heading || 0, s: 0, altitude: launchAlt };
     } else if (poseOverride) {
       pose = poseOverride;
       // Boarded aircraft arrive with both a pose override and their exact
@@ -3008,10 +3029,14 @@
       // Stepping off a boat puts you on the launch ramp.
       pose = { x: CC.launchSpawn.x, z: CC.launchSpawn.z, h: CC.launchSpawn.heading, s: 0 };
     } else if (next.spec && next.spec.jetpack) {
-      // Jetpack equips at the player's current location.
+      // Jetpack equips just east of the airbase FPV launch pad.
+      const spawn = CC.aircraftSpawn
+        ? CC.aircraftSpawn('jetpack', 0)
+        : { x: -40, z: -318, heading: 0, altitude: next.spec.defaultAltitude || 2.2 };
       pose = {
-        x: old.pos.x, z: old.pos.z, h: old.heading, s: 0,
-        altitude: next.spec.defaultAltitude || 2.2
+        x: spawn.x, z: spawn.z, h: spawn.heading || 0, s: 0,
+        altitude: spawn.altitude == null
+          ? (next.spec.defaultAltitude || 2.2) : spawn.altitude
       };
     } else if (next.isAircraft) {
       const matches = (CC.aircraftSpawns || []).filter(function (s) { return s.key === key; });
@@ -3030,6 +3055,15 @@
         x: usedSpawn.x, z: usedSpawn.z, h: usedSpawn.heading, s: 0,
         altitude: usedSpawn.altitude
       };
+    }
+    // Civilian/ground vehicles never spawn inside the fenced airbase. When
+    // cycling from an aircraft, FPV or jetpack there, return to the last
+    // non-airbase street pose (or the boot ground spawn).
+    if (!poseOverride && old !== next && next && !next.isAircraft && !next.isPedestrian &&
+        !(next.spec && (next.spec.water || next.spec.submarine)) &&
+        CC.inAirbaseZone && CC.inAirbaseZone(pose.x, pose.z, 1)) {
+      const safe = Game.lastGroundPose || Game.groundSpawn || { x: -161.5, z: -198.3, h: 0 };
+      pose = { x: safe.x, z: safe.z, h: safe.h || 0, s: 0 };
     }
     // Swap the player plane's baked model to match the boarded jet (F-16,
     // Su-27, F-15I, Me-163, Su-25). Selecting "Plane" defaults to the Me-163.
@@ -3173,7 +3207,7 @@
     const npc = CC.NPCSystem;
     if (!npc || !npc.callHooker) return;
     if (npc.hookerState && npc.hookerState.phase === 'waiting' && npc.hookerState.vehicle === v) {
-      npc.showHookerLine('are you looking for a good time?');
+      npc.showHookerLine('do you want to go on a date?');
       return;
     }
     if (!npc.callHooker(v)) {
@@ -3663,6 +3697,7 @@
       sz = start.z - start.dx * 3.0;
       heading = Math.atan2(start.dx, start.dz);
     }
+    Game.groundSpawn = { x: sx, z: sz, h: heading };
 
     if (CC.yieldToBrowser) await CC.yieldToBrowser();
     setLoadingProgress(86, 'spawning vehicles 86%');
@@ -5332,8 +5367,8 @@
       g.fillStyle = t.wanted ? '#ff4fa3' : '#ff9de0';
       g.fillRect(q.x - s * 0.5, q.y - s * 0.5, s, s);
     });
-    // FPV is piloted from wherever the player launched, so mark that pilot
-    // point instead of an airport pad. It is also the post-explosion respawn.
+    // The remote FPV pilot stays behind where the goggles were put on; the
+    // drone itself launches from / respawns at the airbase FPV pad.
     const fpvDrone = Game.vehicles && Game.vehicles.fpv;
     const fpvPilot = Game.fpvPilot || (fpvDrone && fpvDrone.pilotLocked
       ? { x: fpvDrone.home.x, z: fpvDrone.home.z } : null);
@@ -6011,6 +6046,7 @@
       } else {
         surface = v.update(dt, input, CC.World, Game.time);
       }
+      if (CC.AmusementParkPSX && CC.AmusementParkPSX.update) CC.AmusementParkPSX.update(dt, Game.time, v);
       if (Game.ride && v.isPedestrian) updateAmusementRide(dt, v);
       if (CC.Details && CC.Details.marinaDock && CC.Details.marinaDock.userData &&
           CC.Details.marinaDock.userData.update) {

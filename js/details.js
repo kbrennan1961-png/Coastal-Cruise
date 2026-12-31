@@ -99,6 +99,12 @@
     clubParkingSpots: [],
     clubEntranceSpots: [],
     massageParkingSpots: [],
+    hotelParkingSpots: [],
+    liquorParkingSpots: [],
+    parkingLotLamps: 0,
+    parkingLotCameras: 0,
+    parkingLotLights: [],
+    parkingLampPoolMat: null,
     streetLamps: 0,
     telephonePoles: 0,
     telephonePolesSkipped: 0,
@@ -449,6 +455,7 @@
   function inPlayZone(x, z) {
     const IM = CC.ImageMap;
     if (!IM || !IM.inZone) return false;
+    if (CC.inBoardwalkApproachClear && CC.inBoardwalkApproachClear(x, z, 1)) return true;
     return playZones().some(function (name) {
       return IM.inZone(x, z, name);
     });
@@ -1471,6 +1478,118 @@
     scene.add(g);
     attachSketchfabProp(g, 'streetlamp', { seed: x.toFixed(1) + '|' + z.toFixed(1) });
     Details.streetLamps++;
+  }
+
+  /* ---------- parking-lot lights & security cameras ---------- */
+  let lotCamBodyMat = null, lotCamTrimMat = null, lotCamLensMat = null, lotCamLedMat = null;
+  function parkingLampPoolMaterial() {
+    if (Details.parkingLampPoolMat) return Details.parkingLampPoolMat;
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(255,238,194,0.95)');
+    gr.addColorStop(0.4, 'rgba(255,221,154,0.48)');
+    gr.addColorStop(0.75, 'rgba(255,213,138,0.16)');
+    gr.addColorStop(1, 'rgba(255,210,130,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+    Details.parkingLampPoolMat = new THREE.MeshBasicMaterial({
+      map: tex, transparent: true, opacity: 0.12,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+    });
+    return Details.parkingLampPoolMat;
+  }
+  function addParkingSecurityCamera(parent, lx, ly, lz, tx, ty, tz, name) {
+    if (!lotCamBodyMat) lotCamBodyMat = getMat('parkingCamBody', 0x272d33);
+    if (!lotCamTrimMat) lotCamTrimMat = getMat('parkingCamTrim', 0xd9dee2);
+    if (!lotCamLensMat) lotCamLensMat = getMat('parkingCamLens', 0x0a1014);
+    if (!lotCamLedMat) lotCamLedMat = new THREE.MeshBasicMaterial({ color: 0xff3322 });
+    const cam = new THREE.Group();
+    cam.name = name || 'Parking lot security camera';
+    cam.add(box(0.46, 0.28, 0.8, lotCamTrimMat, 0, 0, 0));
+    cam.add(box(0.54, 0.09, 0.9, lotCamBodyMat, 0, 0.17, 0.02));
+    cam.add(box(0.36, 0.18, 0.08, lotCamBodyMat, 0, -0.02, 0.42));
+    const lens = cylinder(0.09, 0.09, 0.13, 8, lotCamLensMat, 0, -0.02, 0.48);
+    lens.rotation.x = Math.PI / 2;
+    cam.add(lens);
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.04, 5, 4), lotCamLedMat);
+    led.position.set(0.14, 0.08, 0.42);
+    cam.add(led);
+    cam.add(box(0.14, 0.13, 0.42, lotCamBodyMat, 0, 0.2, -0.34));
+    cam.position.set(lx, ly, lz);
+    const dx = tx - lx, dy = ty - ly, dz = tz - lz;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    cam.rotation.order = 'YXZ';
+    cam.rotation.y = Math.atan2(dx, dz);
+    cam.rotation.x = -Math.asin(U.clamp(dy / len, -1, 1));
+    parent.add(cam);
+    Details.parkingLotCameras = (Details.parkingLotCameras || 0) + 1;
+    return cam;
+  }
+  // A tall parking-lot street lamp with a warm pool of light, a real point
+  // light near the head, and two pole-mounted security cameras aimed across
+  // the lot. Coordinates are world-space; the post is added to CC.World
+  // obstacles so cars/walkers do not clip through it.
+  function addParkingLotLamp(scene, wx, wz, yaw, opts) {
+    opts = opts || {};
+    if (!scene || !isFinite(wx) || !isFinite(wz)) return null;
+    const gy = opts.baseY != null ? opts.baseY : (CC.heightAt ? CC.heightAt(wx, wz) : 0);
+    const baseY = gy + 0.08;
+    const g = new THREE.Group();
+    g.name = 'ParkingLotLamp_' + (opts.name || Math.round(wx) + '_' + Math.round(wz));
+    g.position.set(wx, baseY, wz);
+    const H = opts.height || 9.2;
+    const armLen = opts.armLength || 2.8;
+    const poleMat = getMat('parkingLampPole', 0x4e565c);
+    const housingMat = getMat('parkingLampHousing', 0x3a4146);
+    g.add(cylinder(0.15, 0.24, H, 8, poleMat, 0, H * 0.5, 0));
+    g.add(box(0.58, 0.28, 0.58, poleMat, 0, 0.14, 0));
+    const rig = new THREE.Group();
+    rig.rotation.y = yaw || 0;
+    g.add(rig);
+    rig.add(box(0.14, 0.14, armLen, poleMat, 0, H - 0.18, armLen * 0.5));
+    rig.add(box(0.88, 0.18, 1.55, housingMat, 0, H - 0.26, armLen));
+    rig.add(box(1.04, 0.14, 1.68, lampMat, 0, H - 0.37, armLen));
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 6), lampGlowMat);
+    glow.position.set(0, H - 0.52, armLen);
+    glow.scale.set(1.3, 0.45, 1.0);
+    rig.add(glow);
+    // Warm light pool over the parking bay / aisle; follows the arm angle.
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), parkingLampPoolMaterial());
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(0, 0.045, armLen * 0.82);
+    pool.scale.set(opts.poolWidth || 11.5, opts.poolLength || 16.0, 1);
+    pool.renderOrder = 3;
+    rig.add(pool);
+    const headX = Math.sin(yaw || 0) * armLen;
+    const headZ = Math.cos(yaw || 0) * armLen;
+    const light = new THREE.PointLight(0xffe7b5, 0.05, opts.lightDistance || 46, 2);
+    light.position.set(headX, H - 0.45, headZ);
+    light.visible = false;
+    g.add(light);
+    Details.parkingLotLights.push({ light: light, x: wx, z: wz });
+    // Two cameras on the pole, aimed at the storefront/entrance and the far
+    // side of the lot (passed as world-space targets).
+    const cams = opts.cameras || [];
+    for (let i = 0; i < cams.length && i < 2; i++) {
+      const target = cams[i];
+      if (!target) continue;
+      const wy = target.y != null ? target.y :
+        ((CC.heightAt ? CC.heightAt(target.x, target.z) : gy) +
+          (target.yOffset == null ? 1.2 : target.yOffset));
+      addParkingSecurityCamera(g, 0, i === 0 ? 5.35 : 6.55, 0.46,
+        target.x - wx, wy - baseY, target.z - wz,
+        'Parking lot security camera ' + (opts.name || '') + ' #' + (i + 1));
+    }
+    scene.add(g);
+    Details.parkingLotLamps = (Details.parkingLotLamps || 0) + 1;
+    if (CC.World && CC.World.obstacles) {
+      CC.World.obstacles.push({ x: wx, z: wz, r: 0.48, type: 'parking_lot_lamp' });
+    }
+    return g;
   }
 
   // Optional Sketchfab prop swap for standalone visual prop groups. Physics,
@@ -3802,7 +3921,20 @@
     Details.foodPickupSites.length = 0;
     const g = new THREE.Group();
     const z0 = q.z - q.h * 0.5 + 8, z1 = q.z + q.h * 0.5 - 8;
-    Details.boardwalkZone = { z0: z0, z1: z1, halfWidth: 4.8, offset: Details.boardwalkDeckOffset };
+    // Wide wooden promenade: the old shopfront strip is now decking too, so
+    // no paved apron is left between the boardwalk and the amusement park.
+    const WATER_HALF = 4.8, LAND_HALF = 15.2;
+    const DECK_W = WATER_HALF + LAND_HALF;
+    const DECK_SHIFT = (LAND_HALF - WATER_HALF) * 0.5;
+    const DECK_TOP_OFFSET = Details.boardwalkDeckOffset;
+    Details.boardwalkZone = {
+      z0: z0, z1: z1, halfWidth: LAND_HALF,
+      waterHalf: WATER_HALF, landHalf: LAND_HALF,
+      offset: Details.boardwalkDeckOffset
+    };
+    Details.boardwalkDeckWidth = DECK_W;
+    Details.boardwalkLandHalf = LAND_HALF;
+    Details.boardwalkSteps = 0;
     const pts = [];
     for (let z = z0; z < z1; z += 6) pts.push({ x: boardwalkX(z), z: z });
     pts.push({ x: boardwalkX(z1), z: z1 });
@@ -3814,9 +3946,9 @@
     const dummy = new THREE.Object3D();
     const pierLo = PIER_Z - PIER_MOUTH_HALF, pierHi = PIER_Z + PIER_MOUTH_HALF;
     function waterPost(x, y, z) {
-      beamBetween(g, x - 4.8, y + 0.9, z, x - 4.8, y + 2.2, z, 0.1, railMat);
+      beamBetween(g, x - WATER_HALF, y + 0.9, z, x - WATER_HALF, y + 2.2, z, 0.1, railMat);
       const cap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 7, 5), railMat);
-      cap.position.set(x - 4.8, y + 2.24, z);
+      cap.position.set(x - WATER_HALF, y + 2.24, z);
       g.add(cap);
     }
     function railPoint(a, b, ay, by, z) {
@@ -3836,14 +3968,17 @@
       const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
       const yaw = Math.atan2(dx, dz);
       const ay = CC.heightAt(a.x, a.z), by = CC.heightAt(b.x, b.z);
-      const deck = box(10, 0.45, len + 0.35, deckMat, (a.x + b.x) * 0.5,
-        (ay + by) * 0.5 + 0.75, (a.z + b.z) * 0.5);
+      const shiftX = DECK_SHIFT * Math.cos(yaw), shiftZ = -DECK_SHIFT * Math.sin(yaw);
+      const deck = box(DECK_W, 0.45, len + 0.35, deckMat,
+        (a.x + b.x) * 0.5 + shiftX, (ay + by) * 0.5 + 0.75,
+        (a.z + b.z) * 0.5 + shiftZ);
       deck.rotation.y = yaw; g.add(deck);
       const n = Math.max(1, Math.round(len / 1.05));
       for (let j = 0; j < n; j++) {
         const t = (j + 0.5) / n;
         const px = U.lerp(a.x, b.x, t), pz = U.lerp(a.z, b.z, t);
-        dummy.position.set(px, CC.heightAt(px, pz) + 1.02, pz);
+        dummy.position.set(px + shiftX, CC.heightAt(px, pz) + DECK_TOP_OFFSET - 0.05,
+          pz + shiftZ);
         dummy.rotation.set(0, yaw, 0); dummy.scale.setScalar(1);
         dummy.updateMatrix(); plankXf.push(dummy.matrix.clone());
       }
@@ -3854,7 +3989,8 @@
         const p0 = railPoint(a, b, ay, by, pair[0]);
         const p1 = railPoint(a, b, ay, by, pair[1]);
         [1.42, 2.05].forEach(function (h) {
-          beamBetween(g, p0.x - 4.8, p0.y + h, p0.z, p1.x - 4.8, p1.y + h, p1.z, 0.075, railMat);
+          beamBetween(g, p0.x - WATER_HALF, p0.y + h, p0.z,
+            p1.x - WATER_HALF, p1.y + h, p1.z, 0.075, railMat);
         });
         [p0, p1].forEach(function (p) {
           if (Math.abs(p.z - pierLo) < 0.01 || Math.abs(p.z - pierHi) < 0.01) {
@@ -3862,316 +3998,107 @@
           }
         });
       });
+      // Land-side rail along the full promenade edge.
+      [1.42, 2.05].forEach(function (h) {
+        beamBetween(g, a.x + LAND_HALF - 0.12, ay + h, a.z,
+          b.x + LAND_HALF - 0.12, by + h, b.z, 0.075, railMat);
+      });
     }
-    // Surf Shack overlook: extra posts and a land-side return rail frame the
-    // storefront while leaving a clear gap for its door and the walkway.
+    // The old Surf Shack storefront framing is gone; keep the whole deck open.
     Details.surfShackRailing = 0;
-    const surfLo = -340, surfHi = -322, surfSteps = 8;
-    for (let i = 0; i <= surfSteps; i++) {
-      const z = U.lerp(surfLo, surfHi, i / surfSteps);
-      const bx = boardwalkX(z), y = CC.heightAt(bx, z), wx = bx - 4.8;
-      beamBetween(g, wx, y + 0.9, z, wx, y + 2.35, z, 0.14, railMat);
-      Details.surfShackRailing++;
-      if (i < surfSteps) {
-        const zn = U.lerp(surfLo, surfHi, (i + 1) / surfSteps);
-        const xn = boardwalkX(zn) - 4.8;
-        const yn = CC.heightAt(boardwalkX(zn), zn);
-        [1.42, 2.05, 2.3].forEach(function (h) {
-          beamBetween(g, wx, y + h, z, xn, yn + h, zn, 0.075, railMat);
-        });
-      }
-    }
-    [[-340, -335], [-327, -322]].forEach(function (pair) {
-      const steps = 3;
-      for (let i = 0; i <= steps; i++) {
-        const z = U.lerp(pair[0], pair[1], i / steps);
-        const bx = boardwalkX(z), y = CC.heightAt(bx, z), lx = bx + 4.8;
-        beamBetween(g, lx, y + 0.9, z, lx, y + 2.2, z, 0.12, railMat);
-        Details.surfShackRailing++;
-        if (i < steps) {
-          const zn = U.lerp(pair[0], pair[1], (i + 1) / steps);
-          const xn = boardwalkX(zn) + 4.8;
-          const yn = CC.heightAt(boardwalkX(zn), zn);
-          [1.42, 2.05].forEach(function (h) {
-            beamBetween(g, lx, y + h, z, xn, yn + h, zn, 0.075, railMat);
-          });
-        }
-      }
-    });
 
     if (plankXf.length) {
-      const planks = new THREE.InstancedMesh(new THREE.BoxGeometry(9.6, 0.1, 0.82), plankMat, plankXf.length);
+      const planks = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(DECK_W - 0.4, 0.1, 0.82), plankMat, plankXf.length);
       plankXf.forEach(function (m, i) { planks.setMatrixAt(i, m); });
       planks.receiveShadow = true; g.add(planks);
     }
     pts.forEach(function (p, i) {
       const y = CC.heightAt(p.x, p.z);
-      [-4.1, 4.1].forEach(function (ox) {
+      [-4.1, 4.1, 9.5, 14.1].forEach(function (ox) {
         // These are deck supports: keep their tops below the planks so they
         // cannot read as sharp posts sticking up through the walkway.
         beamBetween(g, p.x + ox, y - 0.25, p.z, p.x + ox, y + 0.64, p.z, 0.14, railMat);
       });
+      // Land-side rail posts.
+      beamBetween(g, p.x + LAND_HALF - 0.12, y + 0.05, p.z,
+        p.x + LAND_HALF - 0.12, y + 2.2, p.z, 0.12, railMat);
       if (Math.abs(p.z - PIER_Z) >= PIER_MOUTH_HALF) waterPost(p.x, y, p.z);
       if (i % 4 === 1) {
-        beamBetween(g, p.x + 3.7, y + 0.9, p.z, p.x + 3.7, y + 5.4, p.z, 0.12, railMat);
-        g.add(box(0.9, 0.25, 0.6, getMat('boardLamp', 0xffe6a6, { emissive: 0xffcf6b }),
-          p.x + 3.7, y + 5.45, p.z));
+        [3.7, 11.0].forEach(function (ox) {
+          beamBetween(g, p.x + ox, y + 0.9, p.z, p.x + ox, y + 5.4, p.z, 0.12, railMat);
+          g.add(box(0.9, 0.25, 0.6, getMat('boardLamp', 0xffe6a6, { emissive: 0xffcf6b }),
+            p.x + ox, y + 5.45, p.z));
+        });
       }
     });
     [-325, -290, -212].forEach(function (z) {
       const bx = boardwalkX(z, 25.5);
-      const by = CC.heightAt(bx, z) + 0.9;
+      const by = CC.heightAt(bx, z) + DECK_TOP_OFFSET + 0.02;
       addBench(g, bx, by, z, -Math.PI / 2);
       addSketchfabPropGroup(g, 'trashcan', bx + 0.5, by, z + 2.5, 0,
         { seed: 'boardwalkbin|' + z });
       if (z === -325 || z === -212) {
         const rz = z + 3.4, rx = boardwalkX(rz, 25.5) + 0.15;
-        addSketchfabPropGroup(g, 'rubbish', rx, CC.heightAt(rx, rz) + 0.905, rz,
+        addSketchfabPropGroup(g, 'rubbish', rx, CC.heightAt(rx, rz) + DECK_TOP_OFFSET + 0.02, rz,
           z === -325 ? 0.7 : -0.4,
           { modelId: z === -325 ? 'psx_rubbish_b' : 'psx_rubbish_d',
             seed: 'boardwalkrubbish|' + z });
       }
     });
-    // Entrance arches at both ends of the wooden walkway.
+    // Broad wooden stairs descend from both ends of the promenade to the sand.
+    const stepCount = 4, stepRun = 0.5;
+    [z0, z1].forEach(function (zEnd, endIndex) {
+      const zDir = endIndex === 0 ? -1 : 1;
+      const cx = boardwalkX(zEnd) + DECK_SHIFT;
+      const deckTop = CC.heightAt(boardwalkX(zEnd), zEnd) + DECK_TOP_OFFSET;
+      const sandY = CC.heightAt(cx, zEnd + zDir * (stepCount * stepRun + 0.4));
+      const rise = (deckTop - sandY) / stepCount;
+      for (let k = 1; k <= stepCount; k++) {
+        const top = deckTop - rise * k;
+        const zc = zEnd + zDir * ((k - 0.5) * stepRun + 0.005);
+        const bottom = Math.min(sandY - 0.3, top - 0.14);
+        const h = top - bottom;
+        const step = box(DECK_W + 0.2, h, stepRun + 0.02, deckMat, cx, top - h * 0.5, zc);
+        g.add(step);
+        // A light nosing strip makes each tread read clearly from the sand.
+        g.add(box(DECK_W + 0.24, 0.07, 0.09, plankMat, cx, top + 0.012,
+          zc + zDir * (stepRun * 0.5 - 0.08)));
+        addSurfacePatchRect(cx, zc, (DECK_W + 0.2) * 0.5, stepRun * 0.5 + 0.02, top, 0);
+      }
+      Details.boardwalkSteps++;
+    });
+    // Entrance arches at both ends of the wooden walkway, with a readable
+    // BOARDWALK sign facing out over each staircase and inward along the deck.
     [z0 + 2, z1 - 2].forEach(function (z) {
       const x = boardwalkX(z), y = CC.heightAt(x, z);
-      [-5, 5].forEach(function (ox) {
-        beamBetween(g, x + ox, y, z, x + ox, y + 7.5, z, 0.22, railMat);
+      const xL = x - WATER_HALF, xR = x + LAND_HALF, xc = (xL + xR) * 0.5;
+      [xL, xR].forEach(function (px) {
+        beamBetween(g, px, y, z, px, y + 7.9, z, 0.24, railMat);
       });
-      addShopSign(g, 'BOARDWALK', 10, 1.9, 0x1f6b8c, 0xfff4d5, x, y + 7.5, z, 0);
+      g.add(box(xR - xL + 0.6, 0.42, 0.42, railMat, xc, y + 7.75, z));
+      addShopSign(g, 'BOARDWALK', 12, 2.1, 0x1f6b8c, 0xfff4d5, xc, y + 6.55, z + 0.04, 0);
+      addShopSign(g, 'BOARDWALK', 12, 2.1, 0x1f6b8c, 0xfff4d5, xc, y + 6.55, z - 0.04, Math.PI);
+      Details.boardwalkSigns = (Details.boardwalkSigns || 0) + 1;
     });
 
-    [
-      [-332, 'apparel', 'SURF SHACK', 0x2f95ad],
-      [-315, 'souvenir', 'SEA TREASURES', 0xd4863c],
-      [-298, 'arcade', 'ARCADE ALLEY', 0x8b55b0],
-      [-281, 'pizza', 'PIZZA PALAZZO', 0xd45f3f],
-      [-263, 'souvenir', 'GIFT GALLERY', 0x3f9a72],
-      [-236, 'apparel', 'BEACH WEAR', 0xd96f96],
-      [-219, 'food', 'SEAFOOD SHACK', 0xd4a03e],
-      [-203, 'arcade', 'GAME ZONE', 0x4f70bd]
-    ].forEach(function (s) { addShopBuilding(g, s[0], s[1], s[2], s[3]); });
-    [-307, -269, -227].forEach(function (z, i) {
-      addFoodCart(g, boardwalkX(z, 23.5), z, ['HOT DOGS', 'ICE CREAM', 'TACOS'][i],
-        [0xe45745, 0x5ba9d0, 0xe0a93f][i]);
-    });
+    // Storefronts and food carts were removed with the old boardwalk midway;
+    // the wide wooden promenade, railings, benches and lamps remain open to
+    // walkers, with sand stairs at both ends.
 
     scene.add(g);
-    Details.boardwalkWorkers = Details.boardwalkWorkerAnchors.length;
+    Details.boardwalkShops = 0;
+    Details.boardwalkWorkers = 0;
     Details.boardwalk = true;
   }
 
   function buildAmusementPark(scene) {
-    const q = CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.amusement;
-    if (!q) return;
-    const g = new THREE.Group();
-    const groundY = CC.heightAt(q.x, q.z);
-    const steel = getMat('rideSteel', 0xd7dcdd);
-    const dark = getMat('rideDark', 0x45494c);
-    Details.amusementVendorNames.length = 0;
-    Details.rideStations.length = 0;
-    Details.rideSeats.ferris.length = 0;
-    Details.rideSeats.coaster.length = 0;
-    Details.rideSeats.carousel.length = 0;
-    Details.coasterPhase = 0;
-    Details.rideBulbMats.length = 0;
-    for (const bulbKey in rideBulbCache) delete rideBulbCache[bulbKey];
-    Details.carouselHorses.length = 0;
-    Details.ferrisRiders.length = 0;
-    Details.coasterRiders.length = 0;
-    const bulbColors = [0xff5d6c, 0xffd166, 0x66e0a3, 0x6fb6ff];
-
-    // Entrance plaza and arch facing the boardwalk.
-    paintRect(scene, -332, -254, -300, -246, CC.heightAt(-316, -250) + 0.06, 0xb9aa81);
-    [-256, -244].forEach(function (z) {
-      beamBetween(g, -300, CC.heightAt(-300, z), z, -300, CC.heightAt(-300, z) + 8.5, z, 0.3, steel);
-    });
-    beamBetween(g, -300, groundY + 8.5, -256, -300, groundY + 8.5, -244, 0.26, steel);
-    Details.amusementSignText = 'Harbor Amusement Park';
-    addShopSign(g, Details.amusementSignText, 16, 2.7, 0xd34b4b, 0xfff4cf,
-      -300, groundY + 9.4, -250, -Math.PI / 2);
-    for (let i = 0; i < 14; i++) {
-      addRideBulb(g, -300, groundY + 8.65, -256 + i * (12 / 13),
-        bulbColors[i % bulbColors.length], i * 0.7, 0.17);
+    // The old midway buildings and rides are replaced by the PSX park in
+    // js/AmusementParkPSX.js (go-karts, coaster, parachute jump, calliope and
+    // fireworks with procedural spatial Web Audio).
+    if (CC.AmusementParkPSX && CC.AmusementParkPSX.build) {
+      CC.AmusementParkPSX.build(scene);
     }
-
-    // ---- Ferris wheel: rim, spokes, lit cabins and A-frame supports ----
-    const wheel = new THREE.Group();
-    const fx = -265, fz = -250, radius = 17;
-    const fy = CC.heightAt(fx, fz) + 20;
-    wheel.position.set(fx, fy, fz);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.34, 8, 40), getMat('wheelRim', 0xe8eef0));
-    rim.rotation.y = Math.PI / 2; wheel.add(rim);
-    const innerRim = new THREE.Mesh(new THREE.TorusGeometry(radius - 1.2, 0.16, 6, 40), steel);
-    innerRim.rotation.y = Math.PI / 2; wheel.add(innerRim);
-    wheel.add(cylinder(1.0, 1.0, 2.6, 12, dark, 0, 0, 0).rotateZ(Math.PI / 2));
-    const cabins = [];
-    for (let i = 0; i < 12; i++) {
-      const a = i / 12 * Math.PI * 2;
-      const ry = Math.sin(a) * radius, rz = Math.cos(a) * radius;
-      beamBetween(wheel, 0, 0, 0, 0, ry, rz, 0.1, steel);
-      addRideBulb(wheel, 0, ry, rz, bulbColors[i % bulbColors.length], i * 0.55, 0.28);
-      const cabin = new THREE.Group();
-      cabin.position.set(0, ry, rz);
-      cabin.add(box(2.2, 1.5, 2.0, getMat('cabin' + (i % 3), [0xe05d55, 0x4e9bd0, 0xe7b84d][i % 3]), 0, -1.6, 0));
-      cabin.add(box(2.3, 0.14, 2.1, dark, 0, -2.4, 0));
-      cabin.add(box(1.7, 0.72, 0.08, getMat('cabinGlass', 0x9fd8e8, {
-        transparent: true, opacity: 0.5
-      }), 0, -1.35, 1.03));
-      [-0.8, 0.8].forEach(function (cx) {
-        beamBetween(cabin, cx, -0.5, 0, cx, -1.0, 0, 0.05, steel);
-      });
-      Details.ferrisRiders.push(addRiderFigure(cabin, 0, -2.25, 0, 0, 0.52));
-      Details.rideSeats.ferris.push({ host: cabin, offset: { x: 0, y: -2.25, z: 0 } });
-      wheel.add(cabin); cabins.push(cabin);
-    }
-    for (let i = 0; i < 36; i++) {
-      const a = i / 36 * Math.PI * 2;
-      addRideBulb(wheel, 0, Math.sin(a) * (radius + 0.6), Math.cos(a) * (radius + 0.6),
-        bulbColors[(i + 1) % bulbColors.length], i * 0.35, 0.15);
-    }
-    [-4.5, 4.5].forEach(function (sx) {
-      [-10, 10].forEach(function (dz) {
-        beamBetween(g, fx + sx, CC.heightAt(fx + sx, fz + dz) + 0.2, fz + dz,
-          fx + sx, fy, fz, 0.3, steel);
-      });
-      g.add(box(2.6, 1.0, 2.6, dark, fx + sx, CC.heightAt(fx + sx, fz) + 0.5, fz));
-    });
-    g.add(wheel);
-    Details.ferrisWheel = { group: wheel, cabins: cabins };
-    Details.amusementRides++;
-    const ferriPlatformY = CC.heightAt(fx, fz + 21);
-    g.add(box(9, 0.5, 5, getMat('ridePlatform', 0xbeb49a), fx, ferriPlatformY + 0.55, fz + 21));
-    addShopSign(g, 'FERRIS WHEEL  $1.00', 10, 1.6, 0x397fa0, 0xfff4cf,
-      fx, ferriPlatformY + 3.2, fz + 23.2, 0);
-    Details.rideStations.push({
-      key: 'ferris', name: 'FERRIS WHEEL', price: 1,
-      x: fx, z: fz + 21, boardX: fx, boardZ: fz + 21
-    });
-
-    // ---- Roller coaster: banked closed loop with rails, ties and cars ----
-    const cp = [
-      [-302, 2.2, -285], [-284, 8.5, -297], [-255, 15.5, -288], [-228, 8.0, -266],
-      [-232, 3.0, -238], [-260, 11.5, -224], [-291, 6.5, -241]
-    ].map(function (p) { return new THREE.Vector3(p[0], p[1], p[2]); });
-    const curve = new THREE.CatmullRomCurve3(cp, true, 'catmullrom', 0.5);
-    const samples = [], left = [], right = [];
-    for (let i = 0; i < 180; i++) {
-      const t = i / 180, p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-      const rv = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
-      samples.push(p); left.push(p.clone().addScaledVector(rv, -0.75));
-      right.push(p.clone().addScaledVector(rv, 0.75));
-    }
-    const railMat = getMat('coasterRail', 0xe4e9ea);
-    [left, right].forEach(function (arr) {
-      const rail = new THREE.Mesh(
-        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arr, true), 180, 0.11, 6, true), railMat);
-      g.add(rail);
-    });
-    for (let i = 0; i < samples.length; i += 5) {
-      const p = samples[i], tan = curve.getTangentAt(i / samples.length);
-      const tie = box(2.0, 0.14, 0.3, dark, p.x, p.y - 0.16, p.z);
-      tie.rotation.y = Math.atan2(tan.x, tan.z); g.add(tie);
-      if (i % 10 === 0) {
-        beamBetween(g, p.x, CC.heightAt(p.x, p.z), p.z, p.x, p.y - 0.25, p.z, 0.11, steel);
-      }
-    }
-    const station = box(16, 0.35, 5, getMat('coasterStation', 0x8e8375), -299, CC.heightAt(-299, -286) + 0.5, -286);
-    g.add(station);
-    addShopSign(g, 'COASTER  $2.50', 8.4, 1.6, 0xc44c46, 0xfff1c8,
-      -299, CC.heightAt(-299, -286) + 3.2, -283, 0);
-    Details.coasterCurve = curve;
-    for (let i = 0; i < 5; i++) {
-      const car = new THREE.Group();
-      car.add(box(1.7, 0.9, 2.3, getMat('coasterCar' + i,
-        [0xe15c55, 0xefc04a, 0x4fa3cf, 0x7d58b5, 0x54b589][i]), 0, 0.5, 0));
-      car.add(box(1.75, 0.5, 0.16, dark, 0, 1.05, -0.95));
-      [-0.42, 0.42].forEach(function (hx, seat) {
-        car.add(box(0.25, 0.5, 0.25, getMat('coasterSeat', 0x3b3f45), hx, 1.0, 0.1));
-        Details.coasterRiders.push({
-          group: addRiderFigure(car, hx, 0.95, 0.1, 0, 0.42),
-          car: car, seat: seat
-        });
-        Details.rideSeats.coaster.push({
-          host: car, offset: { x: hx, y: 0.95, z: 0.1 }, car: car, seat: seat
-        });
-      });
-      addRideBulb(car, 0, 1.2, 1.2, bulbColors[i % bulbColors.length], i * 0.8, 0.16);
-      car.userData.offset = i * 0.035;
-      // Place the cars on the track immediately so they do not sit in a stack
-      // at the world origin until the player first approaches the park.
-      const t0 = car.userData.offset % 1;
-      const p0 = curve.getPointAt(t0), tan0 = curve.getTangentAt(t0);
-      car.position.copy(p0);
-      car.rotation.y = Math.atan2(tan0.x, tan0.z);
-      car.rotation.x = -Math.asin(U.clamp(tan0.y, -1, 1)) * 0.45;
-      g.add(car); Details.coasterCars.push(car);
-    }
-    Details.rideStations.push({
-      key: 'coaster', name: 'ROLLER COASTER', price: 2.5,
-      x: -299, z: -286, boardX: -299, boardZ: -282
-    });
-    Details.amusementRides++;
-
-    // ---- Carousel and ticket booth ----
-    const carousel = new THREE.Group();
-    const cx = -240, cz = -275, cy = CC.heightAt(cx, cz);
-    carousel.position.set(cx, cy, cz);
-    carousel.add(cylinder(7, 7, 0.55, 16, getMat('carouselBase', 0xd2b578), 0, 0.3, 0));
-    carousel.add(cylinder(0.35, 0.35, 6, 8, steel, 0, 3.3, 0));
-    const canopy = new THREE.Mesh(new THREE.ConeGeometry(8, 3, 12), getMat('carouselTop', 0xd65656));
-    canopy.position.y = 7.4; carousel.add(canopy);
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2;
-      const hx = Math.cos(a) * 5, hz = Math.sin(a) * 5;
-      beamBetween(carousel, hx, 0.6, hz, hx, 5.8, hz, 0.08, steel);
-      addCarouselHorse(carousel, hx, hz, a, i);
-    }
-    for (let i = 0; i < 24; i++) {
-      const a = i / 24 * Math.PI * 2;
-      addRideBulb(carousel, Math.cos(a) * 7.3, 6.05, Math.sin(a) * 7.3,
-        bulbColors[i % bulbColors.length], i * 0.42, 0.18);
-    }
-    g.add(carousel);
-    Details.carousel = carousel;
-    Details.amusementRides++;
-    addShopSign(g, 'MERRY-GO-ROUND  $1.00', 11, 1.6, 0xd65656, 0xfff4cf,
-      cx, cy + 3.4, cz + 9.2, 0);
-    Details.rideStations.push({
-      key: 'carousel', name: 'MERRY-GO-ROUND', price: 1,
-      x: cx, z: cz + 9, boardX: cx, boardZ: cz + 9
-    });
-
-    const booth = new THREE.Group();
-    const bx = -296, bz = -279;
-    booth.position.set(bx, CC.heightAt(bx, bz), bz);
-    booth.rotation.y = Math.PI / 2;
-    booth.add(box(6, 3.6, 4, getMat('ticketBooth', 0xe0c78f), 0, 1.8, 0));
-    booth.add(box(6.8, 0.35, 4.8, dark, 0, 3.8, 0));
-    addShopSign(booth, 'TICKETS', 5.2, 1.2, 0xd6574c, 0xfff0c8, 0, 4.5, 2.1, 0);
-    g.add(booth);
-
-    // Food, games and a busy midway: the park keeps its own vendor names so the
-    // smoke harness can verify every requested concession was actually placed.
-    addFoodCart(g, -292, -238, 'PRETZELS', 0xd39a3c);
-    addFoodCart(g, -247, -229, 'COTTON CANDY', 0xe47bb2);
-    addFoodCart(g, -300, -266, 'HOT DOGS', 0xe45745);
-    addParkStall(g, -292, -207, 'PIZZA PIAZZA', 0xd45f3f, 'food');
-    addParkStall(g, -276, -207, 'ARCADE ALLEY', 0x7b4fbf, 'arcade');
-    addParkStall(g, -260, -207, 'SHOOTING GALLERY', 0x397fa0, 'shooting');
-    addParkStall(g, -244, -207, 'VIDEO GAMES', 0x4f70bd, 'video');
-    [
-      { x: -240, z: -264, yaw: 0, name: 'RIDE OPERATOR' },
-      { x: -265, z: -229, yaw: 0, name: 'RIDE OPERATOR' },
-      { x: -299, z: -280, yaw: 0, name: 'COASTER CREW' },
-      { x: -296, z: -276, yaw: 0, name: 'TICKET BOOTH' }
-    ].forEach(function (a) {
-      Details.boardwalkWorkerAnchors.push({
-        x: a.x, z: a.z, yaw: a.yaw, role: 'worker', name: a.name, color: 0xd34b4b
-      });
-    });
-
-    scene.add(g);
   }
 
   function addAngler(group, x, z, deckY, yaw, shirt) {
@@ -4301,7 +4228,13 @@
     Details.pierRect = { startX: x0, endX: x1 - 4, z: PIER_Z, halfZ: 9 };
     Details.pierLength = x0 - Details.pierRect.endX;
     Details.pierDeckY = deckY + 0.32;
-    Details.pierPath = { minX: x1 + 5, maxX: x0 - 2, z: PIER_Z, halfZ: 3.2 };
+    const bwCenter = boardwalkX(PIER_Z);
+    const bwWaterHalf = (Details.boardwalkZone && Details.boardwalkZone.waterHalf) || 4.8;
+    Details.pierPath = {
+      minX: x1 + 5,
+      maxX: Math.min(x0 - 2, bwCenter - bwWaterHalf - 0.9),
+      z: PIER_Z, halfZ: 3.2
+    };
     // Walkable pier planks (top = deckY + 0.27 + 0.05) plus the end platform.
     addSurfacePatchRect((x0 + x1) * 0.5, PIER_Z, (x0 - x1) * 0.5 + 0.2, 5.0, deckY + 0.32, 0);
     addSurfacePatchRect(x1 + 3, PIER_Z, 6.0, 8.0, deckY + 0.225, 0);
@@ -4633,6 +4566,27 @@
       g.add(pylon);
       Details.luckyStopSign = pylon;
     }
+
+    // Parking-lot street lamps and pole cameras for the shared Lucky Stop /
+    // Coastal Fuel car park: one covers the Lucky Stop north row, one covers
+    // the Coastal Fuel south row and forecourt. The Bay Liquor/ABC lot gets
+    // its own lamp in buildCommunityShops.
+    addParkingLotLamp(scene, q.x - 30.0, q.z + 10.65, Math.PI / 2, {
+      name: 'Lucky Stop',
+      height: 9.5, armLength: 3.0, lightDistance: 46,
+      cameras: [
+        { x: q.x, z: q.z - 10.5, yOffset: 2.3 },
+        { x: q.x - 5.0, z: q.z + 14.4, yOffset: 1.2 }
+      ]
+    });
+    addParkingLotLamp(scene, q.x + 21.5, q.z + 21.05, -Math.PI / 2, {
+      name: 'Coastal Fuel',
+      height: 9.5, armLength: 3.0, lightDistance: 46,
+      cameras: [
+        { x: q.x + 22.0, z: q.z + 34.5, yOffset: 1.8 },
+        { x: q.x + 2.0, z: q.z + 16.0, yOffset: 1.2 }
+      ]
+    });
 
     scene.add(g);
     Details.gasStation = true;
@@ -5925,6 +5879,7 @@
     Details.clubParkingSpots.length = 0;
     Details.clubEntranceSpots.length = 0;
     Details.massageParkingSpots.length = 0;
+    Details.liquorParkingSpots.length = 0;
     Details.pawnShopSigns = [];
     const lotCarsByZone = {
       pawn: [[0, -1], [2, -1], [4, -1], [1, 1], [3, 1]],
@@ -6015,6 +5970,27 @@
             Details.parkedVehicles++;
           }
         }
+        // Two tall lot lamps + pole cameras: one at each side of the Coral
+        // Club car park, arms reaching across the parking rows.
+        const clubLot = serviceScene || site.g.parent;
+        if (clubLot) {
+          addParkingLotLamp(clubLot, site.q.x - 17.6, site.q.z + s.lotCenter, Math.PI / 2, {
+            name: 'Coral Club',
+            height: 9.4, armLength: 2.9, lightDistance: 46,
+            cameras: [
+              { x: site.q.x, z: site.q.z + s.front - 0.4, yOffset: 2.2 },
+              { x: site.q.x + 6.5, z: site.q.z + s.lotCenter + 4.0, yOffset: 1.2 }
+            ]
+          });
+          addParkingLotLamp(clubLot, site.q.x + 17.6, site.q.z + s.lotCenter, -Math.PI / 2, {
+            name: 'Coral Club',
+            height: 9.4, armLength: 2.9, lightDistance: 46,
+            cameras: [
+              { x: site.q.x + 2.0, z: site.q.z + s.lotCenter - 4.0, yOffset: 1.2 },
+              { x: site.q.x - 7.0, z: site.q.z + s.lotCenter + 2.0, yOffset: 1.2 }
+            ]
+          });
+        }
       } else if (def.zone === 'pawn') {
         [-5.5, 5.5].forEach(function (x) {
           const ball = new THREE.Mesh(new THREE.SphereGeometry(0.65, 10, 8),
@@ -6038,6 +6014,24 @@
           });
         }
       } else if (def.zone === 'liquor') {
+        // Parking-aisle anchors (between the two rows of parked cars) for the
+        // women placed around Bay Liquor's forecourt.
+        [[1.5, -0.15], [4.3, 0.2], [7.2, -0.1], [10.0, 0.15]].forEach(function (a) {
+          Details.liquorParkingSpots.push({
+            x: site.q.x + a[0], z: site.q.z + s.lotCenter + a[1], spread: 4.6
+          });
+        });
+        if (serviceScene) {
+          addParkingLotLamp(serviceScene, site.q.x - 2.2, site.q.z + s.lotCenter, Math.PI / 2, {
+            name: 'Bay Liquor',
+            height: 8.8, armLength: 2.6, lightDistance: 40,
+            poolWidth: 9.5, poolLength: 15,
+            cameras: [
+              { x: site.q.x + 0.2, z: site.q.z + s.front + 0.4, yOffset: 2.2 },
+              { x: site.q.x + 10.5, z: site.q.z + s.lotCenter + 1.8, yOffset: 1.1 }
+            ]
+          });
+        }
         [-5, -2.5, 2.5, 5].forEach(function (x, i) {
           const bottle = getMat('liquorBottle' + i, [0x3f7d4d, 0x8e4b2e, 0x365d78, 0x8c7535][i]);
           site.g.add(cylinder(0.22, 0.28, 1.1, 8, bottle, x, 3.1, s.front + 0.25));
@@ -6081,6 +6075,24 @@
             x: site.q.x + a[0], z: site.q.z + s.lotCenter + a[1], spread: 5.5
           });
         });
+        if (serviceScene) {
+          addParkingLotLamp(serviceScene, site.q.x - 14.6, site.q.z + s.lotCenter, Math.PI / 2, {
+            name: 'Serenity Massage',
+            height: 9.0, armLength: 2.8, lightDistance: 42,
+            cameras: [
+              { x: site.q.x, z: site.q.z + s.front - 0.2, yOffset: 2.1 },
+              { x: site.q.x + 4.5, z: site.q.z + s.lotCenter + 3.6, yOffset: 1.1 }
+            ]
+          });
+          addParkingLotLamp(serviceScene, site.q.x + 14.6, site.q.z + s.lotCenter, -Math.PI / 2, {
+            name: 'Serenity Massage',
+            height: 9.0, armLength: 2.8, lightDistance: 42,
+            cameras: [
+              { x: site.q.x + 1.5, z: site.q.z + s.lotCenter - 3.8, yOffset: 1.1 },
+              { x: site.q.x - 6.0, z: site.q.z + s.lotCenter + 2.2, yOffset: 1.1 }
+            ]
+          });
+        }
         // Existing rooftop neon sign on the parlor roof edge.
         const massageNight = !!(CC.Weather && U.clamp(CC.Weather.night || 0, 0, 1) > 0.45);
         if (CC.createHappyEndingsNeonSign) {
@@ -6391,7 +6403,10 @@
     }
     const carColors = [0xc9c3b6, 0x6d889f, 0xb56d5e, 0x8ca178, 0xd6b45f, 0x3b4048];
     const motelCarKinds = ['compact', 'coupe', 'truck', 'car', 'muscleCar', 'compact'];
-    const motelCarXs = [-16, -9.5, -3, 3, 9.5, 16];
+    // Keep the leftmost stall clear of the motel office (x -22.5..-13.5,
+    // z 1.5..8.5 in motel-local space); the old -16 slot parked a car through
+    // the office front wall.
+    const motelCarXs = [-11.4, -7.6, -3, 3, 9.5, 16];
     motelCarXs.forEach(function (x, i) {
       const car = CC.VehicleFactory.build(motelCarKinds[i], carColors[i]);
       car.group.position.set(x, 0.1, (i % 2) ? 7.2 : 9.6);
@@ -6453,6 +6468,26 @@
     Details.nightlifeSpots.push({
       name: 'NO TELL MOTEL', x: q.x, z: q.z + 7, spread: 12, motel: true
     });
+    // Two lot lamps with pole cameras cover the long motel parking apron.
+    const motelLotScene = scene || serviceScene;
+    if (motelLotScene) {
+      addParkingLotLamp(motelLotScene, q.x - 21.2, q.z + 13.6, Math.PI / 2, {
+        name: 'No Tell Motel',
+        height: 9.2, armLength: 2.9, lightDistance: 44,
+        cameras: [
+          { x: q.x - 6.0, z: q.z + 8.0, yOffset: 1.2 },
+          { x: q.x + 8.0, z: q.z + 12.0, yOffset: 1.2 }
+        ]
+      });
+      addParkingLotLamp(motelLotScene, q.x + 21.2, q.z + 8.0, -Math.PI / 2, {
+        name: 'No Tell Motel',
+        height: 9.2, armLength: 2.9, lightDistance: 44,
+        cameras: [
+          { x: q.x - 2.0, z: q.z + 11.0, yOffset: 1.2 },
+          { x: q.x + 10.0, z: q.z + 6.5, yOffset: 1.2 }
+        ]
+      });
+    }
     serviceDone(site);
   }
 
@@ -6787,9 +6822,12 @@
     pad.rotation.y = yaw;
     site.g.add(pad);
     const spawn = registerAircraftSpawn('fpv', site, x, z, yaw);
-    spawn.model = pad;
+    // Hide only the parked quad while flying/stealing, never the launch pad.
+    spawn.model = quad;
+    spawn.pad = pad;
     spawn.label = aircraftLabel('fpv');
     Details.airportFpvPad = pad;
+    Details.airportFpvSpawn = spawn;
     return pad;
   }
 
@@ -8499,6 +8537,8 @@
     Details.clubParkingSpots = Details.clubParkingSpots || [];
     Details.clubEntranceSpots = Details.clubEntranceSpots || [];
     Details.massageParkingSpots = Details.massageParkingSpots || [];
+    Details.hotelParkingSpots.length = 0;
+    Details.liquorParkingSpots = Details.liquorParkingSpots || [];
     const zones = (CC.ImageMap && CC.ImageMap.zones) || {};
     (Details.businessSites || []).forEach(function (b) {
       const fx = b.x + Math.sin(b.rot) * (b.fzFront + 3);
@@ -8506,6 +8546,48 @@
       Details.businessCrowdSpots.push({ name: b.name, x: fx, z: fz, spread: 9 });
       if (!/GRILL|DINER|TAVERN|LOUNGE|MOTEL|BAR/i.test(b.name)) return;
       Details.nightlifeSpots.push({ name: b.name, x: fx, z: fz, spread: 9 });
+    });
+    // Driftwood Motel (and any other motel/hotel business site): place women
+    // in the parking aisle between the two car rows, not just on the kerb.
+    (Details.businessSites || []).forEach(function (b) {
+      if (!/MOTEL|HOTEL/i.test(b.name || '')) return;
+      const cos = Math.cos(b.rot), sin = Math.sin(b.rot);
+      const lotZ = Math.max(6, (b.fzFront || 24) - 12);
+      const halfX = Math.min(10, Math.max(6, (b.fx || 14) * 0.62));
+      [-0.62, -0.2, 0.22, 0.62].forEach(function (t) {
+        const lx = halfX * t, lz = lotZ + (t < 0 ? -0.3 : 0.3);
+        Details.hotelParkingSpots.push({
+          name: b.name,
+          x: b.x + lx * cos + lz * sin,
+          z: b.z - lx * sin + lz * cos,
+          spread: 4.8
+        });
+      });
+      // Every built motel/hotel business lot gets its own street lamp with
+      // pole cameras, matching the No Tell Motel lot.
+      if (serviceScene) {
+        const edgeX = Math.max(8, (b.fx || 14) - 2.2);
+        const lx = edgeX, lz = lotZ;
+        const wx = b.x + lx * cos + lz * sin;
+        const wz = b.z - lx * sin + lz * cos;
+        // Arm points from the lot edge back toward the lot centre (local -X).
+        const yaw = b.rot - Math.PI / 2;
+        const targetLocal = function (tx, tz, yOff) {
+          return {
+            x: b.x + tx * cos + tz * sin,
+            z: b.z - tx * sin + tz * cos,
+            yOffset: yOff
+          };
+        };
+        addParkingLotLamp(serviceScene, wx, wz, yaw, {
+          name: b.name,
+          height: 9.0, armLength: 2.8, lightDistance: 42,
+          cameras: [
+            targetLocal(0.5, lotZ, 1.2),
+            targetLocal(-(halfX - 2), lotZ + 3.0, 1.2)
+          ]
+        });
+      }
     });
     const liquor = zones.liquor;
     if (liquor) {
@@ -12535,11 +12617,25 @@
     if (Math.abs((Details._lastNight || -1) - night) > 0.01) {
       lampMat.emissiveIntensity = 0.08 + night * 2.1;
       lampGlowMat.opacity = 0.03 + night * 0.4;
+      if (Details.parkingLampPoolMat) {
+        Details.parkingLampPoolMat.opacity = 0.10 + night * 0.40;
+      }
       if (CC.ModelAdapter && CC.ModelAdapter.setNight) CC.ModelAdapter.setNight(night);
       for (let i = 0; i < Details.walmartLights.length; i++) {
         Details.walmartLights[i].intensity = 0.05 + night * 1.35;
       }
       Details._lastNight = night;
+    }
+    // Parking-lot lamps (Coral Club, massage, motel/hotels, gas station and
+    // Bay Liquor) keep a local pool of warm light at night. Visibility-gate
+    // their point lights by player distance so they add no shader cost from
+    // across the map.
+    for (let i = 0; i < Details.parkingLotLights.length; i++) {
+      const pl = Details.parkingLotLights[i];
+      if (!pl || !pl.light) continue;
+      const pv = near(pl.x, pl.z, 118);
+      if (pl.light.visible !== pv) pl.light.visible = pv;
+      if (pv) pl.light.intensity = 0.05 + night * 2.2;
     }
     // Point-light distance gating: every visible point light adds a shader
     // loop iteration to all Lambert/Standard materials, even far beyond its
@@ -12800,17 +12896,30 @@
     updateEnergyGuards(dt, time);
   };
 
-  // Used by NPC traffic so red lights actually make cars stop.
-  Details.signalFor = function (x, z, fx, fz) {
+  // Used by NPC traffic so red lights actually make cars stop. Only signals
+  // facing the same direction as the vehicle count; previously a car on one
+  // street could see the cross street's red lamp ~24 m ahead and stop forever.
+  Details.signalAhead = function (x, z, fx, fz, maxAlong) {
+    const limit = maxAlong == null ? 28 : maxAlong;
+    let best = null, bestAlong = Infinity;
     for (let i = 0; i < Details.signals.length; i++) {
       const s = Details.signals[i];
+      if (s.fx != null && s.fz != null) {
+        const facing = s.fx * fx + s.fz * fz;
+        if (facing < 0.55) continue;
+      }
       const dx = s.x - x, dz = s.z - z;
       const along = dx * fx + dz * fz;
-      if (along <= 0 || along > 28) continue;
+      if (along <= 0 || along > limit) continue;
       const lateral = Math.abs(dx * fz - dz * fx);
-      if (lateral < 9) return s.state;
+      if (lateral >= 9) continue;
+      if (along < bestAlong) { bestAlong = along; best = s; }
     }
-    return null;
+    return best ? { state: best.state, along: bestAlong, signal: best } : null;
+  };
+  Details.signalFor = function (x, z, fx, fz) {
+    const hit = Details.signalAhead(x, z, fx, fz, 28);
+    return hit ? hit.state : null;
   };
 
   // Cleanup known problematic debris/beam artifacts under bridges.

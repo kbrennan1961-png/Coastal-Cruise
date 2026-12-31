@@ -389,6 +389,17 @@
       g.fillStyle = gr;
       g.fillRect(0, 0, w, h);
     }, { repeat: false });
+    const floodGlowTex = canvasTex(64, 64, function (g, w, h) {
+      const gr = g.createRadialGradient(32, 32, 1, 32, 32, 31);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.35, 'rgba(255,255,255,0.62)');
+      gr.addColorStop(0.72, 'rgba(255,255,255,0.22)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    }, { repeat: false });
+    floodGlowTex.magFilter = THREE.LinearFilter;
+    floodGlowTex.minFilter = THREE.LinearFilter;
 
     const M = {
       stone: lam(0xffffff, { map: stoneTex }),
@@ -553,6 +564,7 @@
       jeeps: [],
       wildlife: [],
       floods: [],
+      viceFloods: [],
       cams: [],
       missiles: [],
       ownObstacles: [],
@@ -773,6 +785,42 @@
       box(g, W, H, D, M.cream, 0, BASE + H * 0.5, 0);
       box(g, W + 1.2, 0.45, D + 1.2, M.whiteTrim, 0, BASE + H + 0.22, 0);
       box(g, W + 1.8, 0.25, D + 1.8, M.gold, 0, BASE + H + 0.55, 0);
+      // Rooftop rainbow from Poly by Google (IronEqual, CC BY 4.0), baked
+      // offline into js/RainbowAssets.js. Centered on the gold roof cap,
+      // scaled to 16 m wide so it frames the 24 m ballroom roof.
+      (function buildRooftopRainbow() {
+        const loader = CC.AssetLoader;
+        const rec = loader && loader.models && loader.models.rainbow;
+        if (!rec || !rec.parts || typeof loader.geometry !== 'function') return;
+        const rainbow = new THREE.Group();
+        rainbow.name = 'BigBeautifulBallroom_RooftopRainbow';
+        const rawW = (rec.bounds.max[0] - rec.bounds.min[0]) || 389.15;
+        const s = 16.0 / rawW;
+        rec.parts.forEach(function (part, i) {
+          const col = part.color == null ? 0xffffff : (Number(part.color) >>> 0);
+          const mat = new THREE.MeshLambertMaterial({
+            color: col,
+            side: THREE.DoubleSide,
+            flatShading: false,
+            emissive: col,
+            emissiveIntensity: 0.2
+          });
+          if (typeof psxApply === 'function') psxApply(mat);
+          const mesh = new THREE.Mesh(loader.geometry(part), mat);
+          mesh.name = 'BallroomRainbowBand' + i;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.userData = mesh.userData || {};
+          mesh.userData.dynamic = true;
+          rainbow.add(mesh);
+        });
+        const roofTop = BASE + H + 0.55 + 0.125;
+        rainbow.position.set(0, roofTop + 0.02, 0);
+        rainbow.scale.setScalar(s);
+        g.add(rainbow);
+        markDynamic(rainbow);
+        state.ballroomRainbow = rainbow;
+      })();
       // Pilasters and gold cornice band
       for (let x = -10; x <= 10; x += 4) {
         box(g, 0.75, H - 0.5, 0.35, M.whiteTrim, x, BASE + H * 0.5, D * 0.5 + 0.12);
@@ -818,6 +866,137 @@
         kind: 'solid', cx: 32, cy: BASE + H * 0.5 + 0.6, cz: -22,
         hx: W * 0.5 + 0.6, hy: H * 0.5 + 0.6, hz: D * 0.5 + 0.6, hp: Infinity, damageScale: 0
       });
+    })();
+
+    /* ---------- Pink / light-blue / light-green ground floodlights ---------- */
+    // Vice City-style pastel floods: low ground cans aimed up at the White
+    // House portico and the Big Beautiful Ballroom, each with an additive
+    // volumetric beam, facade wash, ground pool and a real spotlight. Six per
+    // building alternate the three colors across the facade.
+    (function buildViceFloodlights() {
+      const COLORS = { pink: 0xff2a8a, blue: 0x12b5ff, green: 0x35ff72 };
+      const root = new THREE.Group();
+      root.name = 'CartelWhiteHouse_PastelFloodlights';
+      frame.add(root);
+      markDynamic(root);
+      const sharedPlane = new THREE.PlaneGeometry(1, 1);
+      const addOne = function (spec, index) {
+        const color = COLORS[spec.color] || 0xffffff;
+        const lx = spec.lx, lz = spec.lz;
+        const ax = spec.ax, ay = spec.ay, az = spec.az;
+        const fixture = new THREE.Group();
+        fixture.name = 'PastelFloodlight_' + spec.color + '_' + index;
+        fixture.position.set(lx, 0, lz);
+        root.add(fixture);
+        box(fixture, 0.76, 0.16, 0.76, M.concrete, 0, 0.08, 0);
+        box(fixture, 0.18, 0.34, 0.18, M.darkSteel, 0, 0.31, 0);
+        const headPos = new THREE.Vector3(lx, 0.62, lz);
+        const aimPos = new THREE.Vector3(ax, ay, az);
+        const dir = aimPos.clone().sub(headPos);
+        const dist = dir.length() || 1;
+        dir.normalize();
+        const head = new THREE.Group();
+        head.position.set(0, 0.62, 0);
+        fixture.add(head);
+        box(head, 0.78, 0.54, 0.58, M.darkSteel, 0, 0, 0);
+        box(head, 0.96, 0.10, 0.82, M.black, 0, 0.31, 0.03);
+        const lensMat = basic(color, { fog: false });
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.27, 12), lensMat);
+        lens.position.set(0, 0, 0.301);
+        head.add(lens);
+        const haloMat = basic(color, {
+          map: floodGlowTex, transparent: true, opacity: 0.65,
+          additive: true, depthWrite: false, side: THREE.DoubleSide, fog: false
+        });
+        const halo = new THREE.Mesh(sharedPlane, haloMat);
+        halo.position.set(0, 0, 0.345);
+        halo.scale.set(1.55, 1.55, 1);
+        head.add(halo);
+        head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+
+        const beamOpacity = spec.beamOpacity || 0.085;
+        const poolOpacity = spec.poolOpacity || 0.25;
+        const washOpacity = spec.washOpacity || 0.32;
+        const coneGeo = new THREE.ConeGeometry(spec.beamRadius || 2.8, dist, 10, 1, true);
+        coneGeo.translate(0, -dist * 0.5, 0);
+        coneGeo.rotateX(-Math.PI / 2);
+        coneGeo.computeBoundingSphere();
+        const beamMat = basic(color, {
+          transparent: true, opacity: beamOpacity, additive: true,
+          depthWrite: false, side: THREE.DoubleSide, fog: false
+        });
+        const beam = new THREE.Mesh(coneGeo, beamMat);
+        beam.position.copy(headPos);
+        beam.quaternion.copy(head.quaternion);
+        beam.renderOrder = 2;
+        root.add(beam);
+
+        const poolMat = basic(color, {
+          map: floodGlowTex, transparent: true, opacity: poolOpacity,
+          additive: true, depthWrite: false, side: THREE.DoubleSide, fog: false
+        });
+        const pool = new THREE.Mesh(sharedPlane, poolMat);
+        pool.rotation.x = -Math.PI / 2;
+        const hx = ax - lx, hz = az - lz;
+        const hl = Math.hypot(hx, hz) || 1;
+        pool.position.set(lx + hx / hl * 1.7, 0.115, lz + hz / hl * 1.7);
+        const poolSize = spec.poolSize || 5.2;
+        pool.scale.set(poolSize * 1.35, poolSize, 1);
+        pool.renderOrder = 2;
+        root.add(pool);
+
+        const washMat = basic(color, {
+          map: floodGlowTex, transparent: true, opacity: washOpacity,
+          additive: false, depthWrite: false, side: THREE.DoubleSide, fog: false
+        });
+        const wash = new THREE.Mesh(sharedPlane, washMat);
+        wash.position.set(ax, ay, spec.washZ);
+        wash.scale.set(spec.washW || 5.8, spec.washH || 7.2, 1);
+        wash.renderOrder = 3;
+        root.add(wash);
+
+        let light = null;
+        const lightBase = spec.spotIntensity || 175;
+        if (spec.spot) {
+          const angle = Math.max(0.18, Math.min(0.62, Math.atan2((spec.washW || 5.8) * 0.58, dist)));
+          light = new THREE.SpotLight(color, lightBase, 36, angle, 0.72, 1.5);
+          light.position.copy(headPos);
+          light.target.position.copy(aimPos);
+          light.castShadow = false;
+          root.add(light);
+          root.add(light.target);
+        }
+        addObstacleCircle(lx, lz, 0.34, 'cartel_floodlight');
+        state.viceFloods.push({
+          index: index, color: spec.color, fixture: fixture, head: head,
+          lensMat: lensMat, haloMat: haloMat, haloBase: 0.65,
+          beamMat: beamMat, beamBase: beamOpacity,
+          poolMat: poolMat, poolBase: poolOpacity,
+          washMat: washMat, washBase: washOpacity,
+          light: light, lightBase: lightBase,
+          phase: index * 0.71
+        });
+      };
+
+      const mansionWashZ = -15.74;
+      const ballroomWashZ = -12.52;
+      const specs = [
+        // White House portico (front wall at frame z = -17; columns at -16.4)
+        { color: 'pink', lx: -20.5, lz: -5.6, ax: -11.2, ay: 8.2, az: -17.0, washZ: mansionWashZ, washW: 7.0, washH: 9.2, beamRadius: 3.2, poolSize: 5.6, spot: true, spotIntensity: 155 },
+        { color: 'blue', lx: -11.4, lz: -10.2, ax: -4.4, ay: 7.4, az: -17.0, washZ: mansionWashZ, washW: 6.6, washH: 8.8, beamRadius: 3.0, poolSize: 5.2, spot: true, spotIntensity: 145 },
+        { color: 'green', lx: -7.7, lz: -12.0, ax: -1.8, ay: 4.2, az: -17.0, washZ: mansionWashZ, washW: 5.2, washH: 6.4, beamRadius: 2.4, poolSize: 4.8, spot: false },
+        { color: 'green', lx: 20.5, lz: -5.6, ax: 11.2, ay: 8.2, az: -17.0, washZ: mansionWashZ, washW: 7.0, washH: 9.2, beamRadius: 3.2, poolSize: 5.6, spot: true, spotIntensity: 155 },
+        { color: 'blue', lx: 11.4, lz: -10.2, ax: 4.4, ay: 7.4, az: -17.0, washZ: mansionWashZ, washW: 6.6, washH: 8.8, beamRadius: 3.0, poolSize: 5.2, spot: false },
+        { color: 'pink', lx: 7.7, lz: -12.0, ax: 1.8, ay: 4.2, az: -17.0, washZ: mansionWashZ, washW: 5.2, washH: 6.4, beamRadius: 2.4, poolSize: 4.8, spot: false },
+        // Big Beautiful Ballroom (front wall at frame z = -13; pilasters at -12.88)
+        { color: 'pink', lx: 20.8, lz: -4.9, ax: 25.2, ay: 7.2, az: -13.0, washZ: ballroomWashZ, washW: 6.0, washH: 7.6, beamRadius: 2.7, poolSize: 5.0, spot: true, spotIntensity: 135 },
+        { color: 'green', lx: 24.7, lz: -8.5, ax: 28.2, ay: 4.0, az: -13.0, washZ: ballroomWashZ, washW: 4.8, washH: 5.6, beamRadius: 2.3, poolSize: 4.6, spot: true, spotIntensity: 120 },
+        { color: 'blue', lx: 27.9, lz: -6.3, ax: 30.6, ay: 6.8, az: -13.0, washZ: ballroomWashZ, washW: 5.2, washH: 6.8, beamRadius: 2.5, poolSize: 4.8, spot: false },
+        { color: 'pink', lx: 43.2, lz: -4.9, ax: 38.8, ay: 7.2, az: -13.0, washZ: ballroomWashZ, washW: 6.0, washH: 7.6, beamRadius: 2.7, poolSize: 5.0, spot: false },
+        { color: 'green', lx: 39.3, lz: -8.5, ax: 35.8, ay: 4.0, az: -13.0, washZ: ballroomWashZ, washW: 4.8, washH: 5.6, beamRadius: 2.3, poolSize: 4.6, spot: false },
+        { color: 'blue', lx: 36.1, lz: -6.3, ax: 33.4, ay: 6.8, az: -13.0, washZ: ballroomWashZ, washW: 5.2, washH: 6.8, beamRadius: 2.5, poolSize: 4.8, spot: true, spotIntensity: 125 }
+      ];
+      specs.forEach(addOne);
     })();
 
     /* ---------- Destructible neon signs ---------- */
@@ -2655,6 +2834,19 @@
             s.mat.color.setScalar(1);
             s.group.visible = true;
           }
+        }
+      }
+
+      // ---- Pastel ground floodlights (subtle shimmer, independent of alert) ----
+      if (state.viceFloods.length) {
+        for (let i = 0; i < state.viceFloods.length; i++) {
+          const f = state.viceFloods[i];
+          const wave = 0.93 + 0.07 * Math.sin(state.time * 0.85 + f.phase);
+          f.beamMat.opacity = f.beamBase * wave;
+          f.poolMat.opacity = f.poolBase * wave;
+          f.washMat.opacity = f.washBase * wave;
+          f.haloMat.opacity = f.haloBase * (0.88 + 0.12 * wave);
+          if (f.light) f.light.intensity = f.lightBase * (0.94 + 0.06 * wave);
         }
       }
 

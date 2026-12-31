@@ -1131,6 +1131,216 @@
       vehicleName: 'MAJOR NECHAEV COMMAND SEDAN',
       completeDetail: '3/3 SHAHED-136 STRIKES CONFIRMED',
       menuNote: 'Two missed payments: Major Nechaev orders Shahed-136 drone strikes on the deadbeat businesses.'
+    },
+
+    /* ------------------------------------------------------------------ */
+    /* Harbor Amusement Park + Cartel Del Sol White House missions         */
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'ap01-lap-of-shame',
+      title: 'Lap of Shame',
+      category: 'Harbor Amusement Park',
+      tag: 'KART RACE',
+      startLocation: 'Harbor Amusement Park — Go-Kart Pit Bay',
+      skipSequential: true,
+      objective: 'Press E at the parked go-kart in the pit bay, survive four cartel-linked AI karts hunting you, and finish 3 laps in 1st place with the kart above 25% health.',
+      payout: 500,
+      timeLimit: 480,
+      type: 'ap-kart-race',
+      startPed: { x: -286.5, z: -235.2, h: -1.89 },
+      menuNote: 'Unsanctioned three-lap demolition race. The four AI karts actively hunt you instead of racing clean.'
+    },
+    {
+      id: 'ap02-midway-mayhem',
+      title: 'Midway Mayhem',
+      category: 'Harbor Amusement Park',
+      tag: 'RIDE RIOT',
+      startLocation: 'Harbor Amusement Park — Gate Arch',
+      requires: 'ap01-lap-of-shame',
+      skipSequential: true,
+      objective: 'Clear the Tilt-A-Whirl and Ferris Wheel perches, sabotage the taunting steam calliope, and escape the park before the wanted level reaches 5 stars.',
+      payout: 750,
+      timeLimit: 360,
+      type: 'ap-midway-mayhem',
+      startPed: { x: -209, z: -250, h: -Math.PI / 2 },
+      menuNote: 'Rival gang snipers have occupied the rides. Neutralize both perch groups, jam the calliope, and get out before the heat peaks.'
+    },
+    {
+      id: 'ap03-fireworks-fiasco',
+      title: 'Fireworks Fiasco',
+      category: 'Harbor Amusement Park',
+      tag: 'MORTAR RUN',
+      startLocation: 'Harbor Amusement Park — Fireworks Rack',
+      requires: 'ap01-lap-of-shame',
+      skipSequential: true,
+      objective: 'Board the slow, fragile fireworks mortar cart at the rack and drive it out through the park to the boardwalk drop-off while accidental detonations draw the police.',
+      payout: 1000,
+      timeLimit: 240,
+      type: 'ap-fireworks-fiasco',
+      vehicleKey: 'truck',
+      vehicleColor: 0x8f2e2a,
+      vehiclePose: { x: -298, z: -253, h: Math.PI / 2 },
+      startPed: { x: -298, z: -256.5, h: 0 },
+      boardRange: 8,
+      drop: { x: -180, z: -250, radius: 9.5, label: 'BOARDWALK DROP-OFF' },
+      menuNote: 'Escort the mortar rack through the park. Accidental fireworks reveal you and blind pursuers — keep the cart intact.'
+    },
+    {
+      id: 'ap04-calliope-caper',
+      title: 'Calliope Caper',
+      category: 'Harbor Amusement Park',
+      tag: 'AUDIO HEIST',
+      startLocation: 'Harbor Amusement Park — Midway',
+      requires: 'ap02-midway-mayhem',
+      skipSequential: true,
+      objective: 'Reach the steam calliope wagon, jam the coded melody with E (or match the 4-note sequence with 1-4 for a fake signal), then escape the park before the signal completes.',
+      payout: 600,
+      timeLimit: 240,
+      type: 'ap-calliope-caper',
+      startPed: { x: -230, z: -263, h: 1.8 },
+      menuNote: 'Disrupt the coded calliope signal and slip past two patrol guards. A clean note sequence sends a fake signal for a bonus.'
+    },
+    {
+      id: 'cm01-sandbag-sweep',
+      title: 'Sandbag Sweep',
+      category: 'Cartel Del Sol Mansion',
+      tag: 'ROOFTOP CLEAR',
+      startLocation: 'Cartel Del Sol White House — Garden Approach',
+      skipSequential: true,
+      objective: 'Enter through the garden fence break, neutralize all 4 rooftop machine-gun nests without alerting the courtyard patrol, and exfiltrate through the garden before 3 minutes.',
+      payout: 800,
+      timeLimit: 180,
+      type: 'cm-sandbag-sweep',
+      startPed: { x: 577.52, z: -23.07, h: 2.92 },
+      menuNote: 'Silent infiltration from the garden side. Avoid the courtyard sentries and take down the four rooftop emplacements.'
+    },
+    {
+      id: 'cm02-protection-racket',
+      title: 'Protection Racket: Coastwide Collection',
+      category: 'Cartel Del Sol Mansion',
+      tag: 'FEE ROUND',
+      startLocation: 'The Coral Club',
+      skipSequential: true,
+      objective: 'Collect the $100 weekly protection fee from 5 coastal businesses, then deliver the $500 envelope to the Cartel Del Sol mansion drop-off. The guards take a 20% processing fee.',
+      payout: 500,
+      timeLimit: 240,
+      type: 'cm-protection-racket',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x1d2127,
+      vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
+      stops: [
+        { x: 87.9, z: 54, label: 'GOLDEN DRAGON', reaction: 'pays' },
+        { x: -55, z: 134, label: 'SERENITY MASSAGE', reaction: 'short' },
+        { x: -162, z: -120, label: 'HARBOR PAWN', reaction: 'cops' },
+        { x: -18.4, z: 79.6, label: 'COASTAL POST OFFICE', reaction: 'pays' },
+        { x: 291.5, z: -150.3, label: 'BAY LIQUOR', reaction: 'refuse' }
+      ],
+      stopRadius: 10.5,
+      maxSpeed: 9.5,
+      dropoff: { x: 617.5, z: -74, radius: 12.5, label: 'CARTEL MANSION DROP-OFF' },
+      menuNote: 'Weekly protection round with varied owner reactions, then a guarded drop-off at the mansion gate.'
+    },
+    {
+      id: 'cm03-ballroom-blitz',
+      title: 'Ballroom Blitz',
+      category: 'Cartel Del Sol Mansion',
+      tag: 'PARTY CRASH',
+      startLocation: 'Cartel Del Sol White House — Ballroom Forecourt',
+      requires: 'cm02-protection-racket',
+      skipSequential: true,
+      objective: 'Take an invitation from a guest outside, plant the listening device on the ballroom table, and exit before the guards finish their sweep — without alerting more than 2 guards.',
+      payout: 1200,
+      timeLimit: 240,
+      type: 'cm-ballroom-blitz',
+      startPed: { x: 564.47, z: -111.06, h: 3.803 },
+      guest: { x: 563.93, z: -113.23, label: 'BALLROOM GUEST' },
+      device: { x: 560.15, z: -119.2, label: 'BALLROOM MAIN TABLE' },
+      extract: { x: 587.93, z: -124.24, radius: 8.5, label: 'BALLROOM TERRACE EXIT' },
+      menuNote: 'High-society infiltration at the Big Beautiful Ballroom annex. Grab an invitation, plant the bug, and get out quietly.'
+    },
+    {
+      id: 'cm04-driveway-dash',
+      title: 'Driveway Dash',
+      category: 'Cartel Del Sol Mansion',
+      tag: 'GATE CRASH',
+      startLocation: 'Cartel Del Sol White House — Front Driveway',
+      requires: 'cm02-protection-racket',
+      skipSequential: true,
+      objective: 'Hot-wire the cartel cruiser in the driveway, blast out through the front gate while the roof guns open fire, and lose the two pursuing cartel cruisers within 2 minutes.',
+      payout: 1500,
+      timeLimit: 240,
+      type: 'cm-driveway-dash',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x15181d,
+      vehiclePose: { x: 601.93, z: -77.03, h: 1.35 },
+      startPed: { x: 602.54, z: -79.76, h: -0.22 },
+      hotwireSeconds: 3.0,
+      gate: { x: 616.56, z: -73.74, radius: 7.5 },
+      menuNote: 'Steal the cartel cruiser from inside the compound and ram your way out while the rooftop sandbag guns fire.'
+    },
+    {
+      id: 'cx01-paint-it-red',
+      title: 'Paint It Red',
+      category: 'Park × Mansion',
+      tag: 'PARK TAKEOVER',
+      startLocation: 'Harbor Amusement Park — Gate',
+      requires: 'ap02-midway-mayhem',
+      skipSequential: true,
+      objective: 'Clear the four rival karts from the go-kart circuit, secure the coaster sniper nest, then push down the connector road to the mansion gate, break the gate defense, and secure the entrance.',
+      payout: 2000,
+      timeLimit: 480,
+      type: 'cx-paint-it-red',
+      vehicleKey: 'coupe',
+      vehicleColor: 0x26313c,
+      vehiclePose: { x: -201, z: -250, h: Math.PI / 2 },
+      startPed: { x: -209, z: -250, h: -Math.PI / 2 },
+      menuNote: 'Combined park-to-mansion assault. Every ride becomes a combat position before the push to the White House gate.'
+    },
+    {
+      id: 'cx02-signal-and-smoke',
+      title: 'Signal & Smoke',
+      category: 'Park × Mansion',
+      tag: 'DIVERSION',
+      startLocation: 'Harbor Amusement Park — Fireworks Rack',
+      requires: 'ap03-fireworks-fiasco',
+      skipSequential: true,
+      objective: 'Launch the one-shot fireworks show at the park back, then race to the mansion during the 90-second guard drawdown, plant the device in the office, and exfiltrate before the guards return.',
+      payout: 1100,
+      timeLimit: 210,
+      type: 'cx-signal-and-smoke',
+      vehicleKey: 'coupe',
+      vehicleColor: 0x10161d,
+      vehiclePose: { x: -294, z: -254, h: Math.PI / 2 },
+      startPed: { x: -294, z: -258, h: 0 },
+      boardRange: 8,
+      rack: { x: -302.8, z: -248.5, radius: 14 },
+      office: { x: 553.14, z: -87.98, radius: 6.4, label: 'MANSION OFFICE WINDOW' },
+      extract: { x: 619.5, z: -73.1, radius: 13, label: 'MANSION GATE EXIT' },
+      windowSeconds: 90,
+      menuNote: 'One fireworks launch creates a 90-second guard window. Fast car, planted device, clean exit — no second chances.'
+    },
+    {
+      id: 'cx03-ride-or-die',
+      title: 'Ride or Die',
+      category: 'Park × Mansion',
+      tag: 'EXTRACTION',
+      startLocation: 'Cartel Del Sol White House — West Office',
+      requires: 'cm04-driveway-dash',
+      skipSequential: true,
+      objective: 'Crack the mansion safe, escape with the encrypted documents, drive to the park, use the parachute jump to bypass the police roadblock on the north road, and deliver the documents to the woods safe house.',
+      payout: 1800,
+      timeLimit: 360,
+      type: 'cx-ride-or-die',
+      vehicleKey: 'coupe',
+      vehicleColor: 0x2a2f36,
+      vehiclePose: { x: 588.27, z: -80.1, h: 1.35 },
+      startPed: { x: 537.05, z: -71.09, h: 2.92 },
+      safe: { x: 537.49, z: -73.05, radius: 4.2, label: 'MANSION OFFICE SAFE' },
+      parachute: { x: -219.6, z: -279.2, radius: 5.5, label: 'PARACHUTE JUMP PLATFORM' },
+      dropZone: { x: -197, z: -126, radius: 5, label: 'PARACHUTE LANDING ZONE' },
+      safeHouse: { x: -195, z: -115, radius: 7.5, label: 'WOODS SAFE HOUSE' },
+      roadblock: { x: -161, z: -140 },
+      menuNote: 'Two-stage extraction: mansion safe to park parachute jump, then over the police roadblock to the woods safe house.'
     }
   ];
 
@@ -1467,7 +1677,8 @@
         hint: '', sub: '', objectiveText: cfg.objective, meter: null,
         vehicle: null, appliedWanted: false,
         completionPending: false, pendingFail: null,
-        fpv: null, tanker: null, drawbridge: null, airport: null, buoy: null, nwo: null
+        fpv: null, tanker: null, drawbridge: null, airport: null, buoy: null, nwo: null,
+        missionPeds: [], aiVehicles: [], cleanups: []
       };
       this.active = rt;
       this.activeMission = cfg;
@@ -1582,6 +1793,7 @@
           if (window.console && console.error) console.error('[MissionManager] cleanup failed for ' + rt.cfg.id, err);
         }
       }
+      this.cleanupMissionExtras(rt);
 
       // 1. Dispose FPV controller/overlay first so banners are visible.
       if (rt.fpv && rt.fpv.controller) {
@@ -1896,7 +2108,55 @@
         input.dive = false; input.boost = false; input.climb = false; input.descend = false;
         input.fpvPitch = 0; input.fpvRoll = 0; input.fpvYaw = 0;
       }
-      void v; void dt;
+      const H = this.active.cfg && Handlers[this.active.cfg.type];
+      if (H && H.applyInput) {
+        try { H.applyInput(this.active, input, v, dt); } catch (e) {}
+      }
+    },
+
+    cleanupMissionExtras(rt) {
+      if (!rt) return;
+      const cleanups = rt.cleanups || [];
+      for (let i = cleanups.length - 1; i >= 0; i--) {
+        try { if (typeof cleanups[i] === 'function') cleanups[i](rt); } catch (e) {}
+      }
+      cleanups.length = 0;
+      const N = CC.NPCSystem;
+      const peds = rt.missionPeds || [];
+      for (let i = peds.length - 1; i >= 0; i--) {
+        const p = peds[i];
+        if (!p) continue;
+        p.disposed = true;
+        if (N && Array.isArray(N.pedestrians)) {
+          const pi = N.pedestrians.indexOf(p);
+          if (pi >= 0) N.pedestrians.splice(pi, 1);
+        }
+        if (N && Array.isArray(N.soldiers)) {
+          const si = N.soldiers.indexOf(p);
+          if (si >= 0) N.soldiers.splice(si, 1);
+        }
+        if (typeof p.dispose === 'function') {
+          try { p.dispose(); } catch (e) {}
+        } else if (p.group) {
+          disposeNode(p.group);
+        }
+      }
+      peds.length = 0;
+      const ais = rt.aiVehicles || [];
+      for (let i = ais.length - 1; i >= 0; i--) {
+        const a = ais[i];
+        if (!a) continue;
+        a.dead = true;
+        const v = a.visual;
+        if (v && v.modelAdapter && typeof v.modelAdapter.detach === 'function') {
+          try { v.modelAdapter.detach(false); } catch (e) {}
+          v.modelAdapter = null;
+        }
+        // VehicleFactory uses cached shared paint/headlight materials; detach
+        // the temporary AI car without disposing those shared assets.
+        if (a.group && a.group.parent) a.group.parent.remove(a.group);
+      }
+      ais.length = 0;
     },
 
     hasActive() { return !!(this.active && this.active.phase === 'active'); },
@@ -1963,6 +2223,14 @@
       if (!this.active || this.active.phase !== 'active') return false;
       const k = String(e.key || '').toLowerCase();
       const cfg = this.active.cfg;
+      const H = Handlers[cfg.type];
+      if (H && H.handleKey) {
+        try {
+          if (H.handleKey(this.active, k, e)) return true;
+        } catch (err) {
+          if (window.console && console.error) console.error('[MissionManager] handleKey failed for ' + cfg.id, err);
+        }
+      }
       if (k === '0' || k === 'j' || k === 'u') return true;
       if (k.length === 1 && k >= '1' && k <= '9') return true;
       if (cfg.fpv) {
@@ -1978,6 +2246,7 @@
       const G = CC.Game;
       if (!rt || rt.phase !== 'active' || !G) return false;
       if (rt.cfg.type === 'contraband') return false;
+      if (rt.cfg.allowExit) return false;
       if (rt.cfg.fpv) return true;
       if (G.activeKey === 'pedestrian') return false;
       return true;
@@ -1995,10 +2264,17 @@
       if (!ped) return false;
       const range = rt.cfg.boardRange || 11;
       if (dist2D(ped.pos, rec.obj.pos) > range) return false;
-      const pose = rec.pose;
+      const pose = rec.obj.pos ? {
+        x: rec.obj.pos.x, z: rec.obj.pos.z,
+        h: rec.obj.heading != null ? rec.obj.heading : (rec.pose ? rec.pose.h : 0),
+        s: 0
+      } : rec.pose;
       const ok = G.selectVehicle(rec.key, pose, null, rec.appearance || undefined);
       if (ok && G.showMessage) {
-        const labels = { truck: 'Fuel tanker', boat: 'Speedboat', plane: 'Light aircraft', coupe: 'Getaway car' };
+        const labels = {
+          truck: 'Mortar cart', boat: 'Speedboat', plane: 'Light aircraft',
+          coupe: 'Courier car', muscleCar: 'Cartel cruiser'
+        };
         G.showMessage((labels[rec.key] || 'Mission vehicle') + ' ready', 1.6);
       }
       return ok;
@@ -2139,6 +2415,742 @@
       if (rec.obj.exploded) rec.obj.exploded = false;
     }
     return ok;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Park + Mansion mission shared helpers                               */
+  /* ------------------------------------------------------------------ */
+  const MANSION_SITE = { x: 562.90, z: -85.79, yaw: 1.35 };
+
+  function mansionTransform() {
+    const C = CC.CartelWhiteHouse;
+    if (C && C.state && C.state.pos) {
+      return { x: C.state.pos.x, z: C.state.pos.z, yaw: C.state.yaw || MANSION_SITE.yaw };
+    }
+    return MANSION_SITE;
+  }
+  function mansionPoint(lx, lz) {
+    const m = mansionTransform();
+    const cs = Math.cos(m.yaw), sn = Math.sin(m.yaw);
+    return { x: m.x + lx * cs + lz * sn, z: m.z - lx * sn + lz * cs };
+  }
+  function mansionHeading(lx, lz, tx, tz) {
+    const m = mansionTransform();
+    return wrapAngle(m.yaw + Math.atan2((tx == null ? lx + 1 : tx) - lx, (tz == null ? lz : tz) - lz));
+  }
+  function mansionLocalOf(x, z) {
+    const m = mansionTransform();
+    const cs = Math.cos(m.yaw), sn = Math.sin(m.yaw);
+    const dx = x - m.x, dz = z - m.z;
+    return { x: dx * cs - dz * sn, z: dx * sn + dz * cs };
+  }
+  function gameSurface(x, z, mode) {
+    if (CC.getSurfaceHeight) {
+      try { return CC.getSurfaceHeight(x, z, { mode: mode || 'vehicle' }); } catch (e) {}
+    }
+    return CC.heightAt ? CC.heightAt(x, z) : 0;
+  }
+  function angleLerp(a, b, t) {
+    let d = wrapAngle(b - a);
+    return a + d * clamp(t, 0, 1);
+  }
+  function isNear(x, z, p, r) {
+    return !!p && Math.hypot(x - p.x, z - p.z) < (r || 1);
+  }
+  function playerVehicle() {
+    const G = CC.Game;
+    return G && G.vehicles ? G.vehicles[G.activeKey] : null;
+  }
+  function missionMsg(text, sec) {
+    if (CC.Game && CC.Game.showMessage) CC.Game.showMessage(text, sec || 2.6);
+  }
+  function missionSfx(name) {
+    if (CC.Audio && typeof CC.Audio[name] === 'function') {
+      try { CC.Audio[name](); } catch (e) {}
+    }
+  }
+
+  // Damage helper for scripted mission gunfire. Mirrors policeFire's vehicle
+  // crash path and the on-foot health pool without bypassing safe-house rules.
+  function missionDamagePlayer(amount, opts) {
+    const G = CC.Game;
+    if (!G) return;
+    const pv = G.vehicles[G.activeKey];
+    if (!pv || pv.exploded) return;
+    const dmg = Math.max(1, Number(amount) || 4);
+    if (CC.GTA3UI && CC.GTA3UI.damage) CC.GTA3UI.damage(dmg);
+    if (!pv.isPedestrian && pv.registerCrash) {
+      try { pv.registerCrash(Math.min(22, 7 + dmg * (opts && opts.crashScale ? opts.crashScale : 1.4))); } catch (e) {}
+    }
+    if (!(opts && opts.noHitFlash) && G.bulletHit) { try { G.bulletHit(); } catch (e) {} }
+  }
+
+  function fireMissionTracer(ai, ped, ppos, opts) {
+    if (!ppos) return;
+    const o = opts || {};
+    const N = CC.NPCSystem;
+    const h = ai.heading || 0;
+    const mx = ped.position.x + Math.sin(h) * 0.45;
+    const my = ped.position.y + 1.35;
+    const mz = ped.position.z + Math.cos(h) * 0.45;
+    const tx = ppos.x + (Math.random() - 0.5) * (o.spread || 1.3);
+    const ty = (ppos.y || 0) + 0.95 + (Math.random() - 0.5) * 0.5;
+    const tz = ppos.z + (Math.random() - 0.5) * (o.spread || 1.3);
+    if (N && N._makeTracer && N.effects) {
+      try { N._makeTracer(mx, my, mz, tx, ty, tz, o.color || 0xffd08a, 0.09); } catch (e) {}
+    }
+    missionSfx('gunshot');
+    if (CC.World && CC.World.particles) {
+      try { CC.World.particles.spawn(mx, my, mz, 2, 0xffc27a, 0.35, { spread: 0.08, rise: 0.2, life: 0.2 }); } catch (e) {}
+    }
+    if (Math.random() < (ai.hitChance == null ? 0.12 : ai.hitChance)) {
+      missionDamagePlayer(ai.damage == null ? 4 : ai.damage, o.damageOpts || null);
+    }
+  }
+
+  function updateMissionEnemy(ai, ped, dt, player, world) {
+    if (!ped || ped.disposed) return;
+    dt = clamp(Number(dt) || 0, 0, 0.1);
+    if (ped._crimeDown || ai.down) {
+      if (!ai.down) {
+        ai.down = true;
+        ai.alive = false;
+        if (typeof ai.opts.onDown === 'function') {
+          try { ai.opts.onDown(ped, ai); } catch (e) {}
+        }
+      }
+      ai.downTime = (ai.downTime || 0) + dt;
+      if (ai.opts.keepBody !== true) {
+        const baseY = ai.opts.fixedY != null ? ai.opts.fixedY : ai.y;
+        if (ai.downTime > 0.04) {
+          ped.group.rotation.z = Math.min(1.42, ai.downTime * 5.5);
+          ped.group.position.set(ped.position.x, baseY - Math.min(0.45, ai.downTime * 1.8), ped.position.z);
+        }
+      }
+      return;
+    }
+    const opts = ai.opts;
+    const ppos = player && player.pos ? player.pos : null;
+    if (typeof opts.custom === 'function') {
+      try { opts.custom(ai, ped, dt, player, world); } catch (e) {}
+      return;
+    }
+    const distToPlayer = ppos ? Math.hypot(ppos.x - ped.position.x, ppos.z - ped.position.z) : 999;
+    let moved = false;
+    if (typeof opts.follow === 'function') {
+      try { opts.follow(ai, ped, dt, player, world); } catch (e) {}
+    } else {
+      const mode = opts.mode || 'static';
+      if (mode === 'patrol' && opts.points && opts.points.length) {
+        if (ai.wait > 0) {
+          ai.wait -= dt;
+        } else {
+          const wp = opts.points[ai.wp % opts.points.length];
+          const wx = Array.isArray(wp) ? wp[0] : wp.x;
+          const wz = Array.isArray(wp) ? wp[1] : wp.z;
+          const dx = wx - ai.x, dz = wz - ai.z;
+          const d = Math.hypot(dx, dz) || 1;
+          if (d < 0.55) {
+            ai.wp = (ai.wp + 1) % opts.points.length;
+            ai.wait = opts.pause == null ? 0.8 : opts.pause;
+          } else {
+            const step = Math.min(d, ai.speed * dt);
+            ai.x += dx / d * step;
+            ai.z += dz / d * step;
+            ai.heading = angleLerp(ai.heading, Math.atan2(dx, dz), 1 - Math.exp(-7 * dt));
+            moved = true;
+          }
+        }
+      } else if (mode === 'chase' && ppos) {
+        const dx = ppos.x - ai.x, dz = ppos.z - ai.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const keep = opts.keepDistance == null ? 10 : opts.keepDistance;
+        if (d > keep) {
+          const step = Math.min(d - keep, ai.speed * dt);
+          ai.x += dx / d * step;
+          ai.z += dz / d * step;
+          moved = true;
+        }
+        ai.heading = angleLerp(ai.heading, Math.atan2(dx, dz), 1 - Math.exp(-8 * dt));
+      } else {
+        if (ppos && distToPlayer < (opts.faceRange == null ? 64 : opts.faceRange)) {
+          ai.heading = angleLerp(ai.heading, Math.atan2(ppos.x - ai.x, ppos.z - ai.z), 1 - Math.exp(-5 * dt));
+        }
+      }
+      const prevX = ped.position.x, prevZ = ped.position.z;
+      const targetY = opts.fixedY != null ? opts.fixedY :
+        surfaceY(ai.x, ai.z, 'pedestrian') + (ped.footOffset || 0) + (opts.yOffset || 0);
+      ped.position.set(ai.x, targetY, ai.z);
+      if (moved && CC.resolveObstacleSlide) {
+        try {
+          CC.resolveObstacleSlide(ped.position, prevX, prevZ, 0.46, { allowWoods: false, padding: 0.12 });
+          ai.x = ped.position.x; ai.z = ped.position.z;
+          ped.position.y = opts.fixedY != null ? opts.fixedY :
+            surfaceY(ai.x, ai.z, 'pedestrian') + (ped.footOffset || 0) + (opts.yOffset || 0);
+        } catch (e) {}
+      }
+      ai.x = ped.position.x; ai.z = ped.position.z; ai.y = ped.position.y;
+    }
+    let canShoot = opts.shoot !== false && distToPlayer < ai.fireRange;
+    if (canShoot && typeof opts.canShoot === 'function') {
+      try { canShoot = !!opts.canShoot(ai, player); } catch (e) { canShoot = false; }
+    }
+    ai.fireCooldown = Math.max(0, ai.fireCooldown - dt);
+    if (canShoot && ai.fireCooldown <= 0) {
+      ai.fireCooldown = (opts.fireInterval == null ? 1.5 : opts.fireInterval) + Math.random() * 0.7;
+      fireMissionTracer(ai, ped, ppos, opts);
+    }
+    ped.heading = ai.heading;
+    if (opts.fixedY == null || typeof opts.follow === 'function') {
+      // keep custom follow/fixed Y intact
+    }
+    // Ensure `ai.y` reflects custom follow changes.
+    ai.y = ped.position.y;
+    ped.group.position.copy(ped.position);
+    ped.group.rotation.set(0, ai.heading, 0);
+    if (moved) {
+      ai.walkPhase = (ai.walkPhase || 0) + dt * 7.4;
+      const sw = Math.sin(ai.walkPhase) * 0.36;
+      if (ped.legL && ped.legL.rotation) ped.legL.rotation.x = sw;
+      if (ped.legR && ped.legR.rotation) ped.legR.rotation.x = -sw;
+      if (ped.armL && ped.armL.rotation) ped.armL.rotation.x = -sw * 0.6;
+      if (ped.armR && ped.armR.rotation) ped.armR.rotation.x = sw * 0.6;
+    }
+  }
+
+  function spawnMissionEnemy(rt, opts) {
+    opts = opts || {};
+    const scene = M.scene || (CC.Game && CC.Game.scene);
+    if (!scene || !CC.Pedestrian) return null;
+    const x = Number(opts.x) || 0, z = Number(opts.z) || 0;
+    let ped;
+    try {
+      ped = new CC.Pedestrian(scene, x, z, opts.role || 'gang', {
+        x: x, z: z, spread: 1, yaw: opts.heading || 0,
+        modelRole: opts.modelRole || null
+      });
+    } catch (e) { return null; }
+    if (!ped || !ped.group) return null;
+    const N = CC.NPCSystem;
+    if (N && Array.isArray(N.pedestrians) && N.pedestrians.indexOf(ped) < 0) N.pedestrians.push(ped);
+    if (rt && Array.isArray(rt.missionPeds)) rt.missionPeds.push(ped);
+    ped._missionEnemy = true;
+    if (!opts.reportCrime) ped._crimeReported = true;
+    ped._crimeHealth = opts.hp == null ? 2 : opts.hp;
+    const baseY = opts.fixedY != null ? opts.fixedY :
+      surfaceY(x, z, 'pedestrian') + (ped.footOffset || 0) + (opts.yOffset || 0);
+    ped.position.set(x, baseY, z);
+    ped.heading = opts.heading || 0;
+    ped.group.position.copy(ped.position);
+    ped.group.rotation.set(0, ped.heading, 0);
+    const ai = {
+      rt: rt, opts: opts, ped: ped,
+      x: x, y: baseY, z: z, heading: opts.heading || 0,
+      wp: 0, wait: opts.startWait || 0,
+      fireCooldown: opts.fireCooldown == null ? 0.7 + Math.random() * 0.9 : opts.fireCooldown,
+      fireRange: opts.fireRange == null ? 42 : opts.fireRange,
+      hitChance: opts.hitChance == null ? 0.12 : opts.hitChance,
+      damage: opts.damage == null ? 4 : opts.damage,
+      speed: opts.speed == null ? 2.6 : opts.speed,
+      alive: true, down: false, downTime: 0, walkPhase: 0
+    };
+    ped._missionAI = ai;
+    ped.update = function (dt, player, world) {
+      updateMissionEnemy(ai, ped, dt, player, world);
+    };
+    if (typeof opts.onSpawn === 'function') {
+      try { opts.onSpawn(ped, ai); } catch (e) {}
+    }
+    return ped;
+  }
+
+  function spawnMissionProp(rt, group) {
+    if (!group) return null;
+    const scene = M.scene || (CC.Game && CC.Game.scene);
+    if (scene) scene.add(group);
+    if (group.traverse) {
+      group.traverse(function (o) {
+        o.userData = o.userData || {};
+        o.userData.dynamic = true;
+      });
+    }
+    if (rt && Array.isArray(rt.objects)) rt.objects.push(group);
+    return group;
+  }
+
+  // Mission operatives can stand on rooftops or ride gantries whose solid
+  // mansion/scenery hitboxes would otherwise swallow the bullet first. While
+  // such a job is active, resolve hits against its mission peds first, then
+  // fall through to the shared environment/weapon trace for everything else.
+  function installMissionPedTrace(rt) {
+    const W = CC.WeaponSystem;
+    if (!W || typeof W._trace !== 'function' || !rt) return;
+    const prev = W._trace;
+    const wrapped = function (origin, dir, range, damage) {
+      if (origin && dir) {
+        let bestT = range, victim = null;
+        const peds = rt.missionPeds || [];
+        for (let i = 0; i < peds.length; i++) {
+          const p = peds[i];
+          if (!p || !p._missionEnemy || p._crimeDown || p._missionHidden || p.disposed || !p.position) continue;
+          if (p.group && p.group.visible === false) continue;
+          const cx = p.position.x - origin.x;
+          const cy = p.position.y + 0.92 - origin.y;
+          const cz = p.position.z - origin.z;
+          const t = cx * dir.x + cy * dir.y + cz * dir.z;
+          if (t <= 0.35 || t >= bestT) continue;
+          const px = origin.x + dir.x * t, py = origin.y + dir.y * t, pz = origin.z + dir.z * t;
+          const dx = p.position.x - px;
+          const dy = p.position.y + 0.92 - py;
+          const dz = p.position.z - pz;
+          if (dx * dx + dy * dy + dz * dz < 0.74 * 0.74) {
+            bestT = t; victim = p;
+          }
+        }
+        if (victim) {
+          const point = new THREE.Vector3(
+            origin.x + dir.x * bestT,
+            origin.y + dir.y * bestT,
+            origin.z + dir.z * bestT
+          );
+          if (CC.CrimeSystem && CC.CrimeSystem.damagePedestrian) {
+            CC.CrimeSystem.damagePedestrian(victim, damage, {
+              silent: true, reason: 'Shoot cartel operative', delay: 12
+            });
+          }
+          return point;
+        }
+      }
+      return prev.apply(this, arguments);
+    };
+    W._trace = wrapped;
+    if (Array.isArray(rt.cleanups)) {
+      rt.cleanups.push(function () { if (W._trace === wrapped) W._trace = prev; });
+    }
+  }
+
+  function missionNearestRoute(route, x, z) {
+    if (!route || route.length < 2) return { d: 0, dist: Infinity };
+    let bestD = 0, bestDist = Infinity, acc = 0;
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i];
+      const sx = b.x - a.x, sz = b.z - a.z;
+      const l2 = sx * sx + sz * sz || 1;
+      const t = clamp(((x - a.x) * sx + (z - a.z) * sz) / l2, 0, 1);
+      const px = a.x + sx * t, pz = a.z + sz * t;
+      const dist = Math.hypot(x - px, z - pz);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestD = acc + Math.sqrt(l2) * t;
+      }
+      acc += Math.sqrt(l2);
+    }
+    return { d: bestD, dist: bestDist };
+  }
+  function routeMetricsLocal(route) {
+    let total = 0;
+    for (let i = 1; i < route.length; i++) {
+      total += Math.hypot(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z);
+    }
+    return total;
+  }
+  function vehicleCollisionHalf(car) {
+    const c = car && ((car.visual && car.visual.collision) || (car.group && car.group.userData && car.group.userData.vehicleCollision));
+    if (c) {
+      return {
+        hw: c.halfWidth != null ? c.halfWidth : (c.hw != null ? c.hw : 1.05),
+        hl: c.halfLength != null ? c.halfLength : (c.hl != null ? c.hl : 2.35)
+      };
+    }
+    const key = car && (car.key || car.kind) || '';
+    if (key === 'bus') return { hw: 1.3, hl: 5.6 };
+    if (key === 'truck' || key === 'limo') return { hw: 1.2, hl: 3.2 };
+    return { hw: 1.05, hl: 2.4 };
+  }
+  function pointVsCar(px, pz, car, carX, carZ, carH, radius) {
+    const h = carH || 0;
+    const c = Math.cos(h), s = Math.sin(h);
+    const dx = px - carX, dz = pz - carZ;
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    const dim = vehicleCollisionHalf(car);
+    const ex = Math.max(Math.abs(lx) - dim.hw, 0);
+    const ez = Math.max(Math.abs(lz) - dim.hl, 0);
+    return Math.hypot(ex, ez) < radius + 0.18;
+  }
+  function missionVehicleBlocked(rt, pose, radius, self) {
+    if (!pose) return false;
+    const r = radius == null ? 1.25 : radius;
+    let hit = false;
+    if (typeof CC.forEachNearbyObstacle === 'function') {
+      CC.forEachNearbyObstacle(pose.x, pose.z, r + 4, function (o) {
+        if (hit || !o || o.disabled) return;
+        if (o.box && o.hx > 0 && o.hz > 0) {
+          const cx = clamp(pose.x, o.x - o.hx, o.x + o.hx);
+          const cz = clamp(pose.z, o.z - o.hz, o.z + o.hz);
+          if (Math.hypot(pose.x - cx, pose.z - cz) < r) hit = true;
+        } else if (Math.hypot(pose.x - o.x, pose.z - o.z) < (o.r || 0.5) + r) {
+          hit = true;
+        }
+      });
+    }
+    if (hit) return true;
+    const G = CC.Game, N = CC.NPCSystem;
+    const checkCar = function (car, x, z, h, keyHint) {
+      if (hit || !car) return;
+      if (car === self || car.disabled || car.stolen || car.dead) return;
+      if (car.group && car.group.visible === false) return;
+      if (!isFinite(x) || !isFinite(z)) return;
+      const proxy = keyHint ? { key: keyHint } : car;
+      if (pointVsCar(pose.x, pose.z, proxy, x, z, h, r)) hit = true;
+    };
+    // Parked/static stock cars.
+    if (Array.isArray(CC.staticParkedCars)) {
+      for (let i = 0; i < CC.staticParkedCars.length && !hit; i++) {
+        const g = CC.staticParkedCars[i];
+        if (!g || !g.parent) continue;
+        checkCar({ group: g, visual: null, key: (g.userData && g.userData.vehicleCollision && g.userData.vehicleCollision.key) || 'car' },
+          g.position.x, g.position.z, g.rotation.y);
+      }
+    }
+    if (N) {
+      if (Array.isArray(N.parkedCars)) {
+        for (let i = 0; i < N.parkedCars.length && !hit; i++) {
+          const a = N.parkedCars[i];
+          if (!a || a.stolen || a.disabled) continue;
+          checkCar(a, a.group && a.group.position.x, a.group && a.group.position.z, a.group && a.group.rotation.y, a.kind);
+        }
+      }
+      const lists = [N.traffic, N.policeCars, N.gangCars, N.buses];
+      for (let li = 0; li < lists.length && !hit; li++) {
+        const list = lists[li];
+        if (!Array.isArray(list)) continue;
+        for (let i = 0; i < list.length && !hit; i++) {
+          const a = list[i];
+          if (!a || a.disabled) continue;
+          const p = a.pos || (a.group && a.group.position) || a;
+          const h = a.heading != null ? a.heading : (a.group ? a.group.rotation.y : 0);
+          checkCar(a, p.x, p.z, h, a.key);
+        }
+      }
+    }
+    if (rt && Array.isArray(rt.aiVehicles)) {
+      for (let i = 0; i < rt.aiVehicles.length && !hit; i++) {
+        const a = rt.aiVehicles[i];
+        if (!a || a === self || a.dead) continue;
+        checkCar(a.visual || a, a.x, a.z, a.h);
+      }
+    }
+    // Player's current ground vehicle.
+    if (G && !hit) {
+      const pv = G.vehicles[G.activeKey];
+      if (pv && pv !== self && !pv.isPedestrian && !pv.isAircraft && !pv.isFpv &&
+          !(pv.spec && (pv.spec.water || pv.submarine)) && !pv.exploded && pv.pos) {
+        checkCar(pv, pv.pos.x, pv.pos.z, pv.heading || 0, pv.key);
+      }
+    }
+    // Pedestrians / mission enemies / dogs / critters / animals.
+    if (N && !hit) {
+      const peds = N.pedestrians || [];
+      for (let i = 0; i < peds.length; i++) {
+        const p = peds[i];
+        if (!p || p === self || p.disposed || p.inVehicle || p._crimeDown || !p.position) continue;
+        if (p.group && p.group.visible === false) continue;
+        if (Math.hypot(pose.x - p.position.x, pose.z - p.position.z) < r + 0.46) { hit = true; break; }
+      }
+      if (!hit) {
+        const soldiers = N.soldiers || [];
+        for (let i = 0; i < soldiers.length; i++) {
+          const s = soldiers[i];
+          if (!s || s === self || s.staged) continue;
+          const sx = s.x != null ? s.x : (s.position && s.position.x);
+          const sz = s.z != null ? s.z : (s.position && s.position.z);
+          if (sx == null || sz == null) continue;
+          if (s.group && s.group.visible === false) continue;
+          if (Math.hypot(pose.x - sx, pose.z - sz) < r + 0.5) { hit = true; break; }
+        }
+      }
+      if (!hit) {
+        const smalls = [N.dogs, N.critters];
+        for (let si = 0; si < smalls.length && !hit; si++) {
+          const arr = smalls[si] || [];
+          for (let i = 0; i < arr.length; i++) {
+            const a = arr[i];
+            if (!a || !a.position || (a.group && a.group.visible === false)) continue;
+            if (Math.hypot(pose.x - a.position.x, pose.z - a.position.z) < r + 0.36) { hit = true; break; }
+          }
+        }
+      }
+    }
+    if (!hit && CC.AnimalSystem && Array.isArray(CC.AnimalSystem.animals)) {
+      for (let i = 0; i < CC.AnimalSystem.animals.length; i++) {
+        const a = CC.AnimalSystem.animals[i];
+        if (!a || !a.alive || !a.pos) continue;
+        if (Math.hypot(pose.x - a.pos.x, pose.z - a.pos.z) < r + (a.colliderRadius || 0.42)) { hit = true; break; }
+      }
+    }
+    return hit;
+  }
+
+  // Road-following AI vehicle pilot. Uses MissionSceneKit's road graph and
+  // right-hand lane sampler, brakes/steers around static obstacles, parked
+  // and moving cars, mission AI vehicles and NPCs instead of clipping them.
+  function makeRoadPilot(rt, visual, anchors, opts) {
+    opts = opts || {};
+    const M = CC.MissionSceneKit;
+    function buildRoute(a) {
+      const pts = (a || []).map(function (p) { return Array.isArray(p) ? { x: p[0], z: p[1] } : { x: p.x, z: p.z }; });
+      if (opts.rawPath || !M || !M.roadRoute) return pts;
+      const r = M.roadRoute(pts);
+      return (r && r.length >= 2) ? r : pts;
+    }
+    let route = buildRoute(anchors);
+    const radius = opts.radius == null ? 1.3 : opts.radius;
+    const pilot = {
+      rt: rt, visual: visual, group: visual && visual.group || visual,
+      route: route, d: 0, speed: opts.startSpeed || 0,
+      blocked: false, blockedTime: 0, arrived: false,
+      x: 0, z: 0, h: 0, lane: 'auto',
+      replanTimer: 0, lastTx: null, lastTz: null
+    };
+    const driveOpts = function (lane) { return { lane: lane == null ? 'auto' : lane }; };
+    function currentPose() {
+      if (!route || route.length < 2) return null;
+      return M.roadDrive(route, pilot.d, driveOpts(pilot.lane === 'auto' ? 'auto' : pilot.lane));
+    }
+    function placeVisual(pose) {
+      if (!pose || !visual || !visual.group) return;
+      const gy = gameSurface(pose.x, pose.z, 'vehicle');
+      visual.group.position.set(pose.x, gy + (visual.groundOffset || 0), pose.z);
+      visual.group.rotation.order = 'YXZ';
+      visual.group.rotation.set(0, pose.h || 0, 0);
+      pilot.x = pose.x; pilot.z = pose.z; pilot.h = pose.h || 0;
+      if (M && M.animateVehicle) {
+        try { M.animateVehicle(visual, (CC.Game && CC.Game.time) || 0, pilot.speed); } catch (e) {}
+      }
+    }
+    const startPose = currentPose();
+    if (startPose) placeVisual(startPose);
+    pilot.resetRoute = function (nextAnchors, startAt) {
+      route = buildRoute(nextAnchors);
+      pilot.route = route;
+      const total = routeMetricsLocal(route);
+      if (startAt === 'nearest') {
+        const near = missionNearestRoute(route, pilot.x, pilot.z);
+        pilot.d = near.d;
+      } else {
+        pilot.d = clamp(Number(startAt) || 0, 0, total);
+      }
+      pilot.lane = 'auto';
+      const pose = currentPose();
+      if (pose) placeVisual(pose);
+      return pose;
+    };
+    pilot.retarget = function (target, force) {
+      if (!target) return;
+      const moved = pilot.lastTx == null || Math.hypot(target.x - pilot.lastTx, target.z - pilot.lastTz) > (opts.replanMove || 26);
+      if (!force && !moved && pilot.replanTimer > 0) return;
+      const next = buildRoute([{ x: pilot.x, z: pilot.z }, { x: target.x, z: target.z }]);
+      if (next && next.length >= 2) {
+        route = next;
+        pilot.route = route;
+        const near = missionNearestRoute(route, pilot.x, pilot.z);
+        pilot.d = near.d;
+        pilot.lastTx = target.x; pilot.lastTz = target.z;
+        pilot.replanTimer = opts.replanInterval == null ? 1.8 : opts.replanInterval;
+        pilot.lane = 'auto';
+      }
+    };
+    pilot.update = function (dt, target) {
+      const step = clamp(Number(dt) || 0, 0, 0.08);
+      if (!route || route.length < 2) return { x: pilot.x, z: pilot.z, h: pilot.h };
+      const total = routeMetricsLocal(route);
+      pilot.replanTimer = Math.max(0, pilot.replanTimer - step);
+      if (opts.mode === 'pursue' && target) {
+        const td = Math.hypot(target.x - pilot.x, target.z - pilot.z);
+        if ((pilot.d >= total - 0.4 || pilot.replanTimer <= 0) && td > (opts.stopDistance || 4)) {
+          pilot.retarget(target, false);
+        }
+      }
+      const cur = currentPose();
+      if (!cur) return { x: pilot.x, z: pilot.z, h: pilot.h };
+      let targetSpeed = opts.speed == null ? 13 : opts.speed;
+      if (opts.mode === 'pursue' && target) {
+        const td = Math.hypot(target.x - pilot.x, target.z - pilot.z);
+        if (td < (opts.stopDistance || 4.2)) targetSpeed = 0;
+      }
+      if (pilot.d >= total - 0.25 && !opts.closed) {
+        if (opts.mode === 'pursue') targetSpeed = 0;
+      }
+      // Figure out lane options (relative offsets from the base travel lane).
+      let baseLane = opts.lane == null ? 'auto' : opts.lane;
+      let laneNum = null;
+      if (!opts.rawPath && opts.lane == null) {
+        const nr = CC.nearestRoad ? CC.nearestRoad(cur.cx != null ? cur.cx : cur.x, cur.cz != null ? cur.cz : cur.z) : null;
+        const width = (nr && nr.width) || 10;
+        laneNum = clamp(width * 0.22, 1.1, 2.5);
+        baseLane = Math.round(laneNum * 100) / 100;
+      } else if (typeof opts.lane === 'number') {
+        laneNum = opts.lane;
+      }
+      const lookAhead = Math.max(1.35, pilot.speed * step + 1.1);
+      let testD = pilot.d + lookAhead;
+      if (opts.closed && total > 0) testD = testD % total;
+      else testD = Math.min(total, testD);
+      const offsets = opts.rawPath ? [0] : (opts.laneOffsets || [0, -1.9, 1.9, -3.1, 3.1]);
+      let chosenPose = null, chosenLane = baseLane, currentClear = false;
+      // First test the current lane.
+      for (let i = 0; i < offsets.length; i++) {
+        let laneTry;
+        if (opts.rawPath) laneTry = false;
+        else if (laneNum == null) laneTry = baseLane;
+        else {
+          const nr = CC.nearestRoad ? CC.nearestRoad(cur.cx != null ? cur.cx : cur.x, cur.cz != null ? cur.cz : cur.z) : null;
+          const width = (nr && nr.width) || 10;
+          const maxL = Math.max(laneNum + 0.5, width * 0.5 - 1.55);
+          laneTry = clamp(laneNum + offsets[i], 0.35, maxL);
+        }
+        const candidate = M.roadDrive(route, testD, driveOpts(laneTry));
+        if (!missionVehicleBlocked(rt, candidate, radius, visual)) {
+          chosenPose = candidate;
+          chosenLane = laneTry;
+          if (i === 0) currentClear = true;
+          break;
+        }
+      }
+      if (!chosenPose) {
+        pilot.blocked = true;
+        pilot.blockedTime += step;
+        pilot.speed = Math.max(0, pilot.speed - 24 * step);
+        if (pilot.speed < 0.25) pilot.speed = 0;
+      } else {
+        pilot.blocked = false;
+        pilot.blockedTime = 0;
+        const accel = opts.accel == null ? 10 : opts.accel;
+        if (pilot.speed < targetSpeed) pilot.speed = Math.min(targetSpeed, pilot.speed + accel * step);
+        else pilot.speed = Math.max(targetSpeed, pilot.speed - 16 * step);
+        const adv = pilot.speed * step;
+        if (adv > 0) {
+          pilot.d += adv;
+          if (opts.closed && total > 0) pilot.d = pilot.d % total;
+          else if (pilot.d > total) pilot.d = total;
+        }
+      }
+      pilot.lane = chosenLane;
+      const pose = M.roadDrive(route, pilot.d, driveOpts(pilot.lane));
+      placeVisual(pose);
+      if (opts.closed && total > 0 && pilot.d >= total - 0.01) pilot.d = 0;
+      return pose;
+    };
+    pilot.currentPose = currentPose;
+    pilot.place = placeVisual;
+    return pilot;
+  }
+
+  function spawnMissionRoadVehicle(rt, opts) {
+    opts = opts || {};
+    const scene = M.scene || (CC.Game && CC.Game.scene);
+    if (!scene) return null;
+    const MS = CC.MissionSceneKit;
+    let visual = null;
+    if (MS && MS.vehicle) {
+      visual = MS.vehicle(scene, opts.key || 'muscleCar', opts.color == null ? 0x1b2027 : opts.color, opts.name || 'MissionAIVehicle', opts.variant || null);
+    }
+    if (!visual && CC.VehicleFactory) {
+      visual = CC.VehicleFactory.build(opts.key || 'muscleCar', opts.color == null ? 0x1b2027 : opts.color, opts.variant || null);
+      if (visual) scene.add(visual.group);
+    }
+    if (!visual || !visual.group) return null;
+    const wrapper = {
+      visual: visual, group: visual.group, key: opts.key || 'muscleCar',
+      x: 0, z: 0, h: 0, dead: false, alive: true,
+      keyHint: opts.key || 'muscleCar'
+    };
+    const pilot = makeRoadPilot(rt, visual, opts.anchors || opts.route || [], opts);
+    wrapper.pilot = pilot;
+    if (opts.startPose) {
+      pilot.x = opts.startPose.x; pilot.z = opts.startPose.z; pilot.h = opts.startPose.h || 0;
+      visual.group.position.set(opts.startPose.x, gameSurface(opts.startPose.x, opts.startPose.z, 'vehicle') + (visual.groundOffset || 0), opts.startPose.z);
+      visual.group.rotation.set(0, opts.startPose.h || 0, 0);
+    } else if (pilot.currentPose()) {
+      const pp = pilot.currentPose();
+      pilot.x = pp.x; pilot.z = pp.z; pilot.h = pp.h;
+    }
+    wrapper.x = pilot.x; wrapper.z = pilot.z; wrapper.h = pilot.h;
+    if (rt && Array.isArray(rt.aiVehicles)) rt.aiVehicles.push(wrapper);
+    wrapper.update = function (dt, target) {
+      if (wrapper.dead) return { x: wrapper.x, z: wrapper.z, h: wrapper.h };
+      const pose = pilot.update(dt, target);
+      wrapper.x = pilot.x; wrapper.z = pilot.z; wrapper.h = pilot.h;
+      return pose;
+    };
+    return wrapper;
+  }
+
+  function spawnRoadPursuer(rt, opts) {
+    opts = opts || {};
+    const w = spawnMissionRoadVehicle(rt, Object.assign({}, opts, {
+      key: opts.key || 'coupe', color: opts.color == null ? 0x1a1d22 : opts.color,
+      name: opts.name || 'MissionPursuer', variant: opts.variant || null
+    }));
+    if (!w) return null;
+    if (opts.spawn) {
+      w.pilot.x = opts.spawn.x; w.pilot.z = opts.spawn.z; w.pilot.h = opts.spawn.h || 0;
+      w.pilot.place({ x: opts.spawn.x, z: opts.spawn.z, h: opts.spawn.h || 0 });
+      w.x = opts.spawn.x; w.z = opts.spawn.z; w.h = opts.spawn.h || 0;
+    }
+    return w;
+  }
+
+  function captureMansionGate(rt) {
+    const C = CC.CartelWhiteHouse;
+    const g = C && C.state && C.state.gate;
+    if (!g) return null;
+    const rec = {
+      gate: g, destroyed: !!g.destroyed,
+      visible: g.group ? g.group.visible !== false : true,
+      open: g.open, target: g.target, authorized: !!g.authorized,
+      groupX: g.group ? g.group.position.x : 0,
+      boomZ: g.boomPivot ? g.boomPivot.rotation.z : 0,
+      colliders: (g.colliders || []).map(function (o) { return !!o.disabled; })
+    };
+    if (rt && Array.isArray(rt.cleanups)) {
+      rt.cleanups.push(function () {
+        if (rec.destroyed) return;
+        g.destroyed = false;
+        if (g.group) {
+          g.group.visible = rec.visible;
+          g.group.position.x = rec.groupX;
+        }
+        g.open = rec.open; g.target = rec.target;
+        g.authorized = rec.authorized;
+        if (g.boomPivot) g.boomPivot.rotation.z = rec.boomZ;
+        (g.colliders || []).forEach(function (o, i) { o.disabled = !!rec.colliders[i]; });
+        if (C && C.state) { C.state.alert = 'PEACEFUL'; C.state.alertTimer = 0; C.state.gunfireHeat = 0; }
+      });
+    }
+    return rec;
+  }
+
+  function disableMansionFenceGap(rt, lx, lz, radius) {
+    const w = mansionPoint(lx, lz);
+    const touched = [];
+    const obs = (CC.World && CC.World.obstacles) || [];
+    for (let i = 0; i < obs.length; i++) {
+      const o = obs[i];
+      if (!o || o.disabled) continue;
+      if (String(o.type || '').indexOf('cartel_fence') < 0) continue;
+      if (Math.hypot(o.x - w.x, o.z - w.z) <= (radius || 4.2)) {
+        touched.push({ o: o, was: !!o.disabled });
+        o.disabled = true;
+      }
+    }
+    if (rt && Array.isArray(rt.cleanups)) {
+      rt.cleanups.push(function () {
+        for (let i = 0; i < touched.length; i++) touched[i].o.disabled = touched[i].was;
+      });
+    }
+    return w;
   }
 
   /* ------------------------------------------------------------------ */
@@ -4437,6 +5449,1990 @@
         rt.hint = 'FOLLOW THE RED CONE TO ' + target.label.split('·')[0].trim() + ' · ' + Math.round(d) + 'm';
         rt.sub = 'SHAHED-136 STANDBY · ' + (st.targetIndex + 1) + '/' + cfg.targets.length + ' DEADBEATS';
       }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* AP-01: Lap of Shame — go-kart demolition race                       */
+  /* ------------------------------------------------------------------ */
+  Handlers['ap-kart-race'] = {
+    setup(rt, cfg) {
+      const G = CC.Game, P = CC.AmusementParkPSX;
+      const start = cfg.startPed || { x: -286.5, z: -235.2, h: -1.89 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      const pk = P && P.state && P.state.playerKart;
+      const st = rt.apKart = {
+        phase: 'board', health: 1, hitCooldown: 0, playerLap: 0,
+        aiKarts: [], aiLaps: [], prevAIU: [], finished: false
+      };
+      rt.meter = { label: 'KART HEALTH: 100%', value: 1, color: '#52c462' };
+      rt.nav = pk ? { x: pk.pitX, z: pk.pitZ, label: 'GO-KART PIT BAY' } : null;
+      rt.blips = pk ? [{ x: pk.pitX, z: pk.pitZ, color: '#ffd500', size: 9.5 }] : [];
+      rt.objectiveText = 'Press E at the parked go-kart in the pit bay to start the 3-lap race.';
+      rt.hint = 'GO TO THE GO-KART PIT BAY';
+      rt.sub = 'LAP OF SHAME · 4 HOSTILE AI KARTS';
+      void st;
+    },
+    startRace(rt) {
+      const P = CC.AmusementParkPSX, G = CC.Game, st = rt.apKart;
+      if (!P || !P.beginMissionKartRace || !P.state.track) {
+        M.fail('KARTS UNAVAILABLE', 'The go-kart circuit could not be started.');
+        return;
+      }
+      P.beginMissionKartRace({ aggro: true });
+      const pk = P.state.playerKart;
+      st.phase = 'race';
+      st.health = 1; st.hitCooldown = 0; st.playerLap = 0; st.finished = false;
+      st.aiKarts = P.state.karts.filter(function (k) { return !k.isPlayer; });
+      st.aiLaps = st.aiKarts.map(function () { return 0; });
+      st.prevAIU = st.aiKarts.map(function (k) { return k.u; });
+      const ped = G.vehicles.pedestrian;
+      if (ped && pk) {
+        ped.pos.copy(pk.pos);
+        ped.heading = pk.heading;
+        ped.setVisible(false);
+      }
+      missionMsg('GO-KART RACE — 3 LAPS · TAKE THE LEAD!', 2.6);
+    },
+    handleKey(rt, k) {
+      const st = rt.apKart;
+      if (!st) return false;
+      if (st.phase === 'race') return k === 'e';
+      if (st.phase !== 'board' || k !== 'e') return false;
+      const G = CC.Game, P = CC.AmusementParkPSX;
+      const pk = P && P.state && P.state.playerKart;
+      const ped = G.vehicles.pedestrian;
+      if (!pk || !ped) return false;
+      if (distPts(ped.pos.x, ped.pos.z, pk.pitX, pk.pitZ) > 7.5) return false;
+      this.startRace(rt);
+      return true;
+    },
+    applyInput(rt, input) {
+      const st = rt.apKart;
+      if (!st || st.phase !== 'race') return;
+      input.throttle = 0; input.steer = 0; input.handbrake = true;
+      input.boost = false; input.jump = false; input.dive = false;
+    },
+    update(rt, dt, v) {
+      const st = rt.apKart, G = CC.Game, P = CC.AmusementParkPSX, cfg = rt.cfg;
+      if (!st) return;
+      const pk = P && P.state && P.state.playerKart;
+      if (!pk) return;
+      if (st.phase === 'board') {
+        const ped = G.vehicles.pedestrian;
+        const d = ped ? distPts(ped.pos.x, ped.pos.z, pk.pitX, pk.pitZ) : 999;
+        rt.nav = { x: pk.pitX, z: pk.pitZ, label: 'GO-KART PIT BAY' };
+        rt.blips = [{ x: pk.pitX, z: pk.pitZ, color: '#ffd500', size: 9.5 }];
+        rt.hint = d < 7.5 ? 'E / R3 • START THE 3-LAP GO-KART RACE' : 'GO TO THE GO-KART PIT BAY · ' + Math.round(d) + 'm';
+        rt.sub = 'LAP OF SHAME · 4 HOSTILE AI KARTS';
+        if (G.activeKey === 'pedestrian' && d < 7.5 && M.consumeSpaceEdge()) this.startRace(rt);
+        return;
+      }
+      if (st.phase !== 'race') return;
+      const keys = G.keys || {};
+      let thr = 0, steer = 0;
+      if (keys.w || keys.arrowup) thr += 1;
+      if (keys.s || keys.arrowdown) thr -= 1;
+      if (keys.d || keys.arrowright) steer += 1;
+      if (keys.a || keys.arrowleft) steer -= 1;
+      const pads = rawPads();
+      if (pads[0]) {
+        const pad = pads[0];
+        if (padBtn(pad, 7)) thr += padVal(pad, 7) || 1;
+        if (padBtn(pad, 6)) thr -= padVal(pad, 6) || 1;
+        if (pad.axes && pad.axes[0]) steer += Math.abs(pad.axes[0]) > 0.16 ? pad.axes[0] : 0;
+      }
+      P.state.missionKartControl = {
+        throttle: clamp(thr, -1, 1),
+        steer: clamp(steer, -1, 1),
+        brake: !!keys[' ']
+      };
+      const ped = G.vehicles.pedestrian;
+      if (ped) {
+        ped.pos.copy(pk.pos);
+        ped.heading = pk.heading;
+        if (ped.group && ped.group.visible) ped.setVisible(false);
+      }
+      // Track rival laps from their wrapped track parameter.
+      for (let i = 0; i < st.aiKarts.length; i++) {
+        const k = st.aiKarts[i];
+        const prev = st.prevAIU[i];
+        if (prev > 0.75 && k.u < 0.25) st.aiLaps[i] = (st.aiLaps[i] || 0) + 1;
+        st.prevAIU[i] = k.u;
+      }
+      if ((pk.lap || 0) > st.playerLap) {
+        st.playerLap = pk.lap;
+        if (st.playerLap < 3) missionMsg('LAP ' + st.playerLap + '/3', 1.5);
+      }
+      // Bump damage when aggressive karts reach the player.
+      st.hitCooldown = Math.max(0, st.hitCooldown - dt);
+      if (st.hitCooldown <= 0) {
+        for (let i = 0; i < st.aiKarts.length; i++) {
+          const k = st.aiKarts[i];
+          const d = pk.pos.distanceTo(k.pos);
+          if (d < 1.85) {
+            st.hitCooldown = 0.5;
+            st.health = Math.max(0, st.health - (0.045 + Math.random() * 0.025));
+            pk.speed *= 0.83;
+            if (CC.World && CC.World.particles) {
+              CC.World.particles.spawn(pk.pos.x, pk.pos.y + 0.5, pk.pos.z, 5, 0xffb04a, 0.55, { spread: 0.35, rise: 0.5, life: 0.35 });
+            }
+            missionMsg('KART HIT — HEALTH ' + Math.round(st.health * 100) + '%', 0.9);
+            break;
+          }
+        }
+      }
+      rt.meter = {
+        label: 'KART HEALTH: ' + Math.round(st.health * 100) + '%',
+        value: st.health,
+        color: st.health > 0.5 ? '#52c462' : (st.health > 0.25 ? '#ffb347' : '#ff4b3e')
+      };
+      rt.nav = null; rt.blips = [];
+      rt.objectiveText = 'Win the 3-lap go-kart race against 4 hostile karts while keeping the kart above 25% health.';
+      let rank = 1;
+      const playerProg = (pk.lap || 0) + pk.u;
+      let rivalWon = false;
+      for (let i = 0; i < st.aiKarts.length; i++) {
+        const prog = (st.aiLaps[i] || 0) + st.aiKarts[i].u;
+        if (prog > playerProg) rank++;
+        if ((st.aiLaps[i] || 0) >= 3) rivalWon = true;
+      }
+      rt.hint = (thr > 0 ? 'W / UP THROTTLE' : 'W / UP TO ACCELERATE') +
+        ' · A/D STEER · LAP ' + Math.min(3, st.playerLap + 1) + '/3';
+      rt.sub = 'POSITION ' + rank + '/5 · 3 LAPS · KEEP HEALTH ABOVE 25%';
+      if (st.health <= 0.25 + 1e-6) {
+        M.fail('KART DESTROYED', 'Your go-kart dropped below 25% health.');
+        return;
+      }
+      if (rivalWon && (pk.lap || 0) < 3) {
+        M.fail('RACE LOST', 'A rival kart crossed the finish line first.');
+        return;
+      }
+      if ((pk.lap || 0) >= 3 && !st.finished) {
+        st.finished = true;
+        if (rank === 1) {
+          if (G) G.unlockedGoKart = true;
+          M.complete(cfg.payout, '3 LAPS WON · GO-KART ADDED TO GARAGE');
+        } else {
+          M.fail('RACE LOST', 'You finished ' + rank + 'rd — only 1st place counts.');
+        }
+      }
+    },
+    cleanup(rt) {
+      const P = CC.AmusementParkPSX, G = CC.Game;
+      if (P && P.stopMissionKartRace) {
+        try { P.stopMissionKartRace(); } catch (e) {}
+      }
+      const ped = G && G.vehicles && G.vehicles.pedestrian;
+      if (ped) {
+        const s = (rt.cfg && rt.cfg.startPed) || { x: -286.5, z: -235.2, h: -1.89 };
+        try { ped.setPose(s.x, s.z, s.h, 0); } catch (e) {}
+        ped.setVisible(!G.activeKey || G.activeKey === 'pedestrian');
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* AP-02: Midway Mayhem — clear ride perches and jam the calliope      */
+  /* ------------------------------------------------------------------ */
+  Handlers['ap-midway-mayhem'] = {
+    spawnPerch(rt, x, z, groupTag, yOff) {
+      const st = rt.apMidway;
+      return spawnMissionEnemy(rt, {
+        x: x, z: z, yOffset: yOff == null ? 0.55 : yOff,
+        role: 'gang', mode: 'static', shoot: true,
+        faceRange: 70, fireRange: 44, fireInterval: 1.6,
+        hitChance: 0.085, damage: 4, hp: 2,
+        canShoot: function (ai, player) {
+          if (!player || !player.pos) return false;
+          if (st.phase !== 'tilt' && st.phase !== 'ferris') return false;
+          const d = Math.hypot(player.pos.x - ai.x, player.pos.z - ai.z);
+          return st.phase === groupTag || d < 17;
+        },
+        onDown: function (ped, ai) {
+          st.kills++;
+          ai.groupTag = groupTag;
+          const N = CC.NPCSystem;
+          if (N && N.setWantedStars) {
+            N.setWantedStars(Math.min(4, Math.max(1, st.kills)));
+            rt.appliedWanted = true;
+          }
+          missionMsg('Ride sniper down (' + st.kills + '/4)', 1.6);
+        }
+      });
+    },
+    setup(rt, cfg) {
+      const G = CC.Game;
+      installMissionPedTrace(rt);
+      const start = cfg.startPed || { x: -209, z: -250, h: -Math.PI / 2 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      const st = rt.apMidway = {
+        phase: 'tilt', kills: 0, enemies: [], tiltGroup: [], ferrisGroup: [],
+        calliopeJammed: false
+      };
+      rt.appliedWanted = true;
+      st.marker = M.createMarker({
+        x: -222, z: -250, yMode: 'ground', ringOuter: 2.7, beamHeight: 22,
+        color: 0xff5b3d, name: 'MidwaySniperTarget'
+      }, rt);
+      // Tilt-A-Whirl platform perches.
+      const tiltSpots = [[-221.5, -246.5], [-230.2, -253.6]];
+      for (let i = 0; i < tiltSpots.length; i++) {
+        const p = this.spawnPerch(rt, tiltSpots[i][0], tiltSpots[i][1], 'tilt', 0.75);
+        if (p) { p._missionAI.groupTag = 'tilt'; st.tiltGroup.push(p); st.enemies.push(p); }
+      }
+      // Ferris Wheel gondola/station perches.
+      const ferrisSpots = [[-254.5, -266.0], [-262.5, -272.5]];
+      for (let i = 0; i < ferrisSpots.length; i++) {
+        const p = this.spawnPerch(rt, ferrisSpots[i][0], ferrisSpots[i][1], 'ferris', 0.75);
+        if (p) { p._missionAI.groupTag = 'ferris'; st.ferrisGroup.push(p); st.enemies.push(p); }
+      }
+      rt.cleanups.push(function () {
+        const P = CC.AmusementParkPSX;
+        if (P && P.setCalliopeJammed) P.setCalliopeJammed(false);
+      });
+      rt.objectiveText = 'Neutralize the gang snipers on the Tilt-A-Whirl platform.';
+      rt.hint = 'CLEAR THE TILT-A-WHIRL SNIPERS';
+      rt.sub = 'MIDWAY MAYHEM · 0/4 GANG NEUTRALIZED';
+    },
+    handleKey(rt, k) {
+      const st = rt.apMidway;
+      if (!st || k !== 'e' || st.phase !== 'calliope') return false;
+      const ped = playerVehicle();
+      if (!ped || !ped.pos) return false;
+      if (distPts(ped.pos.x, ped.pos.z, -222, -266) > 6.5) return false;
+      st.calliopeJammed = true;
+      if (CC.AmusementParkPSX && CC.AmusementParkPSX.setCalliopeJammed) {
+        CC.AmusementParkPSX.setCalliopeJammed(true);
+      }
+      const N = CC.NPCSystem;
+      if (N && N.setWantedStars) N.setWantedStars(Math.max(N.wantedStars || 0, 4));
+      st.phase = 'escape';
+      if (st.marker) st.marker.setPosition(-207, -250);
+      missionMsg('Calliope silenced — escape the park gate before 5 stars!', 3.0);
+      return true;
+    },
+    update(rt, dt, v) {
+      const st = rt.apMidway, cfg = rt.cfg, N = CC.NPCSystem;
+      if (!st) return;
+      const pv = v || playerVehicle();
+      const ppos = pv && pv.pos ? pv.pos : { x: 0, z: 0 };
+      const alive = function (arr) {
+        let n = 0;
+        for (let i = 0; i < arr.length; i++) {
+          if (arr[i] && !arr[i]._crimeDown && (!arr[i]._missionAI || arr[i]._missionAI.alive)) n++;
+        }
+        return n;
+      };
+      const tiltAlive = alive(st.tiltGroup), ferrisAlive = alive(st.ferrisGroup);
+      if (N && N.wantedStars >= 5) {
+        M.fail('5-STAR LOCKDOWN', 'The wanted level reached 5 stars before you escaped the park.');
+        return;
+      }
+      if (st.phase === 'tilt') {
+        rt.nav = { x: -225, z: -250, label: 'TILT-A-WHIRL SNIPERS' };
+        rt.blips = [{ x: -225, z: -250, color: '#ff5b3d', size: 9.5 }];
+        rt.objectiveText = 'Neutralize the gang snipers on the Tilt-A-Whirl platform (' + (st.tiltGroup.length - tiltAlive) + '/2).';
+        rt.hint = 'CLEAR THE TILT-A-WHIRL · REMAINING ' + tiltAlive;
+        if (tiltAlive === 0) {
+          st.phase = 'ferris';
+          if (st.marker) st.marker.setPosition(-259, -269);
+          missionMsg('Tilt-A-Whirl cleared — Ferris Wheel gondola snipers next!', 2.8);
+        }
+      } else if (st.phase === 'ferris') {
+        rt.nav = { x: -259, z: -269, label: 'FERRIS WHEEL SNIPERS' };
+        rt.blips = [{ x: -259, z: -269, color: '#ff5b3d', size: 9.5 }];
+        rt.objectiveText = 'Neutralize the gang snipers on the Ferris Wheel (' + (st.ferrisGroup.length - ferrisAlive) + '/2).';
+        rt.hint = 'CLEAR THE FERRIS WHEEL · REMAINING ' + ferrisAlive;
+        if (ferrisAlive === 0) {
+          st.phase = 'calliope';
+          if (st.marker) st.marker.setPosition(-222, -266);
+          missionMsg('Ferris Wheel cleared — reach the calliope wagon and jam it with E!', 3.0);
+        }
+      } else if (st.phase === 'calliope') {
+        const d = distPts(ppos.x, ppos.z, -222, -266);
+        rt.nav = { x: -222, z: -266, label: 'STEAM CALLIOPE' };
+        rt.blips = [{ x: -222, z: -266, color: '#ff5b3d', size: 9.5 }];
+        rt.objectiveText = 'Reach the steam calliope wagon at the midway and jam it with E.';
+        rt.hint = d < 6.5 ? 'E / R3 • JAM THE CALLIOPE PIPES' : 'REACH THE STEAM CALLIOPE · ' + Math.round(d) + 'm';
+      } else if (st.phase === 'escape') {
+        const d = distPts(ppos.x, ppos.z, -207, -250);
+        rt.nav = { x: -207, z: -250, label: 'PARK GATE ESCAPE' };
+        rt.blips = [{ x: -207, z: -250, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Escape the park through the gate before the wanted level hits 5 stars.';
+        rt.hint = 'ESCAPE THE PARK GATE · ' + Math.round(d) + 'm';
+        if (d < 11) {
+          M.complete(cfg.payout, 'RIDE PERCHES CLEARED · CALLIOPE SILENCED');
+          return;
+        }
+      }
+      rt.sub = 'MIDWAY MAYHEM · ' + st.kills + '/4 GANG NEUTRALIZED · ' + (N ? (N.wantedStars || 0) : 0) + '★ WANTED';
+    },
+    cleanup(rt) {
+      const P = CC.AmusementParkPSX;
+      if (P && P.setCalliopeJammed) {
+        try { P.setCalliopeJammed(false); } catch (e) {}
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* AP-03: Fireworks Fiasco — mortar cart run under police fire         */
+  /* ------------------------------------------------------------------ */
+  Handlers['ap-fireworks-fiasco'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      const start = cfg.startPed || { x: -298, z: -256.5, h: 0 };
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      const st = rt.apFireworks = {
+        phase: 'board', health: 1, fireTimer: 2.0, bursts: 0, copsSpawned: false,
+        dwell: 0, abandon: 0, pursuers: [], marker: null
+      };
+      rt.appliedWanted = true;
+      rt.meter = { label: 'MORTAR CART INTEGRITY: 100%', value: 1, color: '#52c462' };
+      st.marker = M.createMarker({
+        x: cfg.drop.x, z: cfg.drop.z, yMode: 'ground', ringOuter: 2.8, beamHeight: 24,
+        name: 'FireworksDropOff'
+      }, rt);
+      const car = rec && rec.obj;
+      if (car) {
+        const origCrash = car.registerCrash;
+        const wrapped = function (impact) {
+          if (origCrash) origCrash.call(car, impact);
+          if (rt.phase === 'active' && st.phase !== 'passed') {
+            st.health = Math.max(0, st.health - clamp((Number(impact) || 4) / 80, 0.04, 0.32));
+            if (st.health <= 0 && !st.destroyed) {
+              st.destroyed = true;
+              M.fail('MORTAR CART DESTROYED', 'The fireworks cart was destroyed.');
+            }
+          }
+        };
+        car.registerCrash = wrapped;
+        rt.cleanups.push(function () { if (car && car.registerCrash === wrapped) car.registerCrash = origCrash; });
+      }
+      rt.nav = { x: cfg.vehiclePose.x, z: cfg.vehiclePose.z, label: 'MORTAR CART' };
+      rt.blips = [{ x: cfg.drop.x, z: cfg.drop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Board the fireworks mortar cart at the rack and drive it out of the park.';
+      rt.hint = 'E / R3 • BOARD THE MORTAR CART';
+      rt.sub = 'FIREWORKS FIASCO · SLOW FRAGILE CART';
+    },
+    update(rt, dt, v) {
+      const st = rt.apFireworks, cfg = rt.cfg, G = CC.Game, N = CC.NPCSystem, P = CC.AmusementParkPSX;
+      if (!st) return;
+      const rec = rt.vehicle, car = rec && rec.obj;
+      if (!car) return;
+      const inCar = G.activeKey === rec.key && v === car;
+      if (st.phase === 'board') {
+        const ped = G.vehicles.pedestrian;
+        const d = ped ? distPts(ped.pos.x, ped.pos.z, car.pos.x, car.pos.z) : 999;
+        rt.nav = { x: car.pos.x, z: car.pos.z, label: 'MORTAR CART' };
+        rt.blips = [{ x: car.pos.x, z: car.pos.z, color: '#ffd500', size: 9.5 }];
+        rt.hint = d < (cfg.boardRange || 8) ? 'E / R3 • BOARD THE MORTAR CART' : 'GET TO THE MORTAR CART · ' + Math.round(d) + 'm';
+        if (inCar) {
+          st.phase = 'drive';
+          st.fireTimer = 2.2;
+          missionMsg('Fireworks cart rolling — the rack is unstable, keep it moving!', 3.0);
+        }
+        return;
+      }
+      if (st.phase !== 'drive') return;
+      if (!inCar) {
+        st.abandon += dt;
+        if (st.abandon > 30) {
+          M.fail('CART ABANDONED', 'You left the mortar cart unattended for more than 30 seconds.');
+          return;
+        }
+        rt.hint = 'GET BACK IN THE MORTAR CART — ' + Math.ceil(30 - st.abandon) + 's';
+        rt.sub = 'FIREWORKS FIASCO · CART UNATTENDED';
+      } else {
+        st.abandon = 0;
+      }
+      // Slow, fragile custom handling: cap top speed while preserving physics.
+      if (Math.abs(car.speed || 0) > 22) car.speed = Math.sign(car.speed) * 22;
+      rt.meter = {
+        label: 'MORTAR CART INTEGRITY: ' + Math.round(st.health * 100) + '%',
+        value: st.health,
+        color: st.health > 0.5 ? '#52c462' : (st.health > 0.25 ? '#ffb347' : '#ff4b3e')
+      };
+      const drop = cfg.drop;
+      const d = distPts(car.pos.x, car.pos.z, drop.x, drop.z);
+      rt.nav = { x: drop.x, z: drop.z, label: drop.label || 'BOARDWALK DROP-OFF' };
+      rt.blips = [{ x: drop.x, z: drop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Drive the mortar cart out through the park to the boardwalk drop-off without destroying it.';
+      const spd = Math.abs(car.speed || 0);
+      if (inCar) {
+        if (d < drop.radius) {
+          if (spd > 13) {
+            st.dwell = 0;
+            rt.hint = 'SLOW DOWN AT THE DROP-OFF';
+          } else {
+            st.dwell += dt;
+            rt.hint = 'UNLOADING THE MORTAR RACK — ' + st.dwell.toFixed(1) + 's';
+            if (st.dwell >= 0.7) {
+              if (G) G.unlockedMortarCart = true;
+              M.complete(cfg.payout, 'MORTAR RACK DELIVERED INTACT');
+              return;
+            }
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'DRIVE TO THE BOARDWALK DROP-OFF · ' + Math.round(d) + 'm';
+        }
+        // Accidental fireworks detonations.
+        st.fireTimer -= dt;
+        if (st.fireTimer <= 0 && P && P.triggerFireworkBurst) {
+          st.fireTimer = 3.2 + Math.random() * 1.2;
+          const fx = car.pos.x + (Math.random() - 0.5) * 34;
+          const fz = car.pos.z + (Math.random() - 0.5) * 34;
+          P.triggerFireworkBurst(fx, fz, { height: 11 + Math.random() * 9 });
+          st.bursts++;
+          const N2 = CC.NPCSystem;
+          if (N2 && N2.setWantedStars) N2.setWantedStars(Math.min(3, Math.max(N2.wantedStars || 0, 2)));
+          if (!st.copsSpawned) {
+            st.copsSpawned = true;
+            missionMsg('Fireworks detonating — police pursuit inbound!', 2.8);
+            const spawnSeeds = [
+              { x: -152, z: -250, h: -Math.PI / 2 },
+              { x: -132, z: -252, h: -Math.PI / 2 }
+            ];
+            for (let i = 0; i < spawnSeeds.length; i++) {
+              const s = spawnSeeds[i];
+              const w = spawnRoadPursuer(rt, {
+                key: 'car', color: 0xf1f3f0, variant: 'police',
+                name: 'FireworksPolice' + i,
+                anchors: [[s.x, s.z], [-215, -250]],
+                mode: 'pursue', speed: 19, stopDistance: 5.5,
+                spawn: s
+              });
+              if (w) st.pursuers.push(w);
+            }
+          }
+        }
+      }
+      for (let i = 0; i < st.pursuers.length; i++) {
+        const p = st.pursuers[i];
+        if (p && p.update) p.update(dt, { x: car.pos.x, z: car.pos.z });
+      }
+      rt.sub = 'FIREWORKS FIASCO · ' + st.bursts + ' DETONATIONS · ' + (N ? (N.wantedStars || 0) : 0) + '★ WANTED';
+      void st.marker;
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* AP-04: Calliope Caper — disrupt or fake the coded melody            */
+  /* ------------------------------------------------------------------ */
+  Handlers['ap-calliope-caper'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      installMissionPedTrace(rt);
+      const start = cfg.startPed || { x: -230, z: -263, h: 1.8 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      const st = rt.apCalliope = {
+        phase: 'reach', jammed: false, signalTimer: 150, seqIndex: 0,
+        seq: ['1', '2', '3', '4'], seqSuccess: false, bonus: 0,
+        guardsDown: 0, captured: 0, marker: null, guards: []
+      };
+      st.marker = M.createMarker({
+        x: -222, z: -266, yMode: 'ground', ringOuter: 2.6, beamHeight: 22,
+        name: 'CalliopeWagonTarget'
+      }, rt);
+      // Two cartel guards patrol between the calliope and go-kart pit.
+      const r1 = [[-234, -261], [-243, -255], [-252, -249], [-261, -245]];
+      const r2 = [[-262, -247], [-252, -252], [-242, -258], [-234, -263]];
+      [r1, r2].forEach(function (pts, i) {
+        const startPt = pts[i];
+        const ped = spawnMissionEnemy(rt, {
+          x: startPt[0], z: startPt[1], role: 'gang', mode: 'patrol',
+          points: pts.map(function (p) { return { x: p[0], z: p[1] }; }),
+          speed: 2.1 + i * 0.12, pause: 0.5, shoot: true,
+          faceRange: 55, fireRange: 30, fireInterval: 1.65,
+          hitChance: 0.085, damage: 4, hp: 2, startWait: i * 0.5,
+          onDown: function (pedDown) {
+            st.guardsDown++;
+            pedDown._missionHidden = true;
+            pedDown.group.visible = false;
+            missionMsg('Midway guard neutralized (' + st.guardsDown + '/2)', 1.6);
+          }
+        });
+        if (ped) st.guards.push(ped);
+      });
+      rt.cleanups.push(function () {
+        const P = CC.AmusementParkPSX;
+        if (P && P.setCalliopeJammed) P.setCalliopeJammed(false);
+      });
+      rt.objectiveText = 'Reach the steam calliope wagon and jam the coded melody before it finishes broadcasting.';
+      rt.hint = 'REACH THE STEAM CALLIOPE';
+      rt.sub = 'CALLIOPE CAPER · CODED MELODY ' + Math.ceil(st.signalTimer) + 's';
+    },
+    jamPipes(rt, fake) {
+      const st = rt.apCalliope;
+      if (!st || st.jammed) return;
+      st.jammed = true;
+      st.seqSuccess = !!fake;
+      if (fake) st.bonus = 200;
+      if (CC.AmusementParkPSX && CC.AmusementParkPSX.setCalliopeJammed) {
+        CC.AmusementParkPSX.setCalliopeJammed(true);
+      }
+      st.phase = 'escape';
+      if (st.marker) st.marker.setPosition(-207, -250);
+      missionMsg(fake ? 'Fake signal sent — calliope silenced! +$200 bonus' :
+        'Calliope pipes jammed — escape the park gate!', 3.0);
+    },
+    handleKey(rt, k) {
+      const st = rt.apCalliope;
+      if (!st || st.phase !== 'reach') return false;
+      const pv = playerVehicle();
+      if (!pv || !pv.pos) return false;
+      const d = distPts(pv.pos.x, pv.pos.z, -222, -266);
+      if (k === 'e') {
+        if (d > 6.5) return false;
+        this.jamPipes(rt, false);
+        return true;
+      }
+      if (k === '1' || k === '2' || k === '3' || k === '4') {
+        if (d > 7.5) return false;
+        if (k === st.seq[st.seqIndex]) {
+          st.seqIndex++;
+          if (st.seqIndex >= st.seq.length) {
+            this.jamPipes(rt, true);
+          } else {
+            missionMsg('Calliope note ' + k + ' matched (' + st.seqIndex + '/' + st.seq.length + ')', 1.2);
+          }
+        } else {
+          st.seqIndex = (k === st.seq[0]) ? 1 : 0;
+          missionMsg('Wrong note — sequence reset', 1.3);
+        }
+        return true;
+      }
+      return false;
+    },
+    update(rt, dt, v) {
+      const st = rt.apCalliope, cfg = rt.cfg;
+      if (!st) return;
+      const pv = v || playerVehicle();
+      const ppos = pv && pv.pos ? pv.pos : { x: 0, z: 0 };
+      if (st.phase === 'reach') {
+        st.signalTimer = Math.max(0, st.signalTimer - dt);
+        if (st.signalTimer <= 0) {
+          M.fail('SIGNAL SENT', 'The coded calliope melody finished broadcasting to the sleeper cells.');
+          return;
+        }
+        const d = distPts(ppos.x, ppos.z, -222, -266);
+        rt.nav = { x: -222, z: -266, label: 'STEAM CALLIOPE' };
+        rt.blips = [{ x: -222, z: -266, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Reach the steam calliope wagon and jam the coded melody before the broadcast completes.';
+        rt.hint = d < 6.5 ? 'E / R3 • JAM THE PIPES · OR MATCH 1-2-3-4 FOR A FAKE SIGNAL' : 'REACH THE STEAM CALLIOPE · ' + Math.round(d) + 'm';
+        rt.sub = 'CALLIOPE CAPER · CODED MELODY ' + Math.ceil(st.signalTimer) + 's';
+      } else if (st.phase === 'escape') {
+        const d = distPts(ppos.x, ppos.z, -207, -250);
+        rt.nav = { x: -207, z: -250, label: 'PARK GATE ESCAPE' };
+        rt.blips = [{ x: -207, z: -250, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Escape through the park gate before the lock-down completes.';
+        rt.hint = 'ESCAPE THE PARK GATE · ' + Math.round(d) + 'm';
+        rt.sub = (st.seqSuccess ? 'FAKE SIGNAL SENT · +$200 BONUS' : 'CALLIOPE JAMMED') +
+          ' · GUARDS ' + st.guardsDown + '/2';
+        if (d < 11) {
+          M.complete(cfg.payout + (st.bonus || 0),
+            st.seqSuccess ? 'FAKE SIGNAL SENT · +$200 BONUS' : 'CALLIOPE SILENCED · ESCAPED');
+          return;
+        }
+      }
+      // Capture check while a live patrol guard is right on top of the player.
+      let nearGuard = false;
+      for (let i = 0; i < st.guards.length; i++) {
+        const g = st.guards[i];
+        if (!g || g._crimeDown || g.disposed) continue;
+        if (distPts(ppos.x, ppos.z, g.position.x, g.position.z) < 2.25) { nearGuard = true; break; }
+      }
+      if (nearGuard) {
+        st.captured += dt;
+        if (st.captured > 2.0) {
+          M.fail('CAPTURED', 'The midway cartel patrol grabbed you before you could escape.');
+        }
+      } else {
+        st.captured = 0;
+      }
+    },
+    cleanup(rt) {
+      const P = CC.AmusementParkPSX;
+      if (P && P.setCalliopeJammed) {
+        try { P.setCalliopeJammed(false); } catch (e) {}
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* CM-01: Sandbag Sweep — silent rooftop emplacement clear             */
+  /* ------------------------------------------------------------------ */
+  Handlers['cm-sandbag-sweep'] = {
+    setup(rt, cfg) {
+      const G = CC.Game, C = CC.CartelWhiteHouse;
+      installMissionPedTrace(rt);
+      const start = cfg.startPed || { x: 577.52, z: -23.07, h: 2.92 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      disableMansionFenceGap(rt, -55, 28, 4.6);
+      const baseY = (C && C.state && C.state.baseY) || 3.2;
+      const roofY = baseY + 12.9;
+      const st = rt.cmSandbag = {
+        phase: 'infil', emps: [], guards: [], empsDown: 0, shotsFired: false,
+        entered: false, marker: null, exfilPoint: mansionPoint(-55, 28)
+      };
+      const roofSpots = [[-11, -34], [11, -34], [-11, -22], [11, -22]];
+      for (let i = 0; i < roofSpots.length; i++) {
+        const w = mansionPoint(roofSpots[i][0], roofSpots[i][1]);
+        const ped = spawnMissionEnemy(rt, {
+          x: w.x, z: w.z, fixedY: roofY, role: 'gang', mode: 'static',
+          shoot: true, faceRange: 130, fireRange: 58, fireInterval: 1.65,
+          hitChance: 0.075, damage: 4, hp: 2.3,
+          canShoot: function (ai, player) {
+            if (!player || !player.pos) return false;
+            if (st.phase !== 'infil') return false;
+            const l = mansionLocalOf(player.pos.x, player.pos.z);
+            return st.shotsFired || (Math.abs(l.x) < 64 && Math.abs(l.z) < 64);
+          },
+          onDown: function () {
+            st.empsDown++;
+            missionMsg('Rooftop emplacement destroyed (' + st.empsDown + '/4)', 1.8);
+          }
+        });
+        if (ped) { ped._missionAI.empIndex = i; st.emps.push(ped); }
+      }
+      // Courtyard / interior patrol guards. They are not targets; alerting or
+      // shooting them fails the stealth objective.
+      const guardRoutes = [
+        [[-43, 22], [-33, 18], [-24, 10], [-30, 2], [-40, 8]],
+        [[-15, 13], [-7, 6], [-9, 17], [-18, 20]]
+      ];
+      const self = this;
+      guardRoutes.forEach(function (route, gi) {
+        const pts = route.map(function (p) { return mansionPoint(p[0], p[1]); });
+        const ped = spawnMissionEnemy(rt, {
+          x: pts[0].x, z: pts[0].z, role: 'gang', mode: 'patrol',
+          points: pts, speed: 1.85 + gi * 0.1, pause: 0.7, shoot: false,
+          canShoot: function () { return false; }, hp: 2,
+          onDown: function () {
+            if (rt.phase === 'active' && st.phase === 'infil') {
+              M.fail('ALARM RAISED', 'You opened fire on the interior patrol — the mansion locked down.');
+            }
+          }
+        });
+        if (ped) { ped._missionAI.interior = true; st.guards.push(ped); }
+      });
+      st.marker = M.createMarker({
+        x: st.emps[0] ? st.emps[0].position.x : 540, z: st.emps[0] ? st.emps[0].position.z : -80,
+        yMode: 'ground', ringOuter: 2.4, beamHeight: 18, color: 0xff5b3d, name: 'RooftopEmplacementTarget'
+      }, rt);
+      // Listening for player gunfire (gunners react once the first shot rings out).
+      const W = CC.WeaponSystem;
+      if (W && W.fire) {
+        const origFire = W.fire;
+        const wrapped = function () {
+          const ok = origFire.apply(this, arguments);
+          if (ok && rt.phase === 'active' && st.phase === 'infil') st.shotsFired = true;
+          return ok;
+        };
+        W.fire = wrapped;
+        rt.cleanups.push(function () { if (W.fire === wrapped) W.fire = origFire; });
+      }
+      rt.objectiveText = 'Neutralize all 4 rooftop machine-gun nests without alerting the interior patrol.';
+      rt.hint = 'STAY OUT OF SENTRY SIGHT · 4 ROOFTOP NESTS';
+      rt.sub = 'ROOFTOP NESTS 0/4 · INTERIOR PATROL UNAWARE';
+      self._lastAlertReset = function () {};
+    },
+    update(rt, dt, v) {
+      const st = rt.cmSandbag, cfg = rt.cfg, C = CC.CartelWhiteHouse;
+      if (!st) return;
+      if (C && C.state) {
+        if (C.state.alert !== 'PEACEFUL') C.state.alert = 'PEACEFUL';
+        C.state.alertTimer = 0; C.state.gunfireHeat = 0;
+        C.state.cctvExposure = 0; C.state.cctvAlarmTimer = 0;
+      }
+      const pv = v || playerVehicle();
+      const ppos = pv && pv.pos ? pv.pos : { x: 0, z: 0 };
+      const playerLocal = mansionLocalOf(ppos.x, ppos.z);
+      if (Math.abs(playerLocal.x) < 54 && Math.abs(playerLocal.z) < 54) st.entered = true;
+      const liveEmps = st.emps.filter(function (p) { return p && !p._crimeDown && !p.disposed; });
+      // Interior guard sight cones.
+      for (let i = 0; i < st.guards.length; i++) {
+        const g = st.guards[i];
+        if (!g || g._crimeDown || g.disposed) continue;
+        const dx = ppos.x - g.position.x, dz = ppos.z - g.position.z;
+        const d = Math.hypot(dx, dz);
+        let seen = false;
+        if (d > 0.2 && d < 12.8) {
+          const dot = (dx * Math.sin(g.heading || 0) + dz * Math.cos(g.heading || 0)) / d;
+          if (dot > 0.42) seen = true;
+        }
+        if (seen) {
+          g._seeTime = (g._seeTime || 0) + dt;
+          if (g._seeTime > 0.75 && st.phase === 'infil') {
+            M.fail('ALARM RAISED', 'A courtyard sentry spotted you — the mansion locked down.');
+            return;
+          }
+        } else {
+          g._seeTime = Math.max(0, (g._seeTime || 0) - dt * 1.5);
+        }
+      }
+      if (st.phase === 'infil') {
+        if (liveEmps.length === 0) {
+          st.phase = 'exfil';
+          if (st.marker) st.marker.setPosition(st.exfilPoint.x, st.exfilPoint.z);
+          missionMsg('All 4 rooftop nests down — exfiltrate through the garden break!', 3.0);
+        } else {
+          let near = liveEmps[0], nd = Infinity;
+          for (let i = 0; i < liveEmps.length; i++) {
+            const d = Math.hypot(liveEmps[i].position.x - ppos.x, liveEmps[i].position.z - ppos.z);
+            if (d < nd) { nd = d; near = liveEmps[i]; }
+          }
+          if (st.marker) st.marker.setPosition(near.position.x, near.position.z);
+          rt.nav = { x: near.position.x, z: near.position.z, label: 'ROOFTOP EMPLACEMENT' };
+          rt.blips = liveEmps.map(function (p) { return { x: p.position.x, z: p.position.z, color: '#ff5b3d', size: 8.5 }; });
+          rt.objectiveText = 'Neutralize all 4 rooftop machine-gun nests without alerting the interior patrol.';
+          rt.hint = (st.shotsFired ? 'ROOFTOP GUNS ALERT — ' : 'TAKE DOWN THE ROOFTOP NESTS — ') +
+            (st.empsDown) + '/4 · NEAREST ' + Math.round(nd) + 'm';
+          rt.sub = 'ROOFTOP NESTS ' + st.empsDown + '/4 · INTERIOR PATROL UNAWARE';
+        }
+      } else if (st.phase === 'exfil') {
+        const d = distPts(ppos.x, ppos.z, st.exfilPoint.x, st.exfilPoint.z);
+        rt.nav = { x: st.exfilPoint.x, z: st.exfilPoint.z, label: 'GARDEN FENCE BREAK' };
+        rt.blips = [{ x: st.exfilPoint.x, z: st.exfilPoint.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Exfiltrate through the garden fence break before backup arrives.';
+        if (!st.entered) {
+          rt.hint = 'ENTER THE COMPOUND THROUGH THE GARDEN BREAK FIRST';
+          rt.sub = '4/4 ROOFTOP NESTS DESTROYED · ENTER AND EXFIL';
+        } else {
+          rt.hint = 'EXIT THROUGH THE GARDEN BREAK · ' + Math.round(d) + 'm';
+          rt.sub = '4/4 ROOFTOP NESTS DESTROYED · EXFIL NOW';
+        }
+        if (st.entered && d < 6.5) {
+          if (CC.Game) CC.Game.unlockedSilencedPistol = true;
+          M.complete(cfg.payout, '4/4 ROOFTOP NESTS CLEARED · SILENT EXFIL');
+        }
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* CM-02: Protection Racket — coastwide collection + mansion drop-off  */
+  /* ------------------------------------------------------------------ */
+  Handlers['cm-protection-racket'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      const st = rt.cmRacket = {
+        phase: 'stops', index: 0, collected: 0, dwell: 0, dwellNeed: 0.7,
+        reactionShown: [], marker: null, fee: 0
+      };
+      st.marker = M.createMarker({
+        x: cfg.stops[0].x, z: cfg.stops[0].z, yMode: 'ground',
+        ringOuter: 2.6, beamHeight: 21, name: 'ProtectionRoundStop'
+      }, rt);
+      rt.objectiveText = 'Collect the $100 weekly protection fee from ' + cfg.stops[0].label + '.';
+      rt.hint = 'FOLLOW THE YELLOW CONE TO ' + cfg.stops[0].label;
+      rt.sub = 'COASTWIDE COLLECTION · 0/5 BUSINESSES · $0';
+    },
+    update(rt, dt, v) {
+      const st = rt.cmRacket, cfg = rt.cfg, G = CC.Game, N = CC.NPCSystem;
+      if (!st) return;
+      const rec = rt.vehicle, car = rec && rec.obj;
+      if (!car) return;
+      const inCar = G.activeKey === rec.key && v === car;
+      if (st.phase === 'stops') {
+        const stop = cfg.stops[st.index];
+        if (!stop) return;
+        const d = distPts(car.pos.x, car.pos.z, stop.x, stop.z);
+        rt.nav = { x: stop.x, z: stop.z, label: stop.label };
+        rt.blips = [{ x: stop.x, z: stop.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Collect the $100 weekly protection fee from ' + stop.label +
+          ' (' + (st.index + 1) + '/' + cfg.stops.length + ').';
+        if (!inCar) {
+          rt.hint = 'GET BACK IN THE COLLECTIONS SEDAN';
+          rt.sub = '';
+          return;
+        }
+        const spd = Math.abs(car.speed || 0);
+        if (d < cfg.stopRadius) {
+          if (!st.reactionShown[st.index]) {
+            st.reactionShown[st.index] = true;
+            if (stop.reaction === 'pays') {
+              st.dwellNeed = 0.7;
+              missionMsg(stop.label + ' pays the $100 weekly fee.', 2.4);
+            } else if (stop.reaction === 'short') {
+              st.dwellNeed = 1.6;
+              missionMsg(stop.label + ' tries to short-change you — hold in the cone to insist on $100.', 2.8);
+            } else if (stop.reaction === 'cops') {
+              st.dwellNeed = 1.0;
+              if (N && N.setWantedStars) N.setWantedStars(Math.max(N.wantedStars || 0, 1));
+              rt.appliedWanted = true;
+              missionMsg(stop.label + ' called the cops! Take the $100 and move.', 2.8);
+            } else {
+              st.dwellNeed = 1.8;
+              missionMsg(stop.label + ' refuses to pay — stay in the cone to persuade them.', 2.8);
+            }
+          }
+          if (spd <= cfg.maxSpeed) {
+            st.dwell += dt;
+            rt.hint = st.dwell < st.dwellNeed
+              ? 'HOLD IN THE CONE — COLLECTING FROM ' + stop.label
+              : 'COLLECTING $100';
+            rt.sub = 'COLLECTING $100 FROM ' + stop.label + ' — ' + st.dwell.toFixed(1) + 's';
+            if (st.dwell >= st.dwellNeed) {
+              st.collected += 100;
+              st.index++;
+              st.dwell = 0;
+              if (st.index >= cfg.stops.length) {
+                st.phase = 'dropoff';
+                if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+                const dop = cfg.dropoff;
+                st.marker = M.createMarker({
+                  x: dop.x, z: dop.z, yMode: 'ground', ringOuter: 3.2,
+                  beamHeight: 26, color: 0xffb347, name: 'ProtectionDropoff'
+                }, rt);
+                missionMsg('$500 collected — deliver the envelope to the Cartel mansion drop-off!', 3.2);
+              } else {
+                const next = cfg.stops[st.index];
+                if (st.marker) st.marker.setPosition(next.x, next.z);
+                st.reactionShown[st.index] = false;
+                missionMsg(stop.label + ' paid $100 — next: ' + next.label, 2.6);
+              }
+            }
+          } else {
+            st.dwell = 0;
+            rt.hint = 'SLOW DOWN IN THE BUSINESS CONE';
+            rt.sub = '';
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'FOLLOW THE YELLOW CONE TO ' + stop.label + ' · ' + Math.round(d) + 'm';
+          rt.sub = 'COASTWIDE COLLECTION · ' + st.index + '/' + cfg.stops.length +
+            ' BUSINESSES · $' + st.collected;
+        }
+      } else if (st.phase === 'dropoff') {
+        const dop = cfg.dropoff;
+        const d = distPts(car.pos.x, car.pos.z, dop.x, dop.z);
+        rt.nav = { x: dop.x, z: dop.z, label: dop.label };
+        rt.blips = [{ x: dop.x, z: dop.z, color: '#ffb347', size: 9.5 }];
+        rt.objectiveText = 'Deliver the $500 protection envelope to the Cartel mansion drop-off.';
+        if (!inCar) {
+          rt.hint = 'GET BACK IN THE COLLECTIONS SEDAN';
+          return;
+        }
+        const spd = Math.abs(car.speed || 0);
+        if (d < dop.radius) {
+          if (spd > 10) {
+            rt.hint = 'SLOW DOWN AT THE MANSION DROP-OFF';
+          } else {
+            st.dwell += dt;
+            rt.hint = 'GUARDS FRISKING THE ENVELOPE — ' + st.dwell.toFixed(1) + 's';
+            rt.sub = 'MANSION DROP-OFF · $' + st.collected + ' COLLECTED';
+            if (st.dwell >= 0.85) {
+              const fee = st.collected > 400 ? Math.round(st.collected * 0.2) : 0;
+              const net = st.collected - fee;
+              if (net < 200) {
+                M.fail('DELIVERY SHORT', 'You delivered less than $200 to the mansion.');
+                return;
+              }
+              M.complete(net, '5/5 FEES · $' + fee + ' GUARD PROCESSING FEE · $' + net + ' NET');
+            }
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'DELIVER TO THE MANSION DROP-OFF · ' + Math.round(d) + 'm';
+          rt.sub = 'ENVELOPE $' + st.collected + ' · 20% PROCESSING FEE IF OVER $400';
+        }
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* CM-03: Ballroom Blitz — invitation, bug plant, quiet exit           */
+  /* ------------------------------------------------------------------ */
+  Handlers['cm-ballroom-blitz'] = {
+    setup(rt, cfg) {
+      const G = CC.Game, C = CC.CartelWhiteHouse;
+      const start = cfg.startPed || { x: 564.47, z: -111.06, h: 3.803 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      const st = rt.cmBallroom = {
+        phase: 'invite', invited: false, planting: 0, plantingActive: false,
+        planted: false, alertCount: 0, guards: [], guest: null,
+        marker: null, deviceProp: null
+      };
+      st.guest = spawnMissionEnemy(rt, {
+        x: cfg.guest.x, z: cfg.guest.z, role: 'patron', mode: 'static',
+        shoot: false, canShoot: function () { return false; },
+        hp: 999, fixedY: surfaceY(cfg.guest.x, cfg.guest.z, 'pedestrian') + 0.02
+      });
+      st.marker = M.createMarker({
+        x: cfg.guest.x, z: cfg.guest.z, yMode: 'ground',
+        ringOuter: 2.2, beamHeight: 17, color: 0xff7ad8, name: 'BallroomObjective'
+      }, rt);
+      const routes = [
+        [[24, -7], [39, -7], [39, -3], [24, -3]],
+        [[42, -11], [47, -2], [43, 6], [39, -6]],
+        [[20, -9], [19, 2], [30, 4], [22, -4]]
+      ];
+      for (let i = 0; i < routes.length; i++) {
+        const pts = routes[i].map(function (p) { return mansionPoint(p[0], p[1]); });
+        const ped = spawnMissionEnemy(rt, {
+          x: pts[0].x, z: pts[0].z, role: 'gang', mode: 'patrol',
+          points: pts, speed: 1.75 + i * 0.1, pause: 0.7,
+          shoot: false, canShoot: function () { return false; }, hp: 2,
+          fixedY: surfaceY(pts[0].x, pts[0].z, 'pedestrian') + 0.02
+        });
+        if (ped) st.guards.push(ped);
+      }
+      rt.objectiveText = 'Take an invitation from the guest outside the ballroom.';
+      rt.hint = 'FIND THE BALLROOM GUEST · E TO TAKE THE INVITATION';
+      rt.sub = 'BALLROOM BLITZ · ALERTS 0/2';
+      void C;
+    },
+    takeInvite(rt) {
+      const st = rt.cmBallroom;
+      if (!st || st.phase !== 'invite') return;
+      st.invited = true;
+      st.phase = 'plant';
+      if (st.guest) { st.guest._missionHidden = true; st.guest.group.visible = false; }
+      if (st.marker) st.marker.setPosition(rt.cfg.device.x, rt.cfg.device.z);
+      missionMsg('Invitation taken — plant the listening device on the ballroom main table.', 3.0);
+    },
+    takedown(rt, guard) {
+      if (!guard || guard._crimeDown) return false;
+      guard._crimeDown = true;
+      guard._crimeReported = true;
+      guard._missionHidden = true;
+      if (guard._missionAI) guard._missionAI.alive = false;
+      guard.group.visible = false;
+      missionMsg('Guard silently taken down.', 1.8);
+      return true;
+    },
+    handleKey(rt, k) {
+      const st = rt.cmBallroom, cfg = rt.cfg, G = CC.Game;
+      if (!st || k !== 'e') return false;
+      const ped = G.vehicles.pedestrian;
+      if (!ped || !ped.pos) return false;
+      // Silent takedown of a nearby guard first.
+      for (let i = 0; i < st.guards.length; i++) {
+        const g = st.guards[i];
+        if (!g || g._crimeDown) continue;
+        if (distPts(ped.pos.x, ped.pos.z, g.position.x, g.position.z) < 2.35) {
+          this.takedown(rt, g);
+          return true;
+        }
+      }
+      if (st.phase === 'invite') {
+        if (distPts(ped.pos.x, ped.pos.z, cfg.guest.x, cfg.guest.z) < 4.6) {
+          this.takeInvite(rt);
+          return true;
+        }
+      } else if (st.phase === 'plant') {
+        if (distPts(ped.pos.x, ped.pos.z, cfg.device.x, cfg.device.z) < 4.8) {
+          st.plantingActive = true;
+          return true;
+        }
+      }
+      return false;
+    },
+    update(rt, dt, v) {
+      const st = rt.cmBallroom, cfg = rt.cfg, C = CC.CartelWhiteHouse;
+      if (!st) return;
+      if (C && C.state) {
+        if (C.state.alert !== 'PEACEFUL') C.state.alert = 'PEACEFUL';
+        C.state.alertTimer = 0; C.state.gunfireHeat = 0;
+        C.state.cctvExposure = 0;
+      }
+      const pv = v || playerVehicle();
+      const ppos = pv && pv.pos ? pv.pos : { x: 0, z: 0 };
+      // Guard sight detection.
+      for (let i = 0; i < st.guards.length; i++) {
+        const g = st.guards[i];
+        if (!g || g._crimeDown || g.disposed || g.group.visible === false) continue;
+        const dx = ppos.x - g.position.x, dz = ppos.z - g.position.z;
+        const d = Math.hypot(dx, dz);
+        let seen = false;
+        if (d > 0.2 && d < 12.5) {
+          const dot = (dx * Math.sin(g.heading || 0) + dz * Math.cos(g.heading || 0)) / d;
+          if (dot > 0.42) seen = true;
+        }
+        if (seen) {
+          g._seeTime = (g._seeTime || 0) + dt;
+          if (g._seeTime > 0.8 && !g._alerted) {
+            g._alerted = true;
+            st.alertCount++;
+            missionMsg('Ballroom guard alerted (' + st.alertCount + '/3)', 2.2);
+            if (st.alertCount > 2) {
+              M.fail('PARTY ALERTED', 'More than two guards noticed you — the party locked down.');
+              return;
+            }
+          }
+        } else {
+          g._seeTime = Math.max(0, (g._seeTime || 0) - dt * 1.4);
+        }
+      }
+      if (st.phase === 'invite') {
+        const d = distPts(ppos.x, ppos.z, cfg.guest.x, cfg.guest.z);
+        rt.nav = { x: cfg.guest.x, z: cfg.guest.z, label: cfg.guest.label || 'BALLROOM GUEST' };
+        rt.blips = [{ x: cfg.guest.x, z: cfg.guest.z, color: '#ff7ad8', size: 9 }];
+        rt.objectiveText = 'Take an invitation from the guest outside the ballroom.';
+        rt.hint = d < 4.6 ? 'E / R3 • TAKE THE INVITATION' : 'FIND THE BALLROOM GUEST · ' + Math.round(d) + 'm';
+        rt.sub = 'BALLROOM BLITZ · ALERTS ' + st.alertCount + '/2';
+      } else if (st.phase === 'plant') {
+        const d = distPts(ppos.x, ppos.z, cfg.device.x, cfg.device.z);
+        rt.nav = { x: cfg.device.x, z: cfg.device.z, label: cfg.device.label || 'BALLROOM MAIN TABLE' };
+        rt.blips = [{ x: cfg.device.x, z: cfg.device.z, color: '#ff7ad8', size: 9 }];
+        rt.objectiveText = 'Plant the listening device on the ballroom main table.';
+        if (st.plantingActive) {
+          if (d < 4.8) {
+            st.planting += dt;
+            rt.hint = 'PLANTING LISTENING DEVICE — ' + st.planting.toFixed(1) + 's';
+            if (st.planting >= 1.2) {
+              st.planted = true;
+              st.plantingActive = false;
+              st.phase = 'escape';
+              if (st.marker) st.marker.setPosition(cfg.extract.x, cfg.extract.z);
+              if (CC.MissionSceneKit) {
+                const g = new THREE.Group();
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.32),
+                  new THREE.MeshLambertMaterial({ color: 0x1b2329, flatShading: true }));
+                body.position.y = 0.14; g.add(body);
+                const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 5),
+                  new THREE.MeshLambertMaterial({ color: 0x9fe7ff }));
+                ant.position.set(0.1, 0.52, 0); g.add(ant);
+                g.position.set(cfg.device.x, surfaceY(cfg.device.x, cfg.device.z, 'pedestrian') + 0.68, cfg.device.z);
+                spawnMissionProp(rt, g);
+                st.deviceProp = g;
+              }
+              missionMsg('Listening device planted — exit the ballroom terrace before the sweep ends!', 3.0);
+            }
+          } else {
+            st.planting = 0; st.plantingActive = false;
+          }
+        } else {
+          rt.hint = d < 4.8 ? 'E / R3 • PLANT THE LISTENING DEVICE' : 'REACH THE BALLROOM MAIN TABLE · ' + Math.round(d) + 'm';
+        }
+        rt.sub = 'BALLROOM BLITZ · ALERTS ' + st.alertCount + '/2';
+      } else if (st.phase === 'escape') {
+        const ex = cfg.extract;
+        const d = distPts(ppos.x, ppos.z, ex.x, ex.z);
+        rt.nav = { x: ex.x, z: ex.z, label: ex.label || 'BALLROOM TERRACE EXIT' };
+        rt.blips = [{ x: ex.x, z: ex.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Exit the ballroom terrace before the guards finish their sweep.';
+        rt.hint = 'EXIT THE BALLROOM TERRACE · ' + Math.round(d) + 'm';
+        rt.sub = 'DEVICE PLANTED · ALERTS ' + st.alertCount + '/2 · GET OUT';
+        if (d < (ex.radius || 8.5)) {
+          if (CC.CartelWhiteHouse && CC.CartelWhiteHouse.state) CC.CartelWhiteHouse.state.officeAccess = true;
+          M.complete(cfg.payout, 'LISTENING DEVICE PLANTED · CLEAN EXIT');
+        }
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* CM-04: Driveway Dash — hot-wire, breach gate, lose 2 pursuers       */
+  /* ------------------------------------------------------------------ */
+  Handlers['cm-driveway-dash'] = {
+    setup(rt, cfg) {
+      const G = CC.Game, C = CC.CartelWhiteHouse;
+      installMissionPedTrace(rt);
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      const start = cfg.startPed || { x: 602.54, z: -79.76, h: -0.22 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      captureMansionGate(rt);
+      const st = rt.cmDriveway = {
+        phase: 'approach', hotwiring: false, hotwire: 0, alarm: false,
+        gateBreached: false, pursuers: [], roofGuns: [], roofDown: 0,
+        loseTimer: 0, escapeClock: 0, outside: false, marker: null
+      };
+      st.marker = M.createMarker({
+        x: cfg.vehiclePose.x, z: cfg.vehiclePose.z, yMode: 'ground',
+        ringOuter: 2.6, beamHeight: 20, color: 0xffd500, name: 'CartelCruiserTarget'
+      }, rt);
+      const baseY = (C && C.state && C.state.baseY) || 3.2;
+      const roofY = baseY + 12.9;
+      const roofSpots = [[-11, -34], [11, -34], [-11, -22], [11, -22]];
+      for (let i = 0; i < roofSpots.length; i++) {
+        const w = mansionPoint(roofSpots[i][0], roofSpots[i][1]);
+        const ped = spawnMissionEnemy(rt, {
+          x: w.x, z: w.z, fixedY: roofY, role: 'gang', mode: 'static',
+          shoot: true, faceRange: 140, fireRange: 82, fireInterval: 1.45,
+          hitChance: 0.105, damage: 5, hp: 2.2,
+          canShoot: function () { return st.alarm && st.phase === 'escape'; },
+          onDown: function () {
+            st.roofDown++;
+            missionMsg('Roof gun emplacement disabled (' + st.roofDown + '/4)', 1.8);
+          }
+        });
+        if (ped) { ped._missionAI.roofIndex = i; st.roofGuns.push(ped); }
+      }
+      rt.objectiveText = 'Reach the cartel cruiser in the driveway and hot-wire it with E.';
+      rt.hint = 'REACH THE CARTEL CRUISER IN THE DRIVEWAY';
+      rt.sub = 'DRIVEWAY DASH · ROOF SAND BAG GUNS ON STANDBY';
+      void rec;
+    },
+    handleKey(rt, k) {
+      const st = rt.cmDriveway, cfg = rt.cfg, G = CC.Game;
+      if (!st || k !== 'e' || st.phase !== 'approach') return false;
+      if (G.activeKey !== 'pedestrian') return false;
+      const rec = rt.vehicle, ped = G.vehicles.pedestrian;
+      if (!rec || !rec.obj || !ped) return false;
+      if (distPts(ped.pos.x, ped.pos.z, rec.obj.pos.x, rec.obj.pos.z) > 7.5) return false;
+      st.hotwiring = true;
+      missionMsg('Hot-wiring the cartel cruiser — hold your position!', 2.0);
+      return true;
+    },
+    spawnPursuers(rt) {
+      const st = rt.cmDriveway, cfg = rt.cfg;
+      if (!st || st.pursuers.length) return;
+      const seeds = [
+        { x: 642, z: -68, h: -1.8 },
+        { x: 668, z: -61, h: -1.8 }
+      ];
+      for (let i = 0; i < seeds.length; i++) {
+        const s = seeds[i];
+        const w = spawnRoadPursuer(rt, {
+          key: 'muscleCar', color: 0x15181d, name: 'CartelPursuer' + i,
+          anchors: [[s.x, s.z], [617.5, -74]],
+          mode: 'pursue', speed: 17.5, stopDistance: 4.5,
+          spawn: s
+        });
+        if (w) st.pursuers.push(w);
+      }
+    },
+    update(rt, dt, v) {
+      const st = rt.cmDriveway, cfg = rt.cfg, G = CC.Game, C = CC.CartelWhiteHouse;
+      if (!st) return;
+      if (C && C.state) {
+        if (C.state.alert !== 'PEACEFUL') C.state.alert = 'PEACEFUL';
+        C.state.alertTimer = 0; C.state.gunfireHeat = 0; C.state.cctvExposure = 0;
+      }
+      const rec = rt.vehicle, car = rec && rec.obj;
+      if (!car) return;
+      if (st.phase === 'approach') {
+        const ped = G.vehicles.pedestrian;
+        const d = ped ? distPts(ped.pos.x, ped.pos.z, car.pos.x, car.pos.z) : 999;
+        rt.nav = { x: car.pos.x, z: car.pos.z, label: 'CARTEL CRUISER' };
+        rt.blips = [{ x: car.pos.x, z: car.pos.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Reach the cartel cruiser in the driveway and hot-wire it with E.';
+        if (st.hotwiring) {
+          if (d > 7.5) {
+            st.hotwiring = false; st.hotwire = 0;
+            rt.hint = 'HOTWIRE INTERRUPTED — STAY BESIDE THE CRUISER';
+          } else {
+            st.hotwire += dt;
+            rt.hint = 'HOT-WIRING THE CARTEL CRUISER — ' + st.hotwire.toFixed(1) + '/' +
+              (cfg.hotwireSeconds || 3).toFixed(1) + 's';
+            if (st.hotwire >= (cfg.hotwireSeconds || 3)) {
+              st.phase = 'escape';
+              st.alarm = true;
+              st.hotwiring = false;
+              const pose = { x: car.pos.x, z: car.pos.z, h: car.heading != null ? car.heading : (car.pos.h || 0), s: 0 };
+              enterMissionVehicle(rt, pose);
+              this.spawnPursuers(rt);
+              if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+              missionMsg('Cruiser hot-wired — roof guns active! Ram the front gate!', 3.0);
+            }
+          }
+        } else {
+          rt.hint = d < 7.5 ? 'E / R3 • HOT-WIRE THE CARTEL CRUISER' : 'REACH THE CARTEL CRUISER · ' + Math.round(d) + 'm';
+        }
+        rt.sub = 'DRIVEWAY DASH · ROOF GUN NESTS ' + (4 - st.roofDown) + '/4';
+        return;
+      }
+      if (st.phase !== 'escape') return;
+      const inCar = G.activeKey === rec.key && v === car;
+      const ppos = car.pos;
+      if (!st.gateBreached) {
+        const g = cfg.gate;
+        const gd = distPts(ppos.x, ppos.z, g.x, g.z);
+        if (C && C.state && C.state.gate && C.state.gate.destroyed) {
+          st.gateBreached = true;
+        } else if (gd < (g.radius || 7.5)) {
+          if (Math.abs(car.speed || 0) > 6.5) {
+            st.gateBreached = true;
+            if (C && C.destroyGate) C.destroyGate('Driveway breach');
+            missionSfx('explosion');
+            if (car.registerCrash) { try { car.registerCrash(12); } catch (e) {} }
+            if (C && C.state) { C.state.alert = 'PEACEFUL'; C.state.alertTimer = 0; C.state.gunfireHeat = 0; }
+            missionMsg('GATE BREACHED — lose the two cartel cruisers!', 3.0);
+          } else {
+            rt.hint = 'RAM THE FRONT GATE AT SPEED!';
+            rt.sub = 'DRIVEWAY DASH · GATE INTACT';
+          }
+        }
+      }
+      for (let i = 0; i < st.pursuers.length; i++) {
+        const p = st.pursuers[i];
+        if (p && p.update) p.update(dt, { x: ppos.x, z: ppos.z });
+      }
+      const loc = mansionLocalOf(ppos.x, ppos.z);
+      const outside = Math.abs(loc.x) > 56 || Math.abs(loc.z) > 57;
+      if (outside) st.outside = true;
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE CARTEL CRUISER';
+        rt.sub = '';
+        return;
+      }
+      if (!st.gateBreached) {
+        const gd = distPts(ppos.x, ppos.z, cfg.gate.x, cfg.gate.z);
+        rt.nav = { x: cfg.gate.x, z: cfg.gate.z, label: 'FRONT GATE' };
+        rt.blips = [{ x: cfg.gate.x, z: cfg.gate.z, color: '#ffd500', size: 10 }];
+        rt.objectiveText = 'Blast out through the front gate while the roof guns fire.';
+        rt.hint = 'DRIVE OUT THROUGH THE FRONT GATE · ' + Math.round(gd) + 'm';
+        rt.sub = 'ROOF GUN NESTS ' + (4 - st.roofDown) + '/4 · ALARM ACTIVE';
+        return;
+      }
+      rt.objectiveText = 'Lose the two pursuing cartel cruisers.';
+      rt.nav = { x: 735, z: -47, label: 'NC 12 ESCAPE ROUTE' };
+      rt.blips = st.pursuers.map(function (p) {
+        return { x: p.x, z: p.z, color: '#ff3b2f', size: 9, primary: false };
+      });
+      rt.blips.push({ x: 735, z: -47, color: '#ffd500', size: 9.5 });
+      if (!st.outside) {
+        rt.hint = 'BLAST OUT OF THE COMPOUND THROUGH THE GATE';
+        rt.sub = 'ROOF GUN NESTS ' + (4 - st.roofDown) + '/4';
+        return;
+      }
+      st.escapeClock += dt;
+      let minDist = 999;
+      for (let i = 0; i < st.pursuers.length; i++) {
+        const p = st.pursuers[i];
+        if (!p || p.dead) continue;
+        const d = distPts(p.x, p.z, ppos.x, ppos.z);
+        if (d < minDist) minDist = d;
+      }
+      if (minDist > 45) st.loseTimer += dt;
+      else st.loseTimer = Math.max(0, st.loseTimer - dt * 0.6);
+      rt.hint = 'LOSE THE CARTEL PURSUERS · NEAREST ' + (minDist > 900 ? '??' : Math.round(minDist) + 'm');
+      rt.sub = 'PURSUER TAIL ' + Math.round(minDist) + 'm · LOST ' + st.loseTimer.toFixed(1) + '/4.5s';
+      if (st.loseTimer >= 4.5) {
+        if (G) G.unlockedCartelCruiser = true;
+        M.complete(cfg.payout, 'CARTEL CRUISER STOLEN · PURSUERS LOST');
+        return;
+      }
+      if (st.escapeClock > 120 && minDist < 25) {
+        M.fail('STILL PURSUED', 'The cartel cruisers were still on you after two minutes.');
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* CX-01: Paint It Red — park clear, road push, mansion gate breach    */
+  /* ------------------------------------------------------------------ */
+  function makeRivalKartMesh(color) {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshLambertMaterial({ color: color, flatShading: true });
+    const trimMat = new THREE.MeshLambertMaterial({ color: 0xf2ede0, flatShading: true });
+    const darkMat = new THREE.MeshLambertMaterial({ color: 0x17191b, flatShading: true });
+    const add = function (w, h, d, mat, x, y, z) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+    };
+    add(1.35, 0.3, 2.5, bodyMat, 0, 0.48, 0);
+    add(1.05, 0.2, 1.25, trimMat, 0, 0.66, 0.5);
+    add(0.95, 0.35, 0.55, bodyMat, 0, 0.78, 0.95);
+    add(0.62, 0.18, 0.12, darkMat, 0, 1.08, -0.55);
+    [[-0.82, 1.0], [0.82, 1.0], [-0.86, -1.0], [0.86, -1.0]].forEach(function (w) {
+      const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.26, 8), darkMat);
+      wh.rotation.z = Math.PI / 2;
+      wh.position.set(w[0], 0.34, w[1]);
+      g.add(wh);
+    });
+    g.traverse(function (o) { o.userData = o.userData || {}; o.userData.dynamic = true; });
+    return g;
+  }
+
+  Handlers['cx-paint-it-red'] = {
+    setup(rt, cfg) {
+      const G = CC.Game, P = CC.AmusementParkPSX, C = CC.CartelWhiteHouse;
+      installMissionPedTrace(rt);
+      cfg.allowExit = true;
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      const start = cfg.startPed || { x: -209, z: -250, h: -Math.PI / 2 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      captureMansionGate(rt);
+      const st = rt.cxPaint = {
+        stage: 'karts', karts: [], coasterSnipers: [], gateDefenders: [],
+        gateSpawned: false, gateBroken: false, marker: null
+      };
+      const track = P && P.state && P.state.track;
+      if (track && track.curve) {
+        const colors = [0x2f8fb3, 0xd7a72e, 0x5a9d5e, 0xc95a48];
+        for (let i = 0; i < 4; i++) {
+          const group = makeRivalKartMesh(colors[i]);
+          spawnMissionProp(rt, group);
+          const k = {
+            index: i, group: group, alive: true, u: 0.07 + i * 0.235,
+            speed: 8.6 + i * 0.35, phase: i * 1.7,
+            x: 0, y: 0, z: 0, heading: 0, driver: null, ai: null
+          };
+          const p0 = track.curve.getPointAt(k.u);
+          const t0 = track.curve.getTangentAt(k.u);
+          k.x = p0.x; k.z = p0.z; k.heading = Math.atan2(t0.x, t0.z);
+          k.y = surfaceY(k.x, k.z, 'vehicle') + 0.15;
+          group.position.set(k.x, k.y, k.z);
+          group.rotation.y = k.heading;
+          const driver = spawnMissionEnemy(rt, {
+            x: k.x, z: k.z, role: 'gang', mode: 'static', shoot: false,
+            canShoot: function () { return false; }, hp: 1.8,
+            custom: function (ai, ped) {
+              const kk = ai.kart;
+              if (!kk) return;
+              ai.x = kk.x; ai.y = kk.y + 0.55; ai.z = kk.z; ai.heading = kk.heading;
+              ped.position.set(kk.x, kk.y + 0.55, kk.z);
+              ped.heading = kk.heading;
+              ped.group.position.copy(ped.position);
+              ped.group.rotation.set(0, kk.heading, 0);
+            },
+            onDown: function (ped, ai) {
+              const kk = ai.kart;
+              if (!kk || !kk.alive) return;
+              kk.alive = false;
+              kk.group.visible = false;
+              if (kk.driver) { kk.driver._missionHidden = true; kk.driver.group.visible = false; }
+              missionSfx('explosion');
+              M.spawnBoom(kk.x, kk.y + 0.6, kk.z, 4, 'structure');
+              missionMsg('Rival kart disabled (' + st.karts.filter(function (x) { return !x.alive; }).length + '/4)', 1.7);
+            }
+          });
+          if (driver) {
+            driver._rivalKart = k;
+            k.driver = driver;
+            k.ai = driver._missionAI;
+            k.ai.kart = k;
+          }
+          st.karts.push(k);
+        }
+      }
+      st.marker = M.createMarker({
+        x: st.karts[0] ? st.karts[0].x : -263, z: st.karts[0] ? st.karts[0].z : -222,
+        yMode: 'ground', ringOuter: 2.5, beamHeight: 20, color: 0xff5b3d, name: 'PaintItRedTarget'
+      }, rt);
+      rt.objectiveText = 'Clear the 4 rival karts from the go-kart circuit.';
+      rt.hint = 'SHOOT THE RIVAL KART DRIVERS ON THE CIRCUIT · 0/4';
+      rt.sub = 'PAINT IT RED · GO-KART CIRCUIT · 0/4 KARTS';
+      void rec; void C;
+    },
+    handleStageClear(rt, newStage) {
+      const st = rt.cxPaint;
+      st.stage = newStage;
+      if (newStage === 'coaster') {
+        if (!st.marker) {
+          st.marker = M.createMarker({ x: -290, z: -263, yMode: 'ground', ringOuter: 2.5, beamHeight: 20, color: 0xff5b3d, name: 'PaintItRedTarget' }, rt);
+        }
+        st.marker.setPosition(-290.2, -263.6);
+        const spots = [];
+        const a = findClearSpot(-287.2, -264.2, 0.9, false);
+        const b = findClearSpot(-292.8, -260.4, 0.9, false);
+        spots.push(a, b);
+        for (let i = 0; i < spots.length; i++) {
+          const ped = spawnMissionEnemy(rt, {
+            x: spots[i].x, z: spots[i].z, yOffset: 0.85, role: 'gang',
+            mode: 'static', shoot: true, faceRange: 75, fireRange: 42,
+            fireInterval: 1.55, hitChance: 0.09, damage: 4, hp: 2,
+            onDown: function () {
+              missionMsg('Coaster sniper nest cleared (' +
+                st.coasterSnipers.filter(function (p) { return p && p._crimeDown; }).length + '/2)', 1.7);
+            }
+          });
+          if (ped) st.coasterSnipers.push(ped);
+        }
+        missionMsg('Go-kart circuit clear — secure the coaster sniper nest!', 2.8);
+      } else if (newStage === 'push') {
+        st.marker.setPosition(616.56, -73.74);
+        missionMsg('Park cleared — push down the connector road to the Cartel mansion gate!', 3.2);
+      } else if (newStage === 'gate') {
+        missionMsg('Mansion gate defenders ahead — break the gate defense!', 2.8);
+      } else if (newStage === 'secure') {
+        const C = CC.CartelWhiteHouse;
+        if (C && C.destroyGate && C.state && C.state.gate && !C.state.gate.destroyed) {
+          C.destroyGate('Gate defense broken');
+        }
+        if (C && C.state) {
+          C.state.alert = 'PEACEFUL'; C.state.alertTimer = 0; C.state.gunfireHeat = 0;
+        }
+        st.gateBroken = true;
+        const steps = mansionPoint(0, -10);
+        st.marker.setPosition(steps.x, steps.z);
+        missionMsg('Gate defense broken — secure the mansion entrance!', 3.0);
+      }
+    },
+    spawnGateDefenders(rt) {
+      const st = rt.cxPaint;
+      if (st.gateSpawned) return;
+      st.gateSpawned = true;
+      const locals = [[-8, 62], [7, 62], [-4, 67], [5, 67]];
+      for (let i = 0; i < locals.length; i++) {
+        const w = mansionPoint(locals[i][0], locals[i][1]);
+        const spot = findClearSpot(w.x, w.z, 0.85, false);
+        const ped = spawnMissionEnemy(rt, {
+          x: spot.x, z: spot.z, role: 'gang', mode: 'static',
+          shoot: true, faceRange: 72, fireRange: 46,
+          fireInterval: 1.5, hitChance: 0.095, damage: 4, hp: 2,
+          onDown: function () {
+            missionMsg('Gate defender down (' +
+              st.gateDefenders.filter(function (p) { return p && p._crimeDown; }).length + '/4)', 1.6);
+          }
+        });
+        if (ped) st.gateDefenders.push(ped);
+      }
+    },
+    update(rt, dt, v) {
+      const st = rt.cxPaint, cfg = rt.cfg, G = CC.Game, P = CC.AmusementParkPSX;
+      const C = CC.CartelWhiteHouse;
+      if (!st) return;
+      if (C && C.state) {
+        if (C.state.alert !== 'PEACEFUL') C.state.alert = 'PEACEFUL';
+        C.state.alertTimer = 0; C.state.gunfireHeat = 0; C.state.cctvExposure = 0;
+      }
+      const pv = v || playerVehicle();
+      const ppos = pv && pv.pos ? pv.pos : { x: 0, z: 0 };
+      if (st.stage === 'karts') {
+        const track = P && P.state && P.state.track;
+        const now = (G && G.time) || 0;
+        if (track && track.curve) {
+          for (let i = 0; i < st.karts.length; i++) {
+            const k = st.karts[i];
+            if (!k.alive) continue;
+            k.u = (k.u + k.speed * dt / track.length) % 1;
+            const p = track.curve.getPointAt(k.u);
+            const t = track.curve.getTangentAt(k.u);
+            const rl = Math.hypot(t.x, t.z) || 1;
+            const lane = Math.sin(now * 0.8 + k.phase) * 1.05;
+            const x = p.x + (t.z / rl) * lane;
+            const z = p.z + (-t.x / rl) * lane;
+            const y = surfaceY(x, z, 'vehicle') + 0.15;
+            k.x = x; k.z = z; k.y = y;
+            k.heading = Math.atan2(t.x, t.z);
+            k.group.position.set(x, y, z);
+            k.group.rotation.y = k.heading;
+            if (k.driver) {
+              k.driver.position.set(x, y + 0.55, z);
+              k.driver.heading = k.heading;
+              k.driver.group.position.copy(k.driver.position);
+              k.driver.group.rotation.set(0, k.heading, 0);
+              if (k.ai) { k.ai.x = x; k.ai.y = y + 0.55; k.ai.z = z; k.ai.heading = k.heading; }
+            }
+          }
+        }
+        const live = st.karts.filter(function (k) { return k.alive; });
+        const down = st.karts.length - live.length;
+        if (live.length) {
+          let near = live[0], nd = Infinity;
+          for (let i = 0; i < live.length; i++) {
+            const d = Math.hypot(live[i].x - ppos.x, live[i].z - ppos.z);
+            if (d < nd) { nd = d; near = live[i]; }
+          }
+          if (st.marker) st.marker.setPosition(near.x, near.z);
+          rt.nav = { x: near.x, z: near.z, label: 'RIVAL KART' };
+          rt.blips = live.map(function (k) { return { x: k.x, z: k.z, color: '#ff3b2f', size: 8.5 }; });
+          rt.objectiveText = 'Clear the 4 rival karts from the go-kart circuit (' + down + '/4).';
+          rt.hint = 'SHOOT THE RIVAL KART DRIVERS · ' + down + '/4 DOWN';
+          rt.sub = 'PAINT IT RED · GO-KART CIRCUIT · ' + down + '/4 KARTS';
+        } else {
+          this.handleStageClear(rt, 'coaster');
+        }
+        return;
+      }
+      if (st.stage === 'coaster') {
+        const live = st.coasterSnipers.filter(function (p) { return p && !p._crimeDown && !p.disposed; });
+        const down = st.coasterSnipers.length - live.length;
+        if (live.length) {
+          rt.nav = { x: -290.2, z: -263.6, label: 'COASTER SNIPER NEST' };
+          rt.blips = live.map(function (p) { return { x: p.position.x, z: p.position.z, color: '#ff3b2f', size: 9 }; });
+          rt.objectiveText = 'Secure the coaster platform sniper nest (' + down + '/2).';
+          rt.hint = 'CLEAR THE COASTER SNIPERS · ' + down + '/2';
+          rt.sub = 'PAINT IT RED · COASTER PLATFORM SNIPERS · ' + down + '/2';
+        } else {
+          this.handleStageClear(rt, 'push');
+        }
+        return;
+      }
+      if (st.stage === 'push') {
+        const gate = { x: 616.56, z: -73.74 };
+        const d = distPts(ppos.x, ppos.z, gate.x, gate.z);
+        rt.nav = { x: gate.x, z: gate.z, label: 'CARTEL MANSION GATE' };
+        rt.blips = [{ x: gate.x, z: gate.z, color: '#ffd500', size: 10 }];
+        rt.objectiveText = 'Push down the connector road to the Cartel mansion gate.';
+        rt.hint = 'DRIVE TO THE CARTEL MANSION GATE · ' + Math.round(d) + 'm';
+        rt.sub = 'PAINT IT RED · PARK CLEARED · PUSH TO THE MANSION';
+        if (d < 27) {
+          this.spawnGateDefenders(rt);
+          this.handleStageClear(rt, 'gate');
+        }
+        return;
+      }
+      if (st.stage === 'gate') {
+        const live = st.gateDefenders.filter(function (p) { return p && !p._crimeDown && !p.disposed; });
+        const down = st.gateDefenders.length - live.length;
+        if (live.length || !st.gateSpawned) {
+          if (!st.gateSpawned) this.spawnGateDefenders(rt);
+          const gate = { x: 616.56, z: -73.74 };
+          let near = live[0] || gate, nd = Infinity;
+          for (let i = 0; i < live.length; i++) {
+            const dd = Math.hypot(live[i].position.x - ppos.x, live[i].position.z - ppos.z);
+            if (dd < nd) { nd = dd; near = live[i].position; }
+          }
+          if (st.marker) st.marker.setPosition(near.x, near.z);
+          rt.nav = { x: near.x, z: near.z, label: 'MANSION GATE DEFENDER' };
+          rt.blips = live.map(function (p) { return { x: p.position.x, z: p.position.z, color: '#ff3b2f', size: 9 }; });
+          rt.objectiveText = 'Break the Cartel mansion gate defense (' + down + '/' + (st.gateDefenders.length || 4) + ').';
+          rt.hint = 'NEUTRALIZE THE GATE DEFENDERS · ' + down + '/4';
+          rt.sub = 'PAINT IT RED · MANSION GATE DEFENSE · ' + down + '/4';
+        } else {
+          this.handleStageClear(rt, 'secure');
+        }
+        return;
+      }
+      if (st.stage === 'secure') {
+        const steps = mansionPoint(0, -10);
+        const d = distPts(ppos.x, ppos.z, steps.x, steps.z);
+        rt.nav = { x: steps.x, z: steps.z, label: 'MANSION ENTRANCE' };
+        rt.blips = [{ x: steps.x, z: steps.z, color: '#ffd500', size: 10 }];
+        rt.objectiveText = 'Secure the Cartel mansion entrance.';
+        rt.hint = 'SECURE THE MANSION ENTRANCE · ' + Math.round(d) + 'm';
+        rt.sub = 'PAINT IT RED · GATE BROKEN · ENTER THE COMPOUND';
+        if (d < 10.5) {
+          if (G) {
+            G.parkAccessRestored = true;
+            G.mansionSafehouseUnlocked = true;
+          }
+          M.complete(cfg.payout, 'PARK CLEARED · MANSION GATE BROKEN · ENTRANCE SECURED');
+        }
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* CX-02: Signal & Smoke — one-shot show and 90-second guard window    */
+  /* ------------------------------------------------------------------ */
+  Handlers['cx-signal-and-smoke'] = {
+    setup(rt, cfg) {
+      const G = CC.Game, C = CC.CartelWhiteHouse;
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      captureMansionGate(rt);
+      const st = rt.cxSignal = {
+        phase: 'drive', launched: false, plantingActive: false, planting: 0,
+        planted: false, warned: false, deviceProp: null, marker: null
+      };
+      st.marker = M.createMarker({
+        x: cfg.rack.x, z: cfg.rack.z, yMode: 'ground', ringOuter: 2.8,
+        beamHeight: 22, color: 0xffd500, name: 'SignalRackTarget'
+      }, rt);
+      rt.objectiveText = 'Drive to the fireworks mortar rack at the park back and press E to launch the one-shot show.';
+      rt.hint = 'REACH THE FIREWORKS RACK · E TO LAUNCH THE SHOW';
+      rt.sub = 'SIGNAL & SMOKE · ONE FIREWORKS LAUNCH · 90-SECOND WINDOW';
+      void rec;
+    },
+    handleKey(rt, k) {
+      const st = rt.cxSignal, cfg = rt.cfg, G = CC.Game;
+      if (!st || k !== 'e' || st.phase !== 'drive') return false;
+      const pv = G.vehicles[G.activeKey] || G.vehicles.pedestrian;
+      if (!pv || !pv.pos) return false;
+      if (!st.launched) {
+        const d = distPts(pv.pos.x, pv.pos.z, cfg.rack.x, cfg.rack.z);
+        if (d > cfg.rack.radius) return false;
+        st.launched = true;
+        st.window = cfg.windowSeconds;
+        const P = CC.AmusementParkPSX;
+        if (P && P.launchFireworksShow) P.launchFireworksShow(12, { x: cfg.rack.x, z: cfg.rack.z, spread: 60 });
+        if (P && P.triggerFireworkBurst) P.triggerFireworkBurst(cfg.rack.x + 4, cfg.rack.z + 2, { height: 16 });
+        if (st.marker) st.marker.setPosition(cfg.office.x, cfg.office.z);
+        missionMsg('Fireworks show launched — 90 seconds until the guards return!', 3.2);
+        return true;
+      }
+      const dOffice = distPts(pv.pos.x, pv.pos.z, cfg.office.x, cfg.office.z);
+      if (!st.planted && dOffice <= (cfg.office.radius || 6)) {
+        st.plantingActive = true;
+        return true;
+      }
+      return false;
+    },
+    update(rt, dt, v) {
+      const st = rt.cxSignal, cfg = rt.cfg, G = CC.Game, C = CC.CartelWhiteHouse, N = CC.NPCSystem;
+      if (!st) return;
+      if (C && C.state) {
+        if (C.state.alert !== 'PEACEFUL') C.state.alert = 'PEACEFUL';
+        C.state.alertTimer = 0; C.state.gunfireHeat = 0; C.state.cctvExposure = 0;
+        const gate = C.state.gate;
+        if (gate && !gate.destroyed) {
+          gate.authorized = true;
+          gate.open = 1; gate.target = 1;
+          gate.group.position.x = -11.4 * gate.open;
+          if (gate.colliders) gate.colliders.forEach(function (o) { o.disabled = true; });
+        }
+      }
+      if (N && N.wanted && N.clearWanted) N.clearWanted();
+      const pv = v || playerVehicle();
+      const ppos = pv && pv.pos ? pv.pos : { x: 0, z: 0 };
+      if (!st.launched) {
+        const d = distPts(ppos.x, ppos.z, cfg.rack.x, cfg.rack.z);
+        rt.nav = { x: cfg.rack.x, z: cfg.rack.z, label: 'FIREWORKS MORTAR RACK' };
+        rt.blips = [{ x: cfg.rack.x, z: cfg.rack.z, color: '#ffd500', size: 10 }];
+        rt.objectiveText = 'Drive to the fireworks mortar rack at the park back and press E to launch the show.';
+        rt.hint = d < cfg.rack.radius ? 'E / R3 • LAUNCH THE ONE-SHOT FIREWORKS SHOW' :
+          'REACH THE FIREWORKS RACK · ' + Math.round(d) + 'm';
+        rt.sub = 'SIGNAL & SMOKE · ONE FIREWORKS LAUNCH · 90-SECOND WINDOW';
+        return;
+      }
+      st.window = Math.max(0, (st.window == null ? cfg.windowSeconds : st.window) - dt);
+      if (!st.warned && st.window <= 20) {
+        st.warned = true;
+        missionMsg('20 seconds until the guards return — finish up!', 2.8);
+      }
+      if (st.window <= 0) {
+        M.fail('GUARDS RETURNED', 'The 90-second guard drawdown ended before you cleared the mansion.');
+        return;
+      }
+      const r = Math.floor(st.window);
+      const timeTxt = '0:' + String(r).padStart(2, '0');
+      if (st.phase === 'drive') {
+        const d = distPts(ppos.x, ppos.z, cfg.office.x, cfg.office.z);
+        rt.nav = { x: cfg.office.x, z: cfg.office.z, label: cfg.office.label || 'MANSION OFFICE' };
+        rt.blips = [{ x: cfg.office.x, z: cfg.office.z, color: '#ffd500', size: 10 }];
+        rt.objectiveText = 'Race to the mansion office during the guard drawdown and plant the listening device.';
+        if (d <= (cfg.office.radius || 6)) {
+          if (st.plantingActive) {
+            st.planting += dt;
+            rt.hint = 'PLANTING LISTENING DEVICE — ' + st.planting.toFixed(1) + 's';
+            if (st.planting >= 1.2) {
+              st.planted = true;
+              st.plantingActive = false;
+              st.phase = 'escape';
+              if (st.marker) st.marker.setPosition(cfg.extract.x, cfg.extract.z);
+              if (CC.MissionSceneKit) {
+                const g = new THREE.Group();
+                const body = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.32),
+                  new THREE.MeshLambertMaterial({ color: 0x1b2329, flatShading: true }));
+                body.position.y = 0.14; g.add(body);
+                const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 5),
+                  new THREE.MeshLambertMaterial({ color: 0x9fe7ff }));
+                ant.position.set(0.1, 0.52, 0); g.add(ant);
+                g.position.set(cfg.office.x, surfaceY(cfg.office.x, cfg.office.z, 'pedestrian') + 0.7, cfg.office.z);
+                spawnMissionProp(rt, g);
+                st.deviceProp = g;
+              }
+              missionMsg('Device planted — exit the mansion gate before the guards return!', 3.0);
+            }
+          } else {
+            rt.hint = 'E / R3 • PLANT THE LISTENING DEVICE';
+          }
+        } else {
+          st.planting = 0; st.plantingActive = false;
+          rt.hint = 'DRIVE TO THE MANSION OFFICE · ' + Math.round(d) + 'm';
+        }
+        rt.sub = 'GUARD DRAWDOWN ' + timeTxt + ' · OFFICE BUG NOT PLANTED';
+      } else if (st.phase === 'escape') {
+        const d = distPts(ppos.x, ppos.z, cfg.extract.x, cfg.extract.z);
+        rt.nav = { x: cfg.extract.x, z: cfg.extract.z, label: cfg.extract.label || 'MANSION GATE EXIT' };
+        rt.blips = [{ x: cfg.extract.x, z: cfg.extract.z, color: '#ffd500', size: 10 }];
+        rt.objectiveText = 'Exfiltrate through the mansion gate before the guards return.';
+        rt.hint = 'ESCAPE THE MANSION GATE · ' + Math.round(d) + 'm';
+        rt.sub = 'GUARD DRAWDOWN ' + timeTxt + ' · BUG PLANTED · EXFIL NOW';
+        if (d <= (cfg.extract.radius || 13)) {
+          if (C && C.state) C.state.officeAccess = true;
+          M.complete(cfg.payout, 'OFFICE BUG PLANTED · EXFILTRATED IN TIME');
+        }
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* CX-03: Ride or Die — safe crack, park jump, deliver to safe house   */
+  /* ------------------------------------------------------------------ */
+  Handlers['cx-ride-or-die'] = {
+    setup(rt, cfg) {
+      const G = CC.Game, C = CC.CartelWhiteHouse;
+      cfg.allowExit = true;
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      const start = cfg.startPed || { x: 537.05, z: -71.09, h: 2.92 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      captureMansionGate(rt);
+      const st = rt.cxRide = {
+        phase: 'safe', crack: 0, cracking: false, docs: false,
+        pursuersSpawned: false, pursuers: [], jumpT: 0, jumped: false,
+        canopy: null, marker: null, roadblockObs: []
+      };
+      st.marker = M.createMarker({
+        x: cfg.safe.x, z: cfg.safe.z, yMode: 'ground', ringOuter: 2.2,
+        beamHeight: 19, color: 0xffd500, name: 'RideOrDieTarget'
+      }, rt);
+      // Police roadblock across the north road (bypassed by the parachute).
+      if (CC.VehicleFactory) {
+        const rb = cfg.roadblock || { x: -161, z: -140 };
+        const cars = [
+          { x: rb.x - 2.1, z: rb.z - 0.4, h: Math.PI / 2 + 0.12 },
+          { x: rb.x + 2.1, z: rb.z + 0.5, h: -Math.PI / 2 - 0.1 }
+        ];
+        for (let i = 0; i < cars.length; i++) {
+          const v = CC.VehicleFactory.build('car', 0xf1f3f0, 'police');
+          if (v && v.group) {
+            v.group.position.set(cars[i].x, surfaceY(cars[i].x, cars[i].z, 'vehicle') + (v.groundOffset || 0), cars[i].z);
+            v.group.rotation.set(0, cars[i].h, 0);
+            v.group.traverse(function (o) {
+              o.userData = o.userData || {};
+              o.userData.dynamic = true;
+            });
+            if (CC.Game && CC.Game.scene) CC.Game.scene.add(v.group);
+            (function (grp) {
+              rt.cleanups.push(function () { if (grp && grp.parent) grp.parent.remove(grp); });
+            })(v.group);
+          }
+        }
+        if (!Array.isArray(CC.World.obstacles)) CC.World.obstacles = [];
+        const obsPositions = [[rb.x - 2.1, rb.z], [rb.x, rb.z + 0.2], [rb.x + 2.1, rb.z]];
+        for (let i = 0; i < obsPositions.length; i++) {
+          const o = { x: obsPositions[i][0], z: obsPositions[i][1], r: 1.55, type: 'mission_roadblock' };
+          CC.World.obstacles.push(o);
+          st.roadblockObs.push(o);
+        }
+        rt.cleanups.push(function () {
+          const arr = CC.World && CC.World.obstacles;
+          if (!arr) return;
+          for (let i = 0; i < st.roadblockObs.length; i++) {
+            const idx = arr.indexOf(st.roadblockObs[i]);
+            if (idx >= 0) arr.splice(idx, 1);
+          }
+          st.roadblockObs.length = 0;
+        });
+      }
+      // Parachute canopy prop used during the jump.
+      const canopy = new THREE.Group();
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(2.7, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        new THREE.MeshLambertMaterial({ color: 0xe8dcc0, flatShading: true, side: THREE.DoubleSide })
+      );
+      canopy.add(dome);
+      const stripe = new THREE.Mesh(
+        new THREE.TorusGeometry(1.9, 0.16, 4, 12),
+        new THREE.MeshLambertMaterial({ color: 0xc73d36, flatShading: true })
+      );
+      stripe.rotation.x = Math.PI / 2;
+      stripe.position.y = 0.15;
+      canopy.add(stripe);
+      canopy.visible = false;
+      spawnMissionProp(rt, canopy);
+      st.canopy = canopy;
+      rt.objectiveText = 'Crack the mansion office safe and steal the encrypted documents.';
+      rt.hint = 'REACH THE MANSION OFFICE SAFE · E TO CRACK IT';
+      rt.sub = 'RIDE OR DIE · SAFE UNCRACKED · 0/3 DOCUMENTS';
+      void rec;
+    },
+    startJump(rt) {
+      const st = rt.cxRide, cfg = rt.cfg;
+      st.phase = 'jump';
+      st.jumpT = 0;
+      if (st.canopy) st.canopy.visible = true;
+      missionMsg('Parachute deployed — jumping over the north road roadblock!', 3.0);
+      void cfg;
+    },
+    handleKey(rt, k) {
+      const st = rt.cxRide, cfg = rt.cfg, G = CC.Game;
+      if (!st || k !== 'e') return false;
+      const pv = G.vehicles.pedestrian;
+      if (!pv || !pv.pos) return false;
+      if (st.phase === 'safe') {
+        const d = distPts(pv.pos.x, pv.pos.z, cfg.safe.x, cfg.safe.z);
+        if (d > (cfg.safe.radius || 4.2) || G.activeKey !== 'pedestrian') return false;
+        st.cracking = true;
+        missionMsg('Cracking the office safe — hold your position!', 2.0);
+        return true;
+      }
+      if ((st.phase === 'park' || st.phase === 'drive' || st.phase === 'toCar') &&
+          G.activeKey === 'pedestrian') {
+        const d = distPts(pv.pos.x, pv.pos.z, cfg.parachute.x, cfg.parachute.z);
+        if (d <= (cfg.parachute.radius || 5.5)) {
+          this.startJump(rt);
+          return true;
+        }
+      }
+      return false;
+    },
+    spawnPursuers(rt) {
+      const st = rt.cxRide;
+      if (st.pursuersSpawned) return;
+      st.pursuersSpawned = true;
+      const seeds = [
+        { x: 640, z: -68, h: -1.8 },
+        { x: 662, z: -62, h: -1.8 },
+        { x: -120, z: -250, h: Math.PI / 2 }
+      ];
+      for (let i = 0; i < seeds.length; i++) {
+        const s = seeds[i];
+        const w = spawnRoadPursuer(rt, {
+          key: 'car', color: 0xf1f3f0, variant: 'police',
+          name: 'RideOrDiePolice' + i,
+          anchors: i < 2 ? [[s.x, s.z], [617.5, -74]] : [[s.x, s.z], [-215, -250]],
+          mode: 'pursue', speed: 19, stopDistance: 5.5,
+          spawn: s
+        });
+        if (w) st.pursuers.push(w);
+      }
+    },
+    applyInput(rt, input) {
+      if (rt.cxRide && rt.cxRide.phase === 'jump') {
+        input.throttle = 0; input.steer = 0; input.handbrake = true;
+        input.boost = false; input.jump = false; input.dive = false;
+      }
+    },
+    update(rt, dt, v) {
+      const st = rt.cxRide, cfg = rt.cfg, G = CC.Game, C = CC.CartelWhiteHouse, N = CC.NPCSystem;
+      if (!st) return;
+      if (C && C.state) {
+        if (C.state.alert !== 'PEACEFUL') C.state.alert = 'PEACEFUL';
+        C.state.alertTimer = 0; C.state.gunfireHeat = 0; C.state.cctvExposure = 0;
+        const gate = C.state.gate;
+        if (gate && !gate.destroyed) {
+          gate.authorized = true;
+          const pv0 = G.vehicles[G.activeKey];
+          if (pv0 && pv0.pos) {
+            const dg = distPts(pv0.pos.x, pv0.pos.z, 616.56, -73.74);
+            if (dg < 46) {
+              gate.open = 1; gate.target = 1;
+              gate.group.position.x = -11.4;
+              if (gate.colliders) gate.colliders.forEach(function (o) { o.disabled = true; });
+            }
+          }
+        }
+      }
+      const pv = v || playerVehicle();
+      const ppos = pv && pv.pos ? pv.pos : { x: 0, z: 0 };
+      const inCar = rt.vehicle && G.activeKey === rt.vehicle.key && v === rt.vehicle.obj;
+      if (st.phase === 'safe') {
+        const d = distPts(ppos.x, ppos.z, cfg.safe.x, cfg.safe.z);
+        rt.nav = { x: cfg.safe.x, z: cfg.safe.z, label: cfg.safe.label || 'MANSION OFFICE SAFE' };
+        rt.blips = [{ x: cfg.safe.x, z: cfg.safe.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Crack the mansion office safe and steal the encrypted documents.';
+        if (st.cracking) {
+          if (d <= (cfg.safe.radius || 4.2) && G.activeKey === 'pedestrian') {
+            st.crack += dt;
+            rt.hint = 'CRACKING SAFE — ' + st.crack.toFixed(1) + '/2.0s';
+            if (st.crack >= 2.0) {
+              st.docs = true;
+              st.cracking = false;
+              st.phase = 'toCar';
+              if (st.marker) st.marker.setPosition(cfg.vehiclePose.x, cfg.vehiclePose.z);
+              missionMsg('Encrypted documents secured — get to the courier car!', 3.0);
+            }
+          } else {
+            st.crack = 0; st.cracking = false;
+            rt.hint = 'CRACK INTERRUPTED — STAY AT THE SAFE';
+          }
+        } else {
+          rt.hint = d <= (cfg.safe.radius || 4.2)
+            ? 'E / R3 • CRACK THE OFFICE SAFE'
+            : 'REACH THE OFFICE SAFE · ' + Math.round(d) + 'm';
+        }
+        rt.sub = 'RIDE OR DIE · SAFE UNCRACKED · 0/3 DOCUMENTS';
+      } else if (st.phase === 'toCar') {
+        const rec = rt.vehicle, car = rec && rec.obj;
+        const d = car ? distPts(ppos.x, ppos.z, car.pos.x, car.pos.z) : 999;
+        rt.nav = car ? { x: car.pos.x, z: car.pos.z, label: 'COURIER CAR' } : null;
+        rt.blips = car ? [{ x: car.pos.x, z: car.pos.z, color: '#ffd500', size: 9.5 }] : [];
+        rt.objectiveText = 'Get to the courier car and escape the mansion with the documents.';
+        rt.hint = inCar ? 'DRIVE TO THE PARK PARACHUTE JUMP' :
+          (d < 12 ? 'E / R3 • GET IN THE COURIER CAR' : 'REACH THE COURIER CAR · ' + Math.round(d) + 'm');
+        if (inCar) {
+          st.phase = 'drive';
+          if (st.marker) st.marker.setPosition(cfg.parachute.x, cfg.parachute.z);
+          this.spawnPursuers(rt);
+          if (N && N.setWantedStars) N.setWantedStars(2);
+          rt.appliedWanted = true;
+          missionMsg('Getaway car rolling — drive to the park and take the parachute jump!', 3.0);
+        }
+        rt.sub = 'RIDE OR DIE · 3/3 DOCUMENTS · REACH THE COURIER CAR';
+      } else if (st.phase === 'drive' || st.phase === 'park') {
+        const gateP = { x: -214, z: -250 };
+        const parkD = distPts(ppos.x, ppos.z, gateP.x, gateP.z);
+        if (st.phase === 'drive' && parkD < 19) {
+          st.phase = 'park';
+          if (st.marker) st.marker.setPosition(cfg.parachute.x, cfg.parachute.z);
+          missionMsg('Leave the car and reach the parachute jump platform!', 2.8);
+        }
+        if (C && C.isSafeZone && C.isSafeZone(ppos.x, ppos.z)) {
+          if (N && N.clearWanted) N.clearWanted();
+        } else if (N && N.setWantedStars && (N.wantedStars || 0) < 2) {
+          N.setWantedStars(2);
+        }
+        if (st.pursuers.length) {
+          for (let i = 0; i < st.pursuers.length; i++) {
+            const p = st.pursuers[i];
+            if (p && p.update) p.update(dt, { x: ppos.x, z: ppos.z });
+          }
+        }
+        const pCh = cfg.parachute;
+        const dCh = distPts(ppos.x, ppos.z, pCh.x, pCh.z);
+        rt.nav = { x: pCh.x, z: pCh.z, label: pCh.label || 'PARACHUTE JUMP PLATFORM' };
+        rt.blips = [{ x: pCh.x, z: pCh.z, color: '#ffd500', size: 10 }];
+        rt.objectiveText = 'Drive to the park and use the parachute jump to bypass the police roadblock.';
+        if (st.phase === 'park' && G.activeKey === 'pedestrian' && dCh <= (pCh.radius || 5.5)) {
+          rt.hint = 'E / R3 • JUMP WITH THE PARACHUTE';
+        } else if (st.phase === 'drive') {
+          rt.hint = 'DRIVE TO THE AMUSEMENT PARK · ' + Math.round(parkD) + 'm';
+        } else {
+          rt.hint = (G.activeKey !== 'pedestrian' ? 'GET OUT OF THE CAR — ' : '') +
+            'REACH THE PARACHUTE PLATFORM · ' + Math.round(dCh) + 'm';
+        }
+        rt.sub = 'RIDE OR DIE · 3/3 DOCUMENTS · POLICE ROADBLOCK ON THE NORTH ROAD';
+      } else if (st.phase === 'jump') {
+        st.jumpT += dt;
+        const dur = 3.4;
+        const t = clamp(st.jumpT / dur, 0, 1);
+        const s = smooth01(t);
+        const a = cfg.parachute, b = cfg.dropZone;
+        const x = lerp(a.x, b.x, s);
+        const z = lerp(a.z, b.z, s);
+        const ground = surfaceY(x, z, 'pedestrian');
+        const y = ground + Math.sin(Math.PI * s) * 30 + (1 - s) * 6;
+        const ped = G.vehicles.pedestrian;
+        if (ped) {
+          ped.pos.set(x, y, z);
+          ped.heading = Math.atan2(b.x - a.x, b.z - a.z);
+          ped.group.position.copy(ped.pos);
+          ped.group.rotation.y = ped.heading;
+          if (ped.isSwimming) ped.isSwimming = false;
+        }
+        if (st.canopy) {
+          st.canopy.position.set(x, y + 3.1, z);
+          st.canopy.rotation.y += dt * 0.4;
+        }
+        // Pursuers still follow the roads while the player is airborne.
+        for (let i = 0; i < st.pursuers.length; i++) {
+          const p = st.pursuers[i];
+          if (p && p.update) p.update(dt, { x: x, z: z });
+        }
+        rt.nav = null;
+        rt.blips = [];
+        rt.objectiveText = 'Parachute over the police roadblock and land north of the park.';
+        rt.hint = 'PARACHUTING TO THE WOODS LANDING ZONE';
+        rt.sub = 'RIDE OR DIE · BYPASSING THE NORTH ROAD ROADBLOCK';
+        if (t >= 1) {
+          st.phase = 'deliver';
+          if (st.canopy) st.canopy.visible = false;
+          if (st.marker) st.marker.setPosition(cfg.safeHouse.x, cfg.safeHouse.z);
+          if (ped) {
+            ped.pos.set(b.x, surfaceY(b.x, b.z, 'pedestrian') + (ped.footOffset || 0), b.z);
+            ped.group.position.copy(ped.pos);
+          }
+          missionMsg('Touchdown north of the roadblock — deliver the documents to the woods safe house!', 3.2);
+        }
+      } else if (st.phase === 'deliver') {
+        const sh = cfg.safeHouse;
+        const d = distPts(ppos.x, ppos.z, sh.x, sh.z);
+        rt.nav = { x: sh.x, z: sh.z, label: sh.label || 'WOODS SAFE HOUSE' };
+        rt.blips = [{ x: sh.x, z: sh.z, color: '#ffd500', size: 10 }];
+        rt.objectiveText = 'Deliver the encrypted documents to the woods safe house.';
+        rt.hint = 'REACH THE WOODS SAFE HOUSE · ' + Math.round(d) + 'm';
+        rt.sub = 'RIDE OR DIE · 3/3 DOCUMENTS · ROADBLOCK BYPASSED';
+        if (d <= (sh.radius || 7.5)) {
+          if (G) G.cartelSafehouseUnlocked = true;
+          M.complete(cfg.payout, 'ENCRYPTED DOCUMENTS DELIVERED · ROADBLOCK BYPASSED');
+        }
+      }
+    },
+    cleanup(rt) {
+      const st = rt && rt.cxRide;
+      if (st && st.canopy) st.canopy.visible = false;
     }
   };
 

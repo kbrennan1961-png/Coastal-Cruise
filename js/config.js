@@ -1657,7 +1657,7 @@
       minAltitude: 0.8, defaultAltitude: 2.2, ceiling: 520, batterySeconds: 900,
       radius: 1.1, wheelRadius: 0, lean: 0,
       audio: { wave: 'sawtooth', base: 118, mult: 5.2, gain: 0.045, filter: 2100 },
-      color: 0x22272b, desc: 'Jetpack controls — launches where you stand and rams aircraft'
+      color: 0x22272b, desc: 'Jetpack controls — launches from the airbase pad and rams aircraft'
     },
     jetpack: {
       key: 'J', label: 'Jetpack', flying: true, hover: true, jetpack: true,
@@ -1734,9 +1734,27 @@
     const matches = (CC.aircraftSpawns || []).filter(function (s) { return s.key === key; });
     if (matches.length) return matches[(index || 0) % matches.length];
     if (key === 'helicopter') return { x: 96, z: -302, heading: -0.35, altitude: 2.6 };
-    if (key === 'fpv') return { x: -48, z: -318, heading: 0, altitude: 1.4 };
-    if (key === 'jetpack') return { x: 74, z: -286, heading: 0.1, altitude: 2.2 };
+    if (key === 'fpv') return { x: -48, z: -318, heading: 0, altitude: 6 };
+    if (key === 'jetpack') {
+      // Just east of the airbase FPV launch pad.
+      const pad = (CC.aircraftSpawns || []).find(function (s) { return s && s.key === 'fpv'; });
+      return pad
+        ? { x: pad.x + 8, z: pad.z, heading: pad.heading || 0, altitude: 2.2 }
+        : { x: -40, z: -318, heading: 0, altitude: 2.2 };
+    }
     return { x: 0, z: -302, heading: 0.15, altitude: 3.2 };
+  };
+
+  // True inside either military airbase: the mainland New World Order Airbase
+  // (airport service zone) or the Neon City Island aerodrome core. Civilian
+  // vehicles and ground-vehicle spawns are kept out of these footprints.
+  CC.inAirbaseZone = function (x, z, pad) {
+    const p = pad || 0;
+    const q = (CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.airport) ||
+      (CC.serviceZones ? CC.serviceZones().airport : null);
+    if (q && Math.abs(x - q.x) <= q.w * 0.5 + p && Math.abs(z - q.z) <= q.h * 0.5 + p) return true;
+    if (x >= -100 - p && x <= 150 + p && z >= -1735 - p && z <= -1595 + p) return true;
+    return false;
   };
 
   /* ---------- time-trial challenges ---------- */

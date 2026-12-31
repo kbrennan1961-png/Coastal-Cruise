@@ -39,6 +39,15 @@
 
   const HUMANS = DL_HUMANS.concat(MA_HUMANS);
 
+  // Curated high-detail women placed at the motel/hotel lots, Coral Club lot,
+  // liquor store lot and bus stops. They are kept out of the general street
+  // pool so their denser meshes only load where requested.
+  const VIP_WOMEN = [
+    { id: 'dl:parkour_girl', source: 'dl', key: 'parkour_girl', modelRole: 'vip_woman' },
+    { id: 'dl:sexy_dress_woman', source: 'dl', key: 'sexy_dress_woman', modelRole: 'vip_woman' },
+    { id: 'dl:sexy_woman_in_stockings', source: 'dl', key: 'sexy_woman_in_stockings', modelRole: 'vip_woman' }
+  ];
+
   const DOGS = [
     { id: 'psx_dog_shepherd', source: 'ma', entryId: 'psx_dog_shepherd', modelRole: 'dog' },
     { id: 'psx_dog_black', source: 'ma', entryId: 'psx_dog_black', modelRole: 'dog' },
@@ -190,11 +199,13 @@
     // Child model only in civilian social roles.
     opts.adultOnly = opts.adultOnly != null ? opts.adultOnly : !CHILD_FRIENDLY_ROLES[role];
     let catalog = HUMANS;
-    if (opts.modelRole) {
+    if (opts.modelRole === 'vip_woman') {
+      catalog = VIP_WOMEN;
+    } else if (opts.modelRole) {
       const byRole = HUMANS.filter(function (d) { return d.modelRole === opts.modelRole; });
       if (byRole.length) catalog = byRole;
     }
-    return pickFrom(catalog, 'human', x, z, opts);
+    return pickFrom(catalog, opts.modelRole === 'vip_woman' ? 'vip_woman' : 'human', x, z, opts);
   }
 
   function pickDog(x, z, opts) {
@@ -303,6 +314,7 @@
 
   CC.NpcCasting = {
     HUMANS: HUMANS,
+    VIP_WOMEN: VIP_WOMEN,
     DOGS: DOGS,
     ANIMALS: ANIMALS,
     pickHuman: pickHuman,

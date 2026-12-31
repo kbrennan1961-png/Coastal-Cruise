@@ -1,0 +1,11 @@
+Model Information:
+* title:	Copy Of Go Kart
+* source:	https://sketchfab.com/3d-models/copy-of-go-kart-a567199cff424d5ea440f25100a115b8
+* author:	natha_vergara (https://sketchfab.com/natha_vergara)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Copy Of Go Kart" (https://sketchfab.com/3d-models/copy-of-go-kart-a567199cff424d5ea440f25100a115b8) by natha_vergara (https://sketchfab.com/natha_vergara) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

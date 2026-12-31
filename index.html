@@ -217,13 +217,13 @@
         <span>Tab</span><span>On foot: open / close the weapon wheel; arrows / A/D or mouse wheel rotate; 1–7 direct select; Enter equips</span>
         <span>F / Left mouse</span><span>Fire the equipped weapon; hold for automatic fire</span>
         <span>1 – 9</span><span>Switch vehicle, go on foot, or board the boat</span>
-        <span>0 / J</span><span>Launch / leave FPV quad at your current spot (C switches to first-person goggles), or equip jetpack</span>
+        <span>0 / J</span><span>Launch the FPV quad from the airbase FPV pad (C switches to first-person goggles), or equip the jetpack just east of it</span>
         <span>I</span><span>Select the Shadow Fleet submarine — E boards at either refinery; Space / A dives, Shift / B surfaces</span>
         <span>T / X</span><span>Near the TEL at (342,284): deploy + elevate, fire the rocket, then reload + lower the boom</span>
         <span>FPV: W/S</span><span>Pitch forward / back</span>
         <span>FPV: A/D</span><span>Strafe left / right — same as the jetpack</span>
         <span>FPV: Q/Z</span><span>Yaw left / right</span>
-        <span>FPV: Shift/Space</span><span>Climb / descend — return to the pilot spot to swap the battery</span>
+        <span>FPV: Shift/Space</span><span>Climb / descend — return to the FPV pad to swap the battery</span>
         <span>Esc / E</span><span>Leave FPV goggles and return to the pilot</span>
         <span>FPV kills</span><span>Drones, planes and enemy UFOs pay a $5,000 bonus each</span>
         <span>U</span><span>Board the city bus</span>
@@ -470,13 +470,13 @@
   <script src="js/vendor/GLTFLoader.js"></script>
   <script src="js/vendor/DRACOLoader.js"></script>
   <script src="js/vendor/SkeletonUtils.js"></script>
-  <script src="js/config.js?v=22"></script>
+  <script src="js/config.js?v=23"></script>
   <script src="js/FenceSystem.js?v=2"></script>
   <script src="js/DrawbridgeSystem.js"></script>
   <script src="js/mapdata.js?v=3"></script>
   <script src="js/MapEdits.js?v=11"></script>
-  <script src="js/MapEditsRuntime.js?v=9"></script>
-  <script src="js/imagemap.js?v=6"></script>
+  <script src="js/MapEditsRuntime.js?v=10"></script>
+  <script src="js/imagemap.js?v=7"></script>
   <script src="js/TextureGenerator.js?v=4"></script>
   <script src="js/PSXWater.global.js?v=7"></script>
   <script src="js/PSXGrass.global.js?v=3"></script>
@@ -488,6 +488,7 @@
   <script src="js/GeneratedAssets.js"></script>
   <script src="js/CommunityAssets.js?v=1"></script>
   <script src="js/DownloadedAssets.js?v=3"></script>
+  <script src="js/WomenAssets.js?v=2"></script>
   <script src="js/NechaevAssets.js?v=1"></script>
   <script src="js/WehrmachtAssets.js?v=1"></script>
   <script src="js/SoldierRigsAssets.js?v=1"></script>
@@ -499,6 +500,8 @@
   <script src="js/RocketAssets.js?v=1"></script>
   <script src="js/WaterTowerAssets.js?v=1"></script>
   <script src="js/PoliceStationAssets.js?v=1"></script>
+  <script src="js/RainbowAssets.js?v=1"></script>
+  <script src="js/GoKartAssets.js?v=1"></script>
   <script src="js/StrikeDroneAssets.js?v=1"></script>
   <script src="js/UraganAssets.js?v=1"></script>
   <script src="js/CustomModels.js"></script>
@@ -509,14 +512,14 @@
   <script src="js/NpcModelAssets.js?v=1"></script>
   <script src="js/utils/normalizeModel.js?v=6"></script>
   <script src="js/ModelAdapter.js?v=20"></script>
-  <script src="js/NpcCasting.js?v=4"></script>
-  <script src="js/AnimalSystem.js?v=8"></script>
+  <script src="js/NpcCasting.js?v=5"></script>
+  <script src="js/AnimalSystem.js?v=9"></script>
   <script src="js/FishSystem.js?v=3"></script>
   <script src="js/PSXBuildings.js?v=5"></script>
-  <script src="js/world.js?v=38"></script>
+  <script src="js/world.js?v=43"></script>
   <script src="js/HarborSign.js?v=2"></script>
   <script src="js/CoastalRoad.js?v=5"></script>
-  <script src="js/NortheastExpansion.js?v=13"></script>
+  <script src="js/NortheastExpansion.js?v=14"></script>
   <script src="js/SeaWatchAtvSign.js?v=2"></script>
   <script src="js/HarborRealtySign.js?v=1"></script>
   <script src="js/StreetSigns.js?v=1"></script>
@@ -536,15 +539,19 @@
   <script src="js/HarborGeneralSignAssets.js?v=2"></script>
   <script src="js/EmergencyRoomSignAssets.js?v=1"></script>
   <script src="js/WelcomeHarborSignAssets.js?v=1"></script>
-  <script src="js/details.js?v=111"></script>
+  <script src="js/details.js?v=119"></script>
+  <script src="js/TiltAWhirlPSX.js?v=1"></script>
+  <script src="js/FerrisWheelPSX.js?v=2"></script>
+  <script src="js/MerryGoRoundPSX.js?v=2"></script>
+  <script src="js/AmusementParkPSX.js?v=8"></script>
   <script src="js/OilRefinery.js?v=5"></script>
   <script src="js/StaticBatcher.js?v=7"></script>
   <script src="js/ShadowFleetEnergySign.js?v=2"></script>
   <script src="js/NeonCityIsland.js?v=21"></script>
   <script src="js/SolidCollision.js?v=2"></script>
-  <script src="js/vehicles.js?v=37"></script>
+  <script src="js/vehicles.js?v=38"></script>
   <script src="js/DownloadedCharacterLoader.js?v=7"></script>
-  <script src="js/npcs.js?v=55"></script>
+  <script src="js/npcs.js?v=62"></script>
   <script src="js/UfoSystem.js?v=2"></script>
   <script src="js/TeenGangSystem.js?v=2"></script>
   <script src="js/InteriorSystem.js"></script>
@@ -553,7 +560,7 @@
   <script src="js/radiodata.js"></script>
   <script src="js/gamepad.js?v=8"></script>
   <script src="js/weather.js?v=10"></script>
-  <script src="js/PSXDetailPass.js?v=14"></script>
+  <script src="js/PSXDetailPass.js?v=15"></script>
   <script src="js/ShellBeachBillboardTextures.js?v=1"></script>
   <script src="js/ShellBeachBillboards.js?v=1"></script>
   <script src="js/LukoilBillboardTextures.js?v=1"></script>
@@ -588,11 +595,22 @@
   <script src="src/cutscenes/scenes/racket-weekly-round.js?v=2"></script>
   <script src="src/cutscenes/scenes/racket-deadbeats.js?v=2"></script>
   <script src="src/cutscenes/scenes/racket-shahed-strikes.js?v=2"></script>
-  <script src="src/missions/MissionManager.js?v=14"></script>
+  <script src="src/cutscenes/scenes/ap01-lap-of-shame.js?v=1"></script>
+  <script src="src/cutscenes/scenes/ap02-midway-mayhem.js?v=1"></script>
+  <script src="src/cutscenes/scenes/ap03-fireworks-fiasco.js?v=1"></script>
+  <script src="src/cutscenes/scenes/ap04-calliope-caper.js?v=1"></script>
+  <script src="src/cutscenes/scenes/cm01-sandbag-sweep.js?v=1"></script>
+  <script src="src/cutscenes/scenes/cm02-protection-racket.js?v=1"></script>
+  <script src="src/cutscenes/scenes/cm03-ballroom-blitz.js?v=1"></script>
+  <script src="src/cutscenes/scenes/cm04-driveway-dash.js?v=1"></script>
+  <script src="src/cutscenes/scenes/cx01-paint-it-red.js?v=1"></script>
+  <script src="src/cutscenes/scenes/cx02-signal-and-smoke.js?v=1"></script>
+  <script src="src/cutscenes/scenes/cx03-ride-or-die.js?v=1"></script>
+  <script src="src/missions/MissionManager.js?v=19"></script>
   <script src="src/weapons/WeaponSystem.js?v=3"></script>
   <script src="src/weapons/WeaponWheel.js?v=4"></script>
-  <script src="js/createCartelWhiteHouseScene.js?v=14"></script>
-  <script src="js/game.js?v=57"></script>
+  <script src="js/createCartelWhiteHouseScene.js?v=17"></script>
+  <script src="js/game.js?v=62"></script>
   <script src="js/NeonCityPortal.js?v=5"></script>
 </body>
 </html>

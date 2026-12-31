@@ -1,0 +1,11 @@
+Model Information:
+* title:	Fnaf SB Go Karts
+* source:	https://sketchfab.com/3d-models/fnaf-sb-go-karts-db8a1e200ca249b4a690d5e29a50b94b
+* author:	RISE OF PHOENIX (https://sketchfab.com/RisePhoenix)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Fnaf SB Go Karts" (https://sketchfab.com/3d-models/fnaf-sb-go-karts-db8a1e200ca249b4a690d5e29a50b94b) by RISE OF PHOENIX (https://sketchfab.com/RisePhoenix) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

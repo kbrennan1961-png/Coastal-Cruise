@@ -639,6 +639,7 @@
       const rgba = (this.ground = new Uint8ClampedArray(n * 4));
       for (let y = 0; y < H; y++) {
         const wz = C.WORLD.minZ + (y + 0.5) / sy;
+        const shore = zones && zones.shore ? this.shoreLine(wz) : C.WORLD.minX - 1000;
         for (let x = 0; x < W; x++) {
           const i = y * W + x, p = i * 4;
           const wx = C.WORLD.minX + (x + 0.5) / sx;
@@ -650,15 +651,25 @@
             // this base at the end so both the 3D terrain and planner show it.
             rgba[p] = 74; rgba[p + 1] = 88; rgba[p + 2] = 92;
           } else if (c === CLS.WATER) {
-            // Flat, pattern-free seabed tint matched to the PSX water palette.
-            // The old painted blue water gradient was reading as a second
-            // (original) water texture under the new sheet; this plain tint
-            // hides any hairline edge at the shoreline instead of showing the
-            // old canvas pattern.
-            const shallow = U.clamp(1 - distLand[i] / (beachPx * 2.5), 0, 1);
-            rgba[p] = Math.round(30 + shallow * 22 + jitter * 0.15);
-            rgba[p + 1] = Math.round(104 + shallow * 52 + jitter * 0.15);
-            rgba[p + 2] = Math.round(116 + shallow * 44 + jitter * 0.15);
+            // The boardwalk beach keeps a solid sand shelf right out to the
+            // waterline (the terrain mesh vertices in this band are held above
+            // sea level too), so paint its shallow edge like dry sand.
+            const shelf = wz > -356 && wz < -186 && wx >= (zones && zones.shore ? shore - 7 : 1e9);
+            if (shelf) {
+              rgba[p] = 214 + Math.round(jitter * 0.25);
+              rgba[p + 1] = 194 + Math.round(jitter * 0.25);
+              rgba[p + 2] = 146 + Math.round(jitter * 0.25);
+            } else {
+              // Flat, pattern-free seabed tint matched to the PSX water palette.
+              // The old painted blue water gradient was reading as a second
+              // (original) water texture under the new sheet; this plain tint
+              // hides any hairline edge at the shoreline instead of showing the
+              // old canvas pattern.
+              const shallow = U.clamp(1 - distLand[i] / (beachPx * 2.5), 0, 1);
+              rgba[p] = Math.round(30 + shallow * 22 + jitter * 0.15);
+              rgba[p + 1] = Math.round(104 + shallow * 52 + jitter * 0.15);
+              rgba[p + 2] = Math.round(116 + shallow * 44 + jitter * 0.15);
+            }
           } else if (CC.coast && CC.coast.inMarsh && CC.coast.inMarsh(wx, wz)) {
             // Saturated reeds: darker, cooler ground than the dry lawn.
             c = classes[i] = CLS.MARSH;
@@ -772,8 +783,10 @@
       [
         { q: zones && zones.park, rgb: [112, 164, 84] },
         { q: zones && zones.farm, rgb: [146, 154, 88] },
-        { q: zones && zones.boardwalk, rgb: [178, 158, 119], sand: true },
-        { q: zones && zones.amusement, rgb: [164, 162, 150], sand: true },
+        // Natural beach sand, softly mottled so the open ground behind the
+        // park reads as sand rather than a dark paved plaza.
+        { q: zones && zones.boardwalk, rgb: [214, 194, 146], sand: true, soft: true },
+        { q: zones && zones.amusement, rgb: [214, 194, 146], sand: true, soft: true },
         { q: zones && zones.pier, rgb: [178, 158, 119], sand: true },
         { q: zones && zones.gas, rgb: [122, 124, 122], sand: true },
         { q: zones && zones.fastfood, rgb: [156, 152, 140], sand: true },
@@ -799,7 +812,8 @@
             if (classes[i] === CLS.SAND && !entry.sand && entry.classId === undefined) continue;
             classes[i] = entry.classId !== undefined ? entry.classId : (entry.sand ? CLS.SAND : CLS.GRASS);
             const jitter = ((i * 7 + y * 13) % 11) - 5;
-            const shade = (noise2(x >> 1, y >> 1) - 0.5) * 26 + (noise2(x >> 3, y >> 3) - 0.5) * 22 + jitter * 0.7;
+            const shade = entry.soft ? jitter * 0.22
+              : (noise2(x >> 1, y >> 1) - 0.5) * 26 + (noise2(x >> 3, y >> 3) - 0.5) * 22 + jitter * 0.7;
             rgba[p] = entry.rgb[0] + shade;
             rgba[p + 1] = entry.rgb[1] + shade;
             rgba[p + 2] = entry.rgb[2] + shade * 0.6;

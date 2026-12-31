@@ -61,6 +61,27 @@ Baked for offline use in `js/AirportAssets.js` with `tools/prep-airport-glbs.py`
 
 Both models are embedded in `js/DownloadedAssets.js` as data URIs and load from `file://` without network access. This attribution satisfies their CC BY 4.0 credit requirement.
 
+## Curated motel / nightlife / bus-stop women
+
+The three supplied Sketchfab women are baked offline into `js/WomenAssets.js` with `tools/prep-women-glbs.py` (Blender) and `tools/import-women-assets.js`. Each source is a static mesh with no clips, so the prep script decimates and normalizes it to 1.75 m, builds a skeleton with hand-authored weights, and authors Idle/Walk/Run clips. Extracted sources with their `license.txt` files are retained in `assets/downloaded_src/women_src/`; the rigged GLBs are in `assets/downloaded_src/women_animated/`.
+
+- **Parkour Girl** — [indik](https://sketchfab.com/indiedevelopper), [Sketchfab model](https://sketchfab.com/3d-models/parkour-girl-590120fb96284d3f94436504ed647859), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+- **sexy dress woman** — [VerdantTakin7521](https://sketchfab.com/VerdantTakin7521), [Sketchfab model](https://sketchfab.com/3d-models/sexy-dress-woman-6392315735004150a1f21a2eb05b27ec), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+- **Sexy woman in stockings** — [vsevideovalera](https://sketchfab.com/White3d), [Sketchfab model](https://sketchfab.com/3d-models/sexy-woman-in-stockings-84827b19717a45848693c7c85156f2cd), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+
+## Harbor Amusement Park go-karts
+
+The six circuit karts are baked into `js/GoKartAssets.js` with `tools/prep-go-kart-glbs.py` and `tools/import-gokart-assets.py`; every model is decimated and normalized to the same 2.40 m × 1.65 m × 1.10 m footprint (forward +Z). All four sources are CC BY 4.0 and their extracted glTF sources with `license.txt` are retained in `assets/downloaded_src/go_karts/`.
+
+- **Fnaf SB Go Karts** — [RISE OF PHOENIX](https://sketchfab.com/RisePhoenix), [Sketchfab model](https://sketchfab.com/3d-models/fnaf-sb-go-karts-db8a1e200ca249b4a690d5e29a50b94b), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Three colorways (`gokart_fnaf_0`, `gokart_fnaf_2`, `gokart_fnaf_4`) are used on the circuit.
+- **Modular Go-kart** — [Jungle Jim](https://sketchfab.com/jungle_jim), [Sketchfab model](https://sketchfab.com/3d-models/modular-go-kart-35ed6acb8016410d9b2a32d41ef2ca54), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used as the player's go-kart (`gokart_modular`).
+- **Copy Of Go Kart** — [natha_vergara](https://sketchfab.com/natha_vergara), [Sketchfab model](https://sketchfab.com/3d-models/copy-of-go-kart-a567199cff424d5ea440f25100a115b8), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used as an AI kart (`gokart_copy`).
+- **Go kart from Poly by Google** — [IronEqual](https://sketchfab.com/ie-niels), [Sketchfab model](https://sketchfab.com/3d-models/go-kart-from-poly-by-google-b2ba89f4c1ab4062b94eb1ec61731ac8), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Used as an AI kart (`gokart_poly`).
+
+## Cartel Del Sol ballroom rooftop rainbow
+
+- **Rainbow from Poly by Google** — [IronEqual](https://sketchfab.com/ie-niels), [Sketchfab model](https://sketchfab.com/3d-models/rainbow-from-poly-by-google-4b305c8aff3f4f70b5ceb88d8bd84608), licensed [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). This work is based on "Rainbow from Poly by Google" by IronEqual. The supplied glTF, binary and `license.txt` are retained in `assets/downloaded_src/rainbow_from_poly_by_google/`; `tools/import-rainbow-asset.py` bakes its seven colored bands into `js/RainbowAssets.js` for the Big Beautiful Ballroom rooftop beside the White House.
+
 ## Harbor Amusement Park models
 
 Source assets staged for the Harbor Amusement Park area. Every model below is
