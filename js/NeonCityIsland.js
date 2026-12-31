@@ -178,6 +178,8 @@
   var PERIMETER_ANIM = null;
   var ISLAND_WOODS = null;
   var ISLAND_FOLIAGE = null;
+  var UPPER_PLANTING = null;
+  var UPPER_PINES = [];
 
   var originalCoast = null;
   var originalHeightAt = null;
@@ -4534,6 +4536,47 @@
       windDirection: [0.82, 0.57],
       seed: 4113
     });
+    // Upper city plateau: wildflowers and meadow grass across all open lawns
+    // between the roads, data centers, launch pads and perimeter cliff.
+    var upperSys = addSystem({
+      THREE: THREE, scene: scene,
+      bounds: { minX: -80, maxX: 226, minZ: -1974, maxZ: -1738 },
+      waterLevel: seaY,
+      getHeightAt: function (x, z) { return CC.heightAt(x, z); },
+      isBlocked: function (x, z) {
+        if (!onIsland(x, z)) return true;
+        if (upperFeatureBlocked(x, z, 1.0)) return true;
+        if (islandRoadAt(x, z, 2.6)) return true;
+        if (UPPER_PLANTING && UPPER_PLANTING.obstacleHit &&
+            UPPER_PLANTING.obstacleHit(x, z, 1.0)) return true;
+        return false;
+      },
+      isSandy: function () { return false; },
+      isMarsh: function () { return false; },
+      isSand: function () { return false; },
+      wildflowerChance: 1.0,
+      duneDensityScale: 0.1,
+      marshRange: 0,
+      coastalRange: 0,
+      marshMaxHeight: 2.4,
+      maxSlope: 1.0,
+      scaleMin: 0.9,
+      scaleMax: 1.65,
+      heightScale: 1.25,
+      attempts: 120000,
+      maxTufts: 7600,
+      chunkSize: 40,
+      maxRenderDistance: 180,
+      psxJitter: false,
+      windStrength: 0.5,
+      windDirection: [0.82, 0.57],
+      seed: 4117
+    });
+    if (UPPER_PLANTING) {
+      UPPER_PLANTING.wildflowers = upperSys.stats && upperSys.stats.wildflower || 0;
+      UPPER_PLANTING.totalTufts = upperSys.stats && upperSys.stats.total || 0;
+      if (CC.World) CC.World.islandUpperPlanting = UPPER_PLANTING;
+    }
     // Recompute aggregate stats after adding the island field/beach systems.
     var totals = { meadow: 0, wildflower: 0, dune: 0, marsh: 0, total: 0, sandHillGrass: 0 };
     grassApi.systems.forEach(function (sys) {
@@ -4556,10 +4599,220 @@
     ISLAND_FOLIAGE = {
       field: fieldSys.stats ? fieldSys.stats.placed : null,
       beach: beachSys.stats ? beachSys.stats.placed : null,
+      upper: upperSys.stats ? upperSys.stats.placed : null,
       fieldTotal: fieldSys.stats ? fieldSys.stats.total : 0,
-      beachTotal: beachSys.stats ? beachSys.stats.total : 0
+      beachTotal: beachSys.stats ? beachSys.stats.total : 0,
+      upperTotal: upperSys.stats ? upperSys.stats.total : 0
     };
     if (CC.World) CC.World.islandFoliage = ISLAND_FOLIAGE;
+  }
+
+  /* ---------- upper city plateau: scattered palms and wildflowers ---------- */
+
+  function upperRectBlocked(x, z, cx, cz, w, d, pad) {
+    return Math.abs(x - cx) <= w * 0.5 + pad && Math.abs(z - cz) <= d * 0.5 + pad;
+  }
+
+  function upperSegDist(px, pz, ax, az, bx, bz) {
+    var vx = bx - ax, vz = bz - az;
+    var l2 = vx * vx + vz * vz || 1e-9;
+    var t = Math.max(0, Math.min(1, ((px - ax) * vx + (pz - az) * vz) / l2));
+    var dx = px - (ax + vx * t), dz = pz - (az + vz * t);
+    return Math.hypot(dx, dz);
+  }
+
+  // Non-road hard surfaces on the upper plateau: runway, launch pads, portal,
+  // sloped drone airstrip, data-center footprints and the barracks footprint.
+  function upperFeatureBlocked(x, z, pad) {
+    var p = pad || 0;
+    if (!(islandN(x, z) <= 0.968)) return true;
+    if (Math.abs(x - RUNWAY.x) <= RUNWAY.length * 0.5 + 3.0 + p &&
+        Math.abs(z - RUNWAY.z) <= RUNWAY.width * 0.5 + 3.0 + p) return true;
+    if (upperSegDist(x, z, AIRSTRIP.x0, AIRSTRIP.z0, AIRSTRIP.x1, AIRSTRIP.z1) <=
+        AIRSTRIP.width * 0.5 + 5.5 + p) return true;
+    if (Math.hypot(x - PORTAL.x, z - PORTAL.z) <= PORTAL.radius + 3.0 + p) return true;
+    if (upperRectBlocked(x, z, SHAHED_ORIGIN.x, SHAHED_ORIGIN.z, 30, 24, 3.0 + p)) return true;
+    if (upperRectBlocked(x, z, UFO_ORIGIN.x, UFO_ORIGIN.z, 32, 24, 3.0 + p)) return true;
+    if (Math.hypot(x - ABDUCTION_ZONE.x, z - ABDUCTION_ZONE.z) <= ABDUCTION_ZONE.radius + 3.0 + p) return true;
+    for (var i = 0; i < DATA_CENTERS.length; i++) {
+      var dc = DATA_CENTERS[i];
+      if (upperRectBlocked(x, z, dc.x, dc.z, dc.w, dc.d, 4.0 + p)) return true;
+    }
+    if (upperRectBlocked(x, z, ISLAND.x - 75, ISLAND.z + 45, 32, 18, 4.0 + p)) return true;
+    return false;
+  }
+
+  function buildUpperLevelPlanting(scene) {
+    var rng = (CC.rng || (CC.util && CC.util.rng))(0x15A0FA7);
+    var obstacles = (CC.World && CC.World.obstacles) || [];
+    var CELL = 12;
+    var obsGrid = {};
+    function okey(cx, cz) { return cx + ',' + cz; }
+    function indexObstacle(o) {
+      if (!o || !isFinite(o.x) || !isFinite(o.z)) return;
+      if (o.x < -90 || o.x > 236 || o.z < -1990 || o.z > -1725) return;
+      if (o.y != null && Math.abs(o.y - GROUND_Y) > 6) return;
+      var type = String(o.type || '').toLowerCase();
+      // Data centers/barracks use explicit rectangles above so their circular
+      // obstacle approximations do not block the whole surrounding lawn.
+      if (type.indexOf('massive_data_center') === 0 || type === 'barracks') return;
+      var r = o.r || 0.5;
+      var x0 = Math.floor((o.x - r) / CELL), x1 = Math.floor((o.x + r) / CELL);
+      var z0 = Math.floor((o.z - r) / CELL), z1 = Math.floor((o.z + r) / CELL);
+      for (var cx = x0; cx <= x1; cx++) {
+        for (var cz = z0; cz <= z1; cz++) {
+          var key = okey(cx, cz);
+          (obsGrid[key] || (obsGrid[key] = [])).push(o);
+        }
+      }
+    }
+    obstacles.forEach(indexObstacle);
+    // Existing simple north-shore preserve trees count as obstacles too.
+    UPPER_PINES.forEach(function (p) {
+      indexObstacle({ x: p.x, z: p.z, r: 1.1, type: 'upper_pine' });
+    });
+    function obstacleHit(x, z, clear) {
+      var cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+      for (var ox = -1; ox <= 1; ox++) {
+        for (var oz = -1; oz <= 1; oz++) {
+          var list = obsGrid[okey(cx + ox, cz + oz)];
+          if (!list) continue;
+          for (var i = 0; i < list.length; i++) {
+            var o = list[i];
+            if (Math.hypot(x - o.x, z - o.z) < (o.r || 0.5) + clear) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    var palms = [];
+    var PCELL = 8;
+    var palmGrid = {};
+    function palmFree(x, z, spacing) {
+      var cx = Math.floor(x / PCELL), cz = Math.floor(z / PCELL);
+      for (var ox = -1; ox <= 1; ox++) {
+        for (var oz = -1; oz <= 1; oz++) {
+          var list = palmGrid[okey(cx + ox, cz + oz)];
+          if (!list) continue;
+          for (var i = 0; i < list.length; i++) {
+            if (Math.hypot(x - list[i][0], z - list[i][1]) < spacing) return false;
+          }
+        }
+      }
+      return true;
+    }
+    function addPalm(x, z, scale, spacing) {
+      if (!isFinite(x) || !isFinite(z)) return false;
+      if (upperFeatureBlocked(x, z, 0.6)) return false;
+      if (islandRoadAt(x, z, 4.2)) return false;
+      if (obstacleHit(x, z, 2.2)) return false;
+      if (!palmFree(x, z, spacing == null ? 5.0 : spacing)) return false;
+      var sc = scale != null ? scale : (0.84 + rng() * 0.34);
+      var rec = { x: x, z: z, scale: sc, rot: rng() * Math.PI * 2 };
+      palms.push(rec);
+      var key = okey(Math.floor(x / PCELL), Math.floor(z / PCELL));
+      (palmGrid[key] || (palmGrid[key] = [])).push([x, z]);
+      return true;
+    }
+
+    // 1. Scenic palm clusters around the outer green belt outside the ring road.
+    var outerAnchors = 22;
+    for (var oi = 0; oi < outerAnchors; oi++) {
+      if (oi % 7 === 3) continue; // intentional breathing gaps between groves
+      var ang = (oi + 0.5) / outerAnchors * Math.PI * 2 + 0.05 * Math.sin(oi * 2.7);
+      var clusterN = oi % 3 === 0 ? 3 : (oi % 3 === 1 ? 2 : 2);
+      var placedCluster = 0;
+      for (var t = 0; t < 30 && placedCluster < clusterN; t++) {
+        var aa = ang + (rng() - 0.5) * 0.055;
+        var nn = 0.932 + rng() * 0.034;
+        var ox = ISLAND.x + Math.cos(aa) * ISLAND.rx * nn;
+        var oz = ISLAND.z + Math.sin(aa) * ISLAND.rz * nn;
+        if (addPalm(ox, oz, 0.88 + rng() * 0.32, 4.6)) placedCluster++;
+      }
+    }
+
+    // 2. Framing groves in the open lawns between the ring road, data centers,
+    //    launch pads and the central runway.
+    var groves = [
+      { x: 30, z: -1936, rx: 22, rz: 8, target: 4, spacing: 4.6 },   // north lawn west
+      { x: 113, z: -1938, rx: 20, rz: 7, target: 3, spacing: 4.6 },  // north lawn east
+      { x: 30, z: -1781, rx: 24, rz: 9, target: 4, spacing: 4.6 },   // south lawn west
+      { x: 112, z: -1781, rx: 22, rz: 9, target: 4, spacing: 4.6 },  // south lawn east
+      { x: -14, z: -1898, rx: 16, rz: 10, target: 4, spacing: 4.6 }, // west lawn beside DC3
+      { x: -20, z: -1873, rx: 20, rz: 5, target: 3, spacing: 4.2 },  // north of main street
+      { x: -22, z: -1838, rx: 18, rz: 5, target: 3, spacing: 4.2 },  // south of main street
+      { x: 150, z: -1808, rx: 20, rz: 18, target: 4, spacing: 4.8 }, // southeast lawn
+      { x: 172, z: -1920, rx: 8, rz: 14, target: 2, spacing: 4.6 },  // NE ring corner
+      { x: 168, z: -1788, rx: 9, rz: 14, target: 2, spacing: 4.6 }   // SE ring corner
+    ];
+    groves.forEach(function (g) {
+      var added = 0;
+      for (var a = 0; a < g.target * 45 && added < g.target; a++) {
+        var ang = rng() * Math.PI * 2, rr = Math.sqrt(rng());
+        var x = g.x + Math.cos(ang) * g.rx * rr;
+        var z = g.z + Math.sin(ang) * g.rz * rr;
+        if (addPalm(x, z, null, g.spacing)) added++;
+      }
+    });
+
+    // 3. Sparse individual palms in remaining open lawn pockets.
+    var scatterTarget = 14;
+    for (var sa = 0; sa < 5000 && scatterTarget > 0; sa++) {
+      var a2 = rng() * Math.PI * 2;
+      var r2 = Math.sqrt(rng()) * 0.958;
+      var sx = ISLAND.x + Math.cos(a2) * ISLAND.rx * r2;
+      var sz = ISLAND.z + Math.sin(a2) * ISLAND.rz * r2;
+      if (addPalm(sx, sz, null, 7.0)) scatterTarget--;
+    }
+
+    // Queue the shared Sketchfab coconut palm instanced path so the whole
+    // upper-level planting stays a handful of draw calls.
+    var MA = CC.ModelAdapter;
+    var queued = false;
+    if (MA && typeof MA.canInstance === 'function' && MA.canInstance('sk_palm_tree')) {
+      palms.forEach(function (p) {
+        MA.queueInstance('sk_palm_tree', {
+          x: p.x, y: GROUND_Y, z: p.z, rotation: p.rot, scale: p.scale
+        });
+      });
+      queued = true;
+    }
+    if (!queued) {
+      // Fallback for environments without the instanced palm template.
+      var trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 6.6, 6);
+      trunkGeo.translate(0, 3.3, 0);
+      var leafGeo = new THREE.ConeGeometry(0.62, 3.6, 4);
+      leafGeo.translate(0, 1.8, 0);
+      var trunkMat = new THREE.MeshStandardMaterial({ color: 0x7b603f, roughness: 0.94, flatShading: true });
+      var leafMat = new THREE.MeshLambertMaterial({ color: 0x3f8a45, flatShading: true });
+      palms.forEach(function (p) {
+        var g = new THREE.Group();
+        g.position.set(p.x, GROUND_Y, p.z);
+        g.rotation.y = p.rot;
+        g.scale.setScalar(p.scale);
+        var trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.castShadow = true; g.add(trunk);
+        for (var k = 0; k < 7; k++) {
+          var fr = new THREE.Mesh(leafGeo, leafMat);
+          var fa = k / 7 * Math.PI * 2;
+          fr.position.set(Math.cos(fa) * 1.4, 6.4, Math.sin(fa) * 1.4);
+          fr.rotation.set(Math.PI / 2 - 0.3, 0, -fa + Math.PI / 2);
+          fr.scale.set(1, 1, 0.2);
+          g.add(fr);
+        }
+        scene.add(g);
+      });
+    }
+    palms.forEach(function (p) {
+      obstacles.push({ x: p.x, z: p.z, r: 0.62 * p.scale, type: 'palm' });
+    });
+
+    UPPER_PLANTING = {
+      palms: palms.length,
+      palmSpots: palms,
+      obstacleHit: obstacleHit
+    };
   }
 
   function build(scene) {
@@ -4628,9 +4881,6 @@
     buildAerodrome(scene);
     // Barracks-based jeep + Wehrmacht squads patrolling the perimeter road.
     buildPerimeterPatrols(scene);
-    // Mixed woodland groves, wildflower/tall-grass fields and beach sea oats.
-    buildIslandWoods(scene);
-    buildIslandFoliage(scene);
 
     // Russian jets on the runway.
     addJet(scene, 'RUSSIAN_JET_A', cx - 45, cz - 12, 0.04);
@@ -4740,13 +4990,23 @@
     buildDataCenterTech(scene);
 
     // Nature preserve on north side.
+    UPPER_PINES.length = 0;
     for (var n = 0; n < 42; n++) {
       var a = n * 1.618;
       var rad = 0.15 + (n % 7) * 0.055;
       var nx = cx + Math.cos(a) * ISLAND.rx * rad;
       var nz = cz - ISLAND.rz * (0.48 + (n % 5) * 0.055);
-      if (islandN(nx, nz) < 0.88 && Math.abs(nx - cx) > 14) addTree(scene, nx, nz, 0.8 + (n % 3) * 0.18);
+      if (islandN(nx, nz) < 0.88 && Math.abs(nx - cx) > 14) {
+        addTree(scene, nx, nz, 0.8 + (n % 3) * 0.18);
+        UPPER_PINES.push({ x: nx, z: nz });
+      }
     }
+
+    // Upper-plateau palms + lower shelf woods and wildflower systems. This
+    // runs after structures exist so planting can avoid every road/building.
+    buildUpperLevelPlanting(scene);
+    buildIslandWoods(scene);
+    buildIslandFoliage(scene);
 
     addLandmark(ISLAND.name, cx, cz, 'PORTAL AIRBASE ISLAND', 'island');
     addLandmark('Shahed-136 Launch Area', SHAHED_ORIGIN.x, SHAHED_ORIGIN.z, 'SHAHED-136', 'shahedOrigin');
