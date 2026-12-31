@@ -527,7 +527,7 @@
   const MODEL_SWAP_VEHICLE_KEYS = {
     car: true, truck: true, coupe: true, muscleCar: true, taxi: true,
     limo: true, bus: true, atv: true, offroad: true, compact: true,
-    cart: true, motorcycle: true, boat: true
+    cart: true, motorcycle: true, boat: true, c10: true
   };
   // Kinds without a manifest vehicleKinds tag still have an explicit downloaded
   // visual. Only these visual dimensions change; physics specs stay authoritative.
@@ -536,7 +536,8 @@
     limo: { modelId: 'itch_gg_saloon', target: { width: 2.0, height: 1.65, length: 7.6 } },
     bus: { modelId: 'itch_gg_stepvan', target: { width: 2.55, height: 3.15, length: 10.2 } },
     atv: { modelId: 'sk_golf_cart', target: { width: 1.65, height: 1.7, length: 2.75 } },
-    boat: { modelId: 'fast_assault_boat', target: { width: 2.15, height: 2.2, length: 7.3 } }
+    boat: { modelId: 'fast_assault_boat', target: { width: 2.15, height: 2.2, length: 7.3 } },
+    c10: { modelId: 'chevrolet_c10', target: { width: 2.14, height: 2.14, length: 5.1 } }
   };
   function applySketchfabVehicleVisual(visual, key, color, variant) {
     if (!CC.ModelAdapter || typeof CC.ModelAdapter.attachNormalizedModel !== 'function') return false;

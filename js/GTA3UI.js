@@ -41,7 +41,7 @@
     pedestrian: 'ON FOOT', fpv: 'FPV QUAD', jetpack: 'JETPACK', plane: 'PLANE',
     helicopter: 'HELI', boat: 'BOAT', motorcycle: 'MOTO', atv: 'ATV', cart: 'CART',
     truck: 'TRUCK', bus: 'BUS', taxi: 'TAXI', limo: 'LIMO', offroad: '4X4',
-    compact: 'MINI', coupe: 'COUPE', muscleCar: 'MUSCLE', car: 'CAR'
+    compact: 'MINI', coupe: 'COUPE', muscleCar: 'MUSCLE', car: 'CAR', c10: 'C10'
   };
 
   const PAUSE_ROWS = [

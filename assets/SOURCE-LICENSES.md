@@ -179,6 +179,20 @@ procedural town and low-poly coastal palette consistently.
   `assets/models/ATTRIBUTION.md` and in
   `assets/downloaded_src/npc_characters_pack_20/license.txt`.
 
+- **chevrolet c10 c/k** by **amogusstrikesback2**
+  (<https://sketchfab.com/amogusstrikesback2>) — CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>), supplied as
+  `chevrolet_c10_ck.zip`. The pickup was cleaned of its black billboard
+  light-glow cards, its textures capped at 512 px and exported as
+  `assets/models/cars/chevrolet_c10.glb` with
+  `tools/prep-chevrolet-c10-glb.py`; it is a selectable C10 vehicle and
+  replaces the blue coupe in the Trailer Park Contraband mission and
+  cutscene. Attribution: "chevrolet c10 c/k"
+  (https://sketchfab.com/3d-models/chevrolet-c10-ck-6bbf06100db8426386eeaf3eab9df06f)
+  by amogusstrikesback2, licensed under CC BY 4.0. The pack is also credited
+  in `assets/models/ATTRIBUTION.md` and in
+  `assets/downloaded_src/chevrolet_c10_ck/license.txt`.
+
 ## Runtime Sketchfab low-poly assets
 
 The optional GLB pack in `assets/models/` (cars, NPCs, props, foliage, street

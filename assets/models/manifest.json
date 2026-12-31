@@ -3910,6 +3910,43 @@
       "roles": [
         "woman"
       ]
+    },
+    {
+      "id": "chevrolet_c10",
+      "path": "assets/models/cars/chevrolet_c10.glb",
+      "type": "car",
+      "category": "vehicle",
+      "publicUrl": "assets/models/cars/chevrolet_c10.glb",
+      "uid": "6bbf06100db8426386eeaf3eab9df06f",
+      "name": "chevrolet c10 c/k",
+      "author": "amogusstrikesback2",
+      "license": "CC-BY-4.0",
+      "sketchfabUrl": "https://sketchfab.com/3d-models/chevrolet-c10-ck-6bbf06100db8426386eeaf3eab9df06f",
+      "source": "https://sketchfab.com/3d-models/chevrolet-c10-ck-6bbf06100db8426386eeaf3eab9df06f",
+      "pack": "chevrolet_c10_ck.zip",
+      "faceCount": 44813,
+      "triangles": 44813,
+      "target": {
+        "width": 2.14,
+        "height": 2.14,
+        "length": 5.1
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-31T17:00:00Z",
+      "yRotationOffset": 0,
+      "vehicleKinds": [
+        "c10"
+      ],
+      "wheelNodes": [
+        "wheel_BL",
+        "wheel_BR",
+        "wheel_FL",
+        "wheel_FR"
+      ]
     }
   ]
 }

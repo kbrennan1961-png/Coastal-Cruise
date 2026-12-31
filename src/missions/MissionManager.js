@@ -757,7 +757,7 @@
       startPed: { x: -288, z: 95, h: -Math.PI / 2 },
       pickup: { x: -296, z: 95, radius: 5.4, label: 'MOORED BOAT PACKAGE' },
       mooredBoat: { x: -300.5, z: 102, h: Math.PI / 2 },
-      vehicleKey: 'coupe',
+      vehicleKey: 'c10',
       vehicleColor: 0x355c7d,
       vehiclePose: { x: -282, z: 99, h: 1.1 },
       boardRange: 13,
@@ -2433,7 +2433,7 @@
       if (ok && G.showMessage) {
         const labels = {
           truck: 'Mortar cart', boat: 'Speedboat', plane: 'Light aircraft',
-          coupe: 'Courier car', muscleCar: 'Cartel cruiser'
+          coupe: 'Courier car', c10: 'C10 pickup', muscleCar: 'Cartel cruiser'
         };
         G.showMessage((labels[rec.key] || 'Mission vehicle') + ' ready', 1.6);
       }

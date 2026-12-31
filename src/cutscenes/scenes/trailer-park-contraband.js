@@ -37,7 +37,7 @@
       M.suppressTraffic(api);
       ctx.route = M.roadRoute([[-235, 95], [c.stash.x, c.stash.z]]);
       const stage = ctx.stage = M.stage(api, 'ContrabandRunBriefing');
-      ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'ContrabandGetawayCoupe');
+      ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'ContrabandGetawayPickup');
       ctx.police = M.vehicle(stage, 'car', 0xf3f4f0, 'ContrabandPoliceCruiser', 'police');
       ctx.moored = M.model(stage, 'createSmallBoatMesh', [0xe9e4d4], 'ContrabandMooredBoat');
       ctx.package = M.model(stage, 'createCrateMesh', [], 'ContrabandPackage');
@@ -109,7 +109,7 @@
         }
       },
       {
-        id: 'coupeEscape', start: 12.4, end: 17.5,
+        id: 'pickupEscape', start: 12.4, end: 17.5,
         enter: function (ctx) {
           K.hidePed(ctx); ctx.police.group.visible = true; ctx.moored.visible = false;
         },
@@ -173,10 +173,10 @@
       { start: 22.7, end: 26.3, kicker: 'THE BOAT IS WAITING', title: 'TAKE THE PACKAGE', sub: 'THE GETAWAY COUPE IS ON THE DOCK' }
     ],
     captions: [
-      { start: 0.8, end: 4.0, speaker: 'The Courier', text: 'A quiet mooring, a blue coupe, and a package that does not officially exist.' },
+      { start: 0.8, end: 4.0, speaker: 'The Courier', text: 'A quiet mooring, a getaway pickup, and a package that does not officially exist.' },
       { start: 4.8, end: 8.3, speaker: 'The Courier', text: 'Walk to the yellow cone and lift the crate from the boat.' },
       { start: 9.0, end: 12.1, speaker: 'Police Radio', text: 'Suspicious handoff at the marina. All units, two-star response.' },
-      { start: 12.9, end: 17.1, speaker: 'The Courier', text: 'The coupe is your way out. Keep the cruisers behind you.' },
+      { start: 12.9, end: 17.1, speaker: 'The Courier', text: 'The pickup is your way out. Keep the cruisers behind you.' },
       { start: 18.0, end: 21.8, speaker: 'The Courier', text: 'The trailer hides the stash. Break their line of sight and stay quiet.' },
       { start: 22.8, end: 26.6, speaker: 'The Courier', text: 'Start on the pier. Grab the package, then make the trailer park.' }
     ]

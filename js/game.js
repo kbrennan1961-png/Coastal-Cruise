@@ -2574,6 +2574,7 @@
       }
       if (k === 'j') selectVehicle('jetpack');
       if (k === 'i') selectVehicle('submarine');
+      if (k === 'k') selectVehicle('c10');
       if (k === 't' && CC.RocketTelSite && CC.RocketTelSite.activate && CC.RocketTelSite.activate()) return;
       if (k >= '1' && k <= '9') {
         const key = CC.vehicleOrder[Number(k) - 1];

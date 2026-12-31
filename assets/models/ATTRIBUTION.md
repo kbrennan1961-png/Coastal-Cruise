@@ -15,6 +15,7 @@ are preserved.
 | `cars/psx_van.glb` | White Van - PS1 Low Poly | Wersaus33 | CC Attribution | https://sketchfab.com/models/1cac40905d494bae8108a556d870e23e |
 | `cars/psx_pickup.glb` | PSX/Low Poly Pickup | domi | Free Standard | https://sketchfab.com/models/31b9d6538c4d4c6c8355052ca20e351a |
 | `cars/psx_soviet_car.glb` | Old Soviet Car — PSX Style / Low Poly | My Name Is This | CC Attribution | https://sketchfab.com/models/e83d3048ebf34739a6c2a7163329360e |
+| `cars/chevrolet_c10.glb` | chevrolet c10 c/k | amogusstrikesback2 | CC BY 4.0 | https://sketchfab.com/3d-models/chevrolet-c10-ck-6bbf06100db8426386eeaf3eab9df06f |
 | `npcs/psx_character_animtest.glb` | Low-Poly Character - Animation Test | Jim Wing | CC Attribution | https://sketchfab.com/models/b3efe19d84d24ab0be38a04440de2fb8 |
 | `npcs/psx_character_walkcycle.glb` | PS1 Character (Walk cycle) | Suffercord | CC Attribution | https://sketchfab.com/models/b7276f4de72544bda07c711b77de0e2e |
 | `npcs/psx_character_idle.glb` | PS1 Character (Idle animation) | Suffercord | Free Standard | https://sketchfab.com/models/85e747d6e89f416f819a19a73cca0e12 |

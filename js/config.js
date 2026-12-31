@@ -1739,11 +1739,18 @@
       boost: 1.24, radius: 1.35, wheelRadius: 0.38, lean: 0.1,
       audio: { wave: 'sine', base: 70, mult: 4.2, gain: 0.12, filter: 1750 },
       color: 0x6fae84, desc: 'Baked Designersoup compact — tiny and nimble'
+    },
+    c10: {
+      key: 'K', label: 'Chevrolet C10', maxSpeed: 38, accel: 24, brake: 34,
+      turn: 1.95, grip: 6.0, driftGrip: 2.6, suspension: 1.35, sandFactor: 0.86, grassFactor: 0.9,
+      boost: 1.26, radius: 1.8, wheelRadius: 0.55, lean: 0.12, bulldoze: true,
+      audio: { wave: 'square', base: 52, mult: 3.6, gain: 0.16, filter: 1100 },
+      color: 0x355c7d, desc: 'Lifted C10 pickup — mission getaway truck'
     }
   };
   CC.vehicleOrder = [
     'motorcycle', 'atv', 'cart', 'car', 'truck', 'pedestrian', 'boat', 'plane', 'helicopter',
-    'fpv', 'jetpack', 'coupe', 'muscleCar', 'taxi', 'limo', 'bus', 'offroad', 'compact', 'submarine'
+    'fpv', 'jetpack', 'coupe', 'muscleCar', 'taxi', 'limo', 'bus', 'offroad', 'compact', 'c10', 'submarine'
   ];
   // Set by CC.Details when the marina is built; used by the boat's spawn/reset.
   CC.marinaSpawn = { x: -318, z: 103, heading: -Math.PI / 2 };
