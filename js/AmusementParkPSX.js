@@ -27,6 +27,40 @@
   // the outside.
   const KART_GAP = { x: -262.5, z: -200, fenceHalf: 2.35 };
   const TRACK_HALF = 4.3;
+  // Shared go-kart circuit control points. The south perimeter fence crosses
+  // the southern arc of this loop; the fence builder queries the sampled
+  // circuit so every post and rail that cuts through the track is omitted.
+  const KART_TRACK_POINTS = [
+    [-295, -240], [-292, -216], [-276, -202], [-252, -201],
+    [-238, -211], [-237, -229], [-248, -241], [-276, -243]
+  ];
+  let _kartFenceSamples = null;
+  function kartTrackSamples() {
+    if (_kartFenceSamples) return _kartFenceSamples;
+    const curve = new THREE.CatmullRomCurve3(
+      KART_TRACK_POINTS.map(function (p) { return new THREE.Vector3(p[0], 0, p[1]); }),
+      true, 'catmullrom', 0.5);
+    const pts = [];
+    for (let i = 0; i < 160; i++) pts.push(curve.getPointAt(i / 160));
+    _kartFenceSamples = pts;
+    return pts;
+  }
+  function kartTrackClearance(x, z) {
+    const pts = kartTrackSamples();
+    let best = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const vx = b.x - a.x, vz = b.z - a.z;
+      const l2 = vx * vx + vz * vz || 1;
+      let t = ((x - a.x) * vx + (z - a.z) * vz) / l2;
+      t = Math.max(0, Math.min(1, t));
+      const dx = x - (a.x + vx * t), dz = z - (a.z + vz * t);
+      const d2 = dx * dx + dz * dz;
+      if (d2 < best) best = d2;
+    }
+    return Math.sqrt(best);
+  }
+  const KART_FENCE_CLEARANCE = 6.5;
   const KART_MAX_SPEED = 21;
   const KART_LAPS = 2;
   const PARACHUTE_TOP_Y = 26.5;
@@ -1007,6 +1041,7 @@
       for (let i = 0; i <= posts; i++) {
         const t = i / posts, x = ax + dx * len * t, z = az + dz * len * t;
         if (gapCx != null && Math.abs(x - gapCx) < gapHalf) { kept[i] = null; continue; }
+        if (kartTrackClearance(x, z) < KART_FENCE_CLEARANCE) { kept[i] = null; continue; }
         const y = groundAt(x, z);
         box(g, 0.22, 1.85, 0.22, M.darkSteel, x, y + 0.92, z);
         box(g, 0.32, 0.16, 0.32, M.gold, x, y + 1.88, z);
@@ -1015,21 +1050,18 @@
         }
         kept[i] = { x: x, z: z, y: y };
       }
-      if (gapCx != null) {
+      if (true) {
         for (let i = 0; i < posts; i++) {
           const a = kept[i], b = kept[i + 1];
           if (!a || !b) continue;
+          // Drop any rail whose span still clips the circuit footprint.
+          const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+          if (kartTrackClearance(mx, mz) < KART_FENCE_CLEARANCE) continue;
           [0.68, 1.24].forEach(function (h) {
             beamBetween(g, new THREE.Vector3(a.x, a.y + h, a.z),
               new THREE.Vector3(b.x, b.y + h, b.z), 0.065, M.cream, 5);
           });
         }
-      } else {
-        [0.68, 1.24].forEach(function (h) {
-          const a = new THREE.Vector3(ax, groundAt(ax, az) + h, az);
-          const b = new THREE.Vector3(bx, groundAt(bx, bz) + h, bz);
-          beamBetween(g, a, b, 0.065, M.cream, 5);
-        });
       }
     }
     fenceRun(PARK.x0, PARK.z0, PARK.x1, PARK.z0);
@@ -1166,10 +1198,9 @@
 
     /* ---- Go-Kart circuit ---- */
     function buildGoKarts() {
-      const TRACK_PTS = [
-        [-295, -240], [-292, -216], [-276, -202], [-252, -201],
-        [-238, -211], [-237, -229], [-248, -241], [-276, -243]
-      ].map(function (p) { return new THREE.Vector3(p[0], 0, p[1]); });
+      const TRACK_PTS = KART_TRACK_POINTS.map(function (p) {
+        return new THREE.Vector3(p[0], 0, p[1]);
+      });
       const curve = new THREE.CatmullRomCurve3(TRACK_PTS, true, 'catmullrom', 0.5);
       const n = 240;
       const pts = [], tan = [], curv = [], rights = [];
@@ -1930,15 +1961,41 @@
       sharedPlane.rotateX(-Math.PI / 2);
       const postMat = M.darkSteel;
       const capMat = M.concrete;
-      // Coordinates run around the fence perimeter just outside the park:
-      // north, east (skipping the gate approach), south (skipping the kart
-      // opening) and west beside the boardwalk.
+      const lensGeo = new THREE.CircleGeometry(0.44, 12);
+      const lensMats = COLORS.map(function (c) { return basic(c, { fog: false }); });
+      const coneGeo = new THREE.ConeGeometry(1, 1, 12, 1, true);
+      coneGeo.translate(0, -0.5, 0);
+      coneGeo.rotateX(-Math.PI / 2);
+      // Per-instance arrays: 18 cones and 18 ground pools share just two draw
+      // calls while keeping their exact colours, shapes and positions.
+      const coneMat = basic(0xffffff, {
+        transparent: true, opacity: 0.105, additive: true,
+        depthWrite: false, side: THREE.DoubleSide, fog: false
+      });
+      const poolMat = basic(0xffffff, {
+        map: T.floodGlow, transparent: true, opacity: 0.24, additive: true,
+        depthWrite: false, side: THREE.DoubleSide, fog: false
+      });
       const sites = [
         [-303.5, -301.3], [-283, -301.3], [-263, -301.3], [-243, -301.3], [-222.5, -301.3],
         [-212.7, -287], [-212.7, -269], [-212.7, -231], [-212.7, -213],
         [-223.5, -196.7], [-243, -196.7], [-281, -196.7], [-297, -196.7],
         [-307.3, -283], [-307.3, -265], [-307.3, -247], [-307.3, -229], [-307.3, -211]
       ];
+      const coneInst = new THREE.InstancedMesh(coneGeo, coneMat, sites.length);
+      coneInst.name = 'ParkFloodBeamCones';
+      coneInst.renderOrder = 2;
+      const poolInst = new THREE.InstancedMesh(sharedPlane, poolMat, sites.length);
+      poolInst.name = 'ParkFloodGroundPools';
+      poolInst.renderOrder = 2;
+      const instDummy = new THREE.Object3D();
+      const instColor = new THREE.Color();
+      const haloMats = COLORS.map(function (c) {
+        return new THREE.SpriteMaterial({
+          map: T.floodGlow, color: c, transparent: true, opacity: 0.72,
+          blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+        });
+      });
       const cx = PARK.cx, cz = PARK.cz;
       const headHeight = 12.6;
       sites.forEach(function (sp, index) {
@@ -1973,47 +2030,39 @@
         root.add(head);
         box(head, 1.35, 0.78, 0.58, postMat, 0, 0, 0);
         box(head, 0.95, 0.16, 0.72, M.black, 0, 0.41, 0.02);
-        const lensMat = basic(color, { fog: false });
-        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.44, 12), lensMat);
+        const lens = new THREE.Mesh(lensGeo, lensMats[index % lensMats.length]);
         lens.position.set(0, 0, 0.295);
         head.add(lens);
         // Additive volumetric cone from the head down onto the park.
-        const coneGeo = new THREE.ConeGeometry(7.2, dist, 12, 1, true);
-        coneGeo.translate(0, -dist * 0.5, 0);
-        coneGeo.rotateX(-Math.PI / 2);
-        const coneMat = basic(color, {
-          transparent: true, opacity: 0.105, additive: true,
-          depthWrite: false, side: THREE.DoubleSide, fog: false
-        });
-        const cone = new THREE.Mesh(coneGeo, coneMat);
-        cone.position.copy(headPos);
-        cone.quaternion.copy(head.quaternion);
-        cone.renderOrder = 2;
-        root.add(cone);
+        instDummy.position.copy(headPos);
+        instDummy.quaternion.copy(head.quaternion);
+        instDummy.scale.set(7.2, 7.2, dist);
+        instDummy.updateMatrix();
+        coneInst.setMatrixAt(index, instDummy.matrix);
+        coneInst.setColorAt(index, instColor.setHex(color));
         // Soft camera-facing halo at the lamp.
-        const haloMat = new THREE.SpriteMaterial({
-          map: T.floodGlow, color: color, transparent: true, opacity: 0.72,
-          blending: THREE.AdditiveBlending, depthWrite: false, fog: false
-        });
-        const halo = new THREE.Sprite(haloMat);
+        const halo = new THREE.Sprite(haloMats[index % haloMats.length]);
         halo.position.copy(headPos).addScaledVector(aimDir, 0.18);
         halo.scale.set(3.1, 3.1, 1);
         root.add(halo);
         // Pastel pool on the ground under the beam.
-        const poolMat = basic(color, {
-          map: T.floodGlow, transparent: true, opacity: 0.24, additive: true,
-          depthWrite: false, side: THREE.DoubleSide, fog: false
-        });
-        const pool = new THREE.Mesh(sharedPlane, poolMat);
-        pool.position.set(tx, groundAt(tx, tz) + 0.125, tz);
-        pool.rotation.y = Math.atan2(inx, inz);
-        pool.scale.set(10.5, 1, 15.5);
-        pool.renderOrder = 2;
-        root.add(pool);
+        instDummy.position.set(tx, groundAt(tx, tz) + 0.125, tz);
+        instDummy.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(inx, inz));
+        instDummy.scale.set(10.5, 1, 15.5);
+        instDummy.updateMatrix();
+        poolInst.setMatrixAt(index, instDummy.matrix);
+        poolInst.setColorAt(index, instColor.setHex(color));
         if (CC.World && CC.World.obstacles) {
           CC.World.obstacles.push({ x: px, z: pz, r: 0.42, type: 'park_lightpost' });
         }
       });
+      coneInst.instanceMatrix.needsUpdate = true;
+      if (coneInst.instanceColor) coneInst.instanceColor.needsUpdate = true;
+      poolInst.instanceMatrix.needsUpdate = true;
+      if (poolInst.instanceColor) poolInst.instanceColor.needsUpdate = true;
+      coneInst.computeBoundingSphere();
+      poolInst.computeBoundingSphere();
+      root.add(coneInst, poolInst);
       state.parkFloods = root;
       if (D) D.parkFloodPosts = sites.length;
     }

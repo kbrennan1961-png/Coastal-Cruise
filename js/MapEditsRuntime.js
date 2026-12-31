@@ -603,7 +603,9 @@
       const roadsForFlat = (IM.roads && IM.roads.length ? IM.roads : CC.roadDefs) || [];
       const buckets = new Map();
       const CELL = 16;
-      const cellKey = function (x, z) { return Math.floor(x / CELL) + ',' + Math.floor(z / CELL); };
+      // Numeric cell keys avoid allocating a string per bucket lookup on the
+      // very hot terrain height path.
+      const cellKey = function (x, z) { return (Math.floor(x / CELL) + 4096) * 8192 + (Math.floor(z / CELL) + 4096); };
       const profiles = [];
       roadsForFlat.forEach(function (road) {
         const pts = road.points;
@@ -766,6 +768,7 @@
         const t = Math.max(0, Math.min(1, (s - a.s) / span));
         return a.g + (b.g - a.g) * t;
       };
+      const _flatCandProfs = [], _flatCandS = [], _flatCandD = [];
       const flattenGround = function (x, z, h) {
         if (inIsland(x, z)) return h;
         if (CC.coast && CC.coast.onBridge && CC.coast.onBridge(x, z, 1)) return h;
@@ -775,11 +778,14 @@
         // that station so a hairpin's far arm cannot steal the grade.
         // Reused scratch arrays avoid allocating a Map + result objects for
         // every terrain vertex during generation.
-        const candProfs = [], candS = [], candD = [];
+        // Reused scratch arrays: flattenGround runs hundreds of times per
+        // frame from pedestrian/traffic height queries.
+        const candProfs = _flatCandProfs, candS = _flatCandS, candD = _flatCandD;
+        candProfs.length = 0; candS.length = 0; candD.length = 0;
         let nearSample = false;
         for (let gx = cx - 1; gx <= cx + 1; gx++) {
           for (let gz = cz - 1; gz <= cz + 1; gz++) {
-            const arr = buckets.get(gx + ',' + gz);
+            const arr = buckets.get((gx + 4096) * 8192 + (gz + 4096));
             if (!arr) continue;
             for (let ai = 0; ai < arr.length; ai++) {
               const cand = arr[ai];

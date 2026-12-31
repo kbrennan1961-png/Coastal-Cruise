@@ -775,6 +775,13 @@
       this.group.rotation.x = pose.pitch;
       this.group.rotation.z = pose.roll;
       this._laneInit = false;
+      this._wheelPose = null;
+      this._poseT = 0;
+      this._poseY = null;
+      this._sigCd = 0;
+      this._sigNear = null;
+      this._flowScanCd = 0;
+      this._flowCap = null;
     }
 
     leaveRoad(atEnd) {
@@ -796,6 +803,13 @@
       this._snapHeading = true;
       this._passTimer = 0;
       this._laneInit = false;
+      this._wheelPose = null;
+      this._poseT = 0;
+      this._poseY = null;
+      this._sigCd = 0;
+      this._sigNear = null;
+      this._flowScanCd = 0;
+      this._flowCap = null;
     }
 
     update(dt, player, all, world, audio, ctx) {
@@ -822,6 +836,7 @@
       this.avoidTimer = Math.max(0, this.avoidTimer - dt);
       this.recklessCrashCooldown = Math.max(0, this.recklessCrashCooldown - dt);
       this.smokePuffCooldown = Math.max(0, (this.smokePuffCooldown || 0) - dt);
+      this._flowScanCd = Math.max(0, (this._flowScanCd || 0) - dt);
 
       const oldCarX = this.group.position.x, oldCarZ = this.group.position.z;
       const rp0 = CC.sampleRoad(road, this.s, this._smp0 || (this._smp0 = {}));
@@ -855,7 +870,14 @@
       let signalStop = false;
       let signalNear = null;
       if (CC.Details && CC.Details.signalAhead) {
-        signalNear = CC.Details.signalAhead(this.group.position.x, this.group.position.z, fx0, fz0, 34);
+        // Signal lookups are slow and the light state changes slowly; keep a
+        // cached signal reference and re-scan only a few times per second.
+        this._sigCd = (this._sigCd || 0) - dt;
+        if (this._sigCd <= 0) {
+          this._sigNear = CC.Details.signalAhead(this.group.position.x, this.group.position.z, fx0, fz0, 34);
+          this._sigCd = 0.12 + ((Math.abs(this.s) * 0.011) % 0.08);
+        }
+        signalNear = this._sigNear || null;
       }
       if (signalNear && this.behavior !== 'runLight') {
         if (signalNear.state === 'red' || signalNear.state === 'yellow') {
@@ -1007,7 +1029,10 @@
           }
         }
       }
-      if (flowEnabled && flowLane == null && !this._passPoint) {
+      const flowScanReady = flowEnabled && flowLane == null && !this._passPoint;
+      let flowHoldCap = null;
+      if (flowScanReady && this._flowScanCd <= 0) {
+        this._flowScanCd = 0.12 + ((Math.abs(this.s) * 0.017) % 0.06);
         let blockerAlong = Infinity, blockerLat = 0, blockerSpeed = 0, blockerX = 0, blockerZ = 0;
         const selfCar = this;
         function considerFlowBlocker(bx, bz, obj) {
@@ -1074,10 +1099,15 @@
             this.target = Math.min(this.target, Math.max(4.5, this.baseSpeed * (blockerAlong < 8 ? 0.64 : 0.80)));
           } else if (blockerAlong < 12) {
             const room = Math.max(0, blockerAlong - (myHw + 2.8));
-            this.target = Math.min(this.target, room > 0.5 ? Math.min(this.baseSpeed * 0.35, room * 0.85) : 0);
+            flowHoldCap = room > 0.5 ? Math.min(this.baseSpeed * 0.35, room * 0.85) : 0;
+            this.target = Math.min(this.target, flowHoldCap);
           }
         }
+        this._flowCap = flowHoldCap;
+      } else if (flowScanReady && this._flowCap != null) {
+        this.target = Math.min(this.target, this._flowCap);
       }
+      if (!flowEnabled || flowLane != null || this._passPoint) this._flowCap = null;
       if (flowLane != null) {
         this.laneTarget = flowLane;
         this.avoidingSoldiers = false;
@@ -1213,8 +1243,15 @@
         }
       }
       const roadHeading = Math.atan2(tx, tz);
-      const pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec, this.groundOffset);
-      const y = pose.groundY;
+      this._poseT = (this._poseT || 0) - dt;
+      let pose = this._wheelPose;
+      if (!pose || this._poseT <= 0) {
+        this._wheelPose = pose = vehicleWheelPose(x, z, roadHeading, this.visual.spec, this.groundOffset);
+        this._poseT = 0.06 + ((Math.abs(this.s) * 0.013) % 0.04);
+      }
+      if (this._poseY == null) this._poseY = pose.groundY;
+      this._poseY = U.damp(this._poseY, pose.groundY, 18, dt);
+      const y = this._poseY;
       this.group.position.set(x, y, z);
       const latRate = (this.laneOffset - prevLane) / Math.max(dt, 1e-4);
       const vLat = U.clamp(latRate / Math.max(this.speed, 2), -0.55, 0.55);
@@ -2722,9 +2759,24 @@
       } else if (this.deckY != null) {
         groundBase = this.deckY;
       } else {
-        groundBase = CC.getSurfaceHeight
-          ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian', y: this.position.y })
-          : (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z));
+        // Terrain height changes slowly along a walking step; sampling it a
+        // few times per second instead of on every simulation tick cuts the
+        // heaviest per-pedestrian cost without any visible foot float.
+        this._groundCd = (this._groundCd || 0) - dt;
+        const movedFar = this._groundBase == null ||
+          Math.abs(this.position.x - this._groundX) > 0.8 ||
+          Math.abs(this.position.z - this._groundZ) > 0.8 ||
+          Math.abs((this.position.y || 0) - (this._groundRefY || 0)) > 1.5;
+        if (this._groundCd <= 0 || movedFar) {
+          this._groundBase = CC.getSurfaceHeight
+            ? CC.getSurfaceHeight(this.position.x, this.position.z, { mode: 'pedestrian', y: this.position.y })
+            : (CC.meshAwareGround ? CC.meshAwareGround(this.position.x, this.position.z, CC.heightAt(this.position.x, this.position.z)) : CC.heightAt(this.position.x, this.position.z));
+          this._groundX = this.position.x;
+          this._groundZ = this.position.z;
+          this._groundRefY = this.position.y;
+          this._groundCd = 0.14;
+        }
+        groundBase = this._groundBase;
       }
       const groundY = groundBase + this.deckOffset + this.footOffset;
       if (roachFlying) {
@@ -6431,7 +6483,10 @@
     let hit = null;
     for (let pass = 0; pass < 2; pass++) {
       let moved = false;
-      CC.forEachNearbyObstacle(pos.x, pos.z, radius + 18, function (o) {
+      // Obstacles are indexed by their full bounding circle, so only the
+      // local collision reach (plus swept-step margin) needs to be scanned.
+      const stepDist = Math.hypot(pos.x - oldX, pos.z - oldZ);
+      CC.forEachNearbyObstacle(pos.x, pos.z, radius + Math.max(3.5, stepDist + 1.5), function (o) {
         if (!isTrafficSolidObstacle(o)) return;
         if (o.y != null && Math.abs((pos.y || 0) - o.y) > 3.2) return;
         const minD = (o.box && o.hx > 0 && o.hz > 0 ? 0 : (o.r || 0.6)) + radius + 0.04;
@@ -9409,7 +9464,9 @@
       // index once per frame instead of scanning every car from every car.
       const byRoad = trafficCtx.trafficByRoad ||
         (trafficCtx.trafficByRoad = new Map());
-      byRoad.clear();
+      // Clear each existing bucket in place instead of Map.clear()+new arrays
+      // so the per-frame traffic index allocates no garbage.
+      byRoad.forEach(function (bucket) { bucket.length = 0; });
       for (let i = 0; i < this.traffic.length; i++) {
         const car = this.traffic[i];
         if (car.disabled || !car.road) continue;

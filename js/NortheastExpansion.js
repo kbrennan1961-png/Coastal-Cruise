@@ -849,15 +849,21 @@
     {
       const SB = 16;
       const sb = new Map();
+      let sbMinX = Infinity, sbMaxX = -Infinity, sbMinZ = Infinity, sbMaxZ = -Infinity;
+      let sbMaxReach = 0;
       gradeRoads.forEach(function (gr) {
         gr.st.forEach(function (s2m, i) {
           const st = { x: s2m.x, z: s2m.z, g: gr.gs[i], rf: gr.halfW };
-          const k = Math.floor(st.x / SB) + ',' + Math.floor(st.z / SB);
+          if (st.x < sbMinX) sbMinX = st.x; if (st.x > sbMaxX) sbMaxX = st.x;
+          if (st.z < sbMinZ) sbMinZ = st.z; if (st.z > sbMaxZ) sbMaxZ = st.z;
+          if (st.rf > sbMaxReach) sbMaxReach = st.rf;
+          const k = (Math.floor(st.x / SB) + 4096) * 8192 + (Math.floor(st.z / SB) + 4096);
           let arr = sb.get(k);
           if (!arr) { arr = []; sb.set(k, arr); }
           arr.push(st);
         });
       });
+      const sbReach = sbMaxReach + 6 + SB;
       // Regular town roads inside the expansion bounds already have their
       // own smooth grades from MapEditsRuntime. Keep the expansion-road cut
       // from spilling its (often elevated) ramp grade sideways onto those
@@ -881,7 +887,7 @@
           const z1 = Math.floor((Math.max(a[1], b[1]) + half) / townCell);
           for (let gx = x0; gx <= x1; gx++) {
             for (let gz = z0; gz <= z1; gz++) {
-              const tk = gx + ',' + gz;
+              const tk = (gx + 4096) * 8192 + (gz + 4096);
               let arr = townRoadGrid.get(tk);
               if (!arr) { arr = []; townRoadGrid.set(tk, arr); }
               arr.push(seg);
@@ -890,7 +896,7 @@
         }
       });
       const overTownRoad = function (x, z) {
-        const arr = townRoadGrid.get(Math.floor(x / townCell) + ',' + Math.floor(z / townCell));
+        const arr = townRoadGrid.get((Math.floor(x / townCell) + 4096) * 8192 + (Math.floor(z / townCell) + 4096));
         if (!arr) return false;
         for (let i = 0; i < arr.length; i++) {
           const seg = arr[i];
@@ -904,12 +910,17 @@
         return false;
       };
       roadCutAt = function (x, z) {
+        // The station grid only affects a narrow corridor around the
+        // expansion roads; reject far queries (most of the main map) before
+        // touching the grids.
+        if (!isFinite(sbMinX) || x < sbMinX - sbReach || x > sbMaxX + sbReach ||
+            z < sbMinZ - sbReach || z > sbMaxZ + sbReach) return null;
         if (overTownRoad(x, z)) return null;
         const cx = Math.floor(x / SB), cz = Math.floor(z / SB);
         let best = null, bestD2 = Infinity;
         for (let gx = cx - 1; gx <= cx + 1; gx++) {
           for (let gz = cz - 1; gz <= cz + 1; gz++) {
-            const arr = sb.get(gx + ',' + gz);
+            const arr = sb.get((gx + 4096) * 8192 + (gz + 4096));
             if (!arr) continue;
             for (let k = 0; k < arr.length; k++) {
               const st = arr[k];
@@ -998,7 +1009,14 @@
           // -6 was shallower than the player boat's -8 m hull threshold, which
           // produced an invisible barrier at the old asset-world boundary.
           if (carveWaterAt(x, z) != null) return -14;
-          return baseDist(x, z);
+          const d = baseDist(x, z);
+          // The baked river's north endpoint (180,-352) ends in a circular
+          // cap, so its depth distance rises to -5 before the carved northern
+          // harbour starts at z=-360. That shallow 7 m seam was an invisible
+          // barrier to boats. Keep the whole river mouth deep and navigable
+          // so traffic can flow between the original map and the extension.
+          if (z <= -340 && z >= -361 && baseWater(x, z)) return Math.min(d, -14);
+          return d;
         };
       }
       CC.coast._neCarvePatched = true;
@@ -3211,22 +3229,20 @@
           });
         }
 
-        // --- beach people + dogs on the dry sand every ~51 m ---
-        if (oceanSide && idx % 17 === 5 && CC.NPCSystem && CC.NPCSystem.spawnBeachPedestrian) {
-          const people = 1 + Math.floor(rngB() * 3);
-          let firstPed = null;
-          for (let pi = 0; pi < people; pi++) {
-            const frac = 0.15 + rngB() * 0.5;
-            const off = beachStart + ext * frac;
-            const bx = p.x + p.nx * oceanSide * off + (rngB() - 0.5) * 4;
-            const bz = p.z + p.nz * oceanSide * off + (rngB() - 0.5) * 4;
-            const by = sandTopAt(p, oceanSide, off) - 0.03;
-            const ped = CC.NPCSystem.spawnBeachPedestrian(scene, bx, bz, by, 16, null, null);
-            if (ped && !firstPed) firstPed = ped;
-          }
-          if (firstPed && rngB() < 0.55) {
+        // --- beach people + dogs on the dry sand (sparse: ~120 m apart) ---
+        // The expansion beach used to spawn 1-3 walkers plus dogs every ~51 m
+        // (about 100 extra rigged pedestrians). Keep a light, readable beach
+        // presence without loading down the frame rate.
+        if (oceanSide && idx % 41 === 13 && CC.NPCSystem && CC.NPCSystem.spawnBeachPedestrian) {
+          const frac = 0.15 + rngB() * 0.5;
+          const off = beachStart + ext * frac;
+          const bx = p.x + p.nx * oceanSide * off + (rngB() - 0.5) * 4;
+          const bz = p.z + p.nz * oceanSide * off + (rngB() - 0.5) * 4;
+          const by = sandTopAt(p, oceanSide, off) - 0.03;
+          const ped = CC.NPCSystem.spawnBeachPedestrian(scene, bx, bz, by, 22, null, null);
+          if (ped && rngB() < 0.22) {
             CC.NPCSystem.spawnBeachPedestrian(scene,
-              firstPed.position.x + 1.2, firstPed.position.z + 0.8, firstPed.deckY, 0, 'dog', firstPed);
+              ped.position.x + 1.2, ped.position.z + 0.8, ped.deckY, 0, 'dog', ped);
           }
         }
 

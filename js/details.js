@@ -10344,6 +10344,18 @@
       marinaDock.name = 'HarborMarinaDock';
       scene.add(marinaDock);
       Details.marinaDock = marinaDock;
+      // The dock structure is static; only the moored boats bob and turn
+      // their radar, so flag those subtrees dynamic and let StaticBatcher
+      // collapse the hundreds of dock planks/props.
+      (marinaDock.userData._boatBobbers || []).forEach(function (e) {
+        if (!e || !e.boat) return;
+        e.boat.traverse(function (o) { o.userData = o.userData || {}; o.userData.dynamic = true; });
+      });
+      (marinaDock.userData.mooredBoats || []).forEach(function (boat) {
+        if (!boat) return;
+        boat.traverse(function (o) { o.userData = o.userData || {}; o.userData.dynamic = true; });
+      });
+      marinaDock.userData.batchableRoot = true;
       slipCount = marinaDock.userData.boatSlipZones ? marinaDock.userData.boatSlipZones.length : 8;
       marinaDock.updateMatrixWorld(true);
       const sp = marinaDock.localToWorld(new THREE.Vector3(0, 0, 72));
@@ -12631,7 +12643,6 @@
           const stores = new CC.BoardwalkStoresPSX({ onInteract: null });
           scene.add(stores.group);
           CC.BoardwalkStores = stores;
-          Details.boardwalkStoreGroup = stores.group;
           Details.boardwalkStores = stores.storeCount;
           Details.boardwalkShops = stores.storeCount;
         }

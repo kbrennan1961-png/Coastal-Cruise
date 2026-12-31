@@ -39,7 +39,10 @@
       if (!value || typeof value !== 'object' || depth > 4 || seen.has(value)) return;
       if (value.nodeType) return; // DOM node
       if (isObj(value)) {
-        if (!value.isScene) roots.add(value);
+        // An explicitly static group may be referenced for updates that only
+        // touch materials or individually flagged dynamic children. Do not
+        // protect its whole subtree from batching.
+        if (!value.isScene && !(value.userData && value.userData.batchableRoot)) roots.add(value);
         return;
       }
       seen.add(value);
@@ -49,7 +52,7 @@
       }
       for (let k = 0; k < HOLDER_KEYS.length; k++) {
         const child = value[HOLDER_KEYS[k]];
-        if (isObj(child)) roots.add(child);
+        if (isObj(child) && !(child.userData && child.userData.batchableRoot)) roots.add(child);
       }
       if (depth < 3) {
         for (const key in value) {

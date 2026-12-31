@@ -861,22 +861,28 @@
     return !!(IM && IM.classify && IM.CLS && IM.classify(x, z) === IM.CLS.FOREST);
   };
 
+  let obstacleQueryStamp = 0;
   CC.forEachNearbyObstacle = function (x, z, range, fn) {
     const index = ensureObstacleIndex();
-    const cells = Math.ceil((range || 6) / OBSTACLE_CELL) + 1;
-    const cc = Math.floor(x / OBSTACLE_CELL);
-    const cz = Math.floor(z / OBSTACLE_CELL);
-    const seen = CC.forEachNearbyObstacle._seen ||
-      (CC.forEachNearbyObstacle._seen = new Set());
-    seen.clear();
-    for (let ix = cc - cells; ix <= cc + cells; ix++) {
-      for (let iz = cz - cells; iz <= cz + cells; iz++) {
+    // Obstacles are inserted into every cell their bounding circle overlaps,
+    // so cells covering the query circle (plus the boundary cell) are exact:
+    // no extra ring is needed. This cuts the scanned buckets roughly in half
+    // for the common ~25 m collision query.
+    const span = Math.max(0, range || 0);
+    const cells = Math.ceil(span / OBSTACLE_CELL);
+    const minX = Math.floor((x - span) / OBSTACLE_CELL);
+    const maxX = Math.floor((x + span) / OBSTACLE_CELL);
+    const minZ = Math.floor((z - span) / OBSTACLE_CELL);
+    const maxZ = Math.floor((z + span) / OBSTACLE_CELL);
+    const stamp = ++obstacleQueryStamp;
+    for (let ix = minX; ix <= maxX; ix++) {
+      for (let iz = minZ; iz <= maxZ; iz++) {
         const bucket = index[obstacleKey(ix, iz)];
         if (!bucket) continue;
         for (let i = 0; i < bucket.length; i++) {
           const o = bucket[i];
-          if (seen.has(o) || o.disabled) continue;
-          seen.add(o);
+          if (o._obstacleQueryStamp === stamp || o.disabled) continue;
+          o._obstacleQueryStamp = stamp;
           fn(o);
         }
       }
@@ -894,7 +900,12 @@
     let hit = null;
     for (let pass = 0; pass < 2; pass++) {
       let moved = false;
-      CC.forEachNearbyObstacle(pos.x, pos.z, radius + 24, function (o) {
+      // The obstacle index stores each obstacle in every cell its bounding
+      // circle touches, so querying only the collision reach (plus a little
+      // swept-step margin) still finds large boxes without scanning a huge
+      // 100 m+ neighbourhood on every walker every frame.
+      const stepDist = Math.hypot(pos.x - oldX, pos.z - oldZ);
+      CC.forEachNearbyObstacle(pos.x, pos.z, radius + padding + Math.max(3, stepDist + 1), function (o) {
         // Height-aware colliders: underground tunnel walls (o.y = floor
         // height) must not block surface traffic projected above them, and
         // surface structures must not block entities already underground.

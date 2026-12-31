@@ -1343,6 +1343,164 @@
       safeHouse: { x: -195, z: -115, radius: 7.5, label: 'WOODS SAFE HOUSE' },
       roadblock: { x: -161, z: -140 },
       menuNote: 'Two-stage extraction: mansion safe to park parachute jump, then over the police roadblock to the woods safe house.'
+    },
+
+    /* ------------------------------------------------------------------ */
+    /* Coral Club escort service / tainted weed delivery / shadow submarine */
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'escort-coral-maq-nights',
+      title: 'Coral Club: MAQ-25 Escort Night',
+      category: 'Coral Club Escort Service',
+      tag: 'ESCORT RUN',
+      startLocation: 'The Coral Club',
+      requires: 'maq25-coral-club-rollout',
+      skipSequential: true,
+      objective: 'Pick up two Coral Club escorts, drive them to three VIP clients around the west side, and dose each client with the MAQ-25 vial before leaving. Do not leave the girls stranded or wreck the car.',
+      payout: 2400,
+      timeLimit: 165,
+      type: 'escort-maq',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x7c2f6e,
+      vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
+      pickup: { x: -240, z: 54, radius: 11, label: 'CORAL CLUB ESCORT PICKUP' },
+      stops: [
+        { x: -16.4, z: 153.5, label: 'NO TELL MOTEL · VIP CLIENT', client: 'MOTEL CLIENT' },
+        { x: -55, z: 134, label: 'SERENITY MASSAGE · PRIVATE CLIENT', client: 'MASSAGE CLIENT' },
+        { x: -264.6, z: 100.9, label: 'HARBOR MARINA · YACHT CLIENT', client: 'MARINA CLIENT' }
+      ],
+      stopRadius: 10.5,
+      maxSpeed: 9.5,
+      productName: 'CORAL CLUB ESCORTS + MAQ-25 VIALS',
+      menuNote: 'The Coral Club escort service runs on MAQ-25: drive the girls to clients, then dose each client before the night gets away.'
+    },
+    {
+      id: 'escort-coral-maq-vip-circuit',
+      title: 'Coral Club: MAQ-25 VIP Escort Circuit',
+      category: 'Coral Club Escort Service',
+      tag: 'VIP CIRCUIT',
+      startLocation: 'The Coral Club',
+      requires: 'escort-coral-maq-nights',
+      skipSequential: true,
+      objective: 'Take the Coral Club VIP escorts on a four-client circuit — Seaside Diner, Bay Liquor, No Tell Motel and Serenity Massage — stopping in each cone to hand over the escort and dose the client with MAQ-25.',
+      payout: 3800,
+      timeLimit: 235,
+      type: 'escort-maq',
+      vehicleKey: 'limo',
+      vehicleColor: 0x2b1b32,
+      vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
+      pickup: { x: -240, z: 54, radius: 11, label: 'CORAL CLUB ESCORT PICKUP' },
+      stops: [
+        { x: -190, z: -153, label: 'SEASIDE DINER · BOOTH CLIENT', client: 'DINER CLIENT' },
+        { x: 291.5, z: -150.3, label: 'BAY LIQUOR · VIP CLIENT', client: 'LIQUOR STORE CLIENT' },
+        { x: -16.4, z: 153.5, label: 'NO TELL MOTEL · PENTHOUSE CLIENT', client: 'MOTEL CLIENT' },
+        { x: -55, z: 134, label: 'SERENITY MASSAGE · LOUNGE CLIENT', client: 'MASSAGE CLIENT' }
+      ],
+      stopRadius: 11,
+      maxSpeed: 9.5,
+      productName: 'VIP ESCORTS + MAQ-25 VIALS',
+      menuNote: 'Four high-roller clients, one long night. The VIP escort circuit keeps the MAQ-25 flowing from the Coral Club.'
+    },
+    {
+      id: 'weed-dispensary-tainted-run',
+      title: 'Pine Market: Tainted Weed Run',
+      category: 'MAQ-25 Tainted Weed',
+      tag: 'WEED DELIVERY',
+      startLocation: 'Pine Market Dispensary',
+      requires: 'beakon-dispensary-supply',
+      skipSequential: true,
+      objective: 'Load the MAQ-25-tainted weed bundle at Pine Market Dispensary, then deliver three laced orders to the east-side buyers. Slow down inside each buyer cone to hand over the tainted package.',
+      payout: 2600,
+      timeLimit: 145,
+      type: 'weed-maq-delivery',
+      vehicleKey: 'compact',
+      vehicleColor: 0x4c7d47,
+      vehiclePose: { x: 218, z: -72, h: -Math.PI / 2 },
+      pickup: { x: 215.5, z: -72, radius: 8.5, maxSpeed: 9, label: 'PINE MARKET DISPENSARY LOADING CURB' },
+      stops: [
+        { x: 240.6, z: -7.3, label: 'EAST BLOCK BUYER', client: 'EAST BLOCK BUYER' },
+        { x: 237.2, z: 25.3, label: 'PALM COURT BUYER', client: 'PALM COURT BUYER' },
+        { x: 277.6, z: 64, label: 'MARINA HILLS BUYER', client: 'MARINA HILLS BUYER' }
+      ],
+      stopRadius: 10.5,
+      maxSpeed: 8.5,
+      productName: 'MAQ-25-TAINTED WEED BUNDLE',
+      menuNote: 'Pine Market Dispensary is moving weed laced with MAQ-25. Pick up the bundle and run three east-side deliveries.'
+    },
+    {
+      id: 'weed-dispensary-wholesale',
+      title: 'Pine Market: Tainted Weed Wholesale',
+      category: 'MAQ-25 Tainted Weed',
+      tag: 'BULK WEED RUN',
+      startLocation: 'Pine Market Dispensary',
+      requires: 'weed-dispensary-tainted-run',
+      skipSequential: true,
+      objective: 'Collect the bulk MAQ-25-tainted weed load from Pine Market Dispensary and deliver four wholesale sacks to No Tell Motel, Serenity Massage, the Seaside Diner and Harbor Marina before the dispensary is noticed.',
+      payout: 4200,
+      timeLimit: 235,
+      type: 'weed-maq-delivery',
+      vehicleKey: 'truck',
+      vehicleColor: 0x2f6b4a,
+      vehiclePose: { x: 218, z: -72, h: -Math.PI / 2 },
+      pickup: { x: 215.5, z: -72, radius: 8.5, maxSpeed: 9, label: 'PINE MARKET DISPENSARY LOADING CURB' },
+      stops: [
+        { x: -190, z: -153, label: 'SEASIDE DINER · BULK BUYER', client: 'SEASIDE DINER' },
+        { x: -55, z: 134, label: 'SERENITY MASSAGE · BULK BUYER', client: 'SERENITY MASSAGE' },
+        { x: -16.4, z: 153.5, label: 'NO TELL MOTEL · BULK BUYER', client: 'NO TELL MOTEL' },
+        { x: -264.6, z: 100.9, label: 'HARBOR MARINA · BULK BUYER', client: 'HARBOR MARINA' }
+      ],
+      stopRadius: 11,
+      maxSpeed: 8.5,
+      productName: 'BULK MAQ-25-TAINTED WEED SACKS',
+      menuNote: 'The tainted weed wholesale run: four bulk drops across the coast while the dispensary keeps its counter open.'
+    },
+    {
+      id: 'sub-beakon-pickup',
+      title: 'Smuggling Sub: Beakon Trawler Pickup',
+      category: 'Smuggling Submarine',
+      tag: 'TRAWLER PICKUP',
+      startLocation: 'Offshore — Beakon Seafood grounds',
+      requires: 'beakon-dispensary-supply',
+      skipSequential: true,
+      objective: 'Take the shadow submarine out from the Beakon Seafood grounds, rendezvous with two Beakon Seafood fishing trawlers at the marked offshore points, and hold position beside each to load the MAQ-25-tainted weed contraband.',
+      payout: 3200,
+      timeLimit: 200,
+      type: 'submarine-smuggle',
+      stage: 'pickup',
+      vehicleKey: 'submarine',
+      vehiclePose: { x: -350, z: 330, h: -2.356 },
+      meetRadius: 21,
+      maxMeetSpeed: 6.5,
+      productName: 'MAQ-25-TAINTED WEED',
+      boats: [
+        { x: -382, z: 296, heading: 0.6, color: 0x7a4038, label: 'BEAKON SEAFOOD TRAWLER A' },
+        { x: -398, z: 380, heading: -1.8, color: 0x2f5d66, label: 'BEAKON SEAFOOD TRAWLER B' }
+      ],
+      menuNote: 'Meet Beakon Seafood trawlers offshore and load the tainted weed product into the smuggling submarine.'
+    },
+    {
+      id: 'sub-beakon-offload',
+      title: 'Smuggling Sub: Beakon Trawler Offload',
+      category: 'Smuggling Submarine',
+      tag: 'TRAWLER OFFLOAD',
+      startLocation: 'Offshore — Beakon Seafood grounds',
+      requires: 'sub-beakon-pickup',
+      skipSequential: true,
+      objective: 'The shadow submarine is loaded with contraband. Meet the two Beakon Seafood fishing trawlers offshore and hold position beside each to offload the MAQ-25 shipment for the fish market distribution chain.',
+      payout: 3900,
+      timeLimit: 210,
+      type: 'submarine-smuggle',
+      stage: 'offload',
+      vehicleKey: 'submarine',
+      vehiclePose: { x: -395, z: 300, h: 0.785 },
+      meetRadius: 21,
+      maxMeetSpeed: 6.5,
+      productName: 'MAQ-25 CONTRABAND',
+      boats: [
+        { x: -365, z: 330, heading: 2.4, color: 0x9e2a2b, label: 'BEAKON SEAFOOD TRAWLER C' },
+        { x: -360, z: 410, heading: -0.7, color: 0x3f5a75, label: 'BEAKON SEAFOOD TRAWLER D' }
+      ],
+      menuNote: 'Offload contraband from the smuggling submarine to Beakon Seafood fishing trawlers waiting offshore.'
     }
   ];
 
@@ -4774,7 +4932,7 @@
         if (spd <= cfg.drop.maxSpeed) {
           rt.drugDropDwell = (rt.drugDropDwell || 0) + dt;
           rt.hint = 'STOP IN THE PINE MARKET LOADING CONE';
-          rt.sub = 'UNLOADING CONTraband — ' + rt.drugDropDwell.toFixed(1) + 's';
+          rt.sub = 'UNLOADING CONTRABAND — ' + rt.drugDropDwell.toFixed(1) + 's';
           if (rt.drugDropDwell >= 0.6) {
             M.complete(cfg.payout, 'SUPPLY DELIVERED TO PINE MARKET');
           }
@@ -7435,6 +7593,345 @@
     cleanup(rt) {
       const st = rt && rt.cxRide;
       if (st && st.canopy) st.canopy.visible = false;
+    }
+  };
+
+  // Coral Club escort service: pick up the girls, drive to clients, dose each
+  // client with MAQ-25.
+  Handlers['escort-maq'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.escort = { phase: cfg.pickup ? 'pickup' : 'stops', stopIndex: 0, dwell: 0, marker: null };
+      if (cfg.pickup) this.placePickupMarker(rt);
+      else this.placeStopMarker(rt);
+      rt.objectiveText = 'Pick up the Coral Club escorts and the MAQ-25 vial case.';
+      rt.hint = 'DRIVE TO THE PINK PICKUP CONE AT THE CORAL CLUB';
+      rt.sub = 'CORAL CLUB ESCORT SERVICE';
+    },
+    placePickupMarker(rt) {
+      const cfg = rt.cfg, p = cfg.pickup, st = rt.escort;
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (!p) return;
+      st.marker = M.createMarker({
+        x: p.x, z: p.z, yMode: 'ground', ringOuter: 2.8, beamHeight: 20,
+        color: 0xff4fc8, name: 'EscortPickupCone'
+      }, rt);
+    },
+    placeStopMarker(rt) {
+      const cfg = rt.cfg, st = rt.escort, stop = cfg.stops[st.stopIndex];
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (!stop) return;
+      st.marker = M.createMarker({
+        x: stop.x, z: stop.z, yMode: 'ground', ringOuter: 2.6, beamHeight: 21,
+        color: 0xff4fc8, name: 'EscortClientCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.escort, rec = rt.vehicle, car = rec && rec.obj;
+      if (!st || !car) return;
+      const G = CC.Game;
+      const inCar = G.activeKey === rec.key && v === car;
+      const spd = Math.abs(car.speed || 0);
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE ' + (cfg.vehicleKey === 'limo' ? 'ESCORT LIMO' : 'ESCORT CAR');
+        rt.sub = '';
+        return;
+      }
+      const maxSpd = cfg.maxSpeed || 9.5;
+      if (st.phase === 'pickup') {
+        const p = cfg.pickup, d = dist2D(car.pos, p);
+        rt.nav = { x: p.x, z: p.z, label: p.label || 'CORAL CLUB ESCORT PICKUP' };
+        rt.blips = [{ x: p.x, z: p.z, color: '#ff4fc8', size: 9.5 }];
+        rt.objectiveText = 'Pick up the Coral Club escorts and the MAQ-25 vial case.';
+        if (d < p.radius) {
+          if (spd <= maxSpd) {
+            st.dwell += dt;
+            rt.hint = 'STOP IN THE CORAL CLUB PICKUP CONE';
+            rt.sub = 'ESCORTS BOARDING WITH MAQ-25 VIALS — ' + st.dwell.toFixed(1) + 's';
+            if (st.dwell >= 0.6) {
+              st.phase = 'stops'; st.stopIndex = 0; st.dwell = 0;
+              M.removeRtMarker(rt, st.marker); st.marker = null;
+              this.placeStopMarker(rt);
+              missionMsg('Coral Club escorts aboard with the MAQ-25 vial case', 2.8);
+            }
+          } else {
+            st.dwell = 0; rt.hint = 'SLOW DOWN IN THE CORAL CLUB PICKUP CONE'; rt.sub = '';
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'DRIVE TO THE PINK CORAL CLUB PICKUP CONE · ' + Math.round(d) + 'm';
+          rt.sub = 'ESCORT SERVICE · PICKUP';
+        }
+        return;
+      }
+      const stop = cfg.stops[st.stopIndex];
+      if (!stop) return;
+      const d = dist2D(car.pos, stop);
+      rt.nav = { x: stop.x, z: stop.z, label: stop.label };
+      rt.blips = [{ x: stop.x, z: stop.z, color: '#ff4fc8', size: 9.5 }];
+      rt.objectiveText = 'Drive the escorts to ' + stop.label + ' and dose the client with MAQ-25 (' +
+        (st.stopIndex + 1) + '/' + cfg.stops.length + ').';
+      if (d < cfg.stopRadius) {
+        if (spd <= maxSpd) {
+          st.dwell += dt;
+          rt.hint = 'STOP AT THE CLIENT CURB — ADMINISTERING MAQ-25';
+          rt.sub = 'ESCORT HANDOFF ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' — ' + st.dwell.toFixed(1) + 's';
+          if (st.dwell >= 0.45) {
+            const done = st.stopIndex + 1;
+            const client = stop.client || 'CLIENT';
+            st.stopIndex++; st.dwell = 0;
+            if (st.stopIndex >= cfg.stops.length) {
+              M.complete(cfg.payout, cfg.stops.length + '/' + cfg.stops.length + ' CLIENTS DOSED WITH MAQ-25');
+              return;
+            }
+            this.placeStopMarker(rt);
+            missionMsg(client + ' DOSED WITH MAQ-25 — ESCORT HANDOFF ' + done + '/' + cfg.stops.length, 2.8);
+          }
+        } else {
+          st.dwell = 0; rt.hint = 'SLOW DOWN AT THE CLIENT CONE'; rt.sub = '';
+        }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE PINK CONE TO ' + stop.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = 'ESCORT RUN ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' · ' +
+          (cfg.productName || 'ESCORTS + MAQ-25') + ' ON BOARD';
+      }
+    }
+  };
+
+  // Pine Market Dispensary tainted weed delivery: load laced weed at the
+  // dispensary, deliver to buyers, and dose them with MAQ-25.
+  Handlers['weed-maq-delivery'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      rt.weedDel = { phase: 'pickup', stopIndex: 0, dwell: 0, marker: null };
+      this.placePickupMarker(rt);
+      rt.objectiveText = 'Pick up the ' + (cfg.productName || 'MAQ-25-tainted weed') + ' at Pine Market Dispensary.';
+      rt.hint = 'STOP IN THE GREEN PICKUP CONE AT PINE MARKET DISPENSARY';
+      rt.sub = 'PINE MARKET DISPENSARY · TAINTED WEED SERVICE';
+    },
+    placePickupMarker(rt) {
+      const cfg = rt.cfg, p = cfg.pickup, st = rt.weedDel;
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (!p) return;
+      st.marker = M.createMarker({
+        x: p.x, z: p.z, yMode: 'ground', ringOuter: 2.7, beamHeight: 20,
+        color: 0x55f5ff, name: 'WeedPickupCone'
+      }, rt);
+    },
+    placeStopMarker(rt) {
+      const cfg = rt.cfg, st = rt.weedDel, stop = cfg.stops[st.stopIndex];
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (!stop) return;
+      st.marker = M.createMarker({
+        x: stop.x, z: stop.z, yMode: 'ground', ringOuter: 2.6, beamHeight: 21,
+        color: 0xffd500, name: 'WeedBuyerCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.weedDel, rec = rt.vehicle, car = rec && rec.obj;
+      if (!st || !car) return;
+      const G = CC.Game;
+      const inCar = G.activeKey === rec.key && v === car;
+      const spd = Math.abs(car.speed || 0);
+      if (!inCar) {
+        rt.hint = 'GET BACK IN THE ' + (cfg.vehicleKey === 'truck' ? 'DELIVERY TRUCK' : 'DISPENSARY CAR');
+        rt.sub = '';
+        return;
+      }
+      const maxSpd = cfg.maxSpeed || 8.5;
+      if (st.phase === 'pickup') {
+        const p = cfg.pickup, d = dist2D(car.pos, p);
+        rt.nav = { x: p.x, z: p.z, label: p.label || 'PINE MARKET DISPENSARY' };
+        rt.blips = [{ x: p.x, z: p.z, color: '#55f5ff', size: 9.5 }];
+        rt.objectiveText = 'Pick up the ' + (cfg.productName || 'MAQ-25-tainted weed') + ' at Pine Market Dispensary.';
+        if (d < p.radius) {
+          if (spd <= (p.maxSpeed || maxSpd)) {
+            st.dwell += dt;
+            rt.hint = 'STOP IN THE PINE MARKET LOADING CONE';
+            rt.sub = 'LOADING ' + (cfg.productName || 'TAINTED WEED') + ' — ' + st.dwell.toFixed(1) + 's';
+            if (st.dwell >= 0.65) {
+              st.phase = 'stops'; st.stopIndex = 0; st.dwell = 0;
+              M.removeRtMarker(rt, st.marker); st.marker = null;
+              this.placeStopMarker(rt);
+              missionMsg('MAQ-25-tainted weed loaded — first buyer marked', 2.8);
+            }
+          } else {
+            st.dwell = 0; rt.hint = 'SLOW DOWN IN THE DISPENSARY CONE'; rt.sub = '';
+          }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'DRIVE TO THE CYAN CONE AT PINE MARKET DISPENSARY · ' + Math.round(d) + 'm';
+          rt.sub = 'DISPENSARY LOADING CURB';
+        }
+        return;
+      }
+      const stop = cfg.stops[st.stopIndex];
+      if (!stop) return;
+      const d = dist2D(car.pos, stop);
+      rt.nav = { x: stop.x, z: stop.z, label: stop.label };
+      rt.blips = [{ x: stop.x, z: stop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Deliver the MAQ-25-tainted weed to ' + stop.label + ' and dose the buyer (' +
+        (st.stopIndex + 1) + '/' + cfg.stops.length + ').';
+      if (d < cfg.stopRadius) {
+        if (spd <= maxSpd) {
+          st.dwell += dt;
+          rt.hint = 'STOP IN THE BUYER CONE — HANDING OVER TAINTED WEED';
+          rt.sub = 'TAINTED WEED DELIVERY ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' — ' + st.dwell.toFixed(1) + 's';
+          if (st.dwell >= 0.45) {
+            const done = st.stopIndex + 1;
+            const buyer = stop.client || stop.label;
+            st.stopIndex++; st.dwell = 0;
+            if (st.stopIndex >= cfg.stops.length) {
+              M.complete(cfg.payout, cfg.stops.length + '/' + cfg.stops.length + ' TAINTED WEED DELIVERIES · MAQ-25 DOSED');
+              return;
+            }
+            this.placeStopMarker(rt);
+            missionMsg(buyer + ' DOSED WITH MAQ-25 — TAINTED WEED DELIVERED', 2.8);
+          }
+        } else {
+          st.dwell = 0; rt.hint = 'SLOW DOWN IN THE BUYER CONE'; rt.sub = '';
+        }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO ' + stop.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = 'TAINTED WEED RUN ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' · ' +
+          (cfg.productName || 'MAQ-25 WEED') + ' ON BOARD';
+      }
+    }
+  };
+
+  function createBeakonMissionTrawler(spec, hasCargo) {
+    const root = createSmallBoatMesh(spec && spec.color != null ? spec.color : 0x7a4038);
+    root.name = 'MissionBeakonTrawler';
+    const crate = createCrateMesh();
+    crate.name = 'BeakonTrawlerContraband';
+    crate.scale.setScalar(0.48);
+    crate.position.set(0, 0.78, -0.7);
+    crate.visible = !!hasCargo;
+    root.add(crate);
+    return { root: root, crate: crate };
+  }
+
+  // Smuggling submarine rendezvous with Beakon Seafood fishing trawlers.
+  Handlers['submarine-smuggle'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      const st = rt.subSmuggle = {
+        phase: cfg.stage === 'offload' ? 'offload' : 'pickup',
+        index: 0, dwell: 0, marker: null, boats: [], cargo: 0
+      };
+      (cfg.boats || []).forEach((b, i) => {
+        const built = createBeakonMissionTrawler(b, st.phase === 'pickup');
+        const root = built.root;
+        root.position.set(b.x, waterY(b.x, b.z) + 0.02, b.z);
+        root.rotation.y = b.heading || 0;
+        root.traverse((o) => { o.userData = o.userData || {}; o.userData.dynamic = true; });
+        M.scene.add(root);
+        rt.objects.push(root);
+        st.boats.push({
+          cfg: b, root: root, crate: built.crate,
+          x: b.x, z: b.z, heading: b.heading || 0, phase: i * 1.9
+        });
+      });
+      this.spawnMarker(rt);
+      rt.objectiveText = st.phase === 'pickup'
+        ? 'Meet the Beakon Seafood trawler offshore and hold position to pick up the tainted product.'
+        : 'Meet the Beakon Seafood trawler offshore and hold position to offload the contraband.';
+      rt.hint = st.phase === 'pickup'
+        ? 'FOLLOW THE YELLOW CONE TO THE BEAKON TRAWLER'
+        : 'OFFLOAD CONTRABAND TO THE BEAKON TRAWLER';
+      rt.sub = st.phase === 'pickup'
+        ? 'SMUGGLING SUBMARINE · BEAKON SEAFOOD PICKUP'
+        : 'SMUGGLING SUBMARINE · BEAKON SEAFOOD OFFLOAD';
+    },
+    spawnMarker(rt) {
+      const st = rt.subSmuggle;
+      if (!st) return;
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      const boat = st.boats[st.index];
+      if (!boat) return;
+      st.marker = M.createMarker({
+        x: boat.x, z: boat.z, y: waterY(boat.x, boat.z),
+        coneRadius: 2.8, coneHeight: 5.6, elevation: 4.6,
+        ringInner: 2.8, ringOuter: 4.1, beamHeight: 34,
+        color: 0xffd500, name: 'SubmarineMeetCone'
+      }, rt);
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.subSmuggle, rec = rt.vehicle, sub = rec && rec.obj;
+      if (!st || !sub || !st.boats.length) return;
+      const G = CC.Game;
+      const t = (G && G.time) || 0;
+      st.boats.forEach((b) => {
+        const wy = waterY(b.x, b.z) + 0.02 + Math.sin(t * 1.3 + b.phase) * 0.08;
+        b.root.position.set(b.x, wy, b.z);
+        b.root.rotation.y = b.heading;
+        b.root.rotation.z = Math.sin(t * 1.05 + b.phase) * 0.028;
+      });
+      if (st.marker) st.marker.update(dt, t);
+      const boat = st.boats[st.index];
+      if (!boat) return;
+      const inSub = G.activeKey === rec.key && v === sub;
+      const d = dist2D(sub.pos, boat);
+      const p = st.phase === 'pickup';
+      rt.nav = { x: boat.x, z: boat.z, label: boat.cfg.label };
+      rt.blips = [{ x: boat.x, z: boat.z, color: '#55f5ff', size: 10 }];
+      rt.objectiveText = (p
+        ? 'Meet the ' + boat.cfg.label + ' offshore and hold position to load the MAQ-25-tainted contraband ('
+        : 'Meet the ' + boat.cfg.label + ' offshore and hold position to offload the contraband (') +
+        (st.index + 1) + '/' + st.boats.length + ').';
+      if (!inSub) {
+        st.dwell = 0;
+        rt.hint = 'GET ABOARD THE SMUGGLING SUBMARINE';
+        rt.sub = '';
+        return;
+      }
+      const depth = Math.abs(sub.subDepth || 0);
+      const spd = Math.abs(sub.speed || 0);
+      const maxSpd = cfg.maxMeetSpeed || 6.5;
+      if (depth > 2.2) {
+        st.dwell = 0;
+        rt.hint = 'SURFACE TO MEET THE BEAKON SEAFOOD TRAWLER';
+        rt.sub = 'SUBMARINE SUBMERGED · SURFACE WITH SHIFT / B';
+        return;
+      }
+      if (d > cfg.meetRadius) {
+        st.dwell = 0;
+        rt.hint = (p ? 'RENDEZVOUS WITH ' : 'OFFLOAD TO ') + boat.cfg.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = p ? 'EMPTY HOLD · AWAITING BEAKON TRAWLER' : 'CONTRABAND ON BOARD · BEAKON TRAWLER AHEAD';
+        return;
+      }
+      if (spd > maxSpd) {
+        st.dwell = 0;
+        rt.hint = 'SLOW DOWN BESIDE THE BEAKON SEAFOOD TRAWLER';
+        rt.sub = 'HOLD POSITION BESIDE THE TRAWLER TO ' + (p ? 'LOAD' : 'OFFLOAD');
+        return;
+      }
+      st.dwell += dt;
+      rt.hint = p ? 'HOLD POSITION — LOADING CONTRABAND FROM THE TRAWLER' : 'HOLD POSITION — OFFLOADING CONTRABAND TO THE TRAWLER';
+      rt.sub = (p ? 'LOADING FROM ' : 'OFFLOADING TO ') + boat.cfg.label + ' — ' + st.dwell.toFixed(1) + 's';
+      if (st.dwell >= 1.3) {
+        st.dwell = 0;
+        const done = st.index + 1;
+        st.cargo += p ? 1 : -1;
+        if (boat.crate) boat.crate.visible = p ? false : true;
+        missionMsg(p
+          ? 'TAINTED PRODUCT LOADED FROM ' + boat.cfg.label
+          : 'CONTRABAND OFFLOADED TO ' + boat.cfg.label, 2.8);
+        st.index++;
+        if (st.index >= st.boats.length) {
+          M.complete(cfg.payout, p
+            ? st.boats.length + '/' + st.boats.length + ' BEAKON TRAWLER PICKUPS COMPLETE'
+            : st.boats.length + '/' + st.boats.length + ' BEAKON TRAWLER OFFLOADS COMPLETE');
+          return;
+        }
+        this.spawnMarker(rt);
+        if (G && G.showMessage) G.showMessage('Next Beakon Seafood trawler marked — ' + done + '/' + st.boats.length + ' complete', 2.6);
+      }
     }
   };
 

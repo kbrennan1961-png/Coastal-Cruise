@@ -215,8 +215,32 @@
     return Math.hypot(px - qx, pz - qz);
   }
 
+  var _islandRoadBounds = null;
   function islandRoadAt(x, z, pad) {
     var list = ISLAND_ROADS;
+    if (!list.length) return null;
+    if (!_islandRoadBounds) {
+      var b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity, half: 0 };
+      for (var bi = 0; bi < list.length; bi++) {
+        var bp = list[bi].points || [];
+        var bh = (list[bi].width || 14) * 0.5 + 8;
+        if (bh > b.half) b.half = bh;
+        for (var bj = 0; bj < bp.length; bj++) {
+          if (bp[bj][0] < b.minX) b.minX = bp[bj][0];
+          if (bp[bj][0] > b.maxX) b.maxX = bp[bj][0];
+          if (bp[bj][1] < b.minZ) b.minZ = bp[bj][1];
+          if (bp[bj][1] > b.maxZ) b.maxZ = bp[bj][1];
+        }
+      }
+      _islandRoadBounds = b;
+    }
+    // Main-map ground queries call surfaceAt() constantly; reject points far
+    // from the northern island before walking every road polyline.
+    var bb = _islandRoadBounds;
+    var padMax = pad == null ? 0 : pad;
+    var reach = bb.half + Math.max(padMax, 4);
+    if (x < bb.minX - reach || x > bb.maxX + reach ||
+        z < bb.minZ - reach || z > bb.maxZ + reach) return null;
     for (var i = 0; i < list.length; i++) {
       var r = list[i];
       var pts = r.points;
