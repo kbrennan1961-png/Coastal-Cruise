@@ -28,24 +28,24 @@
   ];
 
   // ModelAdapter NPC pack human models (Sketchfab / itch.io).
+  // Anim-test, scout girl and schoolboy were removed from the NPC crowd pool.
   const MA_HUMANS = [
     { id: 'psx_character_walkcycle', source: 'ma', entryId: 'psx_character_walkcycle' },
     { id: 'psx_character_idle', source: 'ma', entryId: 'psx_character_idle' },
-    { id: 'psx_woman_secretary', source: 'ma', entryId: 'psx_woman_secretary', modelRole: 'woman' },
-    { id: 'psx_woman_scoutgirl', source: 'ma', entryId: 'psx_woman_scoutgirl', modelRole: 'woman' },
-    { id: 'psx_child_schoolboy', source: 'ma', entryId: 'psx_child_schoolboy', child: true },
-    { id: 'psx_character_animtest', source: 'ma', entryId: 'psx_character_animtest' }
+    { id: 'psx_woman_secretary', source: 'ma', entryId: 'psx_woman_secretary', modelRole: 'woman' }
   ];
 
   const HUMANS = DL_HUMANS.concat(MA_HUMANS);
 
-  // Curated high-detail women placed at the motel/hotel lots, Coral Club lot,
-  // liquor store lot and bus stops. They are kept out of the general street
-  // pool so their denser meshes only load where requested.
+  // Curated women placed at the motel/hotel lots, Coral Club lot, liquor
+  // store lot and bus stops. The secretary also remains in the general crowd
+  // pool above; the separate vip id lets VIP slots place her at a fair share
+  // without crowd duplicates suppressing her there.
   const VIP_WOMEN = [
     { id: 'dl:parkour_girl', source: 'dl', key: 'parkour_girl', modelRole: 'vip_woman' },
     { id: 'dl:sexy_dress_woman', source: 'dl', key: 'sexy_dress_woman', modelRole: 'vip_woman' },
-    { id: 'dl:sexy_woman_in_stockings', source: 'dl', key: 'sexy_woman_in_stockings', modelRole: 'vip_woman' }
+    { id: 'dl:sexy_woman_in_stockings', source: 'dl', key: 'sexy_woman_in_stockings', modelRole: 'vip_woman' },
+    { id: 'vip:psx_woman_secretary', source: 'ma', entryId: 'psx_woman_secretary', modelRole: 'vip_woman' }
   ];
 
   const DOGS = [
@@ -63,7 +63,8 @@
     farm_animal: { id: 'itch_farm_cow', source: 'ma', entryId: 'itch_farm_cow', modelRole: 'farm_animal' }
   };
 
-  // Roles that may use the schoolboy model; gang members and escorts stay adult.
+  // Roles that may use an optional child model if one is added; gang members
+  // and escorts stay adult.
   const CHILD_FRIENDLY_ROLES = {
     walk: true, idle: true, patron: true, fish: true,
     boardwalk: true, pierwalk: true, pierfish: true
