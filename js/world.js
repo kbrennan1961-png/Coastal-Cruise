@@ -1342,6 +1342,116 @@
       stripe.userData.dynamic = true;
       scene.add(stripe);
     })();
+
+    // Harbor Bridge / NC 12 junction fill. The bridge deck ends at (398,-551)
+    // while NC 12 leaves the same node at an angle; the two causeway ribbons
+    // leave an uncovered wedge on the south side between their end caps. Fill
+    // it with matching causeway gravel, carry the yellow shoulder line around
+    // the corner, and keep the wedge solid for walking/driving.
+    (function buildHarborBridgeNC12JunctionFill() {
+      const bridge = (CC.roadDefs || []).find(function (r) { return r.name === 'HARBOR BRIDGE ROAD'; });
+      const nc = (CC.roadDefs || []).find(function (r) { return r.name === 'NC 12'; });
+      if (!bridge || !nc || bridge.points.length < 2 || nc.points.length < 2) return;
+      const bLast = bridge.points[bridge.points.length - 1];
+      const nFirst = nc.points[0];
+      if (Math.hypot(bLast[0] - nFirst[0], bLast[1] - nFirst[1]) > 3) return;
+      const A = { x: nFirst[0], z: nFirst[1] };
+      const bp = bridge.points[bridge.points.length - 2];
+      let ubx = A.x - bp[0], ubz = A.z - bp[1];
+      const ubl = Math.hypot(ubx, ubz) || 1; ubx /= ubl; ubz /= ubl;
+      const np = nc.points[1];
+      let ugx = np[0] - A.x, ugz = np[1] - A.z;
+      const ugl = Math.hypot(ugx, ugz) || 1; ugx /= ugl; ugz /= ugl;
+      // Outward normals on the wedge (south) side of both shared end caps.
+      const nbx = -ubz, nbz = ubx;
+      const ngx = -ugz, ngz = ugx;
+      const hb = bridge.width * 0.5 + (bridge._hillExpansion ? 0.9 : 0);
+      const hg = nc.width * 0.5;
+      const B = { x: A.x + nbx * hb, z: A.z + nbz * hb };
+      const C = { x: A.x + ngx * hg, z: A.z + ngz * hg };
+      function roadTopY(x, z) {
+        const analytic = CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(x, z)
+          : (CC.heightAt ? CC.heightAt(x, z) : 0);
+        const base = CC.roadMeshGround ? CC.roadMeshGround(x, z, analytic, 'paved') : analytic;
+        return base + 0.02;
+      }
+      const yVerts = [roadTopY(A.x, A.z), roadTopY(B.x, B.z), roadTopY(C.x, C.z)];
+      let chx = C.x - B.x, chz = C.z - B.z;
+      const chl = Math.hypot(chx, chz) || 1; chx /= chl; chz /= chl;
+      const px = -chz, pz = chx;
+      const posArr = [], uvArr = [];
+      const pts3 = [A, B, C];
+      for (let i = 0; i < 3; i++) {
+        const p = pts3[i];
+        posArr.push(p.x, yVerts[i], p.z);
+        const lat = (p.x - A.x) * px + (p.z - A.z) * pz;
+        const along = (p.x - A.x) * chx + (p.z - A.z) * chz;
+        uvArr.push(0.5 + Math.max(-0.1, Math.min(0.1, lat / 24)), 0.25 + along / 10);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(posArr, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+      geo.setIndex([0, 1, 2]);
+      geo.computeVertexNormals();
+      const fillMat = causewayMat || getMat('harborNC12JunctionFill', 0x857a68, { side: THREE.DoubleSide });
+      const fill = new THREE.Mesh(geo, fillMat);
+      fill.name = 'HarborBridgeNC12_JunctionFill';
+      fill.receiveShadow = false;
+      fill.userData.paved = true;
+      fill.userData.dynamic = true;
+      scene.add(fill);
+      const x0 = A.x, z0 = A.z, x1 = B.x, z1 = B.z, x2 = C.x, z2 = C.z;
+      const den = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2) || 1;
+      function fillHeight(x, z) {
+        const w0 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / den;
+        const w1 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / den;
+        const w2 = 1 - w0 - w1;
+        if (w0 < -0.02 || w1 < -0.02 || w2 < -0.02) return null;
+        return w0 * yVerts[0] + w1 * yVerts[1] + w2 * yVerts[2];
+      }
+      CC.registerSurfaceProvider(fillHeight, true);
+      const INSET = 1 - 2 * (24.5 / 256);
+      const BL = { x: A.x + nbx * (hb * INSET), z: A.z + nbz * (hb * INSET) };
+      const CL = { x: A.x + ngx * (hg * INSET), z: A.z + ngz * (hg * INSET) };
+      let ox = nbx + ngx, oz = nbz + ngz;
+      const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
+      const mid = { x: (BL.x + CL.x) * 0.5 + ox * 0.85, z: (BL.z + CL.z) * 0.5 + oz * 0.85 };
+      const curve = [];
+      const STEPS = 10;
+      for (let i = 0; i <= STEPS; i++) {
+        const t = i / STEPS, u = 1 - t;
+        curve.push({
+          x: u * u * BL.x + 2 * u * t * mid.x + t * t * CL.x,
+          z: u * u * BL.z + 2 * u * t * mid.z + t * t * CL.z,
+          hw: (bridge.width * (1 - t) + nc.width * t) * (9 / 512)
+        });
+      }
+      const lineMat = getMat('causewayEdgeLineHarborNC12', 0xd8a838, { side: THREE.DoubleSide });
+      const linePos = [], lineIdx = [];
+      for (let i = 0; i < curve.length; i++) {
+        const a = curve[Math.max(0, i - 1)], b = curve[Math.min(curve.length - 1, i + 1)];
+        const tdx = b.x - a.x, tdz = b.z - a.z, tl = Math.hypot(tdx, tdz) || 1;
+        const lnx = tdz / tl, lnz = -tdx / tl;
+        for (let s = -1; s <= 1; s += 2) {
+          const sx = curve[i].x + lnx * curve[i].hw * s, sz = curve[i].z + lnz * curve[i].hw * s;
+          const fy = fillHeight(sx, sz);
+          const sy = (fy != null ? fy : roadTopY(sx, sz)) + 0.035;
+          linePos.push(sx, sy, sz);
+        }
+        if (i > 0) {
+          const base = (i - 1) * 2;
+          lineIdx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+        }
+      }
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(linePos, 3));
+      lineGeo.setIndex(lineIdx);
+      lineGeo.computeVertexNormals();
+      const stripe = new THREE.Mesh(lineGeo, lineMat);
+      stripe.name = 'HarborBridgeNC12_JunctionEdgeLine';
+      stripe.userData.dynamic = true;
+      scene.add(stripe);
+    })();
     buildGuardrails(scene);
 
     // Dashed center lines for paved roads, batched into one InstancedMesh.
@@ -2842,10 +2952,18 @@
     for (let k = 0; k <= steps; k++) {
       const t = t0 + (t1 - t0) * k / steps;
       const wx = s.ax + dx * t * len, wz = s.az + dz * t * len;
-      const y = CC.heightAt(wx, wz);
+      // Match the height the road ribbon actually renders at (mesh ground +
+      // bridge lift), not CC.heightAt(), which can differ near the bank by
+      // enough to let the concrete deck poke through the pavement.
+      const analytic = CC.heightAt ? CC.heightAt(wx, wz) : 0;
+      const y = CC.roadMeshGround ? CC.roadMeshGround(wx, wz, analytic, 'paved') - 0.11 : analytic;
       const z = (t - 0.5) * len;
-      verts.push(-halfWidth, y + 0.02, z, halfWidth, y + 0.02, z,
-        -halfWidth, y - 0.34, z, halfWidth, y - 0.34, z);
+      // Keep the concrete deck just below the road ribbon (which carries the
+      // drivable surface +0.11 m). Near the bank the old +0.02 top poked
+      // through the pavement and covered the bridge/junction approach with
+      // dark concrete.
+      verts.push(-halfWidth, y - 0.14, z, halfWidth, y - 0.14, z,
+        -halfWidth, y - 0.50, z, halfWidth, y - 0.50, z);
       if (k === 0) continue;
       const a = (k - 1) * 4, b = k * 4;
       indices.push(a, b, b + 1, a, b + 1, a + 1);          // top

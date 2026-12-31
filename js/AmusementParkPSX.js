@@ -245,7 +245,18 @@
         g.fillText(text, cw * 0.5, ch * 0.53);
       }, { clamp: true });
     };
-    _tex = { asphalt: asphalt, concrete: concrete, checker: checker, stripes: stripes, sign: sign, signSmall: signSmall };
+    const floodGlow = canvasTex(64, 64, function (g, w, h) {
+      const gr = g.createRadialGradient(w * 0.5, h * 0.5, 1, w * 0.5, h * 0.5, w * 0.5 - 1);
+      gr.addColorStop(0, 'rgba(255,255,255,1)');
+      gr.addColorStop(0.32, 'rgba(255,255,255,0.64)');
+      gr.addColorStop(0.68, 'rgba(255,255,255,0.24)');
+      gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    }, { clamp: true });
+    floodGlow.magFilter = THREE.LinearFilter;
+    floodGlow.minFilter = THREE.LinearFilter;
+    _tex = { asphalt: asphalt, concrete: concrete, checker: checker, stripes: stripes, sign: sign, signSmall: signSmall, floodGlow: floodGlow };
     return _tex;
   }
 
@@ -357,6 +368,7 @@
     lastRide: null,
     calliope: null,
     fireworks: null,
+    parkFloods: null,
     debug: { spatial: {} },
     missionKartActive: false,
     missionKartAggro: false,
@@ -906,6 +918,7 @@
     state.ferrisWheel = null;
     state.merryGoRound = null;
     state.lastRide = null;
+    state.parkFloods = null;
     state.debug = { spatial: {} };
     state.missionKartActive = false;
     state.missionKartAggro = false;
@@ -1907,6 +1920,104 @@
     }
     buildCalliope();
 
+    /* ---- Tall perimeter floodlights with pink/green/blue pastel beams ---- */
+    function buildPerimeterFloodlights() {
+      const COLORS = [0xff6ec7, 0x5cff9d, 0x4fc8ff]; // pastel pink / green / blue
+      const root = new THREE.Group();
+      root.name = 'AmusementPark_PastelPerimeterFloodlights';
+      g.add(root);
+      const sharedPlane = new THREE.PlaneGeometry(1, 1);
+      sharedPlane.rotateX(-Math.PI / 2);
+      const postMat = M.darkSteel;
+      const capMat = M.concrete;
+      // Coordinates run around the fence perimeter just outside the park:
+      // north, east (skipping the gate approach), south (skipping the kart
+      // opening) and west beside the boardwalk.
+      const sites = [
+        [-303.5, -301.3], [-283, -301.3], [-263, -301.3], [-243, -301.3], [-222.5, -301.3],
+        [-212.7, -287], [-212.7, -269], [-212.7, -231], [-212.7, -213],
+        [-223.5, -196.7], [-243, -196.7], [-281, -196.7], [-297, -196.7],
+        [-307.3, -283], [-307.3, -265], [-307.3, -247], [-307.3, -229], [-307.3, -211]
+      ];
+      const cx = PARK.cx, cz = PARK.cz;
+      const headHeight = 12.6;
+      sites.forEach(function (sp, index) {
+        const px = sp[0], pz = sp[1];
+        const py = groundAt(px, pz);
+        const color = COLORS[index % COLORS.length];
+        const dx = cx - px, dz = cz - pz;
+        const dl = Math.hypot(dx, dz) || 1;
+        const inx = dx / dl, inz = dz / dl;
+        // Tall mast on a concrete plinth.
+        box(root, 1.0, 0.38, 1.0, capMat, px, py + 0.19, pz);
+        box(root, 0.72, 0.26, 0.72, postMat, px, py + 0.51, pz);
+        cyl(root, 0.13, 0.24, headHeight, 8, postMat, px, py + headHeight * 0.5, pz);
+        cyl(root, 0.19, 0.19, 0.28, 8, capMat, px, py + headHeight + 0.08, pz);
+        // Short arm reaches inward over the fence with the flood head.
+        const headX = px + inx * 1.05, headZ = pz + inz * 1.05;
+        const headY = py + headHeight + 0.12;
+        beamBetween(root, new THREE.Vector3(px, py + headHeight - 0.45, pz),
+          new THREE.Vector3(headX, headY, headZ), 0.10, postMat, 5);
+        // Aim down into the park, roughly 20 m inward from the perimeter.
+        const reach = Math.min(22, dl * 0.85);
+        const tx = px + inx * reach, tz = pz + inz * reach;
+        const ty = groundAt(tx, tz) + 0.25;
+        const headPos = new THREE.Vector3(headX, headY, headZ);
+        const aimPos = new THREE.Vector3(tx, ty, tz);
+        const aimDir = aimPos.clone().sub(headPos).normalize();
+        const dist = headPos.distanceTo(aimPos);
+        const head = new THREE.Group();
+        head.name = 'ParkFloodHead_' + index;
+        head.position.copy(headPos);
+        head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), aimDir);
+        root.add(head);
+        box(head, 1.35, 0.78, 0.58, postMat, 0, 0, 0);
+        box(head, 0.95, 0.16, 0.72, M.black, 0, 0.41, 0.02);
+        const lensMat = basic(color, { fog: false });
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.44, 12), lensMat);
+        lens.position.set(0, 0, 0.295);
+        head.add(lens);
+        // Additive volumetric cone from the head down onto the park.
+        const coneGeo = new THREE.ConeGeometry(7.2, dist, 12, 1, true);
+        coneGeo.translate(0, -dist * 0.5, 0);
+        coneGeo.rotateX(-Math.PI / 2);
+        const coneMat = basic(color, {
+          transparent: true, opacity: 0.105, additive: true,
+          depthWrite: false, side: THREE.DoubleSide, fog: false
+        });
+        const cone = new THREE.Mesh(coneGeo, coneMat);
+        cone.position.copy(headPos);
+        cone.quaternion.copy(head.quaternion);
+        cone.renderOrder = 2;
+        root.add(cone);
+        // Soft camera-facing halo at the lamp.
+        const haloMat = new THREE.SpriteMaterial({
+          map: T.floodGlow, color: color, transparent: true, opacity: 0.72,
+          blending: THREE.AdditiveBlending, depthWrite: false, fog: false
+        });
+        const halo = new THREE.Sprite(haloMat);
+        halo.position.copy(headPos).addScaledVector(aimDir, 0.18);
+        halo.scale.set(3.1, 3.1, 1);
+        root.add(halo);
+        // Pastel pool on the ground under the beam.
+        const poolMat = basic(color, {
+          map: T.floodGlow, transparent: true, opacity: 0.24, additive: true,
+          depthWrite: false, side: THREE.DoubleSide, fog: false
+        });
+        const pool = new THREE.Mesh(sharedPlane, poolMat);
+        pool.position.set(tx, groundAt(tx, tz) + 0.125, tz);
+        pool.rotation.y = Math.atan2(inx, inz);
+        pool.scale.set(10.5, 1, 15.5);
+        pool.renderOrder = 2;
+        root.add(pool);
+        if (CC.World && CC.World.obstacles) {
+          CC.World.obstacles.push({ x: px, z: pz, r: 0.42, type: 'park_lightpost' });
+        }
+      });
+      state.parkFloods = root;
+      if (D) D.parkFloodPosts = sites.length;
+    }
+
     /* ---- Fireworks mortar rack (at the back / boardwalk edge) ---- */
     function buildFireworks() {
       const rx = PARK.x0 + 3.2, rz = PARK.gateZ + 1.5;
@@ -1930,6 +2041,7 @@
       };
     }
     buildFireworks();
+    buildPerimeterFloodlights();
 
     state.built = true;
     if (AUDIO.ctx) ensureAudioBuses();
@@ -2528,6 +2640,7 @@
     state.merryGoRound = null;
     state.lastRide = null;
     state.calliope = null;
+    state.parkFloods = null;
     state.track = null;
   }
 

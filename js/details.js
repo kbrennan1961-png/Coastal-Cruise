@@ -430,6 +430,26 @@
     }
     return null;
   }
+  // Place a pole/sign a minimum distance outside the nearest asphalt edge
+  // (not just outside the 1.8 m painted shoulder). Nudges outward in a small
+  // spiral so signs never end up standing in the middle of a road or another
+  // road's pavement where two streets converge.
+  function placeRoadsideSpot(x, z, outside) {
+    const want = outside == null ? 1.0 : outside;
+    const minClear = want - 1.8;
+    if (!CC.roadClearance) return dry(x, z) ? { x: x, z: z } : null;
+    if (dry(x, z) && CC.roadClearance(x, z, 0) >= minClear) return { x: x, z: z };
+    for (let ring = 1; ring <= 28; ring++) {
+      const radius = ring * 0.45;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const nx = x + Math.cos(a) * radius, nz = z + Math.sin(a) * radius;
+        if (!dry(nx, nz)) continue;
+        if (CC.roadClearance(nx, nz, 0) >= minClear) return { x: nx, z: nz };
+      }
+    }
+    return null;
+  }
   // Tag vertical roadside props so the final audit can remove the whole prop
   // (post, arm, sign head and glow together) instead of leaving floating bits.
   function markRoadside(g, kind) {
@@ -1159,6 +1179,43 @@
     const gaps = buildRoadGaps(junctions, sharpTerminalJunctions(junctions));
     const yellow = buffer();
     const step = 1.6;
+    // Spatial index of asphalt segments so edge lines can be trimmed where
+    // they would run onto another road's pavement (e.g. the converging
+    // South Cul-de-sac / Palm Boulevard wedge, where two yellow edge lines
+    // used to cross each other in the middle of the merged roadway).
+    const SEG_CELL = 24;
+    const paintSegGrid = new Map();
+    (CC.roadSegments || []).forEach(function (sg) {
+      const pad = sg.width * 0.5 + 0.4;
+      const minX = Math.floor((Math.min(sg.ax, sg.bx) - pad) / SEG_CELL);
+      const maxX = Math.floor((Math.max(sg.ax, sg.bx) + pad) / SEG_CELL);
+      const minZ = Math.floor((Math.min(sg.az, sg.bz) - pad) / SEG_CELL);
+      const maxZ = Math.floor((Math.max(sg.az, sg.bz) + pad) / SEG_CELL);
+      for (let gx = minX; gx <= maxX; gx++) {
+        for (let gz = minZ; gz <= maxZ; gz++) {
+          const key = gx + ',' + gz;
+          let bucket = paintSegGrid.get(key);
+          if (!bucket) { bucket = []; paintSegGrid.set(key, bucket); }
+          bucket.push(sg);
+        }
+      }
+    });
+    function onOtherPavement(x, z, ownIndex) {
+      const bucket = paintSegGrid.get(Math.floor(x / SEG_CELL) + ',' + Math.floor(z / SEG_CELL));
+      if (!bucket) return false;
+      for (let i = 0; i < bucket.length; i++) {
+        const sg = bucket[i];
+        if (sg.roadIndex === ownIndex) continue;
+        const vx = sg.bx - sg.ax, vz = sg.bz - sg.az;
+        const l2 = vx * vx + vz * vz || 1e-6;
+        let t = ((x - sg.ax) * vx + (z - sg.az) * vz) / l2;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+        const dx = x - (sg.ax + vx * t), dz = z - (sg.az + vz * t);
+        const lim = sg.width * 0.5 + 0.22;
+        if (dx * dx + dz * dz <= lim * lim) return true;
+      }
+      return false;
+    }
     CC.roadDefs.forEach(function (road, ri) {
       if (road.type !== 'paved') return;
       // Causeway-textured expansion roads already carry their painted yellow
@@ -1181,10 +1238,21 @@
         }
         if (skip) continue;
         // One solid yellow line down each edge of the pavement, following
-        // the filleted road contour.
+        // the filleted road contour. Skip segments that overlap another road's
+        // pavement so converging roads never draw crossed yellow lines.
         const edge = road.width * 0.5 - 0.7;
-        roadRect(yellow, road, s, s1, -edge, 0.08, 0.24);
-        roadRect(yellow, road, s, s1, edge, 0.08, 0.24);
+        const p0 = roadPathSample(road, s), p1 = roadPathSample(road, s1);
+        const pm = roadPathSample(road, (s + s1) * 0.5);
+        for (let side = -1; side <= 1; side += 2) {
+          const off = side * edge;
+          const hit0 = onOtherPavement(p0.x + p0.dz * off, p0.z - p0.dx * off, index);
+          if (hit0) continue;
+          const hit1 = onOtherPavement(p1.x + p1.dz * off, p1.z - p1.dx * off, index);
+          if (hit1) continue;
+          const hitm = onOtherPavement(pm.x + pm.dz * off, pm.z - pm.dx * off, index);
+          if (hitm) continue;
+          roadRect(yellow, road, s, s1, off, 0.08, 0.24);
+        }
       }
     });
     commitBuffer(scene, yellow, 0xe4b227);
@@ -1763,6 +1831,11 @@
     Details.sharpJunctions = sharp;
     junctions.forEach(function (junction) {
       const major = isMajor(junction);
+      const triRoads = { 'Palm Boulevard': 1, 'Palm Connector': 1, 'South Cul-de-sac': 1, 'NC 12': 1 };
+      const isTriangleJunction = junction.arms.length >= 2 &&
+        junction.arms.every(function (a) { return a.road && triRoads[a.road.name]; }) &&
+        junction.x > 225 && junction.x < 305 && junction.z > 205 && junction.z < 295;
+      const stopControlled = !major || isTriangleJunction;
       // The sharp wooded hairpin gets neither zebra stripes nor stop signs.
       const noFurniture = sharp.indexOf(junction) !== -1;
       // No zebra crossings / white transverse lines around NC 12
@@ -1783,23 +1856,31 @@
             const lateral = arm.width * 0.5 + 1.7;
             const sx = corner.x + corner.rightX * lateral;
             const sz = corner.z + corner.rightZ * lateral;
-            if (!major && !noFurniture && dry(sx, sz)) {
-              const duplicate = used.some(function (p) { return U.distance2D(p.x, p.z, sx, sz) < 3.2; });
-              if (!duplicate) {
-                used.push({ x: sx, z: sz });
-                addRoadSign(scene, sx, sz, Math.atan2(-corner.toX, -corner.toZ), 'STOP', 'stop', 1.45);
-                Details.stopSigns++;
+            if (stopControlled && !noFurniture) {
+              const stopSpot = placeRoadsideSpot(sx, sz, 1.1);
+              if (stopSpot) {
+                const duplicate = used.some(function (p) {
+                  return U.distance2D(p.x, p.z, stopSpot.x, stopSpot.z) < 3.2;
+                });
+                if (!duplicate) {
+                  used.push(stopSpot);
+                  addRoadSign(scene, stopSpot.x, stopSpot.z,
+                    Math.atan2(-corner.toX, -corner.toZ), 'STOP', 'stop', 1.45);
+                  Details.stopSigns++;
+                }
               }
             }
             // One two-blade name pole per junction, independent of signage.
-            if (!nameSignPlaced && dry(sx, sz)) {
+            if (!nameSignPlaced) {
               const bx = sx + corner.rightX * 1.4, bz = sz + corner.rightZ * 1.4;
-              if (dry(bx, bz)) {
+              const nameSpot = placeRoadsideSpot(bx, bz, 1.5);
+              if (nameSpot) {
                 const other = junction.arms.filter(function (a) {
                   return a.roadIndex !== arm.roadIndex;
                 })[0];
                 const ownName = (arm.road.name || 'STREET').toUpperCase();
-                addCornerNameSign(scene, bx, bz, Math.atan2(-corner.rightX, -corner.rightZ),
+                addCornerNameSign(scene, nameSpot.x, nameSpot.z,
+                  Math.atan2(-corner.rightX, -corner.rightZ),
                   ownName, other ? (other.road.name || 'STREET').toUpperCase() : ownName);
                 Details.streetSigns++;
                 nameSignPlaced = true;
@@ -1994,8 +2075,9 @@
         const e = CC.sampleRoad(road, road._length - 9);
         const ex = e.x + e.dz * (road.width * 0.5 + 2.4);
         const ez = e.z - e.dx * (road.width * 0.5 + 2.4);
-        if (dry(ex, ez)) {
-          addRoadSign(scene, ex, ez, Math.atan2(-e.dx, -e.dz), 'YIELD', 'yield', 1.45);
+        const yieldSpot = placeRoadsideSpot(ex, ez, 1.1);
+        if (yieldSpot) {
+          addRoadSign(scene, yieldSpot.x, yieldSpot.z, Math.atan2(-e.dx, -e.dz), 'YIELD', 'yield', 1.45);
           Details.streetSigns++;
         }
       }
@@ -4787,9 +4869,9 @@
     menu.rotation.y = -Math.PI / 2;
     g.add(menu);
 
-    // Roadside pylon sign: further east along the river bridge approach,
-    // near the end of the guardrail and well back from the road edge.
-    const sx = 190, sz = -54.5, sy = CC.heightAt(sx, sz);
+    // Roadside pylon sign: west end of the river bridge near the guardrail
+    // end and several feet back from the road edge.
+    const sx = 45, sz = -51.5, sy = CC.heightAt(sx, sz);
     [-2, 2].forEach(function (ox) {
       beamBetween(g, sx + ox, sy, sz, sx + ox, sy + 11, sz, 0.28, dark);
     });
