@@ -84,7 +84,33 @@
     { id: 'citizen_014', source: 'ma', entryId: 'citizen_014', modelRole: 'woman' }
   ];
 
-  const HUMANS = DL_HUMANS.concat(MA_HUMANS, EXTRAS_HUMANS, CITIZEN_HUMANS);
+  // 20 NPC Characters Pack by ANTISEMITIC (CC-BY-4.0): 20 rigged static-mesh
+  // conversions (14 men, 6 women, including three police officers) added for
+  // public crowds, woman roles, VIP escorts and casual boardwalk walkers.
+  const NPC20_HUMANS = [
+    { id: 'npc20_01', source: 'ma', entryId: 'npc20_01', boardwalk: true },
+    { id: 'npc20_02', source: 'ma', entryId: 'npc20_02', boardwalk: true },
+    { id: 'npc20_03', source: 'ma', entryId: 'npc20_03' },
+    { id: 'npc20_04', source: 'ma', entryId: 'npc20_04' },
+    { id: 'npc20_05', source: 'ma', entryId: 'npc20_05' },
+    { id: 'npc20_06', source: 'ma', entryId: 'npc20_06', modelRole: 'woman', boardwalk: true },
+    { id: 'npc20_07', source: 'ma', entryId: 'npc20_07', modelRole: 'woman', boardwalk: true },
+    { id: 'npc20_08', source: 'ma', entryId: 'npc20_08', modelRole: 'woman', boardwalk: true },
+    { id: 'npc20_09', source: 'ma', entryId: 'npc20_09' },
+    { id: 'npc20_10', source: 'ma', entryId: 'npc20_10', boardwalk: true },
+    { id: 'npc20_11', source: 'ma', entryId: 'npc20_11', boardwalk: true },
+    { id: 'npc20_12', source: 'ma', entryId: 'npc20_12', boardwalk: true },
+    { id: 'npc20_13', source: 'ma', entryId: 'npc20_13' },
+    { id: 'npc20_14', source: 'ma', entryId: 'npc20_14', modelRole: 'woman', boardwalk: true },
+    { id: 'npc20_15', source: 'ma', entryId: 'npc20_15', boardwalk: true },
+    { id: 'npc20_16', source: 'ma', entryId: 'npc20_16', boardwalk: true },
+    { id: 'npc20_17', source: 'ma', entryId: 'npc20_17', modelRole: 'woman', boardwalk: true },
+    { id: 'npc20_18', source: 'ma', entryId: 'npc20_18' },
+    { id: 'npc20_19', source: 'ma', entryId: 'npc20_19' },
+    { id: 'npc20_20', source: 'ma', entryId: 'npc20_20', modelRole: 'woman' },
+  ];
+
+  const HUMANS = DL_HUMANS.concat(MA_HUMANS, EXTRAS_HUMANS, CITIZEN_HUMANS, NPC20_HUMANS);
 
   // Curated women placed at the motel/hotel lots, Coral Club lot, liquor
   // store lot and bus stops. The secretary also remains in the general crowd
@@ -94,7 +120,8 @@
     { id: 'dl:parkour_girl', source: 'dl', key: 'parkour_girl', modelRole: 'vip_woman' },
     { id: 'dl:sexy_dress_woman', source: 'dl', key: 'sexy_dress_woman', modelRole: 'vip_woman' },
     { id: 'dl:sexy_woman_in_stockings', source: 'dl', key: 'sexy_woman_in_stockings', modelRole: 'vip_woman' },
-    { id: 'vip:psx_woman_secretary', source: 'ma', entryId: 'psx_woman_secretary', modelRole: 'vip_woman' }
+    { id: 'vip:psx_woman_secretary', source: 'ma', entryId: 'psx_woman_secretary', modelRole: 'vip_woman' },
+    { id: 'vip:npc20_14', source: 'ma', entryId: 'npc20_14', modelRole: 'vip_woman' }
   ];
 
   const DOGS = [

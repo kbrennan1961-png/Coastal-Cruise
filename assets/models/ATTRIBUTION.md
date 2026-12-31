@@ -66,6 +66,26 @@ are preserved.
 | `npcs/citizen_012.glb` | Citizen 12 – navy jacket & cream trousers | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
 | `npcs/citizen_013.glb` | Citizen 13 – cream blouse & burgundy skirt | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
 | `npcs/citizen_014.glb` | Citizen 14 – cream shirt & white trousers | 00amza | CC BY 4.0 | https://sketchfab.com/3d-models/citizen-npc-pack-1-character-lowpoly-mobile-711ee48bcf80426bbf98ad01e1b9da1c |
+| `npcs/npc20_01.glb` | NPC 20-01 – cap & grey shirt | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_02.glb` | NPC 20-02 – grey hoodie | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_03.glb` | NPC 20-03 – tan vest & green sweater | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_04.glb` | NPC 20-04 – dark jacket & khaki trousers | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_05.glb` | NPC 20-05 – tan blazer | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_06.glb` | NPC 20-06 – blonde woman, black cardigan | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_07.glb` | NPC 20-07 – redhead woman, navy tee | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_08.glb` | NPC 20-08 – blonde woman, pink top | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_09.glb` | NPC 20-09 – light blue suit | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_10.glb` | NPC 20-10 – white tee & shorts | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_11.glb` | NPC 20-11 – tank top & flag trousers | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_12.glb` | NPC 20-12 – navy tee & cargo shorts | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_13.glb` | NPC 20-13 – grey vest | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_14.glb` | NPC 20-14 – blonde woman, leopard jacket | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_15.glb` | NPC 20-15 – black hoodie & beanie | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_16.glb` | NPC 20-16 – camo vest & cap | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_17.glb` | NPC 20-17 – woman, leather vest | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_18.glb` | NPC 20-18 – police officer (male) | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_19.glb` | NPC 20-19 – police officer (male, bearded) | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
+| `npcs/npc20_20.glb` | NPC 20-20 – police officer (female) | ANTISEMITIC | CC BY 4.0 | https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4 |
 | `props/psx_street_lamp.glb` | Low Poly Psx Street lamp | SaukrDev | CC Attribution | https://sketchfab.com/models/81a8d1861bbd4cef8ab1aed2986bf873 |
 | `boats/psx_boat.glb` | Retro Low Poly Boat | LL (borymaster3) | CC Attribution | https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de |
 | `boats/psx_fishing_boat.glb` | Low Poly Fishing Boat | wasabicats | CC Attribution | https://sketchfab.com/models/3e929d6f6ee6452fa2a05a8e8faae7ab |

@@ -165,6 +165,20 @@ procedural town and low-poly coastal palette consistently.
   `assets/models/ATTRIBUTION.md` and in
   `assets/downloaded_src/fast_assault_boat/license.txt`.
 
+- **20 NPC Characters Pack - Lowpoly** by **ANTISEMITIC**
+  (<https://sketchfab.com/antisemitic>) — CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>), supplied as
+  `20_npc_characters_pack_-_lowpoly.zip`. The 20 static low-poly characters
+  were split, rigged and animated locally with `tools/prep-npc20-glbs.py` and
+  added as public NPCs (`npc20_*.glb`); the six women fill the public `woman`
+  role, the leopard-jacket woman is also in the VIP roster, and the casual
+  models (excluding suits and police uniforms) join the boardwalk pool.
+  Attribution: "20 NPC Characters Pack - Lowpoly"
+  (https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4)
+  by ANTISEMITIC, licensed under CC BY 4.0. The pack is also credited in
+  `assets/models/ATTRIBUTION.md` and in
+  `assets/downloaded_src/npc_characters_pack_20/license.txt`.
+
 ## Runtime Sketchfab low-poly assets
 
 The optional GLB pack in `assets/models/` (cars, NPCs, props, foliage, street

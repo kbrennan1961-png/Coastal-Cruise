@@ -3411,6 +3411,505 @@
       "vehicleKinds": [
         "boat"
       ]
+    },
+    {
+      "id": "npc20_01",
+      "path": "assets/models/npcs/npc20_01.glb",
+      "type": "npc",
+      "name": "NPC 20-01 \u2013 cap & grey shirt",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2599,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_02",
+      "path": "assets/models/npcs/npc20_02.glb",
+      "type": "npc",
+      "name": "NPC 20-02 \u2013 grey hoodie",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2600,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_03",
+      "path": "assets/models/npcs/npc20_03.glb",
+      "type": "npc",
+      "name": "NPC 20-03 \u2013 tan vest & green sweater",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2600,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_04",
+      "path": "assets/models/npcs/npc20_04.glb",
+      "type": "npc",
+      "name": "NPC 20-04 \u2013 dark jacket & khaki trousers",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2599,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_05",
+      "path": "assets/models/npcs/npc20_05.glb",
+      "type": "npc",
+      "name": "NPC 20-05 \u2013 tan blazer",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2600,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_06",
+      "path": "assets/models/npcs/npc20_06.glb",
+      "type": "npc",
+      "name": "NPC 20-06 \u2013 blonde woman, black cardigan",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2600,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "npc20_07",
+      "path": "assets/models/npcs/npc20_07.glb",
+      "type": "npc",
+      "name": "NPC 20-07 \u2013 redhead woman, navy tee",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2600,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "npc20_08",
+      "path": "assets/models/npcs/npc20_08.glb",
+      "type": "npc",
+      "name": "NPC 20-08 \u2013 blonde woman, pink top",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2600,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "npc20_09",
+      "path": "assets/models/npcs/npc20_09.glb",
+      "type": "npc",
+      "name": "NPC 20-09 \u2013 light blue suit",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2597,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_10",
+      "path": "assets/models/npcs/npc20_10.glb",
+      "type": "npc",
+      "name": "NPC 20-10 \u2013 white tee & shorts",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2594,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_11",
+      "path": "assets/models/npcs/npc20_11.glb",
+      "type": "npc",
+      "name": "NPC 20-11 \u2013 tank top & flag trousers",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2598,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_12",
+      "path": "assets/models/npcs/npc20_12.glb",
+      "type": "npc",
+      "name": "NPC 20-12 \u2013 navy tee & cargo shorts",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2595,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_13",
+      "path": "assets/models/npcs/npc20_13.glb",
+      "type": "npc",
+      "name": "NPC 20-13 \u2013 grey vest",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2596,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_14",
+      "path": "assets/models/npcs/npc20_14.glb",
+      "type": "npc",
+      "name": "NPC 20-14 \u2013 blonde woman, leopard jacket",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2566,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z",
+      "roles": [
+        "woman",
+        "vip_woman"
+      ]
+    },
+    {
+      "id": "npc20_15",
+      "path": "assets/models/npcs/npc20_15.glb",
+      "type": "npc",
+      "name": "NPC 20-15 \u2013 black hoodie & beanie",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2599,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_16",
+      "path": "assets/models/npcs/npc20_16.glb",
+      "type": "npc",
+      "name": "NPC 20-16 \u2013 camo vest & cap",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2600,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_17",
+      "path": "assets/models/npcs/npc20_17.glb",
+      "type": "npc",
+      "name": "NPC 20-17 \u2013 woman, leather vest",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2567,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "npc20_18",
+      "path": "assets/models/npcs/npc20_18.glb",
+      "type": "npc",
+      "name": "NPC 20-18 \u2013 police officer (male)",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2598,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_19",
+      "path": "assets/models/npcs/npc20_19.glb",
+      "type": "npc",
+      "name": "NPC 20-19 \u2013 police officer (male, bearded)",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2590,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z"
+    },
+    {
+      "id": "npc20_20",
+      "path": "assets/models/npcs/npc20_20.glb",
+      "type": "npc",
+      "name": "NPC 20-20 \u2013 police officer (female)",
+      "author": "ANTISEMITIC",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "pack": "20_npc_characters_pack_-_lowpoly.zip",
+      "triangles": 2561,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T16:45:00Z",
+      "roles": [
+        "woman"
+      ]
     }
   ]
 }

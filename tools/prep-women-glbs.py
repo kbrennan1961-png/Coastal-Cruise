@@ -351,9 +351,20 @@ def assign_weights(obj, cfg):
         # ---- arms ----
         if cfg['pose'] == 't':
             arm_w = 0.0
-            if z > 0.67 * H:
-                arm_w = smoothstep(cfg['shoulderX'] * 0.82,
-                                   cfg['shoulderX'] * 1.24, ax)
+            ax_coords, az_coords, _elbow_len = arm_cache[side]
+            arm_z = az_coords[0]
+            r = cfg['armRadius'] * H
+            if abs(z - arm_z) < r * 1.45:
+                dmin = 1e9
+                for k in range(3):
+                    dist, _t = point_seg_dist(ax, z,
+                                              ax_coords[k], az_coords[k],
+                                              ax_coords[k + 1], az_coords[k + 1])
+                    dmin = min(dmin, dist)
+                outside = smoothstep(cfg['shoulderX'] * 0.82 * H,
+                                     cfg['shoulderX'] * 1.04 * H, ax)
+                close = 1.0 - smoothstep(r * 0.72, r * 1.15, dmin)
+                arm_w = outside * close
             if z > (cfg['neckZ'] - 0.02) * H and ax < cfg['shoulderX'] * 1.45 * H:
                 arm_w *= 1.0 - smoothstep((cfg['neckZ'] - 0.02) * H,
                                           (cfg['neckZ'] + 0.025) * H, z)

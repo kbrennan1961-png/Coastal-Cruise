@@ -1,0 +1,2961 @@
+{
+  "accessors": [
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 2993,
+      "max": [
+        0.8553842306137085,
+        0.15325987339019775,
+        1.8008179664611816
+      ],
+      "min": [
+        -0.8456259965896606,
+        -0.1903449445962906,
+        0.0006138831959106028
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 35916,
+      "componentType": 5126,
+      "count": 2993,
+      "max": [
+        0.9988312125205994,
+        0.9996485114097595,
+        0.99997878074646
+      ],
+      "min": [
+        -0.9989452958106995,
+        -0.9984397888183594,
+        -0.9999807476997375
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 2993,
+      "max": [
+        0.9975534081459045,
+        0.9965804815292358
+      ],
+      "min": [
+        0.0022404200863093138,
+        0.0022404200863093138
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "componentType": 5125,
+      "count": 15090,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 71832,
+      "componentType": 5126,
+      "count": 4037,
+      "max": [
+        0.9236735105514526,
+        0.15495306253433228,
+        1.8137457370758057
+      ],
+      "min": [
+        -0.9284449815750122,
+        -0.19530391693115234,
+        -0.0012206269893795252
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 120276,
+      "componentType": 5126,
+      "count": 4037,
+      "max": [
+        0.9985747337341309,
+        0.9997918605804443,
+        0.9999856352806091
+      ],
+      "min": [
+        -0.998831570148468,
+        -0.99997878074646,
+        -0.9999924898147583
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 23944,
+      "componentType": 5126,
+      "count": 4037,
+      "max": [
+        0.9982771873474121,
+        0.9807648062705994
+      ],
+      "min": [
+        0.002991288900375366,
+        0.002991288900375366
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 60360,
+      "componentType": 5125,
+      "count": 19302,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 168720,
+      "componentType": 5126,
+      "count": 4241,
+      "max": [
+        0.9236167669296265,
+        0.1805323213338852,
+        1.7961821556091309
+      ],
+      "min": [
+        -0.9317131638526917,
+        -0.19810153543949127,
+        -0.0013342434540390968
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 219612,
+      "componentType": 5126,
+      "count": 4241,
+      "max": [
+        0.9999848008155823,
+        0.9999815821647644,
+        0.999928891658783
+      ],
+      "min": [
+        -0.9999967813491821,
+        -0.999996542930603,
+        -0.9999834895133972
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 56240,
+      "componentType": 5126,
+      "count": 4241,
+      "max": [
+        0.9962871670722961,
+        0.9962871670722961
+      ],
+      "min": [
+        0.0036320239305496216,
+        0.007513373624533415
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 137568,
+      "componentType": 5125,
+      "count": 21120,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 270504,
+      "componentType": 5126,
+      "count": 4413,
+      "max": [
+        0.9154115319252014,
+        0.17909710109233856,
+        1.8188560009002686
+      ],
+      "min": [
+        -0.9266493320465088,
+        -0.2268478125333786,
+        -0.0006852348451502621
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 323460,
+      "componentType": 5126,
+      "count": 4413,
+      "max": [
+        0.9989416599273682,
+        0.9999086260795593,
+        0.9999778270721436
+      ],
+      "min": [
+        -0.9989084601402283,
+        -0.9999322891235352,
+        -0.9999533295631409
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 90168,
+      "componentType": 5126,
+      "count": 4413,
+      "max": [
+        0.9970780611038208,
+        0.9961053729057312
+      ],
+      "min": [
+        0.002019000006839633,
+        0.002991687273606658
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 222048,
+      "componentType": 5125,
+      "count": 20694,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 376416,
+      "componentType": 5126,
+      "count": 4560,
+      "max": [
+        0.8786067366600037,
+        0.16125677525997162,
+        1.7520501613616943
+      ],
+      "min": [
+        -0.8827292323112488,
+        -0.20227643847465515,
+        0.0012302224058657885
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 431136,
+      "componentType": 5126,
+      "count": 4560,
+      "max": [
+        0.9989280104637146,
+        0.999758243560791,
+        0.9997724294662476
+      ],
+      "min": [
+        -0.9988701939582825,
+        -0.999772310256958,
+        -0.9999259114265442
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 125472,
+      "componentType": 5126,
+      "count": 4560,
+      "max": [
+        0.9939744472503662,
+        0.9910684823989868
+      ],
+      "min": [
+        0.0030367672443389893,
+        0.0049740844406187534
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 304824,
+      "componentType": 5125,
+      "count": 21936,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 485856,
+      "componentType": 5126,
+      "count": 5440,
+      "max": [
+        0.773004949092865,
+        0.24008797109127045,
+        1.6997380256652832
+      ],
+      "min": [
+        -0.7786256670951843,
+        -0.148898184299469,
+        7.879852637415752e-05
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 551136,
+      "componentType": 5126,
+      "count": 5440,
+      "max": [
+        0.9989227652549744,
+        0.999899685382843,
+        0.9999769330024719
+      ],
+      "min": [
+        -0.9988289475440979,
+        -0.9999793767929077,
+        -0.9999062418937683
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 161952,
+      "componentType": 5126,
+      "count": 5440,
+      "max": [
+        0.9982016086578369,
+        0.9972286224365234
+      ],
+      "min": [
+        0.0028399229049682617,
+        0.02229958400130272
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 392568,
+      "componentType": 5125,
+      "count": 22068,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 616416,
+      "componentType": 5126,
+      "count": 5116,
+      "max": [
+        0.7862668633460999,
+        0.1448320746421814,
+        1.7170722484588623
+      ],
+      "min": [
+        -0.7900546789169312,
+        -0.16293105483055115,
+        -7.975986954988912e-05
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 677808,
+      "componentType": 5126,
+      "count": 5116,
+      "max": [
+        0.9989509582519531,
+        0.9999842047691345,
+        0.9999735355377197
+      ],
+      "min": [
+        -0.9988263845443726,
+        -0.999817967414856,
+        -0.999993622303009
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 205472,
+      "componentType": 5126,
+      "count": 5116,
+      "max": [
+        0.9904879927635193,
+        0.9963327646255493
+      ],
+      "min": [
+        0.005642645061016083,
+        -0.00020213425159454346
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 480840,
+      "componentType": 5125,
+      "count": 21519,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 739200,
+      "componentType": 5126,
+      "count": 8246,
+      "max": [
+        0.7676398754119873,
+        0.19312390685081482,
+        1.7085082530975342
+      ],
+      "min": [
+        -0.7772428393363953,
+        -0.18318140506744385,
+        -0.0010178758529946208
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 838152,
+      "componentType": 5126,
+      "count": 8246,
+      "max": [
+        0.9999970197677612,
+        0.9999971985816956,
+        0.9999837875366211
+      ],
+      "min": [
+        -0.999997079372406,
+        -0.9999970197677612,
+        -0.9999830722808838
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 246400,
+      "componentType": 5126,
+      "count": 8246,
+      "max": [
+        0.9977152347564697,
+        0.9996681213378906
+      ],
+      "min": [
+        0.0017160739516839385,
+        0.0007396042346954346
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 566916,
+      "componentType": 5125,
+      "count": 35079,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 937104,
+      "componentType": 5126,
+      "count": 11752,
+      "max": [
+        0.8236152529716492,
+        0.1929599493741989,
+        1.7964844703674316
+      ],
+      "min": [
+        -0.8205494284629822,
+        -0.19979001581668854,
+        -1.185233486467041e-05
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 1078128,
+      "componentType": 5126,
+      "count": 11752,
+      "max": [
+        0.9989535808563232,
+        0.9999899864196777,
+        0.9999923706054688
+      ],
+      "min": [
+        -0.9989502429962158,
+        -0.999447762966156,
+        -0.9999924302101135
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 312368,
+      "componentType": 5126,
+      "count": 11752,
+      "max": [
+        0.993903636932373,
+        0.998779296875
+      ],
+      "min": [
+        0.001220703125,
+        0.001220703125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 707232,
+      "componentType": 5125,
+      "count": 28824,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 1219152,
+      "componentType": 5126,
+      "count": 12406,
+      "max": [
+        0.7690868973731995,
+        0.23375584185123444,
+        1.7964844703674316
+      ],
+      "min": [
+        -0.7718944549560547,
+        -0.230362668633461,
+        3.91535604649107e-06
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 1368024,
+      "componentType": 5126,
+      "count": 12406,
+      "max": [
+        0.9989540576934814,
+        0.9993669986724854,
+        0.9999923706054688
+      ],
+      "min": [
+        -0.998699426651001,
+        -0.9990413784980774,
+        -0.999993622303009
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 406384,
+      "componentType": 5126,
+      "count": 12406,
+      "max": [
+        0.998779296875,
+        0.9929285049438477
+      ],
+      "min": [
+        0.001220703125,
+        0.001220703125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 822528,
+      "componentType": 5125,
+      "count": 28923,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 1516896,
+      "componentType": 5126,
+      "count": 11609,
+      "max": [
+        0.8321686387062073,
+        0.18410806357860565,
+        1.7964844703674316
+      ],
+      "min": [
+        -0.8335815668106079,
+        -0.19308467209339142,
+        -1.3647345440404024e-05
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 1656204,
+      "componentType": 5126,
+      "count": 11609,
+      "max": [
+        0.99871826171875,
+        0.9995881915092468,
+        0.9999923706054688
+      ],
+      "min": [
+        -0.9988424777984619,
+        -0.9999743103981018,
+        -0.999993622303009
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 505632,
+      "componentType": 5126,
+      "count": 11609,
+      "max": [
+        0.998779296875,
+        0.9948787689208984
+      ],
+      "min": [
+        0.001220703125,
+        0.001220703125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 938220,
+      "componentType": 5125,
+      "count": 28596,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 1795512,
+      "componentType": 5126,
+      "count": 18238,
+      "max": [
+        0.8004835247993469,
+        0.23276223242282867,
+        1.7964844703674316
+      ],
+      "min": [
+        -0.7954427599906921,
+        -0.23023951053619385,
+        1.946985321410466e-05
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 2014368,
+      "componentType": 5126,
+      "count": 18238,
+      "max": [
+        0.998844563961029,
+        0.999879777431488,
+        0.9999924898147583
+      ],
+      "min": [
+        -0.9987190365791321,
+        -0.9999850392341614,
+        -0.9999924302101135
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 598504,
+      "componentType": 5126,
+      "count": 18238,
+      "max": [
+        0.998779296875,
+        0.9978041648864746
+      ],
+      "min": [
+        0.001220703125,
+        0.001220703125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1052604,
+      "componentType": 5125,
+      "count": 42441,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 2233224,
+      "componentType": 5126,
+      "count": 12808,
+      "max": [
+        0.8373520970344543,
+        0.18649664521217346,
+        1.796484351158142
+      ],
+      "min": [
+        -0.8342686891555786,
+        -0.1963007003068924,
+        -1.368427319903276e-06
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 2386920,
+      "componentType": 5126,
+      "count": 12808,
+      "max": [
+        0.9997609257698059,
+        0.9988284707069397,
+        0.9999924302101135
+      ],
+      "min": [
+        -0.9995797276496887,
+        -0.9987162351608276,
+        -0.9999924898147583
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 744408,
+      "componentType": 5126,
+      "count": 12808,
+      "max": [
+        0.998779296875,
+        0.9978041648864746
+      ],
+      "min": [
+        0.001220703125,
+        0.001220703125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1222368,
+      "componentType": 5125,
+      "count": 28785,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 2540616,
+      "componentType": 5126,
+      "count": 13426,
+      "max": [
+        0.765862762928009,
+        0.17191892862319946,
+        1.7964842319488525
+      ],
+      "min": [
+        -0.7655779719352722,
+        -0.17751599848270416,
+        -2.3277900709217647e-06
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 2701728,
+      "componentType": 5126,
+      "count": 13426,
+      "max": [
+        0.9985381364822388,
+        0.9999772906303406,
+        0.9999925494194031
+      ],
+      "min": [
+        -0.9989544153213501,
+        -0.9997736811637878,
+        -0.9999924302101135
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 846872,
+      "componentType": 5126,
+      "count": 13426,
+      "max": [
+        0.998779296875,
+        0.9929285049438477
+      ],
+      "min": [
+        0.001220703125,
+        0.001220703125
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1337508,
+      "componentType": 5125,
+      "count": 27693,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 2862840,
+      "componentType": 5126,
+      "count": 10450,
+      "max": [
+        0.8821271657943726,
+        0.18374383449554443,
+        1.795443058013916
+      ],
+      "min": [
+        -0.8816254138946533,
+        -0.19564248621463776,
+        5.262152171781054e-06
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 2988240,
+      "componentType": 5126,
+      "count": 10450,
+      "max": [
+        0.9989525079727173,
+        0.9999884963035583,
+        0.999993622303009
+      ],
+      "min": [
+        -0.9989506006240845,
+        -0.999903678894043,
+        -0.999993622303009
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 954280,
+      "componentType": 5126,
+      "count": 10450,
+      "max": [
+        0.9974331259727478,
+        0.9945157170295715
+      ],
+      "min": [
+        0.0026073933113366365,
+        0.0026073933113366365
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1448280,
+      "componentType": 5125,
+      "count": 50109,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 3113640,
+      "componentType": 5126,
+      "count": 6899,
+      "max": [
+        0.8438341021537781,
+        0.19478653371334076,
+        1.7969666719436646
+      ],
+      "min": [
+        -0.8519311547279358,
+        -0.19116781651973724,
+        0.0001733050012262538
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 3196428,
+      "componentType": 5126,
+      "count": 6899,
+      "max": [
+        0.998950183391571,
+        0.9997086524963379,
+        0.999993622303009
+      ],
+      "min": [
+        -0.9989553093910217,
+        -0.9997754693031311,
+        -0.9999925494194031
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 1037880,
+      "componentType": 5126,
+      "count": 6899,
+      "max": [
+        0.9941126704216003,
+        0.99800705909729
+      ],
+      "min": [
+        0.0020170030184090137,
+        0.0020170030184090137
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1648716,
+      "componentType": 5125,
+      "count": 32382,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 3279216,
+      "componentType": 5126,
+      "count": 11239,
+      "max": [
+        0.8156296610832214,
+        0.17541785538196564,
+        1.7964842319488525
+      ],
+      "min": [
+        -0.8212323784828186,
+        -0.18578064441680908,
+        1.5594837350363377e-06
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 3414084,
+      "componentType": 5126,
+      "count": 11239,
+      "max": [
+        0.9989544153213501,
+        0.9997811913490295,
+        0.9999924898147583
+      ],
+      "min": [
+        -0.9989559054374695,
+        -0.9999327659606934,
+        -0.999993622303009
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 1093072,
+      "componentType": 5126,
+      "count": 11239,
+      "max": [
+        1.0002648830413818,
+        0.992454469203949
+      ],
+      "min": [
+        0.0015106200007721782,
+        0.0015106200007721782
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1778244,
+      "componentType": 5125,
+      "count": 52128,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 3548952,
+      "componentType": 5126,
+      "count": 12029,
+      "max": [
+        0.8013317584991455,
+        0.20135940611362457,
+        1.7964844703674316
+      ],
+      "min": [
+        -0.8077729344367981,
+        -0.18622282147407532,
+        6.759146913282166e-07
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 3693300,
+      "componentType": 5126,
+      "count": 12029,
+      "max": [
+        0.9989520311355591,
+        0.9999004602432251,
+        0.9999924898147583
+      ],
+      "min": [
+        -0.998950183391571,
+        -0.999844491481781,
+        -0.999993622303009
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 1182984,
+      "componentType": 5126,
+      "count": 12029,
+      "max": [
+        0.9999998807907104,
+        0.98924720287323
+      ],
+      "min": [
+        -1.6272069913725318e-08,
+        -1.6272069913725318e-08
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 1986756,
+      "componentType": 5125,
+      "count": 49512,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 3837648,
+      "componentType": 5126,
+      "count": 13758,
+      "max": [
+        0.8226361870765686,
+        0.18761609494686127,
+        1.7964842319488525
+      ],
+      "min": [
+        -0.8285210132598877,
+        -0.1937815099954605,
+        -1.8959270164486952e-05
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 4002744,
+      "componentType": 5126,
+      "count": 13758,
+      "max": [
+        0.9989538788795471,
+        0.9999085664749146,
+        0.999993622303009
+      ],
+      "min": [
+        -0.9989544153213501,
+        -0.9997636675834656,
+        -0.999993622303009
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 1279216,
+      "componentType": 5126,
+      "count": 13758,
+      "max": [
+        0.9975761771202087,
+        0.9966034293174744
+      ],
+      "min": [
+        0.002423894125968218,
+        0.002423894125968218
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 2184804,
+      "componentType": 5125,
+      "count": 48618,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 4167840,
+      "componentType": 5126,
+      "count": 13931,
+      "max": [
+        0.7757406234741211,
+        0.1860669106245041,
+        1.6966798305511475
+      ],
+      "min": [
+        -0.7768139243125916,
+        -0.18128535151481628,
+        -1.1180054571013898e-05
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "byteOffset": 4335012,
+      "componentType": 5126,
+      "count": 13931,
+      "max": [
+        0.9988470077514648,
+        0.9995195865631104,
+        0.9999925494194031
+      ],
+      "min": [
+        -0.9989532828330994,
+        -0.999980092048645,
+        -0.999993622303009
+      ],
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 1,
+      "byteOffset": 1389280,
+      "componentType": 5126,
+      "count": 13931,
+      "max": [
+        0.9965614676475525,
+        0.9965614676475525
+      ],
+      "min": [
+        0.003440785687416792,
+        0.003440785687416792
+      ],
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 0,
+      "byteOffset": 2379276,
+      "componentType": 5125,
+      "count": 51213,
+      "type": "SCALAR"
+    }
+  ],
+  "asset": {
+    "extras": {
+      "author": "ANTISEMITIC (https://sketchfab.com/antisemitic)",
+      "license": "CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
+      "source": "https://sketchfab.com/3d-models/20-npc-characters-pack-lowpoly-be953ba983844586895ef8caf303e3f4",
+      "title": "20 NPC Characters Pack - Lowpoly"
+    },
+    "generator": "Sketchfab-0.32.0",
+    "version": "2.0"
+  },
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteLength": 2584128,
+      "name": "floatBufferViews",
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteLength": 1500728,
+      "byteOffset": 2584128,
+      "byteStride": 8,
+      "name": "floatBufferViews",
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteLength": 4502184,
+      "byteOffset": 4084856,
+      "byteStride": 12,
+      "name": "floatBufferViews",
+      "target": 34962
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 8587040,
+      "uri": "scene.bin"
+    }
+  ],
+  "images": [
+    {
+      "uri": "textures/Material_2_baseColor.png"
+    },
+    {
+      "uri": "textures/material_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_3_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_4_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_5_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_7_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_8_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_9_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_10_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_11_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_6_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_12_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_13_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_14_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_15_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_16_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_17_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_18_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_19_baseColor.png"
+    },
+    {
+      "uri": "textures/Material_20_baseColor.png"
+    }
+  ],
+  "materials": [
+    {
+      "doubleSided": true,
+      "name": "Material_2",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "material",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 1
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_3",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 2
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_4",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 3
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_5",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 4
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_7",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 5
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_8",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 6
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_9",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 7
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_10",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 8
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_11",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 9
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_6",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 10
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_12",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 11
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_13",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 12
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_14",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 13
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_15",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 14
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_16",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 15
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_17",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 16
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_18",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 17
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_19",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 18
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    },
+    {
+      "doubleSided": true,
+      "name": "Material_20",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 19
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.8929713596497552
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "NPC 01_Material #2_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 1,
+            "POSITION": 0,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 02_low_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 5,
+            "POSITION": 4,
+            "TEXCOORD_0": 6
+          },
+          "indices": 7,
+          "material": 1,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 03_Material #3_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 9,
+            "POSITION": 8,
+            "TEXCOORD_0": 10
+          },
+          "indices": 11,
+          "material": 2,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 04_Material #4_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 13,
+            "POSITION": 12,
+            "TEXCOORD_0": 14
+          },
+          "indices": 15,
+          "material": 3,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 05_Material #5_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 17,
+            "POSITION": 16,
+            "TEXCOORD_0": 18
+          },
+          "indices": 19,
+          "material": 4,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 06_Material #7_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 21,
+            "POSITION": 20,
+            "TEXCOORD_0": 22
+          },
+          "indices": 23,
+          "material": 5,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 07_Material #8_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 25,
+            "POSITION": 24,
+            "TEXCOORD_0": 26
+          },
+          "indices": 27,
+          "material": 6,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 08_Material #9_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 29,
+            "POSITION": 28,
+            "TEXCOORD_0": 30
+          },
+          "indices": 31,
+          "material": 7,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 09_Material #10_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 33,
+            "POSITION": 32,
+            "TEXCOORD_0": 34
+          },
+          "indices": 35,
+          "material": 8,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 10_Material #11_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 37,
+            "POSITION": 36,
+            "TEXCOORD_0": 38
+          },
+          "indices": 39,
+          "material": 9,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 11_Material #6_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 41,
+            "POSITION": 40,
+            "TEXCOORD_0": 42
+          },
+          "indices": 43,
+          "material": 10,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 12_Material #12_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 45,
+            "POSITION": 44,
+            "TEXCOORD_0": 46
+          },
+          "indices": 47,
+          "material": 11,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 13_Material #13_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 49,
+            "POSITION": 48,
+            "TEXCOORD_0": 50
+          },
+          "indices": 51,
+          "material": 12,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 14_Material #14_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 53,
+            "POSITION": 52,
+            "TEXCOORD_0": 54
+          },
+          "indices": 55,
+          "material": 13,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 15_Material #15_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 57,
+            "POSITION": 56,
+            "TEXCOORD_0": 58
+          },
+          "indices": 59,
+          "material": 14,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 16_Material #16_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 61,
+            "POSITION": 60,
+            "TEXCOORD_0": 62
+          },
+          "indices": 63,
+          "material": 15,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 17_Material #17_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 65,
+            "POSITION": 64,
+            "TEXCOORD_0": 66
+          },
+          "indices": 67,
+          "material": 16,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 18_Material #18_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 69,
+            "POSITION": 68,
+            "TEXCOORD_0": 70
+          },
+          "indices": 71,
+          "material": 17,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 19_Material #19_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 73,
+            "POSITION": 72,
+            "TEXCOORD_0": 74
+          },
+          "indices": 75,
+          "material": 18,
+          "mode": 4
+        }
+      ]
+    },
+    {
+      "name": "NPC 20_Material #20_0",
+      "primitives": [
+        {
+          "attributes": {
+            "NORMAL": 77,
+            "POSITION": 76,
+            "TEXCOORD_0": 78
+          },
+          "indices": 79,
+          "material": 19,
+          "mode": 4
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "children": [
+        1
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        2.220446049250313e-16,
+        -1.0,
+        0.0,
+        0.0,
+        1.0,
+        2.220446049250313e-16,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Sketchfab_model"
+    },
+    {
+      "children": [
+        2
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        -1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "20 NPC's.fbx"
+    },
+    {
+      "children": [
+        3,
+        6,
+        9,
+        12,
+        15,
+        18,
+        21,
+        24,
+        27,
+        30,
+        33,
+        36,
+        39,
+        42,
+        45,
+        48,
+        51,
+        54,
+        57,
+        60
+      ],
+      "name": "RootNode"
+    },
+    {
+      "children": [
+        4
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -8.337251663208008,
+        0.002730913460254669,
+        -1.6599950790405273,
+        1.0
+      ],
+      "name": "NPC 01"
+    },
+    {
+      "children": [
+        5
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_4"
+    },
+    {
+      "mesh": 0,
+      "name": "NPC 01_Material #2_0"
+    },
+    {
+      "children": [
+        7
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -6.49329137802124,
+        0.002730555832386017,
+        -1.6040593385696411,
+        1.0
+      ],
+      "name": "NPC 02"
+    },
+    {
+      "children": [
+        8
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_7"
+    },
+    {
+      "mesh": 1,
+      "name": "NPC 02_low_0"
+    },
+    {
+      "children": [
+        10
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -4.568355560302734,
+        0.0027303174138069153,
+        -1.5885432958602905,
+        1.0
+      ],
+      "name": "NPC 03"
+    },
+    {
+      "children": [
+        11
+      ],
+      "matrix": [
+        0.9999999999999847,
+        1.748455846077133e-07,
+        2.1316282794696243e-14,
+        0.0,
+        2.131628278398971e-14,
+        6.123606701529363e-17,
+        -1.0,
+        0.0,
+        -1.748455846077133e-07,
+        0.9999999999999847,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_10"
+    },
+    {
+      "mesh": 2,
+      "name": "NPC 03_Material #3_0"
+    },
+    {
+      "children": [
+        13
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -2.626105308532715,
+        0.0027303174138069153,
+        -1.5675184726715088,
+        1.0
+      ],
+      "name": "NPC 04"
+    },
+    {
+      "children": [
+        14
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_13"
+    },
+    {
+      "mesh": 3,
+      "name": "NPC 04_Material #4_0"
+    },
+    {
+      "children": [
+        16
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -0.734190821647644,
+        0.002730436623096466,
+        -1.5872560739517212,
+        1.0
+      ],
+      "name": "NPC 05"
+    },
+    {
+      "children": [
+        17
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_16"
+    },
+    {
+      "mesh": 4,
+      "name": "NPC 05_Material #5_0"
+    },
+    {
+      "children": [
+        19
+      ],
+      "matrix": [
+        0.9974178681250809,
+        -4.397487350956458e-18,
+        0.07181640721185238,
+        0.0,
+        -3.139194856598278e-09,
+        0.999999999999999,
+        4.359851971790388e-08,
+        0.0,
+        -0.07181640721185233,
+        -4.371138828657981e-08,
+        0.99741786812508,
+        0.0,
+        1.010757327079773,
+        0.002730555832386017,
+        -1.5841517448425293,
+        1.0
+      ],
+      "name": "NPC 06"
+    },
+    {
+      "children": [
+        20
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_19"
+    },
+    {
+      "mesh": 5,
+      "name": "NPC 06_Material #7_0"
+    },
+    {
+      "children": [
+        22
+      ],
+      "matrix": [
+        0.9967327039397786,
+        -4.945783606396926e-18,
+        0.08077076758888471,
+        0.0,
+        -3.5306023614151083e-09,
+        0.999999999999999,
+        4.356857001888279e-08,
+        0.0,
+        -0.08077076758888463,
+        -4.3711388064493245e-08,
+        0.9967327039397776,
+        0.0,
+        2.6449856758117676,
+        0.002730436623096466,
+        -1.6030693054199219,
+        1.0
+      ],
+      "name": "NPC 07"
+    },
+    {
+      "children": [
+        23
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_22"
+    },
+    {
+      "mesh": 6,
+      "name": "NPC 07_Material #8_0"
+    },
+    {
+      "children": [
+        25
+      ],
+      "matrix": [
+        0.9963064537927524,
+        -5.257947093913719e-18,
+        0.08586879602574017,
+        0.0,
+        -3.753444184204366e-09,
+        0.999999999999999,
+        4.354993714842172e-08,
+        0.0,
+        -0.08586879602574009,
+        -4.371138717628873e-08,
+        0.9963064537927514,
+        0.0,
+        4.3046040534973145,
+        0.0027306750416755676,
+        -1.5784475803375244,
+        1.0
+      ],
+      "name": "NPC 08"
+    },
+    {
+      "children": [
+        26
+      ],
+      "matrix": [
+        0.9999999999999847,
+        1.748455846077133e-07,
+        2.1316282794696243e-14,
+        0.0,
+        2.131628278398971e-14,
+        6.123606701529363e-17,
+        -1.0,
+        0.0,
+        -1.748455846077133e-07,
+        0.9999999999999847,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_25"
+    },
+    {
+      "mesh": 7,
+      "name": "NPC 08_Material #9_0"
+    },
+    {
+      "children": [
+        28
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        5.992891311645508,
+        0.0027306750416755676,
+        -1.624964714050293,
+        1.0
+      ],
+      "name": "NPC 09"
+    },
+    {
+      "children": [
+        29
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_28"
+    },
+    {
+      "mesh": 8,
+      "name": "NPC 09_Material #10_0"
+    },
+    {
+      "children": [
+        31
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        7.6524786949157715,
+        0.002730555832386017,
+        -1.6169638633728027,
+        1.0
+      ],
+      "name": "NPC 10"
+    },
+    {
+      "children": [
+        32
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_31"
+    },
+    {
+      "mesh": 9,
+      "name": "NPC 10_Material #11_0"
+    },
+    {
+      "children": [
+        34
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -8.323980331420898,
+        0.0027306750416755676,
+        2.3958981037139893,
+        1.0
+      ],
+      "name": "NPC 11"
+    },
+    {
+      "children": [
+        35
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_34"
+    },
+    {
+      "mesh": 10,
+      "name": "NPC 11_Material #6_0"
+    },
+    {
+      "children": [
+        37
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -6.500050067901611,
+        0.002730436623096466,
+        2.3724117279052734,
+        1.0
+      ],
+      "name": "NPC 12"
+    },
+    {
+      "children": [
+        38
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_37"
+    },
+    {
+      "mesh": 11,
+      "name": "NPC 12_Material #12_0"
+    },
+    {
+      "children": [
+        40
+      ],
+      "matrix": [
+        0.9981415247040294,
+        -3.731404505396348e-18,
+        0.06093846618939075,
+        0.0,
+        -2.6637049534713058e-09,
+        0.999999999999999,
+        4.363015175156825e-08,
+        0.0,
+        -0.060938466189390694,
+        -4.3711388286624135e-08,
+        0.9981415247040284,
+        0.0,
+        -4.554426193237305,
+        0.002730555832386017,
+        2.3835818767547607,
+        1.0
+      ],
+      "name": "NPC 13"
+    },
+    {
+      "children": [
+        41
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_40"
+    },
+    {
+      "mesh": 12,
+      "name": "NPC 13_Material #13_0"
+    },
+    {
+      "children": [
+        43
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -2.6227335929870605,
+        0.002730555832386017,
+        2.369830846786499,
+        1.0
+      ],
+      "name": "NPC 14"
+    },
+    {
+      "children": [
+        44
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_43"
+    },
+    {
+      "mesh": 13,
+      "name": "NPC 14_Material #14_0"
+    },
+    {
+      "children": [
+        46
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        -0.7254969477653503,
+        0.002730555832386017,
+        2.3880670070648193,
+        1.0
+      ],
+      "name": "NPC 15"
+    },
+    {
+      "children": [
+        47
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_46"
+    },
+    {
+      "mesh": 14,
+      "name": "NPC 15_Material #15_0"
+    },
+    {
+      "children": [
+        49
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        0.9932839870452881,
+        0.0027306750416755676,
+        2.435537338256836,
+        1.0
+      ],
+      "name": "NPC 16"
+    },
+    {
+      "children": [
+        50
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_49"
+    },
+    {
+      "mesh": 15,
+      "name": "NPC 16_Material #16_0"
+    },
+    {
+      "children": [
+        52
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        2.6336541175842285,
+        0.002730555832386017,
+        2.4168224334716797,
+        1.0
+      ],
+      "name": "NPC 17"
+    },
+    {
+      "children": [
+        53
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_52"
+    },
+    {
+      "mesh": 16,
+      "name": "NPC 17_Material #17_0"
+    },
+    {
+      "children": [
+        55
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        4.311078071594238,
+        0.002730555832386017,
+        2.415701150894165,
+        1.0
+      ],
+      "name": "NPC 18"
+    },
+    {
+      "children": [
+        56
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_55"
+    },
+    {
+      "mesh": 17,
+      "name": "NPC 18_Material #18_0"
+    },
+    {
+      "children": [
+        58
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        6.002201080322266,
+        0.0027306750416755676,
+        2.4048569202423096,
+        1.0
+      ],
+      "name": "NPC 19"
+    },
+    {
+      "children": [
+        59
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_58"
+    },
+    {
+      "mesh": 18,
+      "name": "NPC 19_Material #19_0"
+    },
+    {
+      "children": [
+        61
+      ],
+      "matrix": [
+        0.9961946981138378,
+        -5.336751350100727e-18,
+        0.08715574249514317,
+        0.0,
+        -3.8096984188775475e-09,
+        0.999999999999999,
+        4.354505237387801e-08,
+        0.0,
+        -0.08715574249514309,
+        -4.37113873983265e-08,
+        0.9961946981138368,
+        0.0,
+        7.6664533615112305,
+        0.002730555832386017,
+        2.364811897277832,
+        1.0
+      ],
+      "name": "NPC 20"
+    },
+    {
+      "children": [
+        62
+      ],
+      "matrix": [
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        6.123233995736766e-17,
+        -1.0,
+        0.0,
+        -0.0,
+        1.0,
+        6.123233995736766e-17,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "name": "Object_61"
+    },
+    {
+      "mesh": 19,
+      "name": "NPC 20_Material #20_0"
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Sketchfab_Scene",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "source": 0
+    },
+    {
+      "sampler": 0,
+      "source": 1
+    },
+    {
+      "sampler": 0,
+      "source": 2
+    },
+    {
+      "sampler": 0,
+      "source": 3
+    },
+    {
+      "sampler": 0,
+      "source": 4
+    },
+    {
+      "sampler": 0,
+      "source": 5
+    },
+    {
+      "sampler": 0,
+      "source": 6
+    },
+    {
+      "sampler": 0,
+      "source": 7
+    },
+    {
+      "sampler": 0,
+      "source": 8
+    },
+    {
+      "sampler": 0,
+      "source": 9
+    },
+    {
+      "sampler": 0,
+      "source": 10
+    },
+    {
+      "sampler": 0,
+      "source": 11
+    },
+    {
+      "sampler": 0,
+      "source": 12
+    },
+    {
+      "sampler": 0,
+      "source": 13
+    },
+    {
+      "sampler": 0,
+      "source": 14
+    },
+    {
+      "sampler": 0,
+      "source": 15
+    },
+    {
+      "sampler": 0,
+      "source": 16
+    },
+    {
+      "sampler": 0,
+      "source": 17
+    },
+    {
+      "sampler": 0,
+      "source": 18
+    },
+    {
+      "sampler": 0,
+      "source": 19
+    }
+  ]
+}
