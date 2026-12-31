@@ -1500,7 +1500,7 @@
     if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
     Details.streetLampPoolMat = new THREE.MeshBasicMaterial({
-      map: tex, color: 0xffcf96, transparent: true, opacity: 0,
+      map: tex, color: 0xfff1df, transparent: true, opacity: 0,
       blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
     });
@@ -4787,8 +4787,9 @@
     menu.rotation.y = -Math.PI / 2;
     g.add(menu);
 
-    // Roadside pylon sign, visible from the main street.
-    const sx = q.x + 14, sz = q.z + 40, sy = CC.heightAt(sx, sz);
+    // Roadside pylon sign: further east along the river bridge approach,
+    // near the end of the guardrail and well back from the road edge.
+    const sx = 190, sz = -54.5, sy = CC.heightAt(sx, sz);
     [-2, 2].forEach(function (ox) {
       beamBetween(g, sx + ox, sy, sz, sx + ox, sy + 11, sz, 0.28, dark);
     });
@@ -12747,7 +12748,7 @@
       }
       Details._lastNight = night;
     }
-    if (Details.streetLampPoolMat) Details.streetLampPoolMat.opacity = night * 0.74;
+    if (Details.streetLampPoolMat) Details.streetLampPoolMat.opacity = night * 0.30;
     if (Details.streetLampPoolMesh) {
       const poolVis = night > 0.02;
       if (Details.streetLampPoolMesh.visible !== poolVis) Details.streetLampPoolMesh.visible = poolVis;

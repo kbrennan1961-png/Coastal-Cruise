@@ -22,6 +22,10 @@
     gateZ: -250,
     boardwalkX: -310
   };
+  // Service opening opposite the roller coaster: the tire walls and the rear
+  // park fence break here so a go-kart can drive between the track/infield and
+  // the outside.
+  const KART_GAP = { x: -262.5, z: -200, fenceHalf: 2.35 };
   const TRACK_HALF = 4.3;
   const KART_MAX_SPEED = 21;
   const KART_LAPS = 2;
@@ -979,28 +983,45 @@
     g.add(apron);
 
     // Perimeter fence with a wide gate opening facing the road (east).
-    function fenceRun(ax, az, bx, bz) {
+    function fenceRun(ax, az, bx, bz, gapOpts) {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 0.5) return;
       const dx = (bx - ax) / len, dz = (bz - az) / len;
       const posts = Math.max(1, Math.round(len / 4.2));
+      const gapCx = gapOpts && gapOpts.gapCx;
+      const gapHalf = gapOpts && gapOpts.gapHalf;
+      const kept = [];
       for (let i = 0; i <= posts; i++) {
         const t = i / posts, x = ax + dx * len * t, z = az + dz * len * t;
+        if (gapCx != null && Math.abs(x - gapCx) < gapHalf) { kept[i] = null; continue; }
         const y = groundAt(x, z);
         box(g, 0.22, 1.85, 0.22, M.darkSteel, x, y + 0.92, z);
         box(g, 0.32, 0.16, 0.32, M.gold, x, y + 1.88, z);
         if (CC.World && CC.World.obstacles) {
           CC.World.obstacles.push({ x: x, z: z, r: 0.34, type: 'park_fence' });
         }
+        kept[i] = { x: x, z: z, y: y };
       }
-      [0.68, 1.24].forEach(function (h) {
-        const a = new THREE.Vector3(ax, groundAt(ax, az) + h, az);
-        const b = new THREE.Vector3(bx, groundAt(bx, bz) + h, bz);
-        beamBetween(g, a, b, 0.065, M.cream, 5);
-      });
+      if (gapCx != null) {
+        for (let i = 0; i < posts; i++) {
+          const a = kept[i], b = kept[i + 1];
+          if (!a || !b) continue;
+          [0.68, 1.24].forEach(function (h) {
+            beamBetween(g, new THREE.Vector3(a.x, a.y + h, a.z),
+              new THREE.Vector3(b.x, b.y + h, b.z), 0.065, M.cream, 5);
+          });
+        }
+      } else {
+        [0.68, 1.24].forEach(function (h) {
+          const a = new THREE.Vector3(ax, groundAt(ax, az) + h, az);
+          const b = new THREE.Vector3(bx, groundAt(bx, bz) + h, bz);
+          beamBetween(g, a, b, 0.065, M.cream, 5);
+        });
+      }
     }
     fenceRun(PARK.x0, PARK.z0, PARK.x1, PARK.z0);
-    fenceRun(PARK.x0, PARK.z1, PARK.x1, PARK.z1);
+    fenceRun(PARK.x0, PARK.z1, PARK.x1, PARK.z1,
+      { gapCx: KART_GAP.x, gapHalf: KART_GAP.fenceHalf });
     fenceRun(PARK.x0, PARK.z0, PARK.x0, PARK.z1);
     fenceRun(PARK.x1, PARK.z0, PARK.x1, PARK.gateZ - 5.5);
     fenceRun(PARK.x1, PARK.gateZ + 5.5, PARK.x1, PARK.z1);
@@ -1273,7 +1294,10 @@
       tireGeo.rotateX(Math.PI / 2);
       const tirePositions = [];
       const tireLat = TRACK_HALF + 0.86;
+      const sideWalls = { inner: [], outer: [] };
       [-1, 1].forEach(function (side) {
+        const sideList = [];
+        sideWalls[side === 1 ? 'inner' : 'outer'] = sideList;
         const poly = [];
         for (let i = 0; i < track.n; i++) {
           const p = track.pts[i], r = track.rights[i];
@@ -1297,18 +1321,79 @@
           const x = a[0] + (b[0] - a[0]) * t;
           const z = a[1] + (b[1] - a[1]) * t;
           const y = groundAt(x, z);
-          tirePositions.push({ x: x, z: z, y: y, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]) });
-          state.barriers.push({ x: x, z: z, r: 0.86, side: side });
-          if (CC.World && CC.World.obstacles) {
-            CC.World.obstacles.push({ x: x, z: z, r: 0.9, type: 'tire_barrier', y: y });
-          }
+          const stack = {
+            x: x, z: z, y: y, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]),
+            side: side, sideIndex: sideList.length
+          };
+          tirePositions.push(stack);
+          sideList.push(stack);
         }
       });
-      const tireMesh = new THREE.InstancedMesh(tireGeo, M.tire, tirePositions.length * 3);
+      // Opposite the roller coaster (north side), the southmost arc gets a
+      // drive-through break in both tire walls: two adjacent stacks from the
+      // infield wall and two directly opposite on the outer wall.
+      let southIdx = 0, southZ = -Infinity;
+      for (let i = 0; i < track.n; i++) {
+        if (track.pts[i].z > southZ) { southZ = track.pts[i].z; southIdx = i; }
+      }
+      const gapP = track.pts[southIdx];
+      const gapTan = track.tan[southIdx];
+      const gapTl = Math.hypot(gapTan.x, gapTan.z) || 1;
+      const gapTx = gapTan.x / gapTl, gapTz = gapTan.z / gapTl;
+      const gapAlong = gapP.x * gapTx + gapP.z * gapTz;
+      function gapCandidates(list) {
+        const out = [];
+        for (let i = 0; i < list.length; i++) {
+          const a = list[i], b = list[(i + 1) % list.length];
+          const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+          const d = Math.hypot(mx - gapP.x, mz - gapP.z);
+          if (d > 16) continue;
+          out.push({
+            i: i, j: (i + 1) % list.length,
+            along: mx * gapTx + mz * gapTz, d: d
+          });
+        }
+        return out;
+      }
+      const innerPairs = gapCandidates(sideWalls.inner);
+      const outerPairs = gapCandidates(sideWalls.outer);
+      let bestGap = null;
+      for (let oi = 0; oi < outerPairs.length; oi++) {
+        for (let ii = 0; ii < innerPairs.length; ii++) {
+          const op = outerPairs[oi], ip = innerPairs[ii];
+          const align = Math.abs(op.along - ip.along);
+          const centre = Math.abs((op.along + ip.along) * 0.5 - gapAlong);
+          const score = align * 3 + centre + (op.d + ip.d) * 0.12;
+          if (!bestGap || score < bestGap.score) {
+            bestGap = { op: op, ip: ip, score: score };
+          }
+        }
+      }
+      const removed = new Set();
+      if (bestGap) {
+        removed.add('outer:' + bestGap.op.i); removed.add('outer:' + bestGap.op.j);
+        removed.add('inner:' + bestGap.ip.i); removed.add('inner:' + bestGap.ip.j);
+      }
+      const keptTires = tirePositions.filter(function (tp) {
+        return !removed.has((tp.side === 1 ? 'inner:' : 'outer:') + tp.sideIndex);
+      });
+      for (let i = 0; i < keptTires.length; i++) {
+        const tp = keptTires[i];
+        state.barriers.push({ x: tp.x, z: tp.z, r: 0.86, side: tp.side });
+        if (CC.World && CC.World.obstacles) {
+          CC.World.obstacles.push({ x: tp.x, z: tp.z, r: 0.9, type: 'tire_barrier', y: tp.y });
+        }
+      }
+      state.kartGap = {
+        x: gapP.x, z: gapP.z,
+        removedOuter: bestGap ? 2 : 0,
+        removedInner: bestGap ? 2 : 0
+      };
+      const tireMesh = new THREE.InstancedMesh(tireGeo, M.tire, keptTires.length * 3);
       const tireDummy = new THREE.Object3D();
       let ti = 0;
-      for (let i = 0; i < tirePositions.length; i++) {
-        const tp = tirePositions[i];
+      for (let i = 0; i < keptTires.length; i++) {
+        const tp = keptTires[i];
         for (let h = 0; h < 3; h++) {
           tireDummy.position.set(tp.x, tp.y + 0.24 + h * 0.42, tp.z);
           tireDummy.rotation.set(0, tp.yaw + h * 0.7, 0);
