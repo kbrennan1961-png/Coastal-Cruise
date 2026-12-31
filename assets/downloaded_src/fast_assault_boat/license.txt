@@ -1,0 +1,11 @@
+Model Information:
+* title:	Fast Assault Boat (Low Poly)
+* source:	https://sketchfab.com/3d-models/fast-assault-boat-low-poly-02235e2c848e43b788d175be435232cf
+* author:	michael-dg (https://sketchfab.com/michael-dg)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Fast Assault Boat (Low Poly)" (https://sketchfab.com/3d-models/fast-assault-boat-low-poly-02235e2c848e43b788d175be435232cf) by michael-dg (https://sketchfab.com/michael-dg) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

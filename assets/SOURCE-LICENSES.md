@@ -153,6 +153,18 @@ procedural town and low-poly coastal palette consistently.
   `assets/models/ATTRIBUTION.md` and in
   `assets/downloaded_src/citizen_npc_pack_1/license.txt`.
 
+- **Fast Assault Boat (Low Poly)** by **michael-dg**
+  (<https://sketchfab.com/michael-dg>) — CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>), supplied as
+  `fast_assault_boat_low_poly.zip`. The untextured low-poly boat was packed
+  unchanged into `assets/models/vehicles/fast_assault_boat.glb` with
+  `tools/pack-fast-assault-boat.py` and replaces the Marina Boat vehicle
+  visual. Attribution: "Fast Assault Boat (Low Poly)"
+  (https://sketchfab.com/3d-models/fast-assault-boat-low-poly-02235e2c848e43b788d175be435232cf)
+  by michael-dg, licensed under CC BY 4.0. The pack is also credited in
+  `assets/models/ATTRIBUTION.md` and in
+  `assets/downloaded_src/fast_assault_boat/license.txt`.
+
 ## Runtime Sketchfab low-poly assets
 
 The optional GLB pack in `assets/models/` (cars, NPCs, props, foliage, street

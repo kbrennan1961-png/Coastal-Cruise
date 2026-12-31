@@ -3380,6 +3380,37 @@
       "roles": [
         "woman"
       ]
+    },
+    {
+      "id": "fast_assault_boat",
+      "path": "assets/models/vehicles/fast_assault_boat.glb",
+      "type": "car",
+      "category": "vehicle",
+      "publicUrl": "assets/models/vehicles/fast_assault_boat.glb",
+      "uid": "02235e2c848e43b788d175be435232cf",
+      "name": "Fast Assault Boat (Low Poly)",
+      "author": "michael-dg",
+      "license": "CC-BY-4.0",
+      "sketchfabUrl": "https://sketchfab.com/3d-models/fast-assault-boat-low-poly-02235e2c848e43b788d175be435232cf",
+      "source": "https://sketchfab.com/3d-models/fast-assault-boat-low-poly-02235e2c848e43b788d175be435232cf",
+      "pack": "fast_assault_boat_low_poly.zip",
+      "faceCount": 8400,
+      "triangles": 8400,
+      "target": {
+        "width": 2.15,
+        "height": 2.2,
+        "length": 7.3
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "runTimeScale": 1,
+      "clips": null,
+      "armDown": 0,
+      "importedAt": "2026-12-31T16:45:00Z",
+      "yRotationOffset": 0,
+      "vehicleKinds": [
+        "boat"
+      ]
     }
   ]
 }

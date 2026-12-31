@@ -89,6 +89,7 @@ are preserved.
 | `details/sk_satellite_dish.glb` | Satellite Dish / Antenna - Low Poly | wallstreetgoat | CC BY 4.0 | https://sketchfab.com/3d-models/satellite-dish-antenna-low-poly-efb1e337031e467d8caf4fb3e577c4db |
 | `vehicles/sk_golf_cart.glb` | Golf Cart | gonrath | CC BY 4.0 | https://sketchfab.com/3d-models/golf-cart-a3adc3d127b04fc58a45ba5e5135cd17 |
 | `vehicles/sk_motorcycle.glb` | Low Poly Motorcycle 001 | ROH3D | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-motorcycle-001-38a3b1f8cdb24a049d2430520eb9882a |
+| `vehicles/fast_assault_boat.glb` | Fast Assault Boat (Low Poly) | michael-dg | CC BY 4.0 | https://sketchfab.com/3d-models/fast-assault-boat-low-poly-02235e2c848e43b788d175be435232cf |
 
 ## Local itch.io archive models
 
