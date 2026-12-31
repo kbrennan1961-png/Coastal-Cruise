@@ -2283,6 +2283,7 @@
         const z = home.y + Math.sin(a) * d;
         if (onKartTrack(x, z, 1.8)) continue;
         if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 2) continue;
+        if (this.isPatron && kartPathBlocked(this.position.x, this.position.z, x, z, 1.4)) continue;
         this.target.set(x, z);
         return;
       }
@@ -2963,7 +2964,25 @@
   };
 
   function onKartTrack(x, z, margin) {
+    if (CC.isOnGoKartReservedArea) return !!CC.isOnGoKartReservedArea(x, z, margin);
     return !!(CC.isOnGoKartTrack && CC.isOnGoKartTrack(x, z, margin));
+  }
+
+  // Avoid picking a straight-line wander target that cuts across the go-kart
+  // ribbon or its enclosed infield.
+  function kartPathBlocked(ax, az, bx, bz, margin) {
+    if (!CC.isOnGoKartReservedArea) return false;
+    const pad = margin == null ? 1.4 : margin;
+    if (Math.max(ax, bx) < -310 - pad || Math.min(ax, bx) > -224 + pad ||
+        Math.max(az, bz) < -256 - pad || Math.min(az, bz) > -190 + pad) return false;
+    const dx = bx - ax, dz = bz - az;
+    const dist = Math.hypot(dx, dz);
+    const steps = Math.max(2, Math.ceil(dist / 1.5));
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (CC.isOnGoKartReservedArea(ax + dx * t, az + dz * t, pad)) return true;
+    }
+    return false;
   }
 
   function findLandSpot(margin) {
@@ -8641,20 +8660,35 @@
       const az = CC.ImageMap && CC.ImageMap.zones && CC.ImageMap.zones.amusement;
       if (az) {
         const guestColors = [0x2f95ad, 0xd45f3f, 0x7b4fbf, 0x4f9a6b, 0xd9a23c];
-        for (let i = 0; i < 28; i++) {
-          let x = az.x, z = az.z, spread = 20, yaw = 0;
-          for (let tries = 0; tries < 14; tries++) {
-            const a = rng() * Math.PI * 2;
-            const d = U.randRange(rng, 8, Math.min(az.w, az.h) * 0.44);
-            x = az.x + Math.cos(a) * d;
-            z = az.z + Math.sin(a) * d;
-            spread = U.randRange(rng, 16, 30);
-            yaw = a;
-            if (!onKartTrack(x, z, 2.0)) break;
+        const guestRng = CC.rng(0x5A17C0DE);
+        const guestSpots = [];
+        // Doubled midway crowd: spread across the open park apron outside the
+        // go-kart loop; reject the racing ribbon, infield and park fence edge.
+        for (let i = 0; i < 56; i++) {
+          let x = 0, z = 0, ok = false;
+          for (let tries = 0; tries < 140; tries++) {
+            x = az.x + U.randRange(guestRng, -az.w * 0.42, az.w * 0.42);
+            z = az.z + U.randRange(guestRng, -az.h * 0.42, az.h * 0.42);
+            if (x < -304 || x > -216 || z < -298 || z > -200) continue;
+            if (CC.coast.isWater(x, z)) continue;
+            if (onKartTrack(x, z, 2.4)) continue;
+            let tooClose = false;
+            for (let j = 0; j < guestSpots.length; j++) {
+              const gs = guestSpots[j];
+              if (Math.hypot(gs.x - x, gs.z - z) < 2.4) { tooClose = true; break; }
+            }
+            if (tooClose) continue;
+            ok = true;
+            break;
           }
-          if (onKartTrack(x, z, 2.0)) continue;
-          const anchor = { x: x, z: z, spread: spread, yaw: yaw,
-            color: guestColors[i % guestColors.length] };
+          if (!ok) continue;
+          guestSpots.push({ x: x, z: z });
+          const anchor = {
+            x: x, z: z,
+            spread: U.randRange(guestRng, 14, 26),
+            yaw: U.randRange(guestRng, 0, Math.PI * 2),
+            color: guestColors[i % guestColors.length]
+          };
           const guest = makePedAt(x, z, 'patron', anchor);
           if (!guest) continue;
           guest.chooseEscortTarget();

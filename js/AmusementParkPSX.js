@@ -170,17 +170,37 @@
     return false;
   }
   CC.isOnGoKartTrack = function (x, z, margin) { return nearGoKartTrack(x, z, margin); };
-  // Nearest point safely off the circuit (used to bounce stray NPCs/animals
-  // back onto the midway if they ever get pushed onto the ribbon).
+  // True when a point lies inside the closed go-kart loop (the infield).
+  function inGoKartInfield(x, z) {
+    const track = state.track;
+    if (!track || !track.pts || !track.pts.length) return false;
+    let inside = false;
+    const pts = track.pts;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i].x, zi = pts[i].z;
+      const xj = pts[j].x, zj = pts[j].z;
+      const hit = ((zi > z) !== (zj > z)) &&
+        (x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi);
+      if (hit) inside = !inside;
+    }
+    return inside;
+  }
+  CC.isInGoKartInfield = function (x, z) { return inGoKartInfield(x, z); };
+  // NPCs/animals must stay off both the racing ribbon and its enclosed infield.
+  CC.isOnGoKartReservedArea = function (x, z, margin) {
+    return nearGoKartTrack(x, z, margin) || inGoKartInfield(x, z);
+  };
+  // Nearest point safely off the circuit and infield (used to bounce stray
+  // NPCs/animals back onto the midway if they get pushed onto the track).
   CC.nearestOffGoKartPoint = function (x, z, margin) {
     const m = margin == null ? 0.9 : margin;
-    if (!nearGoKartTrack(x, z, m)) return { x: x, z: z };
-    for (let r = 0.8; r <= 18; r += 0.8) {
-      for (let a = 0; a < 12; a++) {
-        const ang = a * Math.PI / 6;
+    if (!CC.isOnGoKartReservedArea(x, z, m)) return { x: x, z: z };
+    for (let r = 0.8; r <= 48; r += 0.8) {
+      for (let a = 0; a < 16; a++) {
+        const ang = a * Math.PI / 8;
         const nx = x + Math.cos(ang) * r;
         const nz = z + Math.sin(ang) * r;
-        if (nearGoKartTrack(nx, nz, m + 0.25)) continue;
+        if (CC.isOnGoKartReservedArea(nx, nz, m + 0.25)) continue;
         if (CC.coast && CC.coast.isWater && CC.coast.isWater(nx, nz)) continue;
         return { x: nx, z: nz };
       }
@@ -1373,51 +1393,60 @@
           sideList.push(stack);
         }
       });
-      // Opposite the roller coaster (north side), the southmost arc gets a
-      // drive-through break in both tire walls: two adjacent stacks from the
-      // infield wall and two directly opposite on the outer wall.
-      let southIdx = 0, southZ = -Infinity;
+      // One two-stack-wide opening on the south side (facing the park gate)
+      // and a matching opening on the opposite/north side of the loop. Both
+      // walls open together: two adjacent inner stacks and two outer stacks.
+      let southIdx = 0, southZ = -Infinity, northIdx = 0, northZ = Infinity;
       for (let i = 0; i < track.n; i++) {
         if (track.pts[i].z > southZ) { southZ = track.pts[i].z; southIdx = i; }
+        if (track.pts[i].z < northZ) { northZ = track.pts[i].z; northIdx = i; }
       }
-      const gapP = track.pts[southIdx];
-      const gapTan = track.tan[southIdx];
-      const gapTl = Math.hypot(gapTan.x, gapTan.z) || 1;
-      const gapTx = gapTan.x / gapTl, gapTz = gapTan.z / gapTl;
-      const gapAlong = gapP.x * gapTx + gapP.z * gapTz;
-      function gapCandidates(list) {
-        const out = [];
-        for (let i = 0; i < list.length; i++) {
-          const a = list[i], b = list[(i + 1) % list.length];
-          const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
-          const d = Math.hypot(mx - gapP.x, mz - gapP.z);
-          if (d > 16) continue;
-          out.push({
-            i: i, j: (i + 1) % list.length,
-            along: mx * gapTx + mz * gapTz, d: d
-          });
+      function bestGapAt(anchorIdx) {
+        const gapP = track.pts[anchorIdx];
+        const gapTan = track.tan[anchorIdx];
+        const gapTl = Math.hypot(gapTan.x, gapTan.z) || 1;
+        const gapTx = gapTan.x / gapTl, gapTz = gapTan.z / gapTl;
+        const gapAlong = gapP.x * gapTx + gapP.z * gapTz;
+        function gapCandidates(list) {
+          const out = [];
+          for (let i = 0; i < list.length; i++) {
+            const a = list[i], b = list[(i + 1) % list.length];
+            const mx = (a.x + b.x) * 0.5, mz = (a.z + b.z) * 0.5;
+            const d = Math.hypot(mx - gapP.x, mz - gapP.z);
+            if (d > 16) continue;
+            out.push({
+              i: i, j: (i + 1) % list.length,
+              along: mx * gapTx + mz * gapTz, d: d
+            });
+          }
+          return out;
         }
-        return out;
-      }
-      const innerPairs = gapCandidates(sideWalls.inner);
-      const outerPairs = gapCandidates(sideWalls.outer);
-      let bestGap = null;
-      for (let oi = 0; oi < outerPairs.length; oi++) {
-        for (let ii = 0; ii < innerPairs.length; ii++) {
-          const op = outerPairs[oi], ip = innerPairs[ii];
-          const align = Math.abs(op.along - ip.along);
-          const centre = Math.abs((op.along + ip.along) * 0.5 - gapAlong);
-          const score = align * 3 + centre + (op.d + ip.d) * 0.12;
-          if (!bestGap || score < bestGap.score) {
-            bestGap = { op: op, ip: ip, score: score };
+        const innerPairs = gapCandidates(sideWalls.inner);
+        const outerPairs = gapCandidates(sideWalls.outer);
+        let bestGap = null;
+        for (let oi = 0; oi < outerPairs.length; oi++) {
+          for (let ii = 0; ii < innerPairs.length; ii++) {
+            const op = outerPairs[oi], ip = innerPairs[ii];
+            const align = Math.abs(op.along - ip.along);
+            const centre = Math.abs((op.along + ip.along) * 0.5 - gapAlong);
+            const score = align * 3 + centre + (op.d + ip.d) * 0.12;
+            if (!bestGap || score < bestGap.score) {
+              bestGap = { op: op, ip: ip, score: score };
+            }
           }
         }
+        return bestGap ? { p: gapP, gap: bestGap } : null;
       }
       const removed = new Set();
-      if (bestGap) {
-        removed.add('outer:' + bestGap.op.i); removed.add('outer:' + bestGap.op.j);
-        removed.add('inner:' + bestGap.ip.i); removed.add('inner:' + bestGap.ip.j);
-      }
+      const gapList = [];
+      [southIdx, northIdx].forEach(function (anchorIdx) {
+        const found = bestGapAt(anchorIdx);
+        if (!found) return;
+        const op = found.gap.op, ip = found.gap.ip;
+        removed.add('outer:' + op.i); removed.add('outer:' + op.j);
+        removed.add('inner:' + ip.i); removed.add('inner:' + ip.j);
+        gapList.push({ x: found.p.x, z: found.p.z });
+      });
       const keptTires = tirePositions.filter(function (tp) {
         return !removed.has((tp.side === 1 ? 'inner:' : 'outer:') + tp.sideIndex);
       });
@@ -1428,10 +1457,12 @@
           CC.World.obstacles.push({ x: tp.x, z: tp.z, r: 0.9, type: 'tire_barrier', y: tp.y });
         }
       }
+      const southGap = gapList[0] || { x: track.pts[southIdx].x, z: track.pts[southIdx].z };
       state.kartGap = {
-        x: gapP.x, z: gapP.z,
-        removedOuter: bestGap ? 2 : 0,
-        removedInner: bestGap ? 2 : 0
+        x: southGap.x, z: southGap.z,
+        gaps: gapList,
+        removedOuter: gapList.length * 2,
+        removedInner: gapList.length * 2
       };
       const tireMesh = new THREE.InstancedMesh(tireGeo, M.tire, keptTires.length * 3);
       const tireDummy = new THREE.Object3D();
