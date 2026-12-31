@@ -2389,8 +2389,9 @@
     const bz = D.boardwalkZone;
     const cells = { boardwalk: uvCell(2, 4, 5), marina: uvCell(2, 4, 6), bait: uvCell(2, 4, 7) };
     const spots = [
-      { z: -326, off: 24.1, cell: 'boardwalk', yaw: Math.PI / 2 },
-      { z: -214, off: 24.1, cell: 'bait', yaw: Math.PI / 2 },
+      // Clear of the new boardwalk store row (which spans z ~ -328..-222).
+      { z: -330.5, off: 24.1, cell: 'boardwalk', yaw: Math.PI / 2 },
+      { z: -209.5, off: 24.1, cell: 'bait', yaw: Math.PI / 2 },
       { z: -244, off: 17.4, cell: 'marina', yaw: -Math.PI / 2 }
     ];
     spots.forEach(function (sp) {

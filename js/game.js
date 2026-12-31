@@ -1684,6 +1684,8 @@
       }
       const safe = nearestSafeHouse(ped.pos);
       if (safe) { enterSafeHouse(safe); return; }
+      if (CC.BoardwalkStores && CC.BoardwalkStores.tryInteract &&
+          CC.BoardwalkStores.tryInteract(ped.pos)) return;
       const ride = nearestAmusementRide(ped.pos);
       if (ride) { boardAmusementRide(ride); return; }
       // Any nearby drivable vehicle can be hot-wired with E or R3: road cars,
@@ -3767,11 +3769,10 @@
 
     if (lowEnd) Game._renderCull = buildRenderCullList(scene, Game._preVehicleRoots);
 
-    // Keep exactly the three core lights (hemisphere + sun + fill) active.
-    // Everything else stays in the scene graph as an off placeholder so its
-    // owning module can keep updating transforms/intensity without ever
-    // changing the shader light count or triggering a recompile.
-    enforceCoreLightBudget([hemi, sun, fill]);
+    // Keep the core sky/ground lights plus the moon direction active so night
+    // roads stay readable between street lamps. Everything else stays an off
+    // placeholder so light count never changes at runtime.
+    enforceCoreLightBudget([hemi, sun, fill, CC.Weather && CC.Weather.moonLight]);
 
     // PS2 pipeline: nearest textures + chained PS1 jitter hooks before warm-up
     // compiles, so the warmed programs already include the jitter branch.
@@ -6103,6 +6104,9 @@
       if (CC.StormSystem && CC.StormSystem.ready) CC.StormSystem.update(dt, Game.time, v, Game.camera);
       CC.Weather.update(dt, Game.time, v);
       CC.LightingSystem.update(dt, Game.time, v, CC.Weather);
+      if (CC.BoardwalkStores && CC.BoardwalkStores.update) {
+        CC.BoardwalkStores.update(dt, CC.Weather && CC.Weather.night > 0.45);
+      }
       if (CC.PSXDetailPass && CC.PSXDetailPass.update) CC.PSXDetailPass.update(dt, Game.time, CC.Weather);
       if (Game.shellBeachBillboards && Game.shellBeachBillboards.update) {
         Game.shellBeachBillboards.update(CC.Weather.timeOfDay);
@@ -6172,6 +6176,11 @@
         let action = '';
         if (CC.CartelWhiteHouse && CC.CartelWhiteHouse.currentHint && !CC.Game.mapOpen) {
           action = CC.CartelWhiteHouse.currentHint(v.pos) || '';
+        }
+        if (!action && v.isPedestrian && CC.BoardwalkStores &&
+            CC.BoardwalkStores.getInteractionPrompt) {
+          const storePrompt = CC.BoardwalkStores.getInteractionPrompt(v.pos);
+          if (storePrompt) action = storePrompt;
         }
         if (!action && CC.InteriorSystem && CC.InteriorSystem.current) {
           action = CC.InteriorSystem.currentHint(v.pos);

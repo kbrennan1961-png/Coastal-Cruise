@@ -443,7 +443,7 @@
     // the clutter existed, so apply the current night state once here.
     if (streetBeamMesh) streetBeamMesh.visible = nightAmount > 0.1;
     if (streetBeamMaterial) {
-      streetBeamMaterial.uniforms.uOpacity.value = 0.025 + Math.max(0, nightAmount) * 0.2;
+      streetBeamMaterial.uniforms.uOpacity.value = 0.025 + Math.max(0, nightAmount) * 0.34;
     }
 
     if (skReady && skReady.canInstance('sk_hydrant')) {
@@ -723,7 +723,7 @@
 
     streetBeamMaterial() {
       if (!streetBeamMaterial) {
-        streetBeamMaterial = coneMaterial(0xffd98f, 6.0, new THREE.Vector3(0, -1, 0), 0.03);
+        streetBeamMaterial = coneMaterial(0xffd98f, 6.2, new THREE.Vector3(0, -1, 0), 0.03);
       }
       return streetBeamMaterial;
     },
@@ -740,8 +740,8 @@
     // Apex at the lamp, 6 m tall so the base lands just under the sidewalk.
     streetBeamGeometry() {
       if (!this._streetBeamGeometry) {
-        const g = new THREE.ConeGeometry(3.4, 6.0, 14, 1, true);
-        g.translate(0, -3, 0);
+        const g = new THREE.ConeGeometry(4.2, 6.2, 14, 1, true);
+        g.translate(0, -3.1, 0);
         this._streetBeamGeometry = g;
       }
       return this._streetBeamGeometry;
@@ -804,9 +804,9 @@
       // Called every frame; only touch shared materials when the level moves.
       if (Math.abs(next - nightAmount) < 0.005) return nightAmount;
       nightAmount = next;
-      if (beamMaterial) beamMaterial.uniforms.uOpacity.value = 0.018 + nightAmount * 0.13;
+      if (beamMaterial) beamMaterial.uniforms.uOpacity.value = 0.028 + nightAmount * 0.24;
       if (streetBeamMaterial) {
-        streetBeamMaterial.uniforms.uOpacity.value = 0.025 + nightAmount * 0.2;
+        streetBeamMaterial.uniforms.uOpacity.value = 0.025 + nightAmount * 0.34;
       }
       if (streetBeamMesh) streetBeamMesh.visible = nightAmount > 0.1;
       return nightAmount;

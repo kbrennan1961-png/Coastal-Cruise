@@ -98,9 +98,9 @@
   const hemiBase = new THREE.Color(0xffd9b6);
   const hemiGolden = new THREE.Color(0xffd0a0);
   const hemiDusk = new THREE.Color(0xc99ac1);
-  const hemiNight = new THREE.Color(0x7897c2);
+  const hemiNight = new THREE.Color(0x8ea9d4);
   const groundBase = new THREE.Color(0x5c7a4d);
-  const groundNight = new THREE.Color(0x243a34);
+  const groundNight = new THREE.Color(0x344b46);
   const accent = new THREE.Color(0xe8ad72);
   const tmpTop = new THREE.Color();
   const tmpHorizon = new THREE.Color();

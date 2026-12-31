@@ -8,15 +8,15 @@
 
   // t, sky, fog, hemisphere, sun. Colours are 0xRRGGBB.
   const PALETTE = [
-    { t: 0.00, sky: 0x0a1424, fog: 0x101e30, hemi: 0.16, sun: 0.00 },
+    { t: 0.00, sky: 0x0a1424, fog: 0x101e30, hemi: 0.31, sun: 0.00 },
     { t: 0.20, sky: 0x7d7fa8, fog: 0x9b8fa0, hemi: 0.40, sun: 0.25 },
     { t: 0.27, sky: 0xf0a878, fog: 0xe3b18d, hemi: 0.62, sun: 0.85 },
     { t: 0.36, sky: 0x9fd9ef, fog: 0xf3d8ae, hemi: 0.90, sun: 1.75 },
     { t: 0.55, sky: 0x74c8f0, fog: 0xd8e6d9, hemi: 1.00, sun: 2.10 },
     { t: 0.72, sky: 0xf2ad74, fog: 0xe3aa82, hemi: 0.68, sun: 1.10 },
     { t: 0.80, sky: 0x8c6f8f, fog: 0x8f7b8c, hemi: 0.38, sun: 0.20 },
-    { t: 0.88, sky: 0x0a1424, fog: 0x101e30, hemi: 0.16, sun: 0.00 },
-    { t: 1.00, sky: 0x0a1424, fog: 0x101e30, hemi: 0.16, sun: 0.00 }
+    { t: 0.88, sky: 0x0a1424, fog: 0x101e30, hemi: 0.31, sun: 0.00 },
+    { t: 1.00, sky: 0x0a1424, fog: 0x101e30, hemi: 0.31, sun: 0.00 }
   ];
 
   const UP = new THREE.Vector3(0, 1, 0);
@@ -293,7 +293,7 @@
       this.night = U.clamp((-sunY - 0.02) / 0.35, 0, 1);
       const mx = px - Math.cos(angle) * 210, my = py - sunY * 210, mz = pz - 50;
       this.moonLight.position.set(mx, my, mz);
-      this.moonLight.intensity = this.night * 0.42;
+      this.moonLight.intensity = this.night * 0.8;
       this._sunDir.set(sunWx, sunWy, sunWz).normalize();
 
       // Drive the PSX sky dome / cloud system and keep the scene fog locked to

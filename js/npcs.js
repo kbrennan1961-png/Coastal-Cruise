@@ -2358,7 +2358,13 @@
         this.fleeX = this.fleeX / fl * 8;
         this.fleeZ = this.fleeZ / fl * 8;
         if (this.role !== 'dog') this.vy = 5;
-        if (CC.NPCSystem && CC.NPCSystem.reportCrime) {
+        // A police cruiser running into a pedestrian is not a player crime.
+        const policeVehicle = !!(player && (
+          player.key === 'police' ||
+          (player.visual && (player.visual.variant === 'police' ||
+            player.visual.factoryKey === 'police'))
+        ));
+        if (!policeVehicle && CC.NPCSystem && CC.NPCSystem.reportCrime) {
           CC.NPCSystem.reportCrime(this.role === 'cop' ? 'Hit a police officer' : 'Hit a pedestrian',
             this.role === 'cop' ? { instant: true } : { delay: 20 });
         }
@@ -8668,7 +8674,10 @@
         const bwLandHalf = bwZone.landHalf != null ? bwZone.landHalf : 4.8;
         const bwBase = 18;
         const bwLatMin = -bwWaterHalf + 1.0;
-        const bwLatMax = bwLandHalf - 1.4;
+        // Keep NPC walkers in the clear water-side lane when the boardwalk
+        // storefronts occupy the landward half of the promenade.
+        const hasStores = !!(CC.Details && CC.Details.boardwalkStores > 0);
+        const bwLatMax = hasStores ? 1.6 : (bwLandHalf - 1.4);
         const bwPathAt = function (z, lat) { return bwx(z, bwBase + (lat || 0)); };
         const bwPath = { minZ: -338, maxZ: -204, xAt: bwPathAt, offset: 0 };
         for (let i = 0; i < 9; i++) {

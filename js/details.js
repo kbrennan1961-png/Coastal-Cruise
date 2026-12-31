@@ -106,6 +106,9 @@
     parkingLotLights: [],
     parkingLampPoolMat: null,
     streetLamps: 0,
+    streetLampPools: 0,
+    streetLampPoolMat: null,
+    streetLampPoolMesh: null,
     telephonePoles: 0,
     telephonePolesSkipped: 0,
     telephonePolesCrossingRoads: 0,
@@ -1451,9 +1454,8 @@
   }
 
   function addStreetLamp(scene, x, z, yaw) {
-    if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return;
-    const spot = clearRoadside(x, z, 1.2);
-    if (!spot) return;
+    const spot = clearRoadside(x, z, 0.3);
+    if (!spot) return false;
     x = spot.x; z = spot.z;
     const y = CC.heightAt(x, z);
     const MA = CC.ModelAdapter;
@@ -1462,7 +1464,7 @@
       Details.sketchfabProps = Details.sketchfabProps || {};
       Details.sketchfabProps.streetlamp = (Details.sketchfabProps.streetlamp || 0) + 1;
       Details.streetLamps++;
-      return;
+      return { x: x, z: z, y: y, yaw: yaw };
     }
     const g = markRoadside(new THREE.Group(), 'streetLamp');
     g.add(cylinder(0.11, 0.16, 6.1, 7, getMat('lampPole', 0x596164), 0, 3.05, 0));
@@ -1478,6 +1480,60 @@
     scene.add(g);
     attachSketchfabProp(g, 'streetlamp', { seed: x.toFixed(1) + '|' + z.toFixed(1) });
     Details.streetLamps++;
+    return { x: x, z: z, y: y, yaw: yaw };
+  }
+
+  // Warm additive light pool stamped on the carriageway under each street lamp.
+  // All pools share one InstancedMesh/material, driven by the night factor.
+  function streetLampPoolMaterial() {
+    if (Details.streetLampPoolMat) return Details.streetLampPoolMat;
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(255,236,186,0.92)');
+    gr.addColorStop(0.32, 'rgba(255,218,148,0.62)');
+    gr.addColorStop(0.68, 'rgba(255,196,112,0.27)');
+    gr.addColorStop(1, 'rgba(255,186,100,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter;
+    Details.streetLampPoolMat = new THREE.MeshBasicMaterial({
+      map: tex, color: 0xffcf96, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
+    });
+    return Details.streetLampPoolMat;
+  }
+  function buildStreetLampPools(scene, records) {
+    if (!records.length) return;
+    if (Details.streetLampPoolMesh) {
+      const old = Details.streetLampPoolMesh;
+      if (old.parent) old.parent.remove(old);
+      if (old.geometry) old.geometry.dispose();
+      Details.streetLampPoolMesh = null;
+    }
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.InstancedMesh(geo, streetLampPoolMaterial(), records.length);
+    mesh.name = 'StreetLampRoadPools';
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 2;
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      dummy.position.set(r.x, r.y, r.z);
+      dummy.rotation.set(0, r.yaw, 0);
+      dummy.scale.set(r.width, 1, r.length);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.visible = CC.Weather ? (CC.Weather.night || 0) > 0.02 : false;
+    scene.add(mesh);
+    Details.streetLampPoolMesh = mesh;
+    Details.streetLampPools = records.length;
   }
 
   /* ---------- parking-lot lights & security cameras ---------- */
@@ -2371,32 +2427,90 @@
   }
 
   function buildStreetLamps(scene) {
-    // Paved roads use the standard mainland lamp spacing. The island's new
-    // gravel security perimeter and tunnel service roads are flagged lighted
-    // and use the exact same main-road lamp model, spaced so every stretch is
-    // illuminated at night.
-    CC.roadDefs.filter(function (r) {
-      return r.type === 'paved' || (r.type === 'gravel' && r.lighted);
-    }).forEach(function (road, ri) {
+    // Every road gets street lamps now (paved, gravel, dirt, boardwalk roads),
+    // spaced closely enough that the additive roadway pools overlap into one
+    // continuous lit carriageway at night.
+    const pools = Details.streetLampPoolRecords || (Details.streetLampPoolRecords = []);
+    CC.roadDefs.filter(function (r) { return (r._length || 0) > 8; }).forEach(function (road, ri) {
+      if (road._streetLampsDone && (road._streetLampCount || 0) > 0) return;
+      road._streetLampsDone = true;
+      let roadLampCount = 0;
       const isService = /service road/i.test(road.name || '');
       const isPerimeter = !!road.perimeter || !!road.perimeterLoop || /perimeter/i.test(road.name || '');
-      const spacing = isService ? 13 : (road.perimeterLoop ? 20 : (isPerimeter ? 26 : 30));
-      const start = isService ? 8 : (road.perimeterLoop ? 8 : (isPerimeter ? 12 : 20));
+      const isBoardwalk = road.type === 'boardwalk';
+      const isRough = road.type === 'gravel' || road.type === 'dirt';
+      const spacing = isService ? 13
+        : (road.perimeterLoop ? 18
+          : (isPerimeter ? 20
+            : (isBoardwalk ? 26 : (isRough ? 22 : 22))));
+      const start = isService ? 8 : (road.perimeterLoop ? 8 : (isPerimeter ? 12 : 14));
       const endPad = isService ? 4 : 8;
-      for (let s = start; s < road._length - endPad; s += spacing) {
+      const startS = Math.min(start, Math.max(2, (road._length - endPad) * 0.5));
+      const isRefinery = /refinery/i.test(road.name || '');
+      let poolScaleW = Math.max(13, (road.width || 10) + 6.5);
+      let poolScaleL = Math.max(18, spacing * 1.32);
+      for (let s = startS; s < road._length - endPad + 0.01; s += spacing) {
         const p = CC.sampleRoad(road, s);
-        const off = road.width * 0.5 + 2.9;
+        const off = road.width * 0.5 + 2.55;
         const sides = isService
           ? [-1, 1]
           : [((Math.floor(s / spacing) + ri) % 2) ? 1 : -1];
         sides.forEach(function (side) {
           const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
-          if (CC.pointInPaved && CC.pointInPaved(x, z, 1.1)) return;
-          if (dry(x, z)) addStreetLamp(scene, x, z, Math.atan2(-p.dx, -p.dz));
+          const onBridgeDeck = !!(CC.coast.onBridge && CC.coast.onBridge(p.x, p.z, 0));
+          const isDry = dry(x, z);
+          if (!isDry && !onBridgeDeck) return;
+          if (isDry && !isService && !isRefinery && CC.pointInPaved &&
+              CC.pointInPaved(x, z, 1.1)) return;
+          // Local +Z of the lamp must point toward the road centreline.
+          const yaw = Math.atan2(-p.dz * side, p.dx * side);
+          const placed = isDry ? addStreetLamp(scene, x, z, yaw) : null;
+          // Bridges already carry their own lamp rigs; still stamp a roadway
+          // pool on the deck so every bridge lane stays readable at night.
+          if (!placed && !onBridgeDeck) return;
+          roadLampCount++;
+          const roadY = CC.getSurfaceHeight
+            ? CC.getSurfaceHeight(p.x, p.z, { surface: road.type || 'paved' })
+            : (CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(p.x, p.z, road)
+              : CC.heightAt(p.x, p.z));
+          pools.push({
+            x: p.x, y: roadY + 0.2, z: p.z,
+            yaw: Math.atan2(p.dx, p.dz),
+            width: poolScaleW, length: poolScaleL
+          });
         });
       }
+      if (roadLampCount === 0 && road._length > 8) {
+        // Guarantee at least one roadway light pool on very short/odd spur
+        // roads where no roadside lamp position is valid.
+        const p = CC.sampleRoad(road, road._length * 0.5);
+        const roadY = CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(p.x, p.z, { surface: road.type || 'paved' })
+          : (CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(p.x, p.z, road)
+            : CC.heightAt(p.x, p.z));
+        pools.push({
+          x: p.x, y: roadY + 0.2, z: p.z,
+          yaw: Math.atan2(p.dx, p.dz),
+          width: Math.max(13, (road.width || 10) + 6.5),
+          length: 20
+        });
+        roadLampCount = 1;
+      }
+      road._streetLampCount = roadLampCount;
     });
+    // Drop any failed roads from the done flag so the late pass can retry them
+    // after every expansion/refinery/cartel road definition exists.
+    CC.roadDefs.forEach(function (road) {
+      if (road._streetLampsDone && !(road._streetLampCount > 0)) road._streetLampsDone = false;
+    });
+    buildStreetLampPools(scene, pools);
   }
+  // Expansion road definitions (NC 12, airbase, bridges, etc.) are registered
+  // after the main Details stage; World calls this late pass so they receive
+  // lamps and road pools too.
+  Details.addMissingStreetLamps = function (scene) {
+    buildStreetLamps(scene);
+  };
 
   // Extra roadside furniture: hydrants, jersey barriers and storm drains.
   function buildStreetFurniture(scene) {
@@ -4024,26 +4138,23 @@
       beamBetween(g, p.x + LAND_HALF - 0.12, y + 0.05, p.z,
         p.x + LAND_HALF - 0.12, y + 2.2, p.z, 0.12, railMat);
       if (Math.abs(p.z - PIER_Z) >= PIER_MOUTH_HALF) waterPost(p.x, y, p.z);
-      if (i % 4 === 1) {
-        [3.7, 11.0].forEach(function (ox) {
-          beamBetween(g, p.x + ox, y + 0.9, p.z, p.x + ox, y + 5.4, p.z, 0.12, railMat);
-          g.add(box(0.9, 0.25, 0.6, getMat('boardLamp', 0xffe6a6, { emissive: 0xffcf6b }),
-            p.x + ox, y + 5.45, p.z));
-        });
-      }
     });
-    [-325, -290, -212].forEach(function (z) {
+    // Benches and bins stay on the clear north/south ends of the promenade so
+    // they do not sit inside the twelve boardwalk storefronts.
+    [ { z: -334, rubbish: 'psx_rubbish_b' },
+      { z: -213, rubbish: 'psx_rubbish_d' },
+      { z: -206, rubbish: null } ].forEach(function (spec) {
+      const z = spec.z;
       const bx = boardwalkX(z, 25.5);
       const by = CC.heightAt(bx, z) + DECK_TOP_OFFSET + 0.02;
       addBench(g, bx, by, z, -Math.PI / 2);
       addSketchfabPropGroup(g, 'trashcan', bx + 0.5, by, z + 2.5, 0,
         { seed: 'boardwalkbin|' + z });
-      if (z === -325 || z === -212) {
+      if (spec.rubbish) {
         const rz = z + 3.4, rx = boardwalkX(rz, 25.5) + 0.15;
         addSketchfabPropGroup(g, 'rubbish', rx, CC.heightAt(rx, rz) + DECK_TOP_OFFSET + 0.02, rz,
-          z === -325 ? 0.7 : -0.4,
-          { modelId: z === -325 ? 'psx_rubbish_b' : 'psx_rubbish_d',
-            seed: 'boardwalkrubbish|' + z });
+          spec.rubbish === 'psx_rubbish_b' ? 0.7 : -0.4,
+          { modelId: spec.rubbish, seed: 'boardwalkrubbish|' + z });
       }
     });
     // Broad wooden stairs descend from both ends of the promenade to the sand.
@@ -12432,6 +12543,16 @@
       stage('park', function () { buildPark(scene); }),
       stage('farm', function () { buildFarm(scene); }),
       stage('boardwalk', function () { buildBoardwalk(scene); }),
+      stage('boardwalkStores', function () {
+        if (CC.BoardwalkStoresPSX) {
+          const stores = new CC.BoardwalkStoresPSX({ onInteract: null });
+          scene.add(stores.group);
+          CC.BoardwalkStores = stores;
+          Details.boardwalkStoreGroup = stores.group;
+          Details.boardwalkStores = stores.storeCount;
+          Details.boardwalkShops = stores.storeCount;
+        }
+      }),
       stage('amusementPark', function () { buildAmusementPark(scene); }),
       stage('pier', function () { buildPier(scene); }),
       stage('jetties', function () { buildJetties(scene); }),
@@ -12625,6 +12746,11 @@
         Details.walmartLights[i].intensity = 0.05 + night * 1.35;
       }
       Details._lastNight = night;
+    }
+    if (Details.streetLampPoolMat) Details.streetLampPoolMat.opacity = night * 0.74;
+    if (Details.streetLampPoolMesh) {
+      const poolVis = night > 0.02;
+      if (Details.streetLampPoolMesh.visible !== poolVis) Details.streetLampPoolMesh.visible = poolVis;
     }
     // Parking-lot lamps (Coral Club, massage, motel/hotels, gas station and
     // Bay Liquor) keep a local pool of warm light at night. Visibility-gate

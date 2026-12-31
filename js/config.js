@@ -909,27 +909,40 @@
         let nx, nz, pushX, pushZ, d;
         const vx = pos.x - oldX, vz = pos.z - oldZ;
         if (o.box && o.hx > 0 && o.hz > 0) {
-          // Axis-aligned rectangular footprint (house walls, sheds): collide
-          // against the true box instead of an oversized bounding circle.
-          const minX = o.x - o.hx, maxX = o.x + o.hx;
-          const minZ = o.z - o.hz, maxZ = o.z + o.hz;
-          const cx = Math.max(minX, Math.min(pos.x, maxX));
-          const cz = Math.max(minZ, Math.min(pos.z, maxZ));
-          let dx = pos.x - cx, dz = pos.z - cz;
-          d = Math.hypot(dx, dz);
+          // Rectangular footprint (house walls, sheds, boardwalk shops):
+          // collide against the true box instead of an oversized circle.
+          // Obstacles with o.rot (yaw around Y) use an oriented box so angled
+          // boardwalk storefronts keep their doorway clear.
+          const rot = o.rot || 0;
+          const cosR = rot ? Math.cos(rot) : 1;
+          const sinR = rot ? Math.sin(rot) : 0;
+          const dxw = pos.x - o.x, dzw = pos.z - o.z;
+          const pxL = dxw * cosR - dzw * sinR;
+          const pzL = dxw * sinR + dzw * cosR;
+          const minXL = -o.hx, maxXL = o.hx;
+          const minZL = -o.hz, maxZL = o.hz;
+          const cxL = Math.max(minXL, Math.min(pxL, maxXL));
+          const czL = Math.max(minZL, Math.min(pzL, maxZL));
+          let dxL = pxL - cxL, dzL = pzL - czL;
+          d = Math.hypot(dxL, dzL);
           if (d >= minD) return;
+          let nxL, nzL, pushXL, pushZL;
           if (d > 0.0001) {
-            nx = dx / d; nz = dz / d;
-            pushX = cx + nx * minD; pushZ = cz + nz * minD;
+            nxL = dxL / d; nzL = dzL / d;
+            pushXL = cxL + nxL * minD; pushZL = czL + nzL * minD;
           } else {
-            const dl = pos.x - minX, dr = maxX - pos.x;
-            const db = pos.z - minZ, dt = maxZ - pos.z;
+            const dl = pxL - minXL, dr = maxXL - pxL;
+            const db = pzL - minZL, dt = maxZL - pzL;
             const m = Math.min(dl, dr, db, dt);
-            if (m === dl) { nx = -1; nz = 0; pushX = minX - minD; pushZ = pos.z; }
-            else if (m === dr) { nx = 1; nz = 0; pushX = maxX + minD; pushZ = pos.z; }
-            else if (m === db) { nx = 0; nz = -1; pushX = pos.x; pushZ = minZ - minD; }
-            else { nx = 0; nz = 1; pushX = pos.x; pushZ = maxZ + minD; }
+            if (m === dl) { nxL = -1; nzL = 0; pushXL = minXL - minD; pushZL = pzL; }
+            else if (m === dr) { nxL = 1; nzL = 0; pushXL = maxXL + minD; pushZL = pzL; }
+            else if (m === db) { nxL = 0; nzL = -1; pushXL = pxL; pushZL = minZL - minD; }
+            else { nxL = 0; nzL = 1; pushXL = pxL; pushZL = maxZL + minD; }
           }
+          pushX = o.x + pushXL * cosR + pushZL * sinR;
+          pushZ = o.z - pushXL * sinR + pushZL * cosR;
+          nx = nxL * cosR + nzL * sinR;
+          nz = -nxL * sinR + nzL * cosR;
         } else {
           const cMinD = o.r + radius + padding;
           let dx = pos.x - o.x, dz = pos.z - o.z;

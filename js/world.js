@@ -3481,6 +3481,14 @@
         catch (err) { if (window.console) console.warn('[CartelWhiteHouse] build failed:', err); }
       });
     }
+    // Street lamp late pass: every expansion/refinery/cartel road definition
+    // now exists, so add lamps and roadway light pools for any roads missed.
+    add('lateStreetLamps', function () {
+      if (CC.Details && CC.Details.addMissingStreetLamps) {
+        try { CC.Details.addMissingStreetLamps(scene); }
+        catch (err) { if (window.console) console.warn('[StreetLamps] late pass failed:', err); }
+      }
+    });
     // Procedural PSX/PS2 grass & coastal foliage (replaces all legacy grass).
     // Built last so its blocked mask / biome queries see every road, trail,
     // building, prop and beach dune in the final scene.
