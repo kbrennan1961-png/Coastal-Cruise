@@ -180,6 +180,8 @@
   var ISLAND_FOLIAGE = null;
   var UPPER_PLANTING = null;
   var UPPER_PINES = [];
+  var ISLAND_WALKERS = [];
+  var ISLAND_VEHICLES = [];
 
   var originalCoast = null;
   var originalHeightAt = null;
@@ -884,6 +886,73 @@
       o.userData = o.userData || {};
       o.userData.dynamic = true;
     });
+  }
+
+  // Scripted island soldiers (parade, perimeter patrol, deep-water port
+  // platoons, missile-city guards) register here so the shared NPC collision
+  // pass can push them clear of player/NPC vehicles just like the tracked
+  // pedestrians/soldiers on the mainland. Optional `opts.xform` maps a
+  // parent-local position to world space (used by rotated facility groups).
+  function registerIslandWalker(group, radius, opts) {
+    if (!group) return null;
+    opts = opts || {};
+    var rec = {
+      group: group, radius: radius || 0.45,
+      xform: opts.xform || null, yOffset: opts.yOffset || 0,
+      x: group.position.x || 0, y: (group.position.y || 0) + (opts.yOffset || 0),
+      z: group.position.z || 0,
+      baseX: 0, baseZ: 0, pushX: 0, pushZ: 0, _lastT: null,
+      onCollisionSync: function (x, z) {
+        this.pushX = x - this.baseX;
+        this.pushZ = z - this.baseZ;
+      }
+    };
+    if (rec.xform) {
+      var w = rec.xform.toWorld(rec.x, rec.z);
+      rec.x = w.x; rec.z = w.z;
+      rec.y = w.y != null ? w.y : rec.y;
+    }
+    rec.baseX = rec.x; rec.baseZ = rec.z;
+    ISLAND_WALKERS.push(rec);
+    return rec;
+  }
+
+  function applyIslandWalkerPose(rec, bx, bz, y, time) {
+    if (!rec) return;
+    var last = rec._lastT == null ? time : rec._lastT;
+    var dt = Math.max(0, Math.min(0.1, time - last));
+    rec._lastT = time;
+    if (dt > 0 && (rec.pushX || rec.pushZ)) {
+      var ease = Math.exp(-3.4 * dt);
+      rec.pushX *= ease;
+      rec.pushZ *= ease;
+      if (Math.abs(rec.pushX) < 0.01) rec.pushX = 0;
+      if (Math.abs(rec.pushZ) < 0.01) rec.pushZ = 0;
+    }
+    if (rec.xform) {
+      var wb = rec.xform.toWorld(bx, bz);
+      rec.baseX = wb.x; rec.baseZ = wb.z;
+      rec.x = wb.x + rec.pushX; rec.z = wb.z + rec.pushZ;
+      rec.y = (wb.y != null ? wb.y : y + rec.yOffset);
+      var lp = rec.xform.toLocal(rec.x, rec.z);
+      rec.group.position.set(lp.x, y, lp.z);
+    } else {
+      rec.baseX = bx; rec.baseZ = bz;
+      rec.x = bx + rec.pushX; rec.z = bz + rec.pushZ;
+      rec.y = y;
+      rec.group.position.set(rec.x, y, rec.z);
+    }
+  }
+
+  function registerIslandVehicle(group, halfWidth, halfLength) {
+    if (!group) return null;
+    var rec = {
+      group: group,
+      hw: halfWidth || 1.0,
+      hl: halfLength || 2.2
+    };
+    ISLAND_VEHICLES.push(rec);
+    return rec;
   }
 
   // Sample a point + tangent along a road at arc-length s (own impl so this
@@ -1884,6 +1953,7 @@
     CC.World.ringTruckFlag = flag;
     markIslandVehicleDynamic(g);
     scene.add(g);
+    registerIslandVehicle(g, 1.0, 2.45);
   }
 
   function updateRingTruck(time) {
@@ -2086,7 +2156,8 @@
     for (f = 0; f < 4; f++) {
       var fs = makeParadeSoldier(true);
       if (fs) {
-        units.push({ kind: 'soldier', lane: (f - 1.5) * 1.6, offset: off, soldier: fs });
+        var fsWalker = registerIslandWalker(fs.group, 0.45);
+        units.push({ kind: 'soldier', lane: (f - 1.5) * 1.6, offset: off, soldier: fs, walker: fsWalker });
         scene.add(fs.group);
       }
     }
@@ -2096,7 +2167,8 @@
       for (var col = 0; col < 4; col++) {
         var m = makeParadeSoldier(false);
         if (m) {
-          units.push({ kind: 'soldier', lane: (col - 1.5) * 1.5, offset: off, soldier: m });
+          var mWalker = registerIslandWalker(m.group, 0.45);
+          units.push({ kind: 'soldier', lane: (col - 1.5) * 1.5, offset: off, soldier: m, walker: mWalker });
           scene.add(m.group);
         }
       }
@@ -2106,6 +2178,7 @@
     // Missile TEL trucks.
     for (var t1 = 0; t1 < 3; t1++) {
       var tel = makeParadeTruck('tel');
+      registerIslandVehicle(tel.group, 1.35, 4.6);
       units.push({ kind: 'truck', lane: 0, offset: off, truck: tel });
       scene.add(tel.group);
       off += 13;
@@ -2114,6 +2187,7 @@
     // Shahed launcher trucks.
     for (var t2 = 0; t2 < 3; t2++) {
       var sh = makeParadeTruck('shahed');
+      registerIslandVehicle(sh.group, 1.35, 4.6);
       units.push({ kind: 'truck', lane: 0, offset: off, truck: sh });
       scene.add(sh.group);
       off += 12;
@@ -2132,7 +2206,11 @@
       var px = p.x + p.dz * un.lane, pz = p.z - p.dx * un.lane;
       var gy = onIsland(px, pz) ? baseIslandHeight(px, pz) : (CC.heightAt ? CC.heightAt(px, pz) : 0);
       var target = un.kind === 'soldier' ? un.soldier.group : un.truck.group;
-      target.position.set(px, gy, pz);
+      if (un.kind === 'soldier' && un.walker) {
+        applyIslandWalkerPose(un.walker, px, pz, gy, time);
+      } else {
+        target.position.set(px, gy, pz);
+      }
       target.rotation.y = Math.atan2(p.dx, p.dz);
       if (un.kind === 'soldier') {
         if (un.soldier.rig) updateIslandSoldierRig(un.soldier, 'Walk', rigDt);
@@ -2371,7 +2449,28 @@
         guard.group.position.set(-6.5, 0, 2.8);
         guard.group.rotation.y = Math.PI;
         g.add(guard.group);
-        MISSILE_SOLDIERS.push({ soldier: guard, fixed: true, phase: 0 });
+        var portalX = p.x, portalZ = p.z, portalY = gy;
+        var portalCos = Math.cos(g.rotation.y), portalSin = Math.sin(g.rotation.y);
+        var portalXform = {
+          toWorld: function (lx, lz) {
+            return {
+              x: portalX + lx * portalCos + lz * portalSin,
+              z: portalZ - lx * portalSin + lz * portalCos,
+              y: portalY
+            };
+          },
+          toLocal: function (wx, wz) {
+            var dx = wx - portalX, dz = wz - portalZ;
+            return { x: dx * portalCos - dz * portalSin, z: dx * portalSin + dz * portalCos };
+          }
+        };
+        var guardWalker = registerIslandWalker(guard.group, 0.45, {
+          xform: portalXform, yOffset: portalY
+        });
+        MISSILE_SOLDIERS.push({
+          soldier: guard, fixed: true, phase: 0,
+          walker: guardWalker, localX: -6.5, localZ: 2.8
+        });
       }
       group.add(g);
       // Portal pylons and booth are solid.
@@ -2432,7 +2531,10 @@
       var sol = makeParadeSoldier(false);
       if (!sol) continue;
       group.add(sol.group);
-      MISSILE_SOLDIERS.push({ soldier: sol, fixed: false, phase: si * Math.PI / 3 });
+      MISSILE_SOLDIERS.push({
+        soldier: sol, fixed: false, phase: si * Math.PI / 3,
+        walker: registerIslandWalker(sol.group, 0.45)
+      });
     }
 
     // West elevator shaft, surface launch pad and rail. The pad is kept just
@@ -2503,11 +2605,13 @@
       if (!rec.fixed) {
         var ang = time * 0.035 + rec.phase;
         var px = ISLAND.x + Math.cos(ang) * (ringA - 4), pz = ISLAND.z + Math.sin(ang) * (ringB - 4);
-        sd.group.position.set(px, MISSILE_FLOOR, pz);
+        if (rec.walker) applyIslandWalkerPose(rec.walker, px, pz, MISSILE_FLOOR, time);
+        else sd.group.position.set(px, MISSILE_FLOOR, pz);
         sd.group.rotation.y = Math.atan2(-Math.sin(ang) * ringA, Math.cos(ang) * ringB);
         if (sd.rig) updateIslandSoldierRig(sd, 'Walk', rigDt);
-      } else if (sd.rig) {
-        updateIslandSoldierRig(sd, 'Idle', rigDt);
+      } else {
+        if (rec.walker) applyIslandWalkerPose(rec.walker, rec.localX, rec.localZ, 0, time);
+        if (sd.rig) updateIslandSoldierRig(sd, 'Idle', rigDt);
       }
     }
     // Elevator launch cycle (24 s).
@@ -2623,6 +2727,12 @@
     var darkMetal = mat(0x4a5154);
     var containerColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63, 0x8a5a9c];
     var anim = { boats: [], jeeps: [], platoons: [], missile: null, runwayLights: [], flags: [] };
+    // The whole facility lives under a pivot rotated 180 degrees about its
+    // centre, so local <-> world coordinates mirror around (px, pz).
+    var portXform = {
+      toWorld: function (lx, lz) { return { x: 2 * px - lx, z: 2 * pz - lz }; },
+      toLocal: function (wx, wz) { return { x: 2 * px - wx, z: 2 * pz - wz }; }
+    };
     // Road, lights and pipelines stay in world space (they connect to the
     // eastern tunnel); everything else rotates with the facility.
     var roadG = new THREE.Group();
@@ -3191,7 +3301,10 @@
       var jeep = buildWillysJeep(1);
       if (!jeep) break;
       g.add(jeep);
-      anim.jeeps.push({ group: jeep, offset: ji * 130 });
+      anim.jeeps.push({
+        group: jeep, offset: ji * 130,
+        rec: registerIslandVehicle(jeep, 0.95, 1.95)
+      });
     }
 
     // Marching soldier squads (rigged robo-soldiers only; skip if unavailable).
@@ -3202,7 +3315,10 @@
           var sol = makeParadeSoldier(false);
           if (!sol) continue;
           g.add(sol.group);
-          squad.push({ soldier: sol, trail: r2 * 2.2, lane: (c2 - 1) * 1.5 });
+          squad.push({
+            soldier: sol, trail: r2 * 2.2, lane: (c2 - 1) * 1.5,
+            walker: registerIslandWalker(sol.group, 0.45, { xform: portXform })
+          });
         }
       }
       if (squad.length) anim.platoons.push({ members: squad, offset: pi * 200 });
@@ -3263,6 +3379,12 @@
       var lp = portLoopPoint(loop, time * 8 + jp.offset);
       jp.group.position.set(lp.x, gy + 0.10, lp.z);
       jp.group.rotation.y = Math.atan2(lp.dx, lp.dz);
+      if (jp.rec) {
+        jp.rec.x = 2 * px - lp.x;
+        jp.rec.z = 2 * pz - lp.z;
+        jp.rec.y = gy + 0.10;
+        jp.rec.heading = jp.group.rotation.y + Math.PI;
+      }
     }
     // Marching squads.
     var rigDt = islandRigDt(time);
@@ -3273,7 +3395,9 @@
         var mm = pl.members[m];
         var lp2 = portLoopPoint(loop, base - mm.trail);
         var nx2 = -lp2.dz, nz2 = lp2.dx;
-        mm.soldier.group.position.set(lp2.x + nx2 * mm.lane, gy, lp2.z + nz2 * mm.lane);
+        var lx2 = lp2.x + nx2 * mm.lane, lz2 = lp2.z + nz2 * mm.lane;
+        if (mm.walker) applyIslandWalkerPose(mm.walker, lx2, lz2, gy, time);
+        else mm.soldier.group.position.set(lx2, gy, lz2);
         mm.soldier.group.rotation.y = Math.atan2(lp2.dx, lp2.dz) + Math.PI;
         if (mm.soldier.rig) updateIslandSoldierRig(mm.soldier, 'Walk', rigDt);
       }
@@ -4149,6 +4273,7 @@
       holder.name = 'PERIMETER_PATROL_JEEP_' + (ji + 1);
       holder.add(jeep);
       scene.add(holder);
+      registerIslandVehicle(holder, 0.95, 1.95);
       anim.jeeps.push({
         group: holder,
         speed: 11.5,
@@ -4169,7 +4294,8 @@
         anim.soldiers.push({
           soldier: sol, speed: sq.speed,
           offset: sq.offset - m * 2.4,
-          lane: (m % 2 ? 1 : -1) * 1.15
+          lane: (m % 2 ? 1 : -1) * 1.15,
+          walker: registerIslandWalker(sol.group, 0.45)
         });
       }
     });
@@ -4219,7 +4345,8 @@
       var nx = smp.dz, nz = -smp.dx;
       var x = smp.x + nx * rec.lane, z = smp.z + nz * rec.lane;
       var sf = rec.soldier;
-      sf.group.position.set(x, patrolGroundY(x, z), z);
+      if (rec.walker) applyIslandWalkerPose(rec.walker, x, z, patrolGroundY(x, z), time);
+      else sf.group.position.set(x, patrolGroundY(x, z), z);
       sf.group.rotation.y = Math.atan2(smp.dx, smp.dz);
       if (sf.rig) updateIslandSoldierRig(sf, 'Walk', rigDt);
     }
@@ -4819,6 +4946,12 @@
     if (!scene || built) return;
     built = true;
     applyPatch();
+    ISLAND_WALKERS.length = 0;
+    ISLAND_VEHICLES.length = 0;
+    if (CC.World) {
+      CC.World.islandWalkers = ISLAND_WALKERS;
+      CC.World.islandVehicles = ISLAND_VEHICLES;
+    }
 
     var cx = ISLAND.x, cz = ISLAND.z;
     var groundY = baseIslandHeight(cx, cz);

@@ -857,10 +857,13 @@
       this.target = this.baseSpeed;
       const tailgating = this.behavior === 'tailgate';
       const ramming = this.behavior === 'ramCar';
-      const gapLimit = tailgating ? 8 : ramming ? 5 : 24;
-      const gapMin = tailgating ? 1.8 : ramming ? 1.0 : 5;
-      if (gap < gapLimit && !ramming) {
-        const room = U.clamp((gap - gapMin) / (gapLimit - gapMin), 0, 1);
+      // Smooth speed-vs-gap response: keep ~6 m minimum centre spacing and
+      // ramp to full speed over the next 10 m instead of crawling for 20 m
+      // behind every lead car (which caused long accordion queues).
+      const gapMin = tailgating ? 2.2 : ramming ? 1.2 : 6.0;
+      const gapRamp = tailgating ? 6 : 10;
+      if (!ramming && gap < gapMin + gapRamp) {
+        const room = U.clamp((gap - gapMin) / gapRamp, 0, 1);
         this.target = Math.min(this.target, room * this.baseSpeed);
       }
 
@@ -973,6 +976,33 @@
         this.avoidingSoldiers = false;
       }
 
+      // Simple deterministic junction priority: lower road priority number
+      // goes first, so crossing traffic does not deadlock or pile into each
+      // other inside intersections.
+      if (CC._trafficRoadPriority == null) CC._trafficRoadPriority = 0;
+      if (road._trafficPriority == null) road._trafficPriority = ++CC._trafficRoadPriority;
+      if (!ramming && !signalStop && !this.avoidingSoldiers) {
+        const myPrio = road._trafficPriority;
+        const myHwCross = (this.visual.collision && this.visual.collision.halfWidth) || 1.0;
+        let crossYield = 0;
+        for (let i = 0; i < drivers.length; i++) {
+          const o = drivers[i];
+          if (o === this || o.disabled || o.stolen || !o.group || !o.road || o.road === road) continue;
+          const op = o.road._trafficPriority;
+          if (op == null || op > myPrio) continue; // other road has right of way
+          const dx = o.group.position.x - carX, dz = o.group.position.z - carZ;
+          if (dx * dx + dz * dz > 14 * 14) continue;
+          const along = dx * fx0 + dz * fz0;
+          if (along <= 0.5 || along > 9.5) continue;
+          const olat = dx * rx0 + dz * rz0;
+          const ohw = (o.visual && o.visual.collision && o.visual.collision.halfWidth) || 1.0;
+          if (Math.abs(olat) > myHwCross + ohw + 0.7) continue;
+          crossYield = Math.max(crossYield, along);
+        }
+        if (crossYield > 0) this.target = Math.min(this.target,
+          crossYield > 5.5 ? this.baseSpeed * 0.35 : 0);
+      }
+
       // Traffic flow: look for slow/stopped vehicles and scenery ahead in our
       // lane, then indicate and move to the clear side instead of queueing
       // forever behind a jam. Only overtake when the other lane is clear.
@@ -983,29 +1013,57 @@
       if (!flowEnabled && this._passPoint) {
         this._passPoint = null; this._passLane = null;
       }
-      const laneBlocked = (candidate, ignorePoint) => {
+      const laneBlocked = (candidate) => {
         for (let i = 0; i < drivers.length; i++) {
           const o = drivers[i];
           if (o === this || o.disabled || o.stolen || !o.group) continue;
           const dx = o.group.position.x - flowCarX, dz = o.group.position.z - flowCarZ;
-          if (dx * dx + dz * dz > 40 * 40) continue;
+          if (dx * dx + dz * dz > 50 * 50) continue;
           const along = dx * fx0 + dz * fz0;
-          if (along < -4.5 || along > 36) continue;
+          if (along < -8 || along > 48) continue;
           const lat = (o.group.position.x - rp0.x) * rx0 + (o.group.position.z - rp0.z) * rz0;
           const ow = (o.visual && o.visual.collision && o.visual.collision.halfWidth) || 1.0;
-          if (Math.abs(lat - candidate) < myHw + ow + 0.75) return true;
+          if (Math.abs(lat - candidate) < myHw + ow + 0.85) return true;
         }
         if (player && player.pos && !player.isPedestrian && !player.isAircraft &&
             !(player.spec && (player.spec.water || player.spec.submarine))) {
           const dx = player.pos.x - flowCarX, dz = player.pos.z - flowCarZ;
-          if (dx * dx + dz * dz <= 40 * 40) {
+          if (dx * dx + dz * dz <= 50 * 50) {
             const along = dx * fx0 + dz * fz0;
-            if (along > -4.5 && along <= 36) {
+            if (along > -8 && along <= 48) {
               const lat = (player.pos.x - rp0.x) * rx0 + (player.pos.z - rp0.z) * rz0;
               const pw = (player.spec.radius || 1) * 0.62;
-              if (Math.abs(lat - candidate) < myHw + pw + 0.75) return true;
+              if (Math.abs(lat - candidate) < myHw + pw + 0.85) return true;
             }
           }
+        }
+        if (sys.parkedCars) {
+          for (let i = 0; i < sys.parkedCars.length; i++) {
+            const pc = sys.parkedCars[i];
+            if (!pc || pc.disabled || pc.stolen || !pc.group) continue;
+            const dx = pc.group.position.x - flowCarX, dz = pc.group.position.z - flowCarZ;
+            if (dx * dx + dz * dz > 50 * 50) continue;
+            const along = dx * fx0 + dz * fz0;
+            if (along < -8 || along > 48) continue;
+            const lat = (pc.group.position.x - rp0.x) * rx0 + (pc.group.position.z - rp0.z) * rz0;
+            const ow = (pc.visual && pc.visual.collision && pc.visual.collision.halfWidth) || 1.0;
+            if (Math.abs(lat - candidate) < myHw + ow + 0.85) return true;
+          }
+        }
+        if (CC.forEachNearbyObstacle) {
+          const px2 = flowCarX + fx0 * 20, pz2 = flowCarZ + fz0 * 20;
+          let blockedByObstacle = false;
+          CC.forEachNearbyObstacle(px2, pz2, 30, function (o) {
+            if (blockedByObstacle || !o || o.disabled) return;
+            if (!isTrafficSolidObstacle(o) && !o.fencePanel) return;
+            const dx = o.x - flowCarX, dz = o.z - flowCarZ;
+            const along = dx * fx0 + dz * fz0;
+            if (along < -8 || along > 48) return;
+            const lat = (o.x - rp0.x) * rx0 + (o.z - rp0.z) * rz0;
+            const orad = Math.min(1.8, o.r || 1.2);
+            if (Math.abs(lat - candidate) < myHw + orad + 0.45) blockedByObstacle = true;
+          });
+          if (blockedByObstacle) return true;
         }
         return false;
       };
@@ -1085,6 +1143,18 @@
         }
         if (blockerAlong < Infinity &&
             (blockerSpeed < this.baseSpeed * 0.55 || (blockerAlong < 7 && blockerSpeed < 4))) {
+          // Only attempt an oncoming-lane pass on roads with enough room for
+          // two lanes; narrow streets should simply queue smoothly.
+          if (startLaneMax < 2.05) {
+            if (blockerAlong < 16) {
+              const roomN = Math.max(0, blockerAlong - (myHw + 2.4));
+              flowHoldCap = roomN > 0.5 ? Math.min(this.baseSpeed * 0.35, roomN * 0.85) : 0;
+              this.target = Math.min(this.target, flowHoldCap);
+            }
+            this._flowCap = flowHoldCap;
+            blockerAlong = Infinity; // no pass lane on narrow streets
+          }
+          if (blockerAlong < Infinity) {
           const sideSign = blockerLat >= 0 ? -1 : 1;
           let passLane = sideSign * Math.min(startLaneMax, Math.max(1.8, this.baseLane));
           if (Math.abs(passLane - this.laneOffset) < 0.8) {
@@ -1101,6 +1171,7 @@
             const room = Math.max(0, blockerAlong - (myHw + 2.8));
             flowHoldCap = room > 0.5 ? Math.min(this.baseSpeed * 0.35, room * 0.85) : 0;
             this.target = Math.min(this.target, flowHoldCap);
+          }
           }
         }
         this._flowCap = flowHoldCap;
@@ -1170,8 +1241,8 @@
         }
       }
 
-      const brakeLambda = this.yieldingPed ? 5.5 : 3.4;
-      this.speed = U.damp(this.speed, this.target, this.target < this.speed ? brakeLambda : 1.6, dt);
+      const brakeLambda = this.yieldingPed ? 5.5 : 4.0;
+      this.speed = U.damp(this.speed, this.target, this.target < this.speed ? brakeLambda : 2.4, dt);
       if (this.yieldingPed && this.speed < 0.05) this.speed = 0;
       const stepStartS = this.s;
       this.s += this.speed * this.dir * dt;
@@ -6706,6 +6777,16 @@
     addList(sys.policeCars, true);
     addList(sys.buses, false, true);
     addList(sys.parkedCars, false);
+    const islandVehicles = (CC.World && CC.World.islandVehicles) || [];
+    for (let i = 0; i < islandVehicles.length; i++) {
+      const iv = islandVehicles[i];
+      if (!iv || !iv.group || iv.group.parent == null || iv.disabled) continue;
+      const ix = isFinite(iv.x) ? iv.x : iv.group.position.x;
+      const iz = isFinite(iv.z) ? iv.z : iv.group.position.z;
+      const iy = isFinite(iv.y) ? iv.y : iv.group.position.y;
+      const ih = isFinite(iv.heading) ? iv.heading : iv.group.rotation.y;
+      addCar(ix, iz, ih, iv.hw, iv.hl, iy);
+    }
     const statics = getStaticVehicleColliders();
     for (let i = 0; i < statics.length; i++) {
       const st = statics[i];
@@ -6788,6 +6869,19 @@
       if (!isFinite(s.x) || !isFinite(s.z)) continue;
       addWalker(s.x, s.z, s.group.position.y, 0.45,
         null, s, s.group, { pairWeight: 1 });
+    }
+    // Scripted island soldiers (parade marchers, perimeter patrols) that are
+    // updated by NeonCityIsland rather than NPCSystem.
+    const islandWalkers = (CC.World && CC.World.islandWalkers) || [];
+    for (let i = 0; i < islandWalkers.length; i++) {
+      const iw = islandWalkers[i];
+      if (!iw || !iw.group || iw.group.parent == null || iw.group.visible === false) continue;
+      if (!isFinite(iw.x) || !isFinite(iw.z)) continue;
+      const iwy = isFinite(iw.y) ? iw.y : iw.group.position.y;
+      // The island updater owns group placement (including nested/rotated
+      // facility transforms); collision pushes are synced through `iw`.
+      addWalker(iw.x, iw.z, iwy, iw.radius || 0.45,
+        iw, null, null, { pairWeight: 1 });
     }
     // Farm animals wander their pen (world positions on their groups).
     const farm = (CC.Details && CC.Details.farmAnimals) || [];
@@ -6956,7 +7050,10 @@
     }
     for (let i = 0; i < walkers.length; i++) {
       const w = walkers[i];
-      if (w.vec) { w.vec.x = w.x; w.vec.z = w.z; }
+      if (w.vec) {
+        w.vec.x = w.x; w.vec.z = w.z;
+        if (typeof w.vec.onCollisionSync === 'function') w.vec.onCollisionSync(w.x, w.z);
+      }
       if (w.obj) { w.obj.x = w.x; w.obj.z = w.z; }
       if (w.group) { w.group.position.x = w.x; w.group.position.z = w.z; }
     }
@@ -8377,8 +8474,10 @@
       this._trafficRoads = npcTrafficRoads.slice();
       this._trafficRespawnTimer = 0;
       roads.forEach(function (road) {
-        const minCars = road._length < 60 ? 2 : 5;
-        const count = Math.max(minCars, Math.min(9, Math.round(road._length / 72)));
+        // Keep traffic lively without packing every street nose-to-tail:
+        // about 40% fewer cars than the old 5-9 per road budget.
+        const minCars = road._length < 60 ? 2 : 3;
+        const count = Math.max(minCars, Math.min(6, Math.round(road._length / 108)));
         for (let i = 0; i < count; i++) {
           let dir = road.oneWay ? road.oneWay :
             (((i + (road._index || 0)) % 2 === 0) ? 1 : -1);
@@ -9192,7 +9291,7 @@
           CC.CutsceneManager.isPlaying()) return;
       this._trafficRespawnTimer = (this._trafficRespawnTimer || 0) - dt;
       if (this._trafficRespawnTimer > 0) return;
-      this._trafficRespawnTimer = 1.1;
+      this._trafficRespawnTimer = 1.35;
       const px = player.pos.x, pz = player.pos.z;
       const nr = CC.nearestRoad ? CC.nearestRoad(px, pz, 'paved') : null;
       const playerRoad = nr ? CC.roadDefs[nr.roadIndex] : null;
@@ -9206,7 +9305,7 @@
           if (playerRoad && car.road === playerRoad) sameRoad++;
         }
       }
-      const wantLocal = 8, wantSame = 3;
+      const wantLocal = 6, wantSame = 2;
       if (local >= wantLocal && sameRoad >= wantSame) return;
       const roads = this._trafficRoads || [];
       if (!roads.length) return;
@@ -9276,9 +9375,19 @@
           car.syncSpawnPose();
           const col = car.visual.collision;
           if (!spawnPoseClear(car.group.position.x, car.group.position.z,
-              car.group.rotation.y, col.halfWidth, col.halfLength, 0.3, car.group)) {
+              car.group.rotation.y, col.halfWidth, col.halfLength, 1.0, car.group)) {
             continue;
           }
+          // Also avoid topping up directly on top of another moving car.
+          let tooCloseToCar = false;
+          for (let ti = 0; ti < this.traffic.length; ti++) {
+            const other = this.traffic[ti];
+            if (!other || other === car || other.disabled || !other.group) continue;
+            const dxo = other.group.position.x - car.group.position.x;
+            const dzo = other.group.position.z - car.group.position.z;
+            if (dxo * dxo + dzo * dzo < 11 * 11) { tooCloseToCar = true; break; }
+          }
+          if (tooCloseToCar) continue;
           const dxp = car.group.position.x - px, dzp = car.group.position.z - pz;
           if (dxp * dxp + dzp * dzp < 44 * 44) continue;
           // Reset transient AI state so recycled cars merge cleanly.
