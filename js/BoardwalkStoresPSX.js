@@ -44,7 +44,6 @@
       this.ready = false;
 
       this._buildAllClusters();
-      this._buildNPCs();
       this._installObstacles();
       this._built = true;
       this.ready = true;
@@ -638,127 +637,6 @@
       this._addWorldBoxCollider(wx, wz, 0.76, 0.76, wy, wy + 0.95);
     }
 
-    // --- Low-Poly PSX NPCs (Strolling Boardwalk Visitors + Arcade Patrons) ---
-    _createPSXCharacter(shirtColor, pantsColor, skinColor = 0xf1c27d) {
-      const npc = new THREE.Group();
-      const shirtMat = new THREE.MeshLambertMaterial({ color: shirtColor, flatShading: true });
-      const pantsMat = new THREE.MeshLambertMaterial({ color: pantsColor, flatShading: true });
-      const skinMat = new THREE.MeshLambertMaterial({ color: skinColor, flatShading: true });
-
-      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.26), shirtMat);
-      torso.position.y = 1.05;
-      npc.add(torso);
-
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), skinMat);
-      head.position.y = 1.56;
-      npc.add(head);
-
-      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.2), pantsMat);
-      leftLeg.position.set(-0.13, 0.36, 0);
-      npc.add(leftLeg);
-
-      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.2), pantsMat);
-      rightLeg.position.set(0.13, 0.36, 0);
-      npc.add(rightLeg);
-
-      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.16), skinMat);
-      leftArm.position.set(-0.32, 1.05, 0);
-      npc.add(leftArm);
-
-      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.56, 0.16), skinMat);
-      rightArm.position.set(0.32, 1.05, 0);
-      npc.add(rightArm);
-
-      npc.traverse((o) => {
-        if (o.isMesh) {
-          o.userData = o.userData || {};
-          o.userData.dynamic = true;
-        }
-      });
-      return { mesh: npc, leftLeg, rightLeg, leftArm, rightArm };
-    }
-
-    _buildNPCs() {
-      const outfits = [
-        [0xff2a85, 0x1d3557, 0xf1c27d],
-        [0x00bbf9, 0xf8f9fa, 0x8d5524],
-        [0xfee440, 0x2b2d42, 0xe0ac69],
-        [0x00f5d4, 0x3a0ca3, 0xc68642],
-        [0xf77f00, 0x264653, 0xffdbac],
-        [0x9b5de5, 0x111118, 0x8d5524]
-      ];
-
-      const path = CC.Details && CC.Details.boardwalkPath;
-      const frontZ = this.storeDepth / 2;
-      const halfSpan = this.totalWidth / 2 - 1.5;
-
-      for (let i = 0; i < 10; i++) {
-        const [shirt, pants, skin] = outfits[i % outfits.length];
-        const rig = this._createPSXCharacter(shirt, pants, skin);
-        const dir = i % 2 === 0 ? 1 : -1;
-        if (this.layoutMode === 'boardwalk' && path) {
-          const minZ = this.rowZMin + 2.0;
-          const maxZ = this.rowZMax - 2.0;
-          const z = minZ + (i / 9) * (maxZ - minZ);
-          const lat = 2.35 - (i % 3) * 1.05;
-          const x = path(z) + lat;
-          rig.mesh.position.set(x, this.deckY, z);
-          rig.mesh.rotation.y = dir > 0 ? 0 : Math.PI;
-          this.group.add(rig.mesh);
-          this.npcs.push({
-            role: 'stroller',
-            ...rig,
-            pathMode: true,
-            z: z,
-            lat: lat,
-            dir: dir,
-            speed: 1.25 + (i % 4) * 0.22,
-            minZ: minZ,
-            maxZ: maxZ,
-            phase: i * 1.1
-          });
-        } else {
-          const startX = -halfSpan + (i / 9) * (halfSpan * 2);
-          const laneZ = frontZ + 2.2 + (i % 3) * 1.15;
-          rig.mesh.position.set(startX, 0, laneZ);
-          rig.mesh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-          this.group.add(rig.mesh);
-          this.npcs.push({
-            role: 'stroller',
-            ...rig,
-            pathMode: false,
-            dir,
-            speed: 1.25 + (i % 4) * 0.22,
-            minX: -halfSpan,
-            maxX: halfSpan,
-            phase: i * 1.1
-          });
-        }
-      }
-
-      const w = this.storeWidth;
-      const backZ = -this.storeDepth / 2;
-      this.arcadeCenters.forEach((arc, aIdx) => {
-        const p1 = this._createPSXCharacter(0xff2a85, 0x22223b, 0xe0ac69);
-        p1.mesh.position.set(arc.cx - w / 2 + 1.55, 0, -2.2);
-        p1.mesh.rotation.y = -Math.PI / 2;
-        arc.group.add(p1.mesh);
-        this.npcs.push({ role: 'gamer', ...p1, phase: aIdx * 2.0 });
-
-        const p2 = this._createPSXCharacter(0x00f5d4, 0x1d3557, 0x8d5524);
-        p2.mesh.position.set(arc.cx + w / 2 - 1.55, 0, -2.2 + 2 * 1.45);
-        p2.mesh.rotation.y = Math.PI / 2;
-        arc.group.add(p2.mesh);
-        this.npcs.push({ role: 'gamer', ...p2, phase: aIdx * 2.0 + 1.3 });
-
-        const p3 = this._createPSXCharacter(0xfee440, 0x3a0ca3, 0xffdbac);
-        p3.mesh.position.set(arc.cx + 0.85, 0, backZ + 2.15);
-        p3.mesh.rotation.y = Math.PI;
-        arc.group.add(p3.mesh);
-        this.npcs.push({ role: 'browser', ...p3, phase: aIdx * 1.7 });
-      });
-    }
-
     _installObstacles() {
       if (!CC.World || !Array.isArray(CC.World.obstacles)) return;
       for (let i = 0; i < this.colliders.length; i++) {
@@ -887,50 +765,6 @@
         light.intensity = (isNight ? 2.2 : 1.1) * pulse;
       });
 
-      const path = this.layoutMode === 'boardwalk' && CC.Details && CC.Details.boardwalkPath
-        ? CC.Details.boardwalkPath : null;
-      for (const npc of this.npcs) {
-        if (npc.role === 'stroller') {
-          if (npc.pathMode && path) {
-            npc.z += npc.dir * npc.speed * dt;
-            if (npc.z > npc.maxZ) {
-              npc.z = npc.maxZ;
-              npc.dir = -1;
-            } else if (npc.z < npc.minZ) {
-              npc.z = npc.minZ;
-              npc.dir = 1;
-            }
-            const x = path(npc.z) + npc.lat;
-            npc.mesh.position.x = x;
-            npc.mesh.position.z = npc.z;
-            npc.mesh.rotation.y = npc.dir > 0 ? 0 : Math.PI;
-          } else {
-            npc.mesh.position.x += npc.dir * npc.speed * dt;
-            if (npc.mesh.position.x > npc.maxX) {
-              npc.mesh.position.x = npc.maxX;
-              npc.dir = -1;
-              npc.mesh.rotation.y = -Math.PI / 2;
-            } else if (npc.mesh.position.x < npc.minX) {
-              npc.mesh.position.x = npc.minX;
-              npc.dir = 1;
-              npc.mesh.rotation.y = Math.PI / 2;
-            }
-          }
-
-          const swing = Math.sin(elapsed * 6.5 + npc.phase) * 0.45;
-          npc.leftLeg.rotation.x = swing;
-          npc.rightLeg.rotation.x = -swing;
-          npc.leftArm.rotation.x = -swing * 0.7;
-          npc.rightArm.rotation.x = swing * 0.7;
-          const baseY = npc.pathMode ? this.deckY : 0;
-          npc.mesh.position.y = baseY + Math.abs(Math.sin(elapsed * 6.5 + npc.phase)) * 0.04;
-        } else if (npc.role === 'gamer') {
-          npc.leftArm.rotation.x = -0.85 + Math.sin(elapsed * 14 + npc.phase) * 0.18;
-          npc.rightArm.rotation.x = -0.85 + Math.cos(elapsed * 16 + npc.phase) * 0.18;
-        } else if (npc.role === 'browser') {
-          npc.mesh.rotation.y = Math.PI + Math.sin(elapsed * 1.8 + npc.phase) * 0.22;
-        }
-      }
     }
   }
 

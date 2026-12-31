@@ -8735,14 +8735,17 @@
         const bwLatMax = hasStores ? 1.6 : (bwLandHalf - 1.4);
         const bwPathAt = function (z, lat) { return bwx(z, bwBase + (lat || 0)); };
         const bwPath = { minZ: -338, maxZ: -204, xAt: bwPathAt, offset: 0 };
-        for (let i = 0; i < 9; i++) {
+        // The old boxy boardwalk characters were retired; use rigged people from
+        // the Characters_Extras_01 pack only along the promenade.
+        for (let i = 0; i < 14; i++) {
           const z = U.randRange(rng, bwPath.minZ, bwPath.maxZ);
           const lat = U.randRange(rng, bwLatMin, bwLatMax);
           const owner = {
             path: { minZ: bwPath.minZ, maxZ: bwPath.maxZ, xAt: bwPathAt, offset: lat },
             // Surface resolver returns the boardwalk plank top (+1.07 m).
             deckOffset: 0,
-            yaw: Math.PI * 0.5
+            yaw: Math.PI * 0.5,
+            modelRole: 'boardwalk_extra'
           };
           const walker = new Pedestrian(scene, bwPathAt(z, lat), z,
             'boardwalk', owner);

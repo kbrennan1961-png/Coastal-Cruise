@@ -2414,6 +2414,618 @@
       "centerXZ": true,
       "yRotationOffset": 0.0,
       "importedAt": "2026-12-21T23:50:00Z"
+    },
+    {
+      "id": "extras_woman_47",
+      "path": "assets/models/npcs/extras_woman_47.glb",
+      "type": "npc",
+      "name": "Woman 47 \u2013 black tank top",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1782,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_man_46",
+      "path": "assets/models/npcs/extras_man_46.glb",
+      "type": "npc",
+      "name": "Man 46 \u2013 olive tee",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1524,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_man_47",
+      "path": "assets/models/npcs/extras_man_47.glb",
+      "type": "npc",
+      "name": "Man 47 \u2013 dark suit",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1650,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_man_48",
+      "path": "assets/models/npcs/extras_man_48.glb",
+      "type": "npc",
+      "name": "Man 48 \u2013 blue tee",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1596,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_man_49",
+      "path": "assets/models/npcs/extras_man_49.glb",
+      "type": "npc",
+      "name": "Man 49 \u2013 beige tee & shorts",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1584,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_man_50",
+      "path": "assets/models/npcs/extras_man_50.glb",
+      "type": "npc",
+      "name": "Man 50 \u2013 green jacket",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1616,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_man_51",
+      "path": "assets/models/npcs/extras_man_51.glb",
+      "type": "npc",
+      "name": "Man 51 \u2013 dark cardigan",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1856,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_woman_48",
+      "path": "assets/models/npcs/extras_woman_48.glb",
+      "type": "npc",
+      "name": "Woman 48 \u2013 green top",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1576,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_woman_49",
+      "path": "assets/models/npcs/extras_woman_49.glb",
+      "type": "npc",
+      "name": "Woman 49 \u2013 leather jacket",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1686,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_man_52",
+      "path": "assets/models/npcs/extras_man_52.glb",
+      "type": "npc",
+      "name": "Man 52 \u2013 red tee",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1616,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_man_53",
+      "path": "assets/models/npcs/extras_man_53.glb",
+      "type": "npc",
+      "name": "Man 53 \u2013 white tee & shorts",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1648,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_woman_50",
+      "path": "assets/models/npcs/extras_woman_50.glb",
+      "type": "npc",
+      "name": "Woman 50 \u2013 white tee",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1590,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_woman_51",
+      "path": "assets/models/npcs/extras_woman_51.glb",
+      "type": "npc",
+      "name": "Woman 51 \u2013 floral blouse",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1748,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_man_54",
+      "path": "assets/models/npcs/extras_man_54.glb",
+      "type": "npc",
+      "name": "Man 54 \u2013 navy tee",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1648,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_man_55",
+      "path": "assets/models/npcs/extras_man_55.glb",
+      "type": "npc",
+      "name": "Man 55 \u2013 black tank top",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1616,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_woman_52",
+      "path": "assets/models/npcs/extras_woman_52.glb",
+      "type": "npc",
+      "name": "Woman 52 \u2013 black crop top",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1624,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_woman_53",
+      "path": "assets/models/npcs/extras_woman_53.glb",
+      "type": "npc",
+      "name": "Woman 53 \u2013 black long-sleeve",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1616,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_woman_54",
+      "path": "assets/models/npcs/extras_woman_54.glb",
+      "type": "npc",
+      "name": "Woman 54 \u2013 pink tee",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1617,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_woman_55",
+      "path": "assets/models/npcs/extras_woman_55.glb",
+      "type": "npc",
+      "name": "Woman 55 \u2013 black top & yellow shorts",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1585,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_dancer_56a",
+      "path": "assets/models/npcs/extras_dancer_56a.glb",
+      "type": "npc",
+      "name": "Exotic dancer 56A \u2013 yellow set",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1666,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_dancer_56b",
+      "path": "assets/models/npcs/extras_dancer_56b.glb",
+      "type": "npc",
+      "name": "Exotic dancer 56B \u2013 leopard set",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1626,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_man_56",
+      "path": "assets/models/npcs/extras_man_56.glb",
+      "type": "npc",
+      "name": "Man 56 \u2013 shirtless beachgoer",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1612,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
+    },
+    {
+      "id": "extras_woman_57",
+      "path": "assets/models/npcs/extras_woman_57.glb",
+      "type": "npc",
+      "name": "Woman 57 \u2013 swimwear",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1654,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z",
+      "roles": [
+        "woman"
+      ]
+    },
+    {
+      "id": "extras_man_57",
+      "path": "assets/models/npcs/extras_man_57.glb",
+      "type": "npc",
+      "name": "Man 57 \u2013 tattered jacket",
+      "author": "Elbolillo",
+      "license": "CC-BY-4.0",
+      "source": "https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded",
+      "pack": "characters_extras_01.zip",
+      "triangles": 1616,
+      "target": {
+        "width": 0.88,
+        "height": 1.75,
+        "length": 0.94
+      },
+      "fit": "height",
+      "yRotationOffset": 0,
+      "clips": {
+        "Idle": "Idle",
+        "Walk": "Walk",
+        "Run": "Run"
+      },
+      "importedAt": "2026-12-31T12:00:00Z"
     }
   ]
 }

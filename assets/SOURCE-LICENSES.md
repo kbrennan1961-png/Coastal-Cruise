@@ -130,6 +130,16 @@ World base pack) were reviewed and left unused: their scale, poly/texture
 budget, voxel/sci-fi style, or building-pack look did not fit the existing
 procedural town and low-poly coastal palette consistently.
 
+- **Characters_Extras_01** by **Elbolillo** (<https://sketchfab.com/Elbolilloduro>) — CC BY 4.0
+  (<https://creativecommons.org/licenses/by/4.0/>), supplied as
+  `characters_extras_01.zip`. The 24 static low-poly characters were split,
+  rigged and animated locally with `tools/prep-character-extras-glbs.py` and
+  added as public NPCs (`extras_*.glb`); the 22 casual models (excluding the two
+  exotic-dancer variants) also staff the boardwalk walker pool. Attribution:
+  "Characters_Extras_01" (https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded)
+  by Elbolillo, licensed under CC BY 4.0. The pack is also credited in
+  `assets/models/ATTRIBUTION.md` and in `assets/downloaded_src/characters_extras_01/license.txt`.
+
 ## Runtime Sketchfab low-poly assets
 
 The optional GLB pack in `assets/models/` (cars, NPCs, props, foliage, street

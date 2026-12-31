@@ -28,6 +28,30 @@ are preserved.
 | `npcs/psx_alligator.glb` | Low Poly Gator | armasyll | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-gator-63746b213fc641af965ec9969c012c84 |
 | `npcs/psx_rabbit.glb` | Low poly rabbit | Tin3D | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-rabbit-284412021a4c42879b894271c0bcc634 |
 | `npcs/psx_fox.glb` | Low Poly Fox | JangoFettX183 | CC BY 4.0 | https://sketchfab.com/3d-models/low-poly-fox-4a1f06634d6b467483bd1640275b5f69 |
+| `npcs/extras_woman_47.glb` | Woman 47 – black tank top | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_46.glb` | Man 46 – olive tee | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_47.glb` | Man 47 – dark suit | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_48.glb` | Man 48 – blue tee | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_49.glb` | Man 49 – beige tee & shorts | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_50.glb` | Man 50 – green jacket | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_51.glb` | Man 51 – dark cardigan | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_48.glb` | Woman 48 – green top | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_49.glb` | Woman 49 – leather jacket | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_52.glb` | Man 52 – red tee | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_53.glb` | Man 53 – white tee & shorts | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_50.glb` | Woman 50 – white tee | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_51.glb` | Woman 51 – floral blouse | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_54.glb` | Man 54 – navy tee | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_55.glb` | Man 55 – black tank top | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_52.glb` | Woman 52 – black crop top | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_53.glb` | Woman 53 – black long-sleeve | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_54.glb` | Woman 54 – pink tee | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_55.glb` | Woman 55 – black top & yellow shorts | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_dancer_56a.glb` | Exotic dancer 56A – yellow set | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_dancer_56b.glb` | Exotic dancer 56B – leopard set | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_56.glb` | Man 56 – shirtless beachgoer | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_woman_57.glb` | Woman 57 – swimwear | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
+| `npcs/extras_man_57.glb` | Man 57 – tattered jacket | Elbolillo | CC BY 4.0 | https://sketchfab.com/3d-models/characters-extras-01-1811cbd6cdb744a2beecf9f3ce7a0ded |
 | `props/psx_street_lamp.glb` | Low Poly Psx Street lamp | SaukrDev | CC Attribution | https://sketchfab.com/models/81a8d1861bbd4cef8ab1aed2986bf873 |
 | `boats/psx_boat.glb` | Retro Low Poly Boat | LL (borymaster3) | CC Attribution | https://sketchfab.com/models/1c23a77631104b9f867bef2fd65273de |
 | `boats/psx_fishing_boat.glb` | Low Poly Fishing Boat | wasabicats | CC Attribution | https://sketchfab.com/models/3e929d6f6ee6452fa2a05a8e8faae7ab |

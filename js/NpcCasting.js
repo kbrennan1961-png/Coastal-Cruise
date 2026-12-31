@@ -35,7 +35,37 @@
     { id: 'psx_woman_secretary', source: 'ma', entryId: 'psx_woman_secretary', modelRole: 'woman' }
   ];
 
-  const HUMANS = DL_HUMANS.concat(MA_HUMANS);
+  // Characters_Extras_01 by Elbolillo (CC-BY-4.0): 24 rigged static-mesh
+  // conversions added for public crowds. The two exotic-dancer variants stay
+  // in the general public pool but are held out of the boardwalk walker pool.
+  const EXTRAS_HUMANS = [
+    { id: 'extras_woman_47', source: 'ma', entryId: 'extras_woman_47', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_man_46', source: 'ma', entryId: 'extras_man_46', boardwalk: true },
+    { id: 'extras_man_47', source: 'ma', entryId: 'extras_man_47', boardwalk: true },
+    { id: 'extras_man_48', source: 'ma', entryId: 'extras_man_48', boardwalk: true },
+    { id: 'extras_man_49', source: 'ma', entryId: 'extras_man_49', boardwalk: true },
+    { id: 'extras_man_50', source: 'ma', entryId: 'extras_man_50', boardwalk: true },
+    { id: 'extras_man_51', source: 'ma', entryId: 'extras_man_51', boardwalk: true },
+    { id: 'extras_woman_48', source: 'ma', entryId: 'extras_woman_48', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_woman_49', source: 'ma', entryId: 'extras_woman_49', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_man_52', source: 'ma', entryId: 'extras_man_52', boardwalk: true },
+    { id: 'extras_man_53', source: 'ma', entryId: 'extras_man_53', boardwalk: true },
+    { id: 'extras_woman_50', source: 'ma', entryId: 'extras_woman_50', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_woman_51', source: 'ma', entryId: 'extras_woman_51', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_man_54', source: 'ma', entryId: 'extras_man_54', boardwalk: true },
+    { id: 'extras_man_55', source: 'ma', entryId: 'extras_man_55', boardwalk: true },
+    { id: 'extras_woman_52', source: 'ma', entryId: 'extras_woman_52', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_woman_53', source: 'ma', entryId: 'extras_woman_53', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_woman_54', source: 'ma', entryId: 'extras_woman_54', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_woman_55', source: 'ma', entryId: 'extras_woman_55', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_dancer_56a', source: 'ma', entryId: 'extras_dancer_56a', modelRole: 'woman' },
+    { id: 'extras_dancer_56b', source: 'ma', entryId: 'extras_dancer_56b', modelRole: 'woman' },
+    { id: 'extras_man_56', source: 'ma', entryId: 'extras_man_56', boardwalk: true },
+    { id: 'extras_woman_57', source: 'ma', entryId: 'extras_woman_57', modelRole: 'woman', boardwalk: true },
+    { id: 'extras_man_57', source: 'ma', entryId: 'extras_man_57', boardwalk: true }
+  ];
+
+  const HUMANS = DL_HUMANS.concat(MA_HUMANS, EXTRAS_HUMANS);
 
   // Curated women placed at the motel/hotel lots, Coral Club lot, liquor
   // store lot and bus stops. The secretary also remains in the general crowd
@@ -200,13 +230,19 @@
     // Child model only in civilian social roles.
     opts.adultOnly = opts.adultOnly != null ? opts.adultOnly : !CHILD_FRIENDLY_ROLES[role];
     let catalog = HUMANS;
+    let pool = 'human';
     if (opts.modelRole === 'vip_woman') {
       catalog = VIP_WOMEN;
+      pool = 'vip_woman';
+    } else if (opts.modelRole === 'boardwalk_extra') {
+      const boardwalk = HUMANS.filter(function (d) { return d.boardwalk === true; });
+      if (boardwalk.length) catalog = boardwalk;
+      pool = 'boardwalk_extra';
     } else if (opts.modelRole) {
       const byRole = HUMANS.filter(function (d) { return d.modelRole === opts.modelRole; });
       if (byRole.length) catalog = byRole;
     }
-    return pickFrom(catalog, opts.modelRole === 'vip_woman' ? 'vip_woman' : 'human', x, z, opts);
+    return pickFrom(catalog, pool, x, z, opts);
   }
 
   function pickDog(x, z, opts) {
