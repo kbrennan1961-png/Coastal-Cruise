@@ -1,4 +1,4 @@
-/* Second Amendment: Paper Front - Port City import to the gun store front. */
+/* Second Amendment: Paper Front - Deakon Seafood dock import to the gun store front. */
 (function () {
   'use strict';
   const CC = window.CC = window.CC || {};
@@ -81,10 +81,10 @@
       const py = M.surfaceAt(c.pickup.x, c.pickup.z);
       ctx.portY = py;
       ctx.portGroup = new THREE.Group();
-      ctx.portGroup.name = 'PortChineseArmsProps';
+      ctx.portGroup.name = 'DeakonChineseArmsProps';
       ctx.portGroup.position.set(c.pickup.x - 1.2, py + 0.02, c.pickup.z + 1.8);
       ctx.portGroup.rotation.y = 0.2;
-      crate(ctx.portGroup, 0, 0, 0, 0.05, 'SECOND AMENDMENT\nPORT CITY BERTH 4', '中国 → NEON → PORT');
+      crate(ctx.portGroup, 0, 0, 0, 0.05, 'SECOND AMENDMENT\nDEAKON SEAFOOD DOCK', '中国 → NEON → DOCK');
       crate(ctx.portGroup, 1.22, 0, 0.15, -0.07, 'RIFLES · 7.62\nHOLD FOR DEL SOL');
       crate(ctx.portGroup, 0.6, 0.62, 0.05, 0.03, 'ARMS · 12 CRATES\nPROPERTY OF DEL SOL');
       stage.add(ctx.portGroup);
@@ -109,12 +109,13 @@
       ctx.storeBoss = M.nechaev(stage, 'StorefrontCartelBoss', { clip: 'Idle' });
 
       ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'PaperFrontCourierTruck');
-      ctx.portRoute = M.roadRoute([[c.vehiclePose.x, c.vehiclePose.z], [128.1, -39.2]]);
-      ctx.driver = M.routeDriver(ctx.portRoute, { lane: false });
+      ctx.portRoute = M.roadRoute([
+        [c.vehiclePose.x, c.vehiclePose.z],
+        [c.pickup.x, c.pickup.z],
+        [c.drop.x, c.drop.z]
+      ]);
+      ctx.driver = M.routeDriver(ctx.portRoute, { lane: 'auto' });
       ctx.driver.reset(0);
-      ctx.streetRoute = M.roadRoute([[128.1, -39.2], [50, -41.75], [-30, -45]]);
-      ctx.streetDriver = M.routeDriver(ctx.streetRoute, { lane: 'auto' });
-      ctx.streetDriver.reset(0);
       M.finish(stage);
     },
     shots: [
@@ -123,19 +124,20 @@
         enter: function (ctx) {
           K.hidePed(ctx);
           ctx.hero.group.visible = false;
-          ctx.portGroup.visible = true; ctx.case.visible = ctx.case && false;
-          ctx.docker.group.visible = false; ctx.contact.group.visible = false;
+          ctx.portGroup.visible = true; ctx.case.visible = false;
+          ctx.docker.group.visible = true; ctx.contact.group.visible = true;
           ctx.storeGroup.visible = false;
           ctx.storeClerk.group.visible = false; ctx.storeBoss.group.visible = false;
         },
-        update: function () {},
+        update: function (t, dt, ctx) {
+          ctx.docker.setMoving(true); ctx.docker.update(dt); ctx.contact.update(dt);
+          ctx.portGroup.rotation.y = 0.2 + Math.sin(t * 0.7) * 0.015;
+        },
         camera: function (t, shot, ctx) {
           const p = M.smooth(t / 4.4), gy = ctx.portY;
           const cx = ctx.cfg.pickup.x, cz = ctx.cfg.pickup.z;
-          return M.cam(
-            cx + M.lerp(42, 26, p), gy + M.lerp(18, 8.5, p), cz + M.lerp(-31, -24, p),
-            cx - 2, gy + 4.0, cz + 2, M.lerp(46, 54, p), M.lerp(0.03, -0.02, p)
-          );
+          return M.orbit({ x: cx, y: gy + 1.2, z: cz }, M.lerp(30, 17, p),
+            M.lerp(-1.5, -0.35, p), M.lerp(15, 8, p), 1.1, M.lerp(57, 48, p));
         }
       },
       {
@@ -246,15 +248,15 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.0, kicker: 'PORT CITY · BERTH 4', title: 'PAPER FRONT', sub: 'CHINESE ARMS · SECOND AMENDMENT LAUNDRY' },
-      { start: 17.6, end: 21.4, kicker: 'SECOND AMENDMENT FRONT', title: 'PAPER FRONT', sub: 'LOAD AT BERTH 4 · DELIVER TO THE GUN STORE' }
+      { start: 0.6, end: 4.0, kicker: 'DEAKON SEAFOOD · DOCK', title: 'PAPER FRONT', sub: 'CHINESE ARMS · SECOND AMENDMENT LAUNDRY' },
+      { start: 17.6, end: 21.4, kicker: 'SECOND AMENDMENT FRONT', title: 'PAPER FRONT', sub: 'LOAD AT DEAKON DOCK · DELIVER TO THE GUN STORE' }
     ],
     captions: [
-      { start: 0.8, end: 4.0, speaker: 'Port Manifest', text: 'Twelve crates of Chinese rifles, routed through Neon Island City and cleared at Port City Berth 4.' },
+      { start: 0.8, end: 4.0, speaker: 'Dock Manifest', text: 'Twelve crates of Chinese rifles, routed through Neon Island City and landed at Deakon Seafood dock.' },
       { start: 4.7, end: 8.4, speaker: 'Dock Worker', text: 'Every crate is stamped for Second Amendment. The storefront makes the paper look like legal stock.' },
-      { start: 9.0, end: 12.6, speaker: 'Cartel Contact', text: 'Take Port Access road to Main Street. The Cartel del Sol arms pipeline runs on MAQ-25 money.' },
+      { start: 9.0, end: 12.6, speaker: 'Cartel Contact', text: 'Take the coast roads into town. The Cartel del Sol arms pipeline runs on MAQ-25 money.' },
       { start: 13.4, end: 17.0, speaker: 'Storefront Boss', text: 'Drive it into the loading lot. Keep the cargo clean — that ledger has to balance.' },
-      { start: 17.7, end: 21.6, speaker: 'Dispatch', text: 'You are in the pickup. Load the Chinese arms at Port City and deliver them to Second Amendment.' }
+      { start: 17.7, end: 21.6, speaker: 'Dispatch', text: 'You are in the pickup. Load the Chinese arms at Deakon Seafood dock and deliver them to Second Amendment.' }
     ]
   };
   CC.CutsceneManager.register(ID, def);

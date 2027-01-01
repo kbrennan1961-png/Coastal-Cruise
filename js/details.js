@@ -1889,7 +1889,7 @@
           }
 
           const forceSignal = junction.arms.some(function (a) {
-            return a.road && (a.road.name === 'Duke Lot Exit' || a.road.name === 'Port Access');
+            return a.road && a.road.name === 'Duke Lot Exit';
           });
           if (major || forceSignal) {
             const light = approachPoint(arm, sign, 4.5);

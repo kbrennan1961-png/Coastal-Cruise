@@ -1,4 +1,4 @@
-/* Burn the Ledger - ATF raid at Second Amendment and the Port City escape. */
+/* Burn the Ledger - ATF raid at Second Amendment and the Deakon Seafood escape. */
 (function () {
   'use strict';
   const CC = window.CC = window.CC || {};
@@ -268,14 +268,14 @@
     ],
     titleCards: [
       { start: 0.6, end: 4.0, kicker: 'SECOND AMENDMENT · EVIDENCE RAID', title: 'BURN THE LEDGER', sub: 'CARTEL DEL SOL ARMS · MAQ-25 MONEY TRAIL' },
-      { start: 17.6, end: 21.5, kicker: 'SECOND AMENDMENT PARKING LOT', title: 'BURN THE LEDGER', sub: 'CLEAR THE AGENTS · GRAB THE LEDGER · ESCAPE TO PORT CITY' }
+      { start: 17.6, end: 21.5, kicker: 'SECOND AMENDMENT PARKING LOT', title: 'BURN THE LEDGER', sub: 'CLEAR THE AGENTS · GRAB THE LEDGER · ESCAPE TO DEAKON SEAFOOD' }
     ],
     captions: [
       { start: 0.8, end: 4.0, speaker: 'ATF Agent', text: 'The Second Amendment storefront is a front. This ledger ties Cartel del Sol guns to the port and to MAQ-25 cash.' },
       { start: 4.6, end: 8.3, speaker: 'ATF Agent', text: 'Three agents on the evidence case. The rest of the task force is minutes out.' },
       { start: 9.0, end: 12.5, speaker: 'Cartel Boss', text: 'They grabbed the ledger. Burn it before they can read every name in the Cartel del Sol arms pipeline.' },
-      { start: 13.4, end: 17.0, speaker: 'Dispatch', text: 'The muscle car is in the lot. Get on the road and drive to Port City — the ATF is on your tail.' },
-      { start: 17.7, end: 21.7, speaker: 'Dispatch', text: 'Clear the agents, grab the ledger at the evidence trunk, then take the car and burn it at Port City.' }
+      { start: 13.4, end: 17.0, speaker: 'Dispatch', text: 'The muscle car is in the lot. Get on the road and drive to Deakon Seafood — the ATF is on your tail.' },
+      { start: 17.7, end: 21.7, speaker: 'Dispatch', text: 'Clear the agents, grab the ledger at the evidence trunk, then take the car and burn it at Deakon Seafood dock.' }
     ]
   };
   CC.CutsceneManager.register(ID, def);
