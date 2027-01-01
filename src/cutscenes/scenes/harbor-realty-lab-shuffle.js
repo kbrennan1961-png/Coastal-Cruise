@@ -202,12 +202,12 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.0, kicker: 'HARBOR REALTY · FOR SALE', title: 'LAB SHUFFLE', sub: 'EMPTY HOUSE · MOBILE MAQ-25 LAB' },
+      { start: 0.6, end: 4.0, kicker: 'HARBOR REALTY · FOR SALE', title: 'LAB SHUFFLE', sub: 'CARTEL DEL SOL · EMPTY HOUSE · MOBILE MAQ-25 LAB' },
       { start: 17.1, end: 20.2, kicker: 'COURIER MODE', title: 'HARBOR REALTY LAB SHUFFLE', sub: 'MOVE THE LAB · NEVER THE SAME HOUSE TWICE' }
     ],
     captions: [
       { start: 0.8, end: 3.9, speaker: 'Harbor Realty', text: 'Empty houses for sale. No questions, cash only.' },
-      { start: 4.9, end: 8.0, speaker: 'Lab Chemist', text: 'The MAQ-25 lab never stays in the same house twice.' },
+      { start: 4.9, end: 8.0, speaker: 'Lab Chemist', text: 'The Cartel del Sol MAQ-25 lab never stays in the same house twice.' },
       { start: 8.9, end: 12.4, speaker: 'Mover', text: 'Crates are clean. The next for-sale address is already waiting.' },
       { start: 13.4, end: 16.5, speaker: 'Dispatch', text: 'Follow the roads, obey the lights and keep the courier truck invisible.' },
       { start: 17.2, end: 20.2, speaker: 'Dispatch', text: 'You are in the moving truck. Grab the lab and run it to the new house.' }

@@ -248,11 +248,11 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.1, kicker: 'MAQ-25 · CORAL CLUB', title: 'ENEMY OF THE STATE', sub: 'ONE DOSE AWAKENS · TWO MAKES YOU INVINCIBLE' },
+      { start: 0.6, end: 4.1, kicker: 'MAQ-25 · CORAL CLUB', title: 'ENEMY OF THE STATE', sub: 'CARTEL DEL SOL · ONE DOSE AWAKENS · TWO MAKES YOU INVINCIBLE' },
       { start: 18.1, end: 21.6, kicker: 'MAQ-25 OVERDRIVE', title: 'ENEMY OF THE STATE', sub: '4★ WANTED · INVINCIBLE · REACH PORT CITY' }
     ],
     captions: [
-      { start: 0.8, end: 4.1, speaker: 'Coral Club', text: 'One dose of MAQ-25 rewires the brain into a quantum engine.' },
+      { start: 0.8, end: 4.1, speaker: 'Coral Club', text: 'One dose of Cartel del Sol’s MAQ-25 rewires the brain into a quantum engine.' },
       { start: 5.0, end: 8.4, speaker: 'MAQ-25 Overdrive', text: 'A second dose makes you invincible — and an enemy of the state.' },
       { start: 9.3, end: 12.8, speaker: 'Government Dispatch', text: 'All units: the subject can no longer be steered by the narrative. 4-star response authorized.' },
       { start: 13.8, end: 17.4, speaker: 'MAQ-25 Overdrive', text: 'No fear. No doubt. They cannot stop you.' },

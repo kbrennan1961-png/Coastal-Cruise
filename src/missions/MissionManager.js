@@ -928,12 +928,12 @@
     {
       id: 'maq25-coral-club-rollout',
       title: 'MAQ-25: Coral Club Rollout',
-      category: 'MAQ-25 Designer Drug',
+      category: 'Cartel Del Sol · MAQ-25',
       tag: 'CLUB ROLLOUT',
       startLocation: 'The Coral Club',
       requires: 'trailer-park-contraband',
       skipSequential: true,
-      objective: 'MAQ-25 has taken the club scene by storm — only micrograms are needed for a quantum-grade mind. Take the sample case from the Coral Club and run it to 3 nightlife VIP cones around the west side before the crowd comes down.',
+      objective: 'Cartel del Sol is pushing MAQ-25 across the club scene — only micrograms are needed for a quantum-grade mind. Take the sample case from the Coral Club and run it to 3 nightlife VIP cones around the west side before the crowd comes down.',
       payout: 4500,
       timeLimit: 140,
       type: 'maq-delivery',
@@ -950,17 +950,17 @@
       vehicleName: 'MAQ-25 COURIER COUPE',
       productName: 'MAQ-25 SAMPLE CASE',
       completeDetail: '3/3 NIGHTLIFE HANDOFFS',
-      menuNote: 'The first MAQ-25 run: leave the Coral Club with the sample case and hit 3 nightlife buyers.'
+      menuNote: 'Cartel del Sol’s first MAQ-25 run: leave the Coral Club with the sample case and hit 3 nightlife buyers.'
     },
     {
       id: 'maq25-port-precursor',
       title: 'MAQ-25: Port City Precursor Run',
-      category: 'MAQ-25 Designer Drug',
+      category: 'Cartel Del Sol · MAQ-25',
       tag: 'PORT IMPORT',
       startLocation: 'Port City container berth',
       requires: 'maq25-coral-club-rollout',
       skipSequential: true,
-      objective: 'Collect the suitcase of Chinese MAQ-25 precursor from the Port City berth — one suitcase carries enough doses for the entire East Coast — then drive it to the current Harbor Realty for-sale lab house. The lab never stays in the same house twice.',
+      objective: 'Collect the suitcase of Chinese MAQ-25 precursor for Cartel del Sol from the Port City berth — one suitcase carries enough doses for the entire East Coast — then drive it to the current Harbor Realty for-sale lab house. The lab never stays in the same house twice.',
       payout: 7500,
       timeLimit: 165,
       type: 'maq-lab-run',
@@ -975,17 +975,17 @@
       vehicleName: 'PORT COURIER PICKUP',
       productName: 'CHINESE MAQ-25 PRECURSOR SUITCASE',
       completeDetail: 'PRECURSOR DELIVERED TO THE LAB',
-      menuNote: 'Port City import run. The destination is a random empty Harbor Realty for-sale house; the lab house never repeats.'
+      menuNote: 'Cartel del Sol’s Port City MAQ-25 import run. The destination is a random empty Harbor Realty for-sale house; the lab house never repeats.'
     },
     {
       id: 'maq25-lab-shuffle',
       title: 'MAQ-25: Harbor Realty Lab Shuffle',
-      category: 'MAQ-25 Designer Drug',
+      category: 'Cartel Del Sol · MAQ-25',
       tag: 'LAB MOVE',
       startLocation: 'Harbor Realty office',
       requires: 'maq25-port-precursor',
       skipSequential: true,
-      objective: 'Harbor Realty keeps empty for-sale houses all over town. Pick up the mobile MAQ-25 lab from the current for-sale house and move it to a different empty house before the government task force connects the addresses. The lab never uses the same house twice.',
+      objective: 'Cartel del Sol keeps its MAQ-25 lab in Harbor Realty’s empty for-sale houses all over town. Pick up the mobile MAQ-25 lab from the current for-sale house and move it to a different empty house before the government task force connects the addresses. The lab never uses the same house twice.',
       payout: 9500,
       timeLimit: 170,
       type: 'maq-lab-run',
@@ -999,17 +999,17 @@
       vehicleName: 'HARBOR REALTY MOVING TRUCK',
       productName: 'MOBILE MAQ-25 LAB CRATE',
       completeDetail: 'LAB MOVED TO A NEW FOR-SALE HOUSE',
-      menuNote: 'The lab moves to fresh Harbor Realty for-sale houses each run. Never the same address twice.'
+      menuNote: 'Cartel del Sol’s MAQ-25 lab moves to fresh Harbor Realty for-sale houses each run. Never the same address twice.'
     },
     {
       id: 'maq25-coral-club-vip',
       title: 'MAQ-25: Coral Club VIP Blowout',
-      category: 'MAQ-25 Designer Drug',
+      category: 'Cartel Del Sol · MAQ-25',
       tag: 'VIP TOUR',
       startLocation: 'The Coral Club',
       requires: 'maq25-lab-shuffle',
       skipSequential: true,
-      objective: 'Take the master suitcase from the Coral Club on a VIP nightlife tour: 4 handoffs at No Tell Motel, Harbor Marina, Serenity Massage and Bay Liquor. MAQ-25 users can no longer be steered by the narratives the system pushes — keep the courier car moving and bank the night.',
+      objective: 'Take Cartel del Sol’s master MAQ-25 suitcase from the Coral Club on a VIP nightlife tour: 4 handoffs at No Tell Motel, Harbor Marina, Serenity Massage and Bay Liquor. MAQ-25 users can no longer be steered by the narratives the system pushes — keep the courier car moving and bank the night.',
       payout: 13500,
       timeLimit: 180,
       type: 'maq-delivery',
@@ -1027,17 +1027,17 @@
       vehicleName: 'VIP COURIER MUSCLE CAR',
       productName: 'MAQ-25 MASTER SUITCASE',
       completeDetail: '4/4 VIP HANDOFFS',
-      menuNote: 'Four high-roller handoffs around the club circuit. The master suitcase pays for the whole East Coast.'
+      menuNote: 'Four high-roller MAQ-25 handoffs for Cartel del Sol around the club circuit. The master suitcase pays for the whole East Coast.'
     },
     {
       id: 'maq25-enemy-of-state',
       title: 'MAQ-25: Enemy of the State',
-      category: 'MAQ-25 Designer Drug',
+      category: 'Cartel Del Sol · MAQ-25',
       tag: 'FINAL RUN',
       startLocation: 'The Coral Club',
       requires: 'maq25-coral-club-vip',
       skipSequential: true,
-      objective: 'You took the second dose. MAQ-25 has installed a quantum-grade mind: you are invincible, the government has declared you an enemy of the state, and a 4-star police response is closing in. Drive the master suitcase from the Coral Club through the crackdown to the Port City berth. You cannot be stopped.',
+      objective: 'You took the second dose of Cartel del Sol’s MAQ-25. It has installed a quantum-grade mind: you are invincible, the government has declared you an enemy of the state, and a 4-star police response is closing in. Drive the master suitcase from the Coral Club through the crackdown to the Port City berth. You cannot be stopped.',
       payout: 25000,
       timeLimit: 180,
       type: 'maq-final',
@@ -1045,7 +1045,7 @@
       vehicleColor: 0x0b0f14,
       vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
       target: { x: 116, z: -196, radius: 11, label: 'PORT CITY BERTH' },
-      menuNote: 'Final MAQ-25 job. Continued use makes you invincible — and an enemy of the state. 4★ wanted; the courier car cannot be destroyed.'
+      menuNote: 'Final Cartel del Sol MAQ-25 job. Continued use makes you invincible — and an enemy of the state. 4★ wanted; the courier car cannot be destroyed.'
     },
     {
       id: 'racket-weekly-round',
@@ -1501,6 +1501,102 @@
         { x: -360, z: 410, heading: -0.7, color: 0x3f5a75, label: 'BEAKON SEAFOOD TRAWLER D' }
       ],
       menuNote: 'Offload contraband from the smuggling submarine to Beakon Seafood fishing trawlers waiting offshore.'
+    },
+
+    /* ------------------------------------------------------------------ */
+    /* Cartel Del Sol arms pipeline (Second Amendment / Port City / Neon)  */
+    /* ------------------------------------------------------------------ */
+    {
+      id: 'arms-neon-ghost',
+      title: 'Neon City: Ghost Cargo',
+      category: 'Cartel Del Sol Arms',
+      tag: 'NEON IMPORT',
+      startLocation: 'Neon City Island — Main Street',
+      skipSequential: true,
+      objective: 'A Chinese arms shipment has cleared Neon City Island. Collect the sealed weapons crate at the Main Street freight curb, then run the Neon ring road to the north freight gate while two Neon City security cruisers hunt you. The Cartel del Sol bankrolls the run with proceeds from its MAQ-25 designer drug trade.',
+      payout: 4200,
+      timeLimit: 125,
+      type: 'arms-neon-haul',
+      vehicleKey: 'truck',
+      vehicleColor: 0x1b252c,
+      vehiclePose: { x: 137, z: -1856, h: Math.PI / 2 },
+      pickup: { x: 152, z: -1856, radius: 8.0, label: 'NEON CITY FREIGHT CURB' },
+      drop: { x: 173.3, z: -1914.4, radius: 9.5, label: 'NEON CITY NORTH FREIGHT GATE' },
+      maxLoadSpeed: 10,
+      maxDropSpeed: 12,
+      menuNote: 'Drive on Neon City Island. Load the Chinese crate and outrun Neon City security along the ring road. Cartel del Sol uses its MAQ-25 profits to bankroll the arms pipeline.'
+    },
+    {
+      id: 'arms-port-front',
+      title: 'Second Amendment: Paper Front',
+      category: 'Cartel Del Sol Arms',
+      tag: 'PORT IMPORT',
+      startLocation: 'Port City — Berth 4',
+      requires: 'arms-neon-ghost',
+      skipSequential: true,
+      objective: 'Pick up the Chinese arms consignment at Port City Berth 4 and haul it along Port Access road and Main Street to the Second Amendment parking lot. The storefront launders the Cartel del Sol weapons pipeline — keep the cargo intact; every crash damages the shipment.',
+      payout: 5600,
+      timeLimit: 190,
+      type: 'arms-port-delivery',
+      vehicleKey: 'truck',
+      vehicleColor: 0x2b3630,
+      vehiclePose: { x: 128.1, z: -161, h: Math.PI },
+      pickup: { x: 128, z: -183.5, radius: 8.5, label: 'PORT CITY BERTH 4 — CHINESE ARMS CONTAINER' },
+      drop: { x: -22, z: -120.8, radius: 9.0, label: 'SECOND AMENDMENT LOADING LOT' },
+      maxLoadSpeed: 10,
+      maxDropSpeed: 10,
+      menuNote: 'Pick up the Chinese consignment at Port City and follow the roads to the Second Amendment loading lot. Crashes damage the cargo.'
+    },
+    {
+      id: 'arms-enforcer-run',
+      title: 'Cartel Del Sol: Enforcer Roll Call',
+      category: 'Cartel Del Sol Arms',
+      tag: 'ARMING THE CREWS',
+      startLocation: 'Second Amendment — Park Loop B',
+      requires: 'arms-port-front',
+      skipSequential: true,
+      objective: 'Load the modified rifles at Second Amendment, then drive to three Cartel del Sol enforcer crews — the Coral Club, the No Tell Motel strip and the Cartel del Sol Mansion gate. Each stop takes one crate of arms. The cartel’s MAQ-25 profits keep the crews loyal.',
+      payout: 6800,
+      timeLimit: 360,
+      type: 'arms-enforcer-stops',
+      vehicleKey: 'truck',
+      vehicleColor: 0x141a20,
+      vehiclePose: { x: -77.2, z: -133.4, h: Math.PI / 2 },
+      load: { x: -22.5, z: -121.2, radius: 8.5, label: 'SECOND AMENDMENT LOADING LOT' },
+      stops: [
+        { x: -227.1, z: 92.7, label: 'CORAL CLUB · ENFORCER CREW' },
+        { x: -65.1, z: 176.6, label: 'NO TELL MOTEL · ENFORCER CREW' },
+        { x: 624, z: -72, label: 'CARTEL DEL SOL MANSION · GATE CREW' }
+      ],
+      stopRadius: 10.5,
+      maxSpeed: 10.5,
+      menuNote: 'Arm three Cartel del Sol enforcer crews across the coast. All deliveries are on-road; the Cartel del Sol is behind both the guns and the MAQ-25 trade.'
+    },
+    {
+      id: 'arms-burn-ledger',
+      title: 'Burn the Ledger',
+      category: 'Cartel Del Sol Arms',
+      tag: 'FINAL RAID',
+      startLocation: 'Second Amendment — Parking Lot',
+      requires: 'arms-enforcer-run',
+      skipSequential: true,
+      objective: 'Federal agents are seizing the Cartel del Sol arms ledger at Second Amendment. Take out the three agents guarding the evidence case, grab the ledger with E, reach the cartel muscle car, and escape along the roads to Port City while police cruisers hunt you.',
+      payout: 12500,
+      timeLimit: 330,
+      type: 'arms-ledger-raid',
+      vehicleKey: 'muscleCar',
+      vehicleColor: 0x11151b,
+      vehiclePose: { x: -23.5, z: -118.5, h: -2.25 },
+      startPed: { x: -24.5, z: -116.8, h: 2.72 },
+      allowExit: true,
+      ledger: { x: -21.2, z: -123.4, radius: 2.8, label: 'CARTEL DEL SOL ARMS LEDGER' },
+      agents: [
+        { x: -20.6, z: -122.1, h: 2.5 },
+        { x: -22.6, z: -125.0, h: 1.8 },
+        { x: -19.4, z: -119.6, h: 3.0 }
+      ],
+      portDrop: { x: 128, z: -182.5, radius: 9.5, label: 'PORT CITY INCINERATOR BERTH' },
+      menuNote: 'On-foot raid at the Second Amendment storefront, then a road escape to Port City. The ledger links the Cartel del Sol arms pipeline, the storefront front and the MAQ-25 cash.'
     }
   ];
 
@@ -2943,8 +3039,16 @@
     const r = radius == null ? 1.25 : radius;
     let hit = false;
     if (typeof CC.forEachNearbyObstacle === 'function') {
+      // Height-aware colliders: underground tunnel walls (o.y near the
+      // missile-floor elevation) must not fence off surface roads such as
+      // Neon Island's Airbase Main Street.
+      let surfaceY = null;
       CC.forEachNearbyObstacle(pose.x, pose.z, r + 4, function (o) {
         if (hit || !o || o.disabled) return;
+        if (o.y != null) {
+          if (surfaceY == null) surfaceY = gameSurface(pose.x, pose.z, 'vehicle');
+          if (Math.abs(surfaceY - o.y) > 3) return;
+        }
         if (o.box && o.hx > 0 && o.hz > 0) {
           const cx = clamp(pose.x, o.x - o.hx, o.x + o.hx);
           const cz = clamp(pose.z, o.z - o.hz, o.z + o.hz);
@@ -7799,6 +7903,569 @@
         rt.hint = 'FOLLOW THE YELLOW CONE TO ' + stop.label + ' · ' + Math.round(d) + 'm';
         rt.sub = 'TAINTED WEED RUN ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' · ' +
           (cfg.productName || 'MAQ-25 WEED') + ' ON BOARD';
+      }
+    }
+  };
+
+  /* ------------------------------------------------------------------ */
+  /* Cartel Del Sol arms pipeline handlers                               */
+  /* ------------------------------------------------------------------ */
+  function makeArmsCrateMesh(count, opts) {
+    opts = opts || {};
+    const g = new THREE.Group();
+    const bodyMat = lam(opts.color == null ? 0x3c463c : opts.color);
+    const frameMat = lam(0x161d1b);
+    const labelMat = lam(0xd4c9a4);
+    const latchMat = lam(0xc29f45, { emissive: 0x2a1d05, emissiveIntensity: 0.4 });
+    const n = Math.max(1, count || 1);
+    for (let i = 0; i < n; i++) {
+      const c = new THREE.Group();
+      addBox(c, 0.95, 0.5, 0.6, bodyMat, 0, 0.25, 0);
+      addBox(c, 0.99, 0.08, 0.64, frameMat, 0, 0.5, 0);
+      [-0.28, 0.28].forEach(function (x) {
+        addBox(c, 0.08, 0.54, 0.64, frameMat, x, 0.25, 0);
+      });
+      addBox(c, 0.44, 0.025, 0.45, labelMat, 0, 0.548, 0);
+      addBox(c, 0.14, 0.05, 0.05, latchMat, 0.33, 0.36, 0.31);
+      addBox(c, 0.14, 0.05, 0.05, latchMat, 0.33, 0.18, 0.31);
+      if (n > 1) {
+        c.position.set(i === 1 ? 0.52 : (i === 2 ? -0.52 : 0), i >= 2 ? 0.52 : 0, 0);
+      }
+      g.add(c);
+    }
+    g.name = opts.name || 'ArmsCrateStack';
+    return g;
+  }
+
+  function armsRoadsideSpot(stop, side, dist) {
+    let dx = 1, dz = 0;
+    if (CC.nearestRoad) {
+      try {
+        const nr = CC.nearestRoad(stop.x, stop.z);
+        if (nr && isFinite(nr.dx) && isFinite(nr.dz) && (Math.abs(nr.dx) + Math.abs(nr.dz)) > 0.1) {
+          dx = nr.dx; dz = nr.dz;
+        }
+      } catch (e) {}
+    }
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len; dz /= len;
+    const rx = dz, rz = -dx;
+    const off = dist == null ? 6.4 : dist;
+    const p = findClearSpot(stop.x + rx * side * off, stop.z + rz * side * off, 0.65, false);
+    return { x: p.x, z: p.z };
+  }
+
+  function spawnArmsNeonPursuers(rt) {
+    const st = rt.armsNeon, cfg = rt.cfg;
+    if (!st || st.pursuers.length) return;
+    // Both cruisers spawn on the clear eastern Main Street stretch; the
+    // airbase hangars west of x=135 carry solid baked colliders.
+    const seeds = [
+      { x: cfg.vehiclePose.x + 1, z: cfg.vehiclePose.z, h: cfg.vehiclePose.h },
+      { x: cfg.vehiclePose.x + 8, z: cfg.vehiclePose.z, h: cfg.vehiclePose.h }
+    ];
+    for (let i = 0; i < seeds.length; i++) {
+      const seed = seeds[i];
+      const p = spawnRoadPursuer(rt, {
+        key: 'car', color: 0x172238, variant: 'police',
+        name: 'NeonSecurityCruiser' + i,
+        anchors: [[seed.x, seed.z], [cfg.pickup.x, cfg.pickup.z], [199, -1856], [cfg.drop.x, cfg.drop.z]],
+        mode: 'pursue', speed: 15.0, stopDistance: 6.0,
+        spawn: seed, lane: 'auto'
+      });
+      if (p) st.pursuers.push(p);
+    }
+  }
+
+  Handlers['arms-neon-haul'] = {
+    setup(rt, cfg) {
+      spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      const st = rt.armsNeon = { phase: 'pickup', dwell: 0, marker: null, pursuers: [], crateProp: null };
+      const cs = findClearSpot(cfg.pickup.x + 3.2, cfg.pickup.z, 0.9, false);
+      st.crateProp = makeArmsCrateMesh(2, { name: 'NeonCityChineseArmsCrates' });
+      st.crateProp.position.set(cs.x, surfaceY(cs.x, cs.z, 'pedestrian') + 0.02, cs.z);
+      st.crateProp.rotation.y = 0.35;
+      spawnMissionProp(rt, st.crateProp);
+      st.marker = M.createMarker({
+        x: cfg.pickup.x, z: cfg.pickup.z, yMode: 'ground', ringOuter: 2.7,
+        beamHeight: 22, color: 0x5ff5ff, name: 'NeonArmsPickupCone'
+      }, rt);
+      rt.objectiveText = 'Drive to the Main Street freight curb in Neon City and load the Chinese arms crate.';
+      rt.hint = 'FOLLOW THE CYAN CONE TO THE NEON CITY FREIGHT CURB';
+      rt.sub = 'CARTEL DEL SOL ARMS · CHINESE IMPORT VIA NEON ISLAND CITY';
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.armsNeon, rec = rt.vehicle, car = rec && rec.obj;
+      const G = CC.Game;
+      if (!st || !car) return;
+      for (let i = 0; i < st.pursuers.length; i++) {
+        const p = st.pursuers[i];
+        if (p && p.update) p.update(dt, { x: car.pos.x, z: car.pos.z });
+      }
+      const inCar = G.activeKey === rec.key && v === car;
+      const spd = Math.abs(car.speed || 0);
+      if (st.phase === 'pickup') {
+        const p = cfg.pickup, d = dist2D(car.pos, p);
+        rt.nav = { x: p.x, z: p.z, label: p.label };
+        rt.blips = [{ x: p.x, z: p.z, color: '#5ff5ff', size: 9.5 }];
+        rt.objectiveText = 'Collect the Chinese arms crate at the Neon City Main Street freight curb.';
+        if (!inCar) { rt.hint = 'GET BACK IN THE ARMORED PICKUP'; rt.sub = ''; return; }
+        if (d < p.radius) {
+          if (spd <= cfg.maxLoadSpeed) {
+            st.dwell += dt;
+            rt.hint = 'STOP AT THE FREIGHT CURB — LOADING THE CHINESE ARMS CRATE';
+            rt.sub = 'LOADING CHINESE ARMS CRATE — ' + st.dwell.toFixed(1) + 's';
+            if (st.dwell >= 0.9) {
+              st.phase = 'escape'; st.dwell = 0;
+              if (st.crateProp) st.crateProp.visible = false;
+              if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+              st.marker = M.createMarker({
+                x: cfg.drop.x, z: cfg.drop.z, yMode: 'ground', ringOuter: 3.2,
+                beamHeight: 25, color: 0xffb347, name: 'NeonArmsDropCone'
+              }, rt);
+              spawnArmsNeonPursuers(rt);
+              missionMsg('Chinese arms crate loaded — Neon City security is moving!', 3.0);
+            }
+          } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT THE NEON CITY FREIGHT CURB'; rt.sub = ''; }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'FOLLOW THE CYAN CONE TO THE NEON CITY FREIGHT CURB · ' + Math.round(d) + 'm';
+          rt.sub = 'GHOST CARGO · CHINESE IMPORT VIA NEON ISLAND CITY';
+        }
+        return;
+      }
+      const drop = cfg.drop, d = dist2D(car.pos, drop);
+      rt.nav = { x: drop.x, z: drop.z, label: drop.label };
+      rt.blips = [{ x: drop.x, z: drop.z, color: '#ffb347', size: 9.5 }];
+      st.pursuers.forEach(function (p) {
+        if (p && !p.dead) rt.blips.push({ x: p.x, z: p.z, color: '#ff3b2f', size: 8, primary: false });
+      });
+      rt.objectiveText = 'Run the Neon City ring road to the north freight gate with the Chinese arms crate.';
+      if (!inCar) { rt.hint = 'GET BACK IN THE ARMORED PICKUP'; rt.sub = ''; return; }
+      if (d < drop.radius) {
+        if (spd <= cfg.maxDropSpeed) {
+          st.dwell += dt;
+          rt.hint = 'STOP AT THE NORTH FREIGHT GATE — HANDING OFF THE ARMS CRATE';
+          rt.sub = 'NEON CITY FREIGHT GATE — ' + st.dwell.toFixed(1) + '/0.8s';
+          if (st.dwell >= 0.8) {
+            M.complete(cfg.payout, 'CHINESE ARMS CRATE HANDED OFF ON NEON ISLAND CITY');
+          }
+        } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT THE NORTH FREIGHT GATE'; rt.sub = ''; }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE ORANGE CONE TO THE NEON CITY NORTH FREIGHT GATE · ' + Math.round(d) + 'm';
+        rt.sub = 'GHOST CARGO · OUTRUN NEON CITY SECURITY';
+      }
+    }
+  };
+
+  function armsCargoCrash(rt, impact) {
+    if (!M.active || M.active !== rt || rt.phase !== 'active') return;
+    const st = rt.armsPort;
+    if (!st || st.crashCooldown > 0 || st.integrity <= 0) return;
+    st.crashCooldown = 0.55;
+    st.integrity = Math.max(0, st.integrity - 12);
+    if (CC.Game && CC.Game.showMessage) {
+      CC.Game.showMessage('ARMS CARGO DAMAGED — ' + st.integrity + '% integrity remaining', 2.4);
+    }
+    if (st.integrity <= 0) {
+      const car = rt.vehicle && rt.vehicle.obj;
+      if (car && car.pos) M.spawnBoom(car.pos.x, car.pos.y + 1.2, car.pos.z, 9, 'truck');
+      M.fail('CARGO DESTROYED', 'The Chinese arms consignment was destroyed in transit.');
+    }
+    void impact;
+  }
+
+  Handlers['arms-port-delivery'] = {
+    setup(rt, cfg) {
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      const st = rt.armsPort = {
+        phase: 'pickup', dwell: 0, marker: null, integrity: 100, crashCooldown: 0, cargoMesh: null
+      };
+      const car = rec && rec.obj;
+      if (car && car.registerCrash) {
+        const origCrash = car.registerCrash;
+        car.registerCrash = function (impact) {
+          origCrash.call(car, impact);
+          armsCargoCrash(rt, impact);
+        };
+        rec.unbindCrash = function () { if (car.registerCrash) car.registerCrash = origCrash; };
+      }
+      const cs = findClearSpot(cfg.pickup.x + 3.3, cfg.pickup.z, 0.9, false);
+      st.crateProp = makeArmsCrateMesh(2, { name: 'PortCityChineseArmsContainerCrates' });
+      st.crateProp.position.set(cs.x, surfaceY(cs.x, cs.z, 'pedestrian') + 0.02, cs.z);
+      st.crateProp.rotation.y = -0.25;
+      spawnMissionProp(rt, st.crateProp);
+      st.marker = M.createMarker({
+        x: cfg.pickup.x, z: cfg.pickup.z, yMode: 'ground', ringOuter: 2.7,
+        beamHeight: 22, color: 0xffb347, name: 'PortArmsPickupCone'
+      }, rt);
+      rt.meter = { label: 'ARMS CARGO INTEGRITY: 100%', value: 1, color: '#52c462' };
+      rt.objectiveText = 'Drive to Port City Berth 4 and load the Chinese arms consignment.';
+      rt.hint = 'FOLLOW THE ORANGE CONE TO PORT CITY BERTH 4';
+      rt.sub = 'SECOND AMENDMENT PAPER FRONT · CARTEL DEL SOL IMPORT';
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.armsPort, rec = rt.vehicle, car = rec && rec.obj;
+      const G = CC.Game;
+      if (!st || !car) return;
+      st.crashCooldown = Math.max(0, st.crashCooldown - dt);
+      const pct = Math.max(0, Math.round(st.integrity));
+      rt.meter = {
+        label: 'ARMS CARGO INTEGRITY: ' + pct + '%', value: pct / 100,
+        color: pct > 55 ? '#52c462' : (pct > 25 ? '#ffb347' : '#ff4b3e')
+      };
+      if (st.integrity <= 0) return;
+      const inCar = G.activeKey === rec.key && v === car;
+      const spd = Math.abs(car.speed || 0);
+      if (st.phase === 'pickup') {
+        const p = cfg.pickup, d = dist2D(car.pos, p);
+        rt.nav = { x: p.x, z: p.z, label: p.label };
+        rt.blips = [{ x: p.x, z: p.z, color: '#ffb347', size: 9.5 }];
+        rt.objectiveText = 'Load the Chinese arms consignment at Port City Berth 4.';
+        if (!inCar) { rt.hint = 'GET BACK IN THE PORT COURIER TRUCK'; rt.sub = ''; return; }
+        if (d < p.radius) {
+          if (spd <= cfg.maxLoadSpeed) {
+            st.dwell += dt;
+            rt.hint = 'STOP AT BERTH 4 — LOADING THE CHINESE ARMS CONSIGNMENT';
+            rt.sub = 'LOADING CHINESE ARMS CONSIGNMENT — ' + st.dwell.toFixed(1) + 's';
+            if (st.dwell >= 0.9) {
+              st.phase = 'deliver'; st.dwell = 0;
+              if (st.crateProp) st.crateProp.visible = false;
+              if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+              st.marker = M.createMarker({
+                x: cfg.drop.x, z: cfg.drop.z, yMode: 'ground', ringOuter: 3.0,
+                beamHeight: 23, color: 0xffd500, name: 'SecondAmendmentDropCone'
+              }, rt);
+              st.cargoMesh = makeArmsCrateMesh(3, { name: 'TruckArmsLoad' });
+              st.cargoMesh.scale.setScalar(0.56);
+              st.cargoMesh.position.set(0, 1.28, -1.35);
+              car.group.add(st.cargoMesh);
+              missionMsg('Chinese arms consignment loaded — keep the cargo intact to Second Amendment', 3.2);
+            }
+          } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT PORT CITY BERTH 4'; rt.sub = ''; }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'FOLLOW THE ORANGE CONE TO PORT CITY BERTH 4 · ' + Math.round(d) + 'm';
+          rt.sub = 'CARTEL DEL SOL ARMS IMPORT · CHINESE FREIGHT';
+        }
+        return;
+      }
+      const drop = cfg.drop, d = dist2D(car.pos, drop);
+      rt.nav = { x: drop.x, z: drop.z, label: drop.label };
+      rt.blips = [{ x: drop.x, z: drop.z, color: '#ffd500', size: 9.5 }];
+      rt.objectiveText = 'Deliver the Chinese arms consignment to the Second Amendment loading lot.';
+      if (!inCar) { rt.hint = 'GET BACK IN THE PORT COURIER TRUCK'; rt.sub = ''; return; }
+      if (d < drop.radius) {
+        if (spd <= cfg.maxDropSpeed) {
+          st.dwell += dt;
+          rt.hint = 'STOP IN THE SECOND AMENDMENT LOADING LOT — UNLOADING THE ARMS';
+          rt.sub = 'UNLOADING AT SECOND AMENDMENT — ' + st.dwell.toFixed(1) + '/0.9s · CARGO ' + pct + '%';
+          if (st.dwell >= 0.9) {
+            if (st.cargoMesh) st.cargoMesh.visible = false;
+            M.complete(cfg.payout, 'CHINESE ARMS CONSIGNMENT DELIVERED TO THE SECOND AMENDMENT FRONT');
+          }
+        } else { st.dwell = 0; rt.hint = 'SLOW DOWN IN THE SECOND AMENDMENT LOT'; rt.sub = ''; }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE YELLOW CONE TO SECOND AMENDMENT · ' + Math.round(d) + 'm';
+        rt.sub = 'PAPER FRONT DELIVERY · CARGO INTEGRITY ' + pct + '% · EACH CRASH -12%';
+      }
+    }
+  };
+
+  Handlers['arms-enforcer-stops'] = {
+    setup(rt, cfg) {
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      enterMissionVehicle(rt, cfg.vehiclePose);
+      const st = rt.armsEnforcers = {
+        phase: 'load', stopIndex: 0, dwell: 0, marker: null, crew: [], cargoMesh: null
+      };
+      const cs = findClearSpot(cfg.load.x + 3.2, cfg.load.z - 2.4, 0.9, false);
+      st.crateProp = makeArmsCrateMesh(3, { name: 'SecondAmendmentArmsLoadingCrates' });
+      st.crateProp.position.set(cs.x, surfaceY(cs.x, cs.z, 'pedestrian') + 0.02, cs.z);
+      st.crateProp.rotation.y = 0.25;
+      spawnMissionProp(rt, st.crateProp);
+      st.marker = M.createMarker({
+        x: cfg.load.x, z: cfg.load.z, yMode: 'ground', ringOuter: 2.7,
+        beamHeight: 20, color: 0xffb347, name: 'SecondAmendmentLoadCone'
+      }, rt);
+      // Cartel enforcer crews wait at each delivery stop (all stationary and
+      // non-hostile, staged on the roadside shoulder).
+      for (let si = 0; si < cfg.stops.length; si++) {
+        const stop = cfg.stops[si];
+        for (let side = -1; side <= 1; side += 2) {
+          const spot = armsRoadsideSpot(stop, side, 6.4);
+          const ped = spawnMissionEnemy(rt, {
+            x: spot.x, z: spot.z, role: 'gang', mode: 'static',
+            heading: Math.atan2(stop.x - spot.x, stop.z - spot.z),
+            shoot: false, faceRange: 16, fireRange: 0, hp: 100
+          });
+          if (ped) {
+            if (!ped._missionAI.opts) ped._missionAI.opts = {};
+            ped._missionAI.opts.fixedY = surfaceY(spot.x, spot.z, 'pedestrian') + (ped.footOffset || 0);
+            st.crew.push({ ped: ped, stopIndex: si });
+          }
+        }
+      }
+      rt.objectiveText = 'Pick up the modified rifles at the Second Amendment loading lot.';
+      rt.hint = 'FOLLOW THE ORANGE CONE TO THE SECOND AMENDMENT LOADING LOT';
+      rt.sub = 'CARTEL DEL SOL ENFORCER ROLL CALL · 0/3 CREWS';
+    },
+    update(rt, dt, v) {
+      const cfg = rt.cfg, st = rt.armsEnforcers, rec = rt.vehicle, car = rec && rec.obj;
+      const G = CC.Game;
+      if (!st || !car) return;
+      const inCar = G.activeKey === rec.key && v === car;
+      const spd = Math.abs(car.speed || 0);
+      if (st.phase === 'load') {
+        const p = cfg.load, d = dist2D(car.pos, p);
+        rt.nav = { x: p.x, z: p.z, label: p.label };
+        rt.blips = [{ x: p.x, z: p.z, color: '#ffb347', size: 9.5 }];
+        rt.objectiveText = 'Pick up the crate of modified rifles at the Second Amendment loading lot.';
+        if (!inCar) { rt.hint = 'GET BACK IN THE ARMORY TRUCK'; rt.sub = ''; return; }
+        if (d < p.radius) {
+          if (spd <= 9.5) {
+            st.dwell += dt;
+            rt.hint = 'STOP IN THE SECOND AMENDMENT LOT — LOADING THE ARMS CRATES';
+            rt.sub = 'LOADING MODIFIED RIFLES — ' + st.dwell.toFixed(1) + 's';
+            if (st.dwell >= 0.9) {
+              st.phase = 'deliver'; st.stopIndex = 0; st.dwell = 0;
+              if (st.crateProp) st.crateProp.visible = false;
+              if (st.marker) M.removeRtMarker(rt, st.marker);
+              st.cargoMesh = makeArmsCrateMesh(3, { name: 'ArmoryTruckCrates' });
+              st.cargoMesh.scale.setScalar(0.56);
+              st.cargoMesh.position.set(0, 1.28, -1.35);
+              car.group.add(st.cargoMesh);
+              this.placeStopMarker(rt);
+              missionMsg('Armory truck loaded — deliver the rifles to the Cartel del Sol enforcer crews', 3.2);
+            }
+          } else { st.dwell = 0; rt.hint = 'SLOW DOWN IN THE SECOND AMENDMENT LOT'; rt.sub = ''; }
+        } else {
+          st.dwell = 0;
+          rt.hint = 'FOLLOW THE ORANGE CONE TO SECOND AMENDMENT · ' + Math.round(d) + 'm';
+          rt.sub = 'CARTEL DEL SOL ARMS · ARMORY LOAD';
+        }
+        return;
+      }
+      const stop = cfg.stops[st.stopIndex];
+      if (!stop) return;
+      const d = dist2D(car.pos, stop);
+      rt.nav = { x: stop.x, z: stop.z, label: stop.label };
+      rt.blips = [{ x: stop.x, z: stop.z, color: '#ffb347', size: 9.5 }];
+      rt.objectiveText = 'Deliver the crate of rifles to the ' + stop.label + ' (' +
+        (st.stopIndex + 1) + '/' + cfg.stops.length + ').';
+      if (!inCar) { rt.hint = 'GET BACK IN THE ARMORY TRUCK'; rt.sub = ''; return; }
+      if (d < cfg.stopRadius) {
+        if (spd <= cfg.maxSpeed) {
+          st.dwell += dt;
+          rt.hint = 'STOP AT THE ENFORCER CREW — HANDING OVER THE ARMS CRATE';
+          rt.sub = 'HANDOFF ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' — ' + st.dwell.toFixed(1) + 's';
+          if (st.dwell >= 0.55) {
+            const done = st.stopIndex + 1;
+            st.stopIndex++; st.dwell = 0;
+            if (st.cargoMesh) {
+              const crates = st.cargoMesh;
+              const hideIdx = crates.children.length - done;
+              if (hideIdx >= 0 && crates.children[hideIdx]) crates.children[hideIdx].visible = false;
+            }
+            if (st.stopIndex >= cfg.stops.length) {
+              M.complete(cfg.payout, '3/3 ENFORCER CREWS ARMED · CARTEL DEL SOL');
+              return;
+            }
+            this.placeStopMarker(rt);
+            missionMsg('Arms delivered to ' + stop.label + ' (' + done + '/' + cfg.stops.length + ')', 2.8);
+          }
+        } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT THE ENFORCER CREW CONE'; rt.sub = ''; }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'FOLLOW THE ORANGE CONE TO ' + stop.label + ' · ' + Math.round(d) + 'm';
+        rt.sub = 'ENFORCER ROLL CALL ' + (st.stopIndex + 1) + '/' + cfg.stops.length + ' · ' +
+          (cfg.stops.length - st.stopIndex) + ' ARMS CRATES ON BOARD';
+      }
+    },
+    placeStopMarker(rt) {
+      const cfg = rt.cfg, st = rt.armsEnforcers, stop = cfg.stops[st.stopIndex];
+      if (st.marker) { M.removeRtMarker(rt, st.marker); st.marker = null; }
+      if (!stop) return;
+      st.marker = M.createMarker({
+        x: stop.x, z: stop.z, yMode: 'ground', ringOuter: 2.8,
+        beamHeight: 22, color: 0xffb347, name: 'ArmsEnforcerCrewCone'
+      }, rt);
+    }
+  };
+
+  function makeArmsLedgerCase() {
+    const g = new THREE.Group();
+    addBox(g, 0.78, 0.14, 0.56, lam(0x20272d), 0, 0.07, 0);
+    addBox(g, 0.72, 0.11, 0.5, lam(0x2e3a42), 0, 0.19, 0);
+    addBox(g, 0.58, 0.03, 0.38, lam(0xe8e2cc), 0, 0.255, 0);
+    addBox(g, 0.22, 0.04, 0.08, lam(0xc29f45), 0, 0.15, 0.29);
+    addBox(g, 0.78, 0.035, 0.06, basic(0x5ff5ff, { transparent: true, opacity: 0.75 }), 0, 0.3, 0);
+    return g;
+  }
+
+  Handlers['arms-ledger-raid'] = {
+    setup(rt, cfg) {
+      const G = CC.Game;
+      installMissionPedTrace(rt);
+      const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
+      if (rec && rec.obj) rec.obj.setVisible(true);
+      const start = cfg.startPed || { x: -24.5, z: -116.8, h: 2.72 };
+      G.selectVehicle('pedestrian', { x: start.x, z: start.z, h: start.h, s: 0 });
+      const st = rt.armsLedger = {
+        phase: 'agents', agentsDown: 0, hasLedger: false, escapeStarted: false,
+        pursuers: [], agents: [], marker: null, evidence: null, dwell: 0
+      };
+      st.evidence = makeArmsLedgerCase();
+      st.evidence.position.set(cfg.ledger.x, surfaceY(cfg.ledger.x, cfg.ledger.z, 'pedestrian') + 0.1, cfg.ledger.z);
+      st.evidence.rotation.y = 0.4;
+      spawnMissionProp(rt, st.evidence);
+      st.marker = M.createMarker({
+        x: cfg.ledger.x, z: cfg.ledger.z, yMode: 'ground', ringOuter: 2.2,
+        beamHeight: 15, color: 0xff5b3d, name: 'ArmsLedgerEvidenceCone'
+      }, rt);
+      for (let i = 0; i < cfg.agents.length; i++) {
+        const a = cfg.agents[i];
+        const ped = spawnMissionEnemy(rt, {
+          x: a.x, z: a.z, role: 'gang', heading: a.h || 0, mode: 'static',
+          shoot: true, faceRange: 40, fireRange: 27, fireInterval: 1.75,
+          hitChance: 0.075, damage: 4, hp: 1.9,
+          canShoot: function (ai, player) {
+            if (!rt || !rt.armsLedger || rt.armsLedger.hasLedger) return false;
+            if (!player || !player.pos) return false;
+            return Math.hypot(player.pos.x - ai.x, player.pos.z - ai.z) < 27;
+          },
+          onDown: function () {
+            st.agentsDown++;
+            missionMsg('ATF agent down (' + st.agentsDown + '/' + cfg.agents.length + ')', 1.8);
+            if (st.agentsDown >= cfg.agents.length && st.phase === 'agents') {
+              st.phase = 'ledger';
+              if (st.marker) st.marker.setPosition(cfg.ledger.x, cfg.ledger.z);
+              missionMsg('Agents down — grab the Cartel del Sol arms ledger with E!', 3.2);
+            }
+          }
+        });
+        if (ped) st.agents.push(ped);
+      }
+      rt.objectiveText = 'Eliminate the three ATF agents guarding the Cartel del Sol arms ledger.';
+      rt.hint = 'USE YOUR WEAPON — TAKE DOWN THE ATF AGENTS';
+      rt.sub = 'SECOND AMENDMENT FRONT · SEIZED ARMS LEDGER';
+    },
+    handleKey(rt, k) {
+      const st = rt.armsLedger, cfg = rt.cfg, G = CC.Game;
+      if (!st || k !== 'e') return false;
+      if (st.phase !== 'ledger') return false;
+      if (G.activeKey !== 'pedestrian') return false;
+      const ped = G.vehicles.pedestrian;
+      if (!ped || !ped.pos) return false;
+      if (distPts(ped.pos.x, ped.pos.z, cfg.ledger.x, cfg.ledger.z) > (cfg.ledger.radius || 2.8)) return false;
+      st.hasLedger = true;
+      st.phase = 'toCar';
+      if (st.evidence) st.evidence.visible = false;
+      if (st.marker) st.marker.setPosition(cfg.vehiclePose.x, cfg.vehiclePose.z);
+      missionMsg('Arms ledger secured — reach the cartel muscle car and drive to Port City!', 3.2);
+      return true;
+    },
+    spawnPursuers(rt) {
+      const st = rt.armsLedger, cfg = rt.cfg;
+      if (!st || st.pursuers.length) return;
+      const seeds = [
+        { x: -95, z: -85, h: Math.PI / 2 },
+        { x: -75.6, z: -49.4, h: Math.PI }
+      ];
+      for (let i = 0; i < seeds.length; i++) {
+        const seed = seeds[i];
+        const w = spawnRoadPursuer(rt, {
+          key: 'car', color: 0xf1f3f0, variant: 'police',
+          name: 'ArmsATFPursuit' + i,
+          anchors: [[seed.x, seed.z], [cfg.vehiclePose.x, cfg.vehiclePose.z], [cfg.portDrop.x, cfg.portDrop.z]],
+          mode: 'pursue', speed: 18.0, stopDistance: 6.0,
+          spawn: seed, lane: 'auto'
+        });
+        if (w) st.pursuers.push(w);
+      }
+    },
+    update(rt, dt, v) {
+      const st = rt.armsLedger, cfg = rt.cfg, rec = rt.vehicle, car = rec && rec.obj;
+      const G = CC.Game;
+      if (!st || !car) return;
+      const pv = v || playerVehicle();
+      const ppos = pv && pv.pos ? pv.pos : { x: 0, z: 0 };
+      for (let i = 0; i < st.pursuers.length; i++) {
+        const p = st.pursuers[i];
+        if (p && p.update) p.update(dt, { x: car.pos.x, z: car.pos.z });
+      }
+      const inCar = G.activeKey === rec.key && v === car;
+      if (st.phase === 'agents') {
+        const live = st.agents.filter(function (p) { return p && !p._crimeDown && !p.disposed; });
+        let near = null, nd = Infinity;
+        for (let i = 0; i < live.length; i++) {
+          const p = live[i];
+          const d = distPts(ppos.x, ppos.z, p.position.x, p.position.z);
+          if (d < nd) { nd = d; near = p; }
+        }
+        rt.nav = near ? { x: near.position.x, z: near.position.z, label: 'ATF AGENT' } : null;
+        rt.blips = live.map(function (p) { return { x: p.position.x, z: p.position.z, color: '#ff5b3d', size: 8.5 }; });
+        rt.objectiveText = 'Eliminate the three ATF agents guarding the Cartel del Sol arms ledger (' + st.agentsDown + '/' + cfg.agents.length + ').';
+        rt.hint = 'USE YOUR WEAPON — ATF AGENTS ' + st.agentsDown + '/' + cfg.agents.length +
+          (near ? ' · NEAREST ' + Math.round(nd) + 'm' : '');
+        rt.sub = 'SECOND AMENDMENT FRONT · SEIZED ARMS LEDGER EVIDENCE';
+        return;
+      }
+      if (st.phase === 'ledger') {
+        rt.nav = { x: cfg.ledger.x, z: cfg.ledger.z, label: cfg.ledger.label };
+        rt.blips = [{ x: cfg.ledger.x, z: cfg.ledger.z, color: '#ffd500', size: 9.5 }];
+        rt.objectiveText = 'Grab the Cartel del Sol arms ledger evidence case with E.';
+        const dLedger = distPts(ppos.x, ppos.z, cfg.ledger.x, cfg.ledger.z);
+        if (G.activeKey === 'pedestrian') {
+          rt.hint = dLedger <= (cfg.ledger.radius || 2.8)
+            ? 'E / R3 • GRAB THE ARMS LEDGER'
+            : 'REACH THE EVIDENCE CASE · ' + Math.round(dLedger) + 'm';
+        } else {
+          rt.hint = 'EXIT THE CAR AND GRAB THE ARMS LEDGER';
+        }
+        rt.sub = 'ATF AGENTS DOWN · 3/3 · GRAB THE LEDGER';
+        return;
+      }
+      if (!st.hasLedger) return;
+      if (!inCar) {
+        rt.nav = { x: car.pos.x, z: car.pos.z, label: 'CARTEL MUSCLE CAR' };
+        rt.blips = [{ x: car.pos.x, z: car.pos.z, color: '#55f5ff', size: 9.5 }];
+        rt.objectiveText = 'Reach the cartel muscle car in the Second Amendment parking lot.';
+        const dCar = distPts(ppos.x, ppos.z, car.pos.x, car.pos.z);
+        rt.hint = dCar <= (cfg.boardRange || 11) ? 'E / R3 • GET IN THE CARTEL MUSCLE CAR' : 'REACH THE CARTEL MUSCLE CAR · ' + Math.round(dCar) + 'm';
+        rt.sub = 'LEDGER SECURED · ESCAPE TO PORT CITY';
+        return;
+      }
+      if (!st.escapeStarted) {
+        st.escapeStarted = true;
+        this.spawnPursuers(rt);
+        missionMsg('ATF pursuit! Drive the ledger to Port City and burn it!', 3.2);
+      }
+      const spd = Math.abs(car.speed || 0);
+      const d = distPts(car.pos.x, car.pos.z, cfg.portDrop.x, cfg.portDrop.z);
+      rt.nav = { x: cfg.portDrop.x, z: cfg.portDrop.z, label: cfg.portDrop.label };
+      rt.blips = [{ x: cfg.portDrop.x, z: cfg.portDrop.z, color: '#ff7a3c', size: 10 }];
+      st.pursuers.forEach(function (p) {
+        if (p && !p.dead) rt.blips.push({ x: p.x, z: p.z, color: '#ff3b2f', size: 8, primary: false });
+      });
+      rt.objectiveText = 'Escape to Port City and burn the Cartel del Sol arms ledger.';
+      if (d < cfg.portDrop.radius) {
+        if (spd <= 11) {
+          st.dwell += dt;
+          rt.hint = 'STOP AT THE PORT CITY INCINERATOR BERTH';
+          rt.sub = 'BURNING THE ARMS LEDGER — ' + st.dwell.toFixed(1) + '/0.9s';
+          if (st.dwell >= 0.9) {
+            M.complete(cfg.payout, 'CARTEL DEL SOL ARMS LEDGER BURNED · MAQ-25 MONEY TRAIL EXPOSED');
+          }
+        } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT THE PORT CITY BERTH'; rt.sub = ''; }
+      } else {
+        st.dwell = 0;
+        rt.hint = 'DRIVE TO PORT CITY · ' + Math.round(d) + 'm';
+        rt.sub = 'POLICE PURSUIT · BURN THE ARMS LEDGER';
       }
     }
   };

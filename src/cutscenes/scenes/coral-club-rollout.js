@@ -184,11 +184,11 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.0, kicker: 'MAQ-25 · CORAL CLUB', title: 'CLUB ROLLOUT', sub: 'ONE CASE · THREE VIP HANDOFFS' },
+      { start: 0.6, end: 4.0, kicker: 'MAQ-25 · CORAL CLUB', title: 'CLUB ROLLOUT', sub: 'CARTEL DEL SOL · ONE CASE · THREE VIP HANDOFFS' },
       { start: 16.9, end: 20.1, kicker: 'COURIER MODE', title: 'CORAL CLUB ROLLOUT', sub: 'FOLLOW THE CYAN CONES · 140 SECONDS' }
     ],
     captions: [
-      { start: 0.8, end: 4.0, speaker: 'Coral Club', text: 'A designer drug called MAQ-25 just took the club scene by storm.' },
+      { start: 0.8, end: 4.0, speaker: 'Coral Club', text: 'Cartel del Sol’s designer drug MAQ-25 just took the club scene by storm.' },
       { start: 4.8, end: 8.0, speaker: 'Courier', text: 'Micrograms are all it takes. One case keeps the whole East Coast curious.' },
       { start: 8.8, end: 12.4, speaker: 'Dispatch', text: 'Three nightlife buyers, one courier car. Keep it moving.' },
       { start: 13.2, end: 16.3, speaker: 'VIP Buyer', text: 'They cannot steer your thoughts anymore. This is the real thing.' },

@@ -190,11 +190,11 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.1, kicker: 'PORT CITY · RIVER BERTH', title: 'PRECURSOR SUITCASE', sub: 'CHINESE IMPORT · EAST COAST SUPPLY' },
+      { start: 0.6, end: 4.1, kicker: 'PORT CITY · RIVER BERTH', title: 'PRECURSOR SUITCASE', sub: 'CARTEL DEL SOL · CHINESE IMPORT · EAST COAST SUPPLY' },
       { start: 17.7, end: 20.6, kicker: 'COURIER MODE', title: 'PORT CITY PRECURSOR RUN', sub: 'LOAD AT THE BERTH · DELIVER TO THE LAB' }
     ],
     captions: [
-      { start: 0.8, end: 4.1, speaker: 'Port Manifest', text: 'One suitcase of MAQ-25 precursor just cleared the container berth.' },
+      { start: 0.8, end: 4.1, speaker: 'Port Manifest', text: 'One suitcase of Cartel del Sol’s MAQ-25 precursor just cleared the container berth.' },
       { start: 5.0, end: 8.3, speaker: 'Dock Worker', text: 'Careful with that case. One trip is all it takes to wake up the whole East Coast.' },
       { start: 9.2, end: 12.7, speaker: 'Dispatch', text: 'Take it straight to Harbor Realty’s current empty for-sale house.' },
       { start: 13.8, end: 17.0, speaker: 'Lab Chemist', text: 'The lab never stays in the same house twice. Drive it to the marked cone.' },

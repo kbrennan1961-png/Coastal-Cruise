@@ -182,11 +182,11 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.0, kicker: 'MAQ-25 · CORAL CLUB', title: 'VIP BLOWOUT', sub: 'MASTER SUITCASE · FOUR STOPS' },
+      { start: 0.6, end: 4.0, kicker: 'MAQ-25 · CORAL CLUB', title: 'VIP BLOWOUT', sub: 'CARTEL DEL SOL · MASTER SUITCASE · FOUR STOPS' },
       { start: 17.1, end: 20.2, kicker: 'COURIER MODE', title: 'CORAL CLUB VIP BLOWOUT', sub: 'NO NARRATIVE CAN STEER THEM · KEEP MOVING' }
     ],
     captions: [
-      { start: 0.8, end: 4.0, speaker: 'Coral Club', text: 'The whole club scene wants MAQ-25. The VIP list starts at the door.' },
+      { start: 0.8, end: 4.0, speaker: 'Coral Club', text: 'The whole club scene wants Cartel del Sol’s MAQ-25. The VIP list starts at the door.' },
       { start: 4.8, end: 8.1, speaker: 'VIP Host', text: 'The master suitcase. One taste and nobody can steer your mind again.' },
       { start: 9.1, end: 12.5, speaker: 'Dispatch', text: 'Four high-roller handoffs. Follow the cyan cones and obey the signals.' },
       { start: 13.6, end: 16.6, speaker: 'Marina VIP', text: 'The government calls it a crisis. We call it the best night of the decade.' },

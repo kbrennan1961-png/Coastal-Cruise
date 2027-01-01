@@ -170,12 +170,41 @@
     road.noParkedCars = true;
   }
 
+  // Paved service road from Main Street down to Port City's north apron
+  // lane. Added before terrain flattening/road painting so the corridor,
+  // vegetation clearance, markings and route graph all treat it as a real
+  // street instead of cars cutting across the field toward the terminal.
+  function ensurePortAccessRoad(edits) {
+    if (!edits || !Array.isArray(edits.roads)) return;
+    let road = edits.roads.find(function (r) { return r && r.name === 'Port Access'; });
+    if (!road) {
+      road = { name: 'Port Access', type: 'paved', width: 8, closed: false, points: [] };
+      edits.roads.push(road);
+    }
+    road.type = 'paved';
+    road.width = 8;
+    road.closed = false;
+    road.noNpcCars = true;
+    road.noParkedCars = true;
+    road.points = [
+      [128.0, -39.23],
+      [128.2, -68],
+      [127.8, -102],
+      [127.2, -132],
+      [127.2, -154],
+      [127.6, -168],
+      [128.0, -178],
+      [128.2, -184]
+    ];
+  }
+
   // Called from ImageMap.loadBaked() after simplifyBurgerBayRoads(), so the
   // exported view wins over the older baked/runtime road overrides.
   CC.applyMapEdits = function (IM) {
     const edits = CC.mapEdits;
     if (!edits || !edits.active) return false;
     ensureAmusementConnectorRoad(edits);
+    ensurePortAccessRoad(edits);
     if (Array.isArray(edits.roads)) IM.roads = mergeContinuingRoads(edits.roads.map(cloneRoad));
     if (Array.isArray(edits.buildings)) IM.buildings = edits.buildings.map(cloneAsset);
     if (Array.isArray(edits.landmarks)) IM.landmarks = edits.landmarks.map(cloneAsset);

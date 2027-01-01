@@ -2975,9 +2975,16 @@
     // needs full guard rails.
     const spanRoad = (CC.roadDefs && CC.roadDefs[span.roadIndex]) || {};
     // Whitelisted crossings always carry continuous rails, even if an
-    // editor edit widens the road beyond the declared span width.
+    // editor edit widens the road beyond the declared span width. The Main
+    // Street Bridge exception is the Port Access T-junction added at runtime:
+    // keep its continuous rails only when that access road is absent so the
+    // bridge rail never fences off the port turn.
+    const hasPortAccess = !!(CC.roadDefs && CC.roadDefs.some(function (r) {
+      return r && r.name === 'Port Access';
+    }));
     if (spanRoad.name === 'South Cross' || spanRoad.name === 'Main Street' ||
-        spanRoad.name === 'North Cross' || spanRoad.name === 'MAIN STREET BRIDGE') {
+        spanRoad.name === 'North Cross' ||
+        (spanRoad.name === 'MAIN STREET BRIDGE' && !hasPortAccess)) {
       return { gaps: [], intervals: [[0, len]] };
     }
     // If the road is wider than the bridge, leave a full gap at the connection
