@@ -528,6 +528,9 @@
     for (var wi = 0; wi < watercraft.length; wi++) {
       var w = watercraft[wi];
       if (!w || w.disabled || w.stolen || !w.group || !w.group.visible) continue;
+      // Commercial liners follow their own fixed timetable; NPC/player
+      // traffic must not shove them off schedule.
+      if (w.scheduledCommercial) continue;
       var wk = w.kind === 'boat' ? 'boat' :
         w.kind === 'warship' ? 'warship' :
         w.kind === 'tanker' ? 'tanker' :

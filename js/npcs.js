@@ -5670,6 +5670,98 @@
     return 999;
   }
 
+  // Dedicated scheduled ocean loop for commercial shipping (container ships
+  // and fuel tankers). It runs well offshore of the mainland refinery, visits
+  // both island oil-terminal berths, and wraps around Neon City Island so the
+  // fleet is spread across the whole ocean. Positions are driven by a fixed
+  // timetable, independent of NPC pedestrian/watercraft behavior.
+  const COMMERCIAL_LOOP_POINTS = [
+    [-80, -960], [30, -900], [105, -870], [165, -850], [190, -785],
+    [205, -735], [235, -720], [270, -740], [320, -785], [370, -860],
+    [414, -950], [474, -1100], [514, -1250], [534, -1400], [524, -1550],
+    [509, -1650], [470, -1665], [438, -1695], [438, -1730], [438, -1765],
+    [446, -1782], [468, -1800], [500, -1818], [550, -1830], [600, -1848],
+    [625, -1875], [610, -1892], [560, -1894], [490, -1894],
+    [480, -1896], [471, -1901], [464, -1909], [460, -1919], [460, -1929],
+    [464, -1939], [471, -1947], [480, -1952], [490, -1954], [560, -1954],
+    [630, -1954], [690, -1980], [735, -2040], [760, -2140],
+    [740, -2250], [650, -2340], [520, -2400], [340, -2430], [130, -2440],
+    [-80, -2390], [-240, -2260], [-320, -2080], [-350, -1870],
+    [-350, -1650], [-330, -1420], [-270, -1200], [-180, -1050]
+  ];
+  const COMMERCIAL_SPEED = 5.6;
+  const COMMERCIAL_DWELL = 14;
+  let _commercialLoop = null;
+  function commercialLoop() {
+    if (_commercialLoop) return _commercialLoop;
+    const pts = COMMERCIAL_LOOP_POINTS;
+    const n = pts.length;
+    const segLen = [];
+    const cum = [0];
+    let total = 0;
+    for (let i = 0; i < n; i++) {
+      const a = pts[i], b = pts[(i + 1) % n];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1e-6;
+      segLen.push(len);
+      total += len;
+      cum.push(total);
+    }
+    const count = Math.max(256, Math.round(total));
+    const xs = new Float32Array(count);
+    const zs = new Float32Array(count);
+    const hx = new Float32Array(count);
+    const hz = new Float32Array(count);
+    let seg = 0;
+    for (let i = 0; i < count; i++) {
+      const s = (i / count) * total;
+      while (seg < n - 1 && s >= cum[seg + 1]) seg++;
+      const a = pts[seg], b = pts[(seg + 1) % n];
+      const t = Math.max(0, Math.min(1, (s - cum[seg]) / segLen[seg]));
+      xs[i] = a[0] + (b[0] - a[0]) * t;
+      zs[i] = a[1] + (b[1] - a[1]) * t;
+    }
+    const look = Math.max(1, Math.round((4 / total) * count));
+    for (let i = 0; i < count; i++) {
+      const ia = (i - look + count * 2) % count;
+      const ib = (i + look) % count;
+      const dx = xs[ib] - xs[ia], dz = zs[ib] - zs[ia];
+      const dl = Math.hypot(dx, dz) || 1;
+      hx[i] = dx / dl;
+      hz[i] = dz / dl;
+    }
+    function nearestS(tx, tz) {
+      let best = Infinity, bestI = 0;
+      for (let i = 0; i < count; i++) {
+        const dx = xs[i] - tx, dz = zs[i] - tz;
+        const d = dx * dx + dz * dz;
+        if (d < best) { best = d; bestI = i; }
+      }
+      return (bestI / count) * total;
+    }
+    const pierBerth = (CC.World && CC.World.tankerPier && CC.World.tankerPier.berth) || { x: 490, z: -1890 };
+    _commercialLoop = {
+      length: total, count: count, xs: xs, zs: zs, hx: hx, hz: hz,
+      speed: COMMERCIAL_SPEED, dwell: COMMERCIAL_DWELL,
+      sTanker: nearestS(490, -1894),
+      sContainer: nearestS(438, -1765)
+    };
+    return _commercialLoop;
+  }
+  function sampleCommercialLoop(route, s, out) {
+    const L = route.length;
+    s = ((s % L) + L) % L;
+    const f = (s / L) * route.count;
+    const i0 = Math.floor(f) % route.count;
+    const i1 = (i0 + 1) % route.count;
+    const t = f - Math.floor(f);
+    const xs = route.xs, zs = route.zs, hx = route.hx, hz = route.hz;
+    out.x = xs[i0] + (xs[i1] - xs[i0]) * t;
+    out.z = zs[i0] + (zs[i1] - zs[i0]) * t;
+    out.hx = hx[i0] + (hx[i1] - hx[i0]) * t;
+    out.hz = hz[i0] + (hz[i1] - hz[i0]) * t;
+    return out;
+  }
+
   // Cargo ships and small motor boats drifting around the bay.
   class Watercraft {
     constructor(scene, kind) {
@@ -6063,6 +6155,69 @@
       return true;
     }
 
+    // Attach this vessel to the shared commercial timetable. Every ship runs
+    // the same loop in the same direction, phase-spaced evenly around the full
+    // cycle, so hulls can never bunch up or meet head-on. This route is
+    // intentionally self-contained: it bypasses NPC steering, visibility
+    // gating and dynamic collision pushes.
+    setupCommercialSchedule(route, slot, total, stopS) {
+      this.scheduledCommercial = true;
+      this.scheduleRoute = route;
+      this.scheduleSpeed = route.speed;
+      this.scheduleDwell = route.dwell;
+      this.scheduleStopS = stopS;
+      this.schedulePeriod = route.length / route.speed + route.dwell;
+      this.schedulePhase = (slot / Math.max(1, total)) * this.schedulePeriod;
+      this.scheduleClock = 0;
+      this._scheduleSample = { x: 0, z: 0, hx: 0, hz: 1 };
+      this._scheduleHeadingInit = false;
+      this.shipState = 'scheduled';
+      this.transit = null;
+      this.speed = this.scheduleSpeed;
+      this._applyCommercialSchedule(0);
+    }
+
+    updateScheduled(dt) {
+      this.scheduleClock += dt;
+      this._applyCommercialSchedule(dt);
+    }
+
+    _applyCommercialSchedule(dt) {
+      const route = this.scheduleRoute;
+      if (!route) return;
+      const T = this.schedulePeriod;
+      let tau = (this.scheduleClock + this.schedulePhase) % T;
+      if (tau < 0) tau += T;
+      const stopS = this.scheduleStopS;
+      const travelToStop = stopS / this.scheduleSpeed;
+      let s, moving = true;
+      if (tau < travelToStop) {
+        s = tau * this.scheduleSpeed;
+      } else if (tau < travelToStop + this.scheduleDwell) {
+        s = stopS;
+        moving = false;
+      } else {
+        s = stopS + (tau - travelToStop - this.scheduleDwell) * this.scheduleSpeed;
+        if (s > route.length) s = route.length;
+      }
+      const sample = sampleCommercialLoop(route, s, this._scheduleSample);
+      const desired = Math.atan2(sample.hx, sample.hz);
+      if (!this._scheduleHeadingInit) {
+        this.heading = desired;
+        this._scheduleHeadingInit = true;
+      } else if (dt > 0) {
+        this.heading = U.angleLerp(this.heading, desired,
+          1 - Math.exp(-4.5 * Math.max(dt, 0.016)));
+      }
+      this.pos.x = sample.x;
+      this.pos.z = sample.z;
+      this.speed = moving ? this.scheduleSpeed : 0;
+      this.group.position.x = sample.x;
+      this.group.position.z = sample.z;
+      this.group.rotation.y = this.heading;
+      if (dt > 0 && this.group.visible) this.applyWaterMotion(dt);
+    }
+
     // Port-to-port transit: sail a fixed sea route between the mainland port
     // and the island deep-water pier, dwelling at each end.
     beginTransit(route, offset) {
@@ -6128,6 +6283,7 @@
     update(dt) {
       if (this.stolen) return;
       this.t += dt;
+      if (this.scheduledCommercial) { this.updateScheduled(dt); return; }
       if (this.transit) { this.updateTransit(dt); return; }
       if (this.kind === 'ship') {
         if (this.shipState === 'roam') {
@@ -9122,36 +9278,42 @@
         }
       };
       NPCSystem.airDefense = new AirDefenseBattery(scene, this.effects);
-      for (let i = 0; i < 3; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'ship'));
+      const legacyCommercialShips = [];
+      for (let i = 0; i < 3; i++) {
+        const v = new Watercraft(scene, 'ship');
+        legacyCommercialShips.push(v);
+        NPCSystem.watercraft.push(v);
+      }
       for (let i = 0; i < 9; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'boat'));
       // Navy warships patrolling the shipping lanes.
       for (let i = 0; i < 4; i++) NPCSystem.watercraft.push(new Watercraft(scene, 'warship'));
-      // Commercial traffic: container ships and fuel tankers transiting
-      // between the mainland port and the island's deep-water pier.
+      // Commercial traffic: container ships and fuel tankers all follow a
+      // fixed, evenly spaced ocean schedule serving the Neon City Island oil
+      // terminal. They are independent of NPC steering/collision behavior.
       if (CC.port && CC.PortalIsland && CC.PortalIsland.ISLAND) {
-        // Traffic leaving the port heads north along the buoyed channel:
-        // up the river, through the river mouth and bay, then out into the
-        // open ocean toward the island terminal.
-        const portNorth = (CC.northChannel || []).map(function (p) {
-          return { x: p.x, z: p.z, w: p.w };
-        });
-        const seaRoute = portNorth.concat([
-          { x: 430, z: -1720 },
-          { x: 428, z: -1790 },
-          { x: 424, z: -1852 }
-        ]);
-        // Tankers finish eastbound alongside the long fuel pier at the
-        // island marine terminal (berth point matches the pier build).
-        const pierBerth = (CC.World && CC.World.tankerPier && CC.World.tankerPier.berth) || { x: 490, z: -1890 };
-        const tankerRoute = portNorth.concat([
-          { x: pierBerth.x - 30, z: pierBerth.z },
-          { x: pierBerth.x, z: pierBerth.z }
-        ]);
+        const route = commercialLoop();
+        const commercialFleet = [];
         for (let i = 0; i < 6; i++) {
           const kind = i < 3 ? 'ship' : 'tanker';
           const v = new Watercraft(scene, kind);
-          v.beginTransit(kind === 'tanker' ? tankerRoute : seaRoute, i * 2);
+          // Keep the construction-time RNG stream aligned with the old fleet.
+          U.randRange(rng, 5, 7);
+          commercialFleet.push(v);
           NPCSystem.watercraft.push(v);
+        }
+        const shipPool = legacyCommercialShips.concat(commercialFleet.filter(function (v) {
+          return v.kind === 'ship';
+        }));
+        const tankerPool = commercialFleet.filter(function (v) {
+          return v.kind === 'tanker';
+        });
+        const total = shipPool.length + tankerPool.length;
+        let shipI = 0, tankerI = 0;
+        for (let slot = 0; slot < total; slot++) {
+          const useTanker = slot % 3 === 2;
+          const v = useTanker ? tankerPool[tankerI++] : shipPool[shipI++];
+          v.setupCommercialSchedule(route, slot, total,
+            useTanker ? route.sTanker : route.sContainer);
         }
       }
 
@@ -9856,6 +10018,12 @@
         const dx = w.group.position.x - px, dz = w.group.position.z - pz;
         const vis = dx*dx + dz*dz < 450*450;
         w.group.visible = vis;
+        if (w.scheduledCommercial) {
+          // Scheduled commercial ships keep moving at any distance and are
+          // deliberately isolated from NPC collision/pushing behavior.
+          w.update(dt);
+          continue;
+        }
         if (vis) {
           w._solidDampCd = Math.max(0, (w._solidDampCd || 0) - dt);
           solidPrev.x = w.group.position.x;
