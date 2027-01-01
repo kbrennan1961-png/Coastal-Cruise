@@ -1,11 +1,11 @@
-/* Beakon Food Front Delivery - catering order pickup and product-laced drops. */
+/* Deakon Food Front Delivery - catering order pickup and product-laced drops. */
 (function () {
   'use strict';
   const CC = window.CC = window.CC || {};
   const THREE = window.THREE;
   if (!THREE || !CC.CutsceneManager || !CC.CutsceneKit || !CC.MissionSceneKit) return;
   const K = CC.CutsceneKit, M = CC.MissionSceneKit;
-  const ID = 'beakon-food-front';
+  const ID = 'deakon-food-front';
   const DURATION = 24.5;
 
   function makeOrderStack(parent, x, y, z, name) {
@@ -15,7 +15,7 @@
     M.box(g, 0.52, 0.05, 0.36, 0x2f7d4f, -0.04, 0.52, 0);
     M.box(g, 0.3, 0.16, 0.24, 0x1f5c38, 0.2, 0.62, 0.02);
     g.position.set(x, y, z);
-    return M.adopt(parent, g, name || 'BeakonOrderBox');
+    return M.adopt(parent, g, name || 'DeakonOrderBox');
   }
 
   function makeBuyer(parent, x, z, heading, name) {
@@ -47,14 +47,14 @@
     init: function (api) {
       const ctx = api.ctx, c = ctx.cfg = M.mission(ID);
       M.suppressTraffic(api);
-      const stage = ctx.stage = M.stage(api, 'BeakonFoodFrontBriefing');
+      const stage = ctx.stage = M.stage(api, 'DeakonFoodFrontBriefing');
       ctx.route = M.roadRoute([
         [c.vehiclePose.x, c.vehiclePose.z],
         [c.drops[0].x, c.drops[0].z],
         [c.drops[1].x, c.drops[1].z],
         [c.drops[2].x, c.drops[2].z]
       ]);
-      ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'BeakonFoodFrontCompact');
+      ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'DeakonFoodFrontCompact');
       M.place(ctx.hero, c.vehiclePose, 0);
 
       ctx.orderA = makeOrderStack(stage, c.pickup.x, M.surfaceAt(c.pickup.x, c.pickup.z) + 0.06, c.pickup.z, 'PickupOrderBoxA');
@@ -64,7 +64,7 @@
       ctx.carriedBox.scale.setScalar(0.9);
       ctx.packet = makeOrderStack(stage, 0, 0, 0, 'HiddenProductPacket');
       ctx.packet.scale.setScalar(0.42);
-      ctx.buyer = makeBuyer(stage, c.drops[0].x - 2.2, c.drops[0].z + 1.8, Math.atan2(2.2, -1.8), 'BeakonFoodFrontBuyer');
+      ctx.buyer = makeBuyer(stage, c.drops[0].x - 2.2, c.drops[0].z + 1.8, Math.atan2(2.2, -1.8), 'DeakonFoodFrontBuyer');
       ctx.beacons = c.drops.map(function (d) {
         return M.beacon(stage, d.x, d.z, 0xffd500, 2.4, false);
       });
@@ -72,7 +72,7 @@
     },
     shots: [
       {
-        id: 'beakonPack', start: 0, end: 4.2,
+        id: 'deakonPack', start: 0, end: 4.2,
         enter: function (ctx) {
           K.hidePed(ctx);
           ctx.hero.group.visible = true;
@@ -199,15 +199,15 @@
       }
     ],
     titleCards: [
-      { start: 0.7, end: 4.0, kicker: 'BEAKON SEAFOOD · FOOD FRONT', title: 'CATERING DROP', sub: 'SEAFOOD ORDERS · HIDDEN PRODUCT PACKETS' },
-      { start: 18.2, end: 23.8, kicker: 'ORDERS ARE WAITING', title: 'LOAD UP AND ROLL', sub: 'PICK UP AT THE BEAKON CONE' }
+      { start: 0.7, end: 4.0, kicker: 'DEAKON SEAFOOD · FOOD FRONT', title: 'CATERING DROP', sub: 'SEAFOOD ORDERS · HIDDEN PRODUCT PACKETS' },
+      { start: 18.2, end: 23.8, kicker: 'ORDERS ARE WAITING', title: 'LOAD UP AND ROLL', sub: 'PICK UP AT THE DEAKON CONE' }
     ],
     captions: [
-      { start: 0.8, end: 4.0, speaker: 'Beakon Kitchen', text: 'Catering boxes for the west side — and a little Pine Market extra in each one.' },
-      { start: 4.9, end: 8.5, speaker: 'Beakon Kitchen', text: 'Pack the seafood order and the product packet together. Nobody checks the delivery bag.' },
-      { start: 9.7, end: 13.4, speaker: 'Beakon Kitchen', text: 'First stop is just up the road. Keep the food hot and the product out of sight.' },
+      { start: 0.8, end: 4.0, speaker: 'Deakon Kitchen', text: 'Catering boxes for the west side — and a little Pine Market extra in each one.' },
+      { start: 4.9, end: 8.5, speaker: 'Deakon Kitchen', text: 'Pack the seafood order and the product packet together. Nobody checks the delivery bag.' },
+      { start: 9.7, end: 13.4, speaker: 'Deakon Kitchen', text: 'First stop is just up the road. Keep the food hot and the product out of sight.' },
       { start: 14.5, end: 17.5, speaker: 'Doorstep Customer', text: 'Seafood order and the side packet? Perfect. Same again next week.' },
-      { start: 18.3, end: 23.8, speaker: 'Beakon Kitchen', text: 'You are in the delivery car at Beakon. Hit the pickup cone, then the first doorstep.' }
+      { start: 18.3, end: 23.8, speaker: 'Deakon Kitchen', text: 'You are in the delivery car at Deakon. Hit the pickup cone, then the first doorstep.' }
     ]
   };
   CC.CutsceneManager.register(ID, def);

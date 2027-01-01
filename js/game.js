@@ -5031,7 +5031,7 @@
     hospital: 'Coastal General', boatyard: 'Harbor Boatyard', dogpark: 'Dog Park',
     powerStation: 'Power Station', satellite: 'Satellite Link',
     airDefense: 'Air Defense', walmart: 'Wallmart', nuclear: 'Nuclear Plant',
-    walkingStream: 'Walking Stream', beaconSeafood: 'Beakon Seafood',
+    walkingStream: 'Walking Stream', beaconSeafood: 'Deakon Seafood',
     port: 'River Container Port',
     motel: 'No Tell Motel', realty: 'Harbor Realty', park: 'Park', farm: 'Farm', boardwalk: 'Boardwalk',
     amusement: 'Harbor Amusement Park', pier: 'Fishing Pier',

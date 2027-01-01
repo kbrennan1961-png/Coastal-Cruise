@@ -1,11 +1,11 @@
-/* Smuggling Sub: Beakon Trawler Offload - loaded shadow submarine hands contraband to Beakon fishing boats. */
+/* Smuggling Sub: Deakon Trawler Offload - loaded shadow submarine hands contraband to Deakon fishing boats. */
 (function () {
   'use strict';
   const CC = window.CC = window.CC || {};
   const THREE = window.THREE;
   if (!THREE || !CC.CutsceneManager || !CC.CutsceneKit || !CC.MissionSceneKit) return;
   const M = CC.MissionSceneKit;
-  const ID = 'sub-beakon-offload';
+  const ID = 'sub-deakon-offload';
   const DURATION = 21.0;
 
   function makeTaintedCrate(parent, name) {
@@ -45,11 +45,11 @@
     },
     init: function (api) {
       const ctx = api.ctx, c = ctx.cfg = M.mission(ID);
-      const stage = ctx.stage = M.stage(api, 'SubBeakonOffloadBriefing');
+      const stage = ctx.stage = M.stage(api, 'SubDeakonOffloadBriefing');
       ctx.hero = M.vehicle(stage, c.vehicleKey, null, 'ShadowSmugglingSubOffload');
       M.place(ctx.hero, c.vehiclePose, 0);
-      ctx.boatC = M.model(stage, 'createSmallBoatMesh', [c.boats[0].color], 'BeakonTrawlerC');
-      ctx.boatD = M.model(stage, 'createSmallBoatMesh', [c.boats[1].color], 'BeakonTrawlerD');
+      ctx.boatC = M.model(stage, 'createSmallBoatMesh', [c.boats[0].color], 'DeakonTrawlerC');
+      ctx.boatD = M.model(stage, 'createSmallBoatMesh', [c.boats[1].color], 'DeakonTrawlerD');
       M.placeWater(ctx.boatC, { x: c.boats[0].x, z: c.boats[0].z, h: c.boats[0].heading }, 0, 0.16);
       M.placeWater(ctx.boatD, { x: c.boats[1].x, z: c.boats[1].z, h: c.boats[1].heading }, 0, 0.16);
       ctx.crateC = makeTaintedCrate(ctx.boatC, 'TrawlerCOffload');
@@ -228,14 +228,14 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.0, kicker: 'SHADOW FLEET · CONTRABAND ABOARD', title: 'TRAWLER OFFLOAD', sub: 'SMUGGLING SUBMARINE · TWO BEAKON TRAWLERS' },
-      { start: 17.8, end: 20.7, kicker: 'SUBMARINE MODE', title: 'BEAKON TRAWLER OFFLOAD', sub: 'MEET THE TRAWLERS · SURFACE · HOLD TO OFFLOAD' }
+      { start: 0.6, end: 4.0, kicker: 'SHADOW FLEET · CONTRABAND ABOARD', title: 'TRAWLER OFFLOAD', sub: 'SMUGGLING SUBMARINE · TWO DEAKON TRAWLERS' },
+      { start: 17.8, end: 20.7, kicker: 'SUBMARINE MODE', title: 'DEAKON TRAWLER OFFLOAD', sub: 'MEET THE TRAWLERS · SURFACE · HOLD TO OFFLOAD' }
     ],
     captions: [
       { start: 0.8, end: 4.0, speaker: 'Shadow Fleet', text: 'The submarine is loaded with MAQ-25 contraband and waiting offshore.' },
-      { start: 4.9, end: 8.2, speaker: 'Beakon Deck Boss', text: 'Trawler C is on station. Bring the submarine alongside and surface.' },
-      { start: 9.3, end: 13.0, speaker: 'Shadow Fleet', text: 'First crate going over. The fishing boat will move it through Beakon Seafood.' },
-      { start: 13.9, end: 17.2, speaker: 'Beakon Deck Boss', text: 'Trawler D is waiting further out. Offload the last crate and disappear.' },
+      { start: 4.9, end: 8.2, speaker: 'Deakon Deck Boss', text: 'Trawler C is on station. Bring the submarine alongside and surface.' },
+      { start: 9.3, end: 13.0, speaker: 'Shadow Fleet', text: 'First crate going over. The fishing boat will move it through Deakon Seafood.' },
+      { start: 13.9, end: 17.2, speaker: 'Deakon Deck Boss', text: 'Trawler D is waiting further out. Offload the last crate and disappear.' },
       { start: 17.9, end: 20.8, speaker: 'Shadow Fleet', text: 'You have the submarine. Meet the yellow trawler cones and hold position to unload.' }
     ]
   };

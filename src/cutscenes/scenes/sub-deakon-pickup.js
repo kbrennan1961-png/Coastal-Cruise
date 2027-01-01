@@ -1,11 +1,11 @@
-/* Smuggling Sub: Beakon Trawler Pickup - shadow submarine loads tainted contraband from Beakon fishing boats. */
+/* Smuggling Sub: Deakon Trawler Pickup - shadow submarine loads tainted contraband from Deakon fishing boats. */
 (function () {
   'use strict';
   const CC = window.CC = window.CC || {};
   const THREE = window.THREE;
   if (!THREE || !CC.CutsceneManager || !CC.CutsceneKit || !CC.MissionSceneKit) return;
   const K = CC.CutsceneKit, M = CC.MissionSceneKit;
-  const ID = 'sub-beakon-pickup';
+  const ID = 'sub-deakon-pickup';
   const DURATION = 20.5;
 
   function makeTaintedCrate(parent, name) {
@@ -35,11 +35,11 @@
     },
     init: function (api) {
       const ctx = api.ctx, c = ctx.cfg = M.mission(ID);
-      const stage = ctx.stage = M.stage(api, 'SubBeakonPickupBriefing');
+      const stage = ctx.stage = M.stage(api, 'SubDeakonPickupBriefing');
       ctx.hero = M.vehicle(stage, c.vehicleKey, null, 'ShadowSmugglingSubPickup');
       M.place(ctx.hero, c.vehiclePose, 0);
-      ctx.boatA = M.model(stage, 'createSmallBoatMesh', [c.boats[0].color], 'BeakonTrawlerA');
-      ctx.boatB = M.model(stage, 'createSmallBoatMesh', [c.boats[1].color], 'BeakonTrawlerB');
+      ctx.boatA = M.model(stage, 'createSmallBoatMesh', [c.boats[0].color], 'DeakonTrawlerA');
+      ctx.boatB = M.model(stage, 'createSmallBoatMesh', [c.boats[1].color], 'DeakonTrawlerB');
       M.placeWater(ctx.boatA, { x: c.boats[0].x, z: c.boats[0].z, h: c.boats[0].heading }, 0, 0.16);
       M.placeWater(ctx.boatB, { x: c.boats[1].x, z: c.boats[1].z, h: c.boats[1].heading }, 0, 0.16);
       ctx.crateA = makeTaintedCrate(ctx.boatA, 'TrawlerAContraband');
@@ -54,7 +54,7 @@
     },
     shots: [
       {
-        id: 'beakonWaters', start: 0, end: 4.2,
+        id: 'deakonWaters', start: 0, end: 4.2,
         enter: function (ctx) {
           K.hidePed(ctx);
           ctx.hero.group.visible = true;
@@ -200,13 +200,13 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.0, kicker: 'SHADOW FLEET · BEAKON SEAFOOD', title: 'TRAWLER PICKUP', sub: 'SMUGGLING SUBMARINE · TWO TRAWLER RENDEZVOUS' },
-      { start: 17.8, end: 20.2, kicker: 'SUBMARINE MODE', title: 'BEAKON TRAWLER PICKUP', sub: 'SURFACE · HOLD POSITION · LOAD TAINTED PRODUCT' }
+      { start: 0.6, end: 4.0, kicker: 'SHADOW FLEET · DEAKON SEAFOOD', title: 'TRAWLER PICKUP', sub: 'SMUGGLING SUBMARINE · TWO TRAWLER RENDEZVOUS' },
+      { start: 17.8, end: 20.2, kicker: 'SUBMARINE MODE', title: 'DEAKON TRAWLER PICKUP', sub: 'SURFACE · HOLD POSITION · LOAD TAINTED PRODUCT' }
     ],
     captions: [
-      { start: 0.8, end: 4.0, speaker: 'Beakon Deck Boss', text: 'The fishing boats leave Beakon Seafood with a second, invisible catch.' },
+      { start: 0.8, end: 4.0, speaker: 'Deakon Deck Boss', text: 'The fishing boats leave Deakon Seafood with a second, invisible catch.' },
       { start: 4.9, end: 8.2, speaker: 'Shadow Fleet', text: 'Submarine surfacing. Meet Trawler A and hold alongside her hull.' },
-      { start: 9.2, end: 13.0, speaker: 'Beakon Deck Boss', text: 'Two crates of MAQ-25-tainted weed come off the first boat. Load them quiet.' },
+      { start: 9.2, end: 13.0, speaker: 'Deakon Deck Boss', text: 'Two crates of MAQ-25-tainted weed come off the first boat. Load them quiet.' },
       { start: 13.9, end: 17.2, speaker: 'Shadow Fleet', text: 'Trawler B is waiting further out. Same drill — match speed and take the cargo.' },
       { start: 17.9, end: 20.3, speaker: 'Shadow Fleet', text: 'You have the submarine. Surface at the yellow cones and hold position to load.' }
     ]

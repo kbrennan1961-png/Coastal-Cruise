@@ -695,13 +695,13 @@
       category: 'NWO Airbase',
       tag: 'AIR DROP',
       startLocation: 'NWO Airbase',
-      objective: 'Watch the NWO Airbase briefing (SPACE / ENTER / ESC to skip), then board the Me-163 Komet on the far apron and fly the first shipment to Beakon Seafood. Press SPACE / X inside the yellow drop cone to release the crate. Pays $3,500 and unlocks Harbor Grill Hot Dash.',
+      objective: 'Watch the NWO Airbase briefing (SPACE / ENTER / ESC to skip), then board the Me-163 Komet on the far apron and fly the first shipment to Deakon Seafood. Press SPACE / X inside the yellow drop cone to release the crate. Pays $3,500 and unlocks Harbor Grill Hot Dash.',
       payout: 3500,
       timeLimit: 0,
       type: 'nwo-intro',
       // Matches the final hero shot of scenes/nwo-airbase-intro.js exactly.
       startPed: { x: 42.9, z: -293.7, h: 0 },
-      dropZone: { x: -281, z: 184, radius: 28, label: 'BEAKON SEAFOOD DROP ZONE' },
+      dropZone: { x: -281, z: 184, radius: 28, label: 'DEAKON SEAFOOD DROP ZONE' },
       menuNote: 'Begins with the NWO Airbase intro briefing (skippable). Complete this first shipment to unlock Harbor Grill Hot Dash.'
     },
     {
@@ -865,12 +865,12 @@
       ]
     },
     {
-      id: 'beakon-dispensary-supply',
-      title: 'Beakon Seafood Supply Run',
+      id: 'deakon-dispensary-supply',
+      title: 'Deakon Seafood Supply Run',
       category: 'Contraband & Street Sales',
       tag: 'SUPPLY RUN',
-      startLocation: 'Beakon Seafood parking lot',
-      objective: 'Haul the concealed seafood shipment from Beakon Seafood to the Pine Market Dispensary loading curb within 105 seconds. Keep the pickup steady inside the yellow drop cone to unload.',
+      startLocation: 'Deakon Seafood parking lot',
+      objective: 'Haul the concealed seafood shipment from Deakon Seafood to the Pine Market Dispensary loading curb within 105 seconds. Keep the pickup steady inside the yellow drop cone to unload.',
       payout: 1800,
       timeLimit: 105,
       type: 'drug-supply',
@@ -878,7 +878,7 @@
       vehicleColor: 0x334b3c,
       vehiclePose: { x: -283, z: 179.8, h: 0 },
       drop: { x: 215.5, z: -72, radius: 8.5, maxSpeed: 9.0, label: 'PINE MARKET DISPENSARY' },
-      menuNote: 'Starts behind the wheel at Beakon Seafood; deliver the product to Pine Market Dispensary.'
+      menuNote: 'Starts behind the wheel at Deakon Seafood; deliver the product to Pine Market Dispensary.'
     },
     {
       id: 'pine-market-street-sales',
@@ -903,19 +903,19 @@
       menuNote: 'A three-stop street distribution run from the Pine Market Dispensary.'
     },
     {
-      id: 'beakon-food-front',
-      title: 'Beakon Food Front Delivery',
+      id: 'deakon-food-front',
+      title: 'Deakon Food Front Delivery',
       category: 'Contraband & Street Sales',
       tag: 'FOOD FRONT',
-      startLocation: 'Beakon Seafood',
-      objective: 'Pick up the catering seafood order at Beakon Seafood, then run 3 doorstep deliveries around the west side within 130 seconds. Each box hides a Pine Market product packet paid out with the order.',
+      startLocation: 'Deakon Seafood',
+      objective: 'Pick up the catering seafood order at Deakon Seafood, then run 3 doorstep deliveries around the west side within 130 seconds. Each box hides a Pine Market product packet paid out with the order.',
       payout: 2400,
       timeLimit: 130,
       type: 'drug-food-front',
       vehicleKey: 'compact',
       vehicleColor: 0xe2d8bd,
       vehiclePose: { x: -279, z: 188.2, h: Math.PI },
-      pickup: { x: -283, z: 179.8, radius: 7.5, label: 'BEAKON SEAFOOD ORDER PICKUP' },
+      pickup: { x: -283, z: 179.8, radius: 7.5, label: 'DEAKON SEAFOOD ORDER PICKUP' },
       dropRadius: 10.5,
       maxDropSpeed: 9.5,
       drops: [
@@ -1123,7 +1123,7 @@
       targets: [
         { x: 87.9, z: 54, strikeX: 70, strikeZ: 70, label: 'GOLDEN DRAGON · TWO PAYMENTS MISSED' },
         { x: -16.4, z: 153.5, strikeX: -20, strikeZ: 140, label: 'NO TELL MOTEL · TWO PAYMENTS MISSED' },
-        { x: -274.9, z: 221.3, strikeX: -300, strikeZ: 216, label: 'BEAKON SEAFOOD · TWO PAYMENTS MISSED' }
+        { x: -274.9, z: 221.3, strikeX: -300, strikeZ: 216, label: 'DEAKON SEAFOOD · TWO PAYMENTS MISSED' }
       ],
       stopRadius: 11.0,
       maxSpeed: 10.0,
@@ -1407,7 +1407,7 @@
       category: 'MAQ-25 Tainted Weed',
       tag: 'WEED DELIVERY',
       startLocation: 'Pine Market Dispensary',
-      requires: 'beakon-dispensary-supply',
+      requires: 'deakon-dispensary-supply',
       skipSequential: true,
       objective: 'Load the MAQ-25-tainted weed bundle at Pine Market Dispensary, then deliver three laced orders to the east-side buyers. Slow down inside each buyer cone to hand over the tainted package.',
       payout: 2600,
@@ -1455,14 +1455,14 @@
       menuNote: 'The tainted weed wholesale run: four bulk drops across the coast while the dispensary keeps its counter open.'
     },
     {
-      id: 'sub-beakon-pickup',
-      title: 'Smuggling Sub: Beakon Trawler Pickup',
+      id: 'sub-deakon-pickup',
+      title: 'Smuggling Sub: Deakon Trawler Pickup',
       category: 'Smuggling Submarine',
       tag: 'TRAWLER PICKUP',
-      startLocation: 'Offshore — Beakon Seafood grounds',
-      requires: 'beakon-dispensary-supply',
+      startLocation: 'Offshore — Deakon Seafood grounds',
+      requires: 'deakon-dispensary-supply',
       skipSequential: true,
-      objective: 'Take the shadow submarine out from the Beakon Seafood grounds, rendezvous with two Beakon Seafood fishing trawlers at the marked offshore points, and hold position beside each to load the MAQ-25-tainted weed contraband.',
+      objective: 'Take the shadow submarine out from the Deakon Seafood grounds, rendezvous with two Deakon Seafood fishing trawlers at the marked offshore points, and hold position beside each to load the MAQ-25-tainted weed contraband.',
       payout: 3200,
       timeLimit: 200,
       type: 'submarine-smuggle',
@@ -1473,20 +1473,20 @@
       maxMeetSpeed: 6.5,
       productName: 'MAQ-25-TAINTED WEED',
       boats: [
-        { x: -382, z: 296, heading: 0.6, color: 0x7a4038, label: 'BEAKON SEAFOOD TRAWLER A' },
-        { x: -398, z: 380, heading: -1.8, color: 0x2f5d66, label: 'BEAKON SEAFOOD TRAWLER B' }
+        { x: -382, z: 296, heading: 0.6, color: 0x7a4038, label: 'DEAKON SEAFOOD TRAWLER A' },
+        { x: -398, z: 380, heading: -1.8, color: 0x2f5d66, label: 'DEAKON SEAFOOD TRAWLER B' }
       ],
-      menuNote: 'Meet Beakon Seafood trawlers offshore and load the tainted weed product into the smuggling submarine.'
+      menuNote: 'Meet Deakon Seafood trawlers offshore and load the tainted weed product into the smuggling submarine.'
     },
     {
-      id: 'sub-beakon-offload',
-      title: 'Smuggling Sub: Beakon Trawler Offload',
+      id: 'sub-deakon-offload',
+      title: 'Smuggling Sub: Deakon Trawler Offload',
       category: 'Smuggling Submarine',
       tag: 'TRAWLER OFFLOAD',
-      startLocation: 'Offshore — Beakon Seafood grounds',
-      requires: 'sub-beakon-pickup',
+      startLocation: 'Offshore — Deakon Seafood grounds',
+      requires: 'sub-deakon-pickup',
       skipSequential: true,
-      objective: 'The shadow submarine is loaded with contraband. Meet the two Beakon Seafood fishing trawlers offshore and hold position beside each to offload the MAQ-25 shipment for the fish market distribution chain.',
+      objective: 'The shadow submarine is loaded with contraband. Meet the two Deakon Seafood fishing trawlers offshore and hold position beside each to offload the MAQ-25 shipment for the fish market distribution chain.',
       payout: 3900,
       timeLimit: 210,
       type: 'submarine-smuggle',
@@ -1497,10 +1497,10 @@
       maxMeetSpeed: 6.5,
       productName: 'MAQ-25 CONTRABAND',
       boats: [
-        { x: -365, z: 330, heading: 2.4, color: 0x9e2a2b, label: 'BEAKON SEAFOOD TRAWLER C' },
-        { x: -360, z: 410, heading: -0.7, color: 0x3f5a75, label: 'BEAKON SEAFOOD TRAWLER D' }
+        { x: -365, z: 330, heading: 2.4, color: 0x9e2a2b, label: 'DEAKON SEAFOOD TRAWLER C' },
+        { x: -360, z: 410, heading: -0.7, color: 0x3f5a75, label: 'DEAKON SEAFOOD TRAWLER D' }
       ],
-      menuNote: 'Offload contraband from the smuggling submarine to Beakon Seafood fishing trawlers waiting offshore.'
+      menuNote: 'Offload contraband from the smuggling submarine to Deakon Seafood fishing trawlers waiting offshore.'
     },
 
     /* ------------------------------------------------------------------ */
@@ -3424,7 +3424,7 @@
 
   // 0. NWO Airbase: First Shipment -----------------------------------
   // Plays the intro briefing, then hands the player the first shipment:
-  // board the Me-163 Komet on the far apron, fly to Beakon Seafood and press
+  // board the Me-163 Komet on the far apron, fly to Deakon Seafood and press
   // SPACE / X inside the yellow cone to drop the crate. Pays $3,500 and
   // unlocks Harbor Grill Hot Dash.
   Handlers['nwo-intro'] = {
@@ -3441,7 +3441,7 @@
         return s && s.key === 'plane' && s.assetModel === 'me163_komet';
       });
       if (me163) { rt.nwo.spawn.x = me163.x; rt.nwo.spawn.z = me163.z; }
-      rt.objectiveText = 'Board the Me-163 Komet on the far apron and fly the first shipment to Beakon Seafood.';
+      rt.objectiveText = 'Board the Me-163 Komet on the far apron and fly the first shipment to Deakon Seafood.';
       rt.hint = 'E / R3 • BOARD THE ME-163 KOMET';
       rt.sub = '';
       rt.nav = { x: rt.nwo.spawn.x, z: rt.nwo.spawn.z, label: 'ME-163 KOMET' };
@@ -3456,7 +3456,7 @@
       rt.nwo.dropMarker = M.createMarker({
         x: dz.x, z: dz.z, y: ground,
         coneRadius: 3.6, coneHeight: 7.2, ringInner: 5.6, ringOuter: 7.4,
-        beamHeight: 72, opacity: 0.62, name: 'BeakonSeafoodDropCone'
+        beamHeight: 72, opacity: 0.62, name: 'DeakonSeafoodDropCone'
       }, rt);
       // Ground ring shows the full release radius around the drop cone. Lift
       // it above the highest terrain sample so it never sinks into a slope.
@@ -3497,7 +3497,7 @@
       const nwo = rt.nwo;
       this.clearDropMarker(rt);
       // Aim for the open parking stall nearest the release point so the crate
-      // lands in the Beakon Seafood lot instead of on a roof or parked car.
+      // lands in the Deakon Seafood lot instead of on a roof or parked car.
       const spots = CC.Details && CC.Details.beaconLotParkSpots;
       let tx = clamp(plane.pos.x, dz.x - dz.radius * 0.42, dz.x + dz.radius * 0.42);
       let tz = clamp(plane.pos.z, dz.z - dz.radius * 0.42, dz.z + dz.radius * 0.42);
@@ -3528,11 +3528,11 @@
       };
       nwo.phase = 'delivering';
       nwo.landDwell = 0;
-      rt.objectiveText = 'First shipment released — stand by for touchdown at Beakon Seafood.';
-      rt.sub = 'SHIPMENT INBOUND TO BEAKON SEAFOOD';
+      rt.objectiveText = 'First shipment released — stand by for touchdown at Deakon Seafood.';
+      rt.sub = 'SHIPMENT INBOUND TO DEAKON SEAFOOD';
       rt.hint = 'PARACHUTE DEPLOYED';
       if (CC.Game && CC.Game.showMessage) {
-        CC.Game.showMessage('First shipment released — watch it land at Beakon Seafood!', 2.8);
+        CC.Game.showMessage('First shipment released — watch it land at Deakon Seafood!', 2.8);
       }
     },
 
@@ -3557,7 +3557,7 @@
           if (CC.World && CC.World.particles) {
             CC.World.particles.spawn(cr.x, ground, cr.z, 18, 0xe8d4a2, 1.1);
           }
-          if (G && G.showMessage) G.showMessage('First shipment delivered to Beakon Seafood!', 2.6);
+          if (G && G.showMessage) G.showMessage('First shipment delivered to Deakon Seafood!', 2.6);
         }
         cr.group.position.set(cr.x, cr.y, cr.z);
         cr.group.rotation.y += dt * 0.4;
@@ -3566,7 +3566,7 @@
       }
       nwo.landDwell += dt;
       if (nwo.landDwell >= 0.45) {
-        M.complete(rt.cfg.payout, 'BEAKON SEAFOOD SHIPMENT DELIVERED');
+        M.complete(rt.cfg.payout, 'DEAKON SEAFOOD SHIPMENT DELIVERED');
       }
     },
 
@@ -3580,10 +3580,10 @@
 
       if (nwo.phase === 'delivering') {
         const cr = nwo.crate;
-        rt.nav = { x: cr ? cr.tx : dz.x, z: cr ? cr.tz : dz.z, label: 'BEAKON SEAFOOD' };
+        rt.nav = { x: cr ? cr.tx : dz.x, z: cr ? cr.tz : dz.z, label: 'DEAKON SEAFOOD' };
         rt.blips = [{ x: dz.x, z: dz.z, color: '#ffd500', size: 9.5 }];
-        rt.objectiveText = 'First shipment released — stand by for touchdown at Beakon Seafood.';
-        rt.sub = 'SHIPMENT INBOUND TO BEAKON SEAFOOD';
+        rt.objectiveText = 'First shipment released — stand by for touchdown at Deakon Seafood.';
+        rt.sub = 'SHIPMENT INBOUND TO DEAKON SEAFOOD';
         rt.hint = cr && !cr.landed
           ? 'PARACHUTE DEPLOYED · ' + Math.round(Math.max(0, cr.y - groundOrWaterY(cr.x, cr.z))) + 'm TO TOUCHDOWN'
           : 'SHIPMENT LANDING';
@@ -3600,7 +3600,7 @@
         M.consumeSpaceEdge();
         const sp = nwo.spawn;
         const d = distPts(v && v.pos ? v.pos.x : sp.x, v && v.pos ? v.pos.z : sp.z, sp.x, sp.z);
-        rt.objectiveText = 'Board the Me-163 Komet on the far apron and fly the first shipment to Beakon Seafood.';
+        rt.objectiveText = 'Board the Me-163 Komet on the far apron and fly the first shipment to Deakon Seafood.';
         rt.nav = { x: sp.x, z: sp.z, label: 'ME-163 KOMET' };
         rt.blips = [{ x: sp.x, z: sp.z, color: '#58b4e8', size: 8 }];
         rt.sub = '';
@@ -3613,7 +3613,7 @@
         nwo.prevSpace = !!(G.keys && (G.keys[' '] || G.keys['space']));
         nwo.prevPadX = false;
         if (G.showMessage) {
-          G.showMessage('First shipment loaded — fly the Me-163 to Beakon Seafood and drop it in the yellow cone!', 3.4);
+          G.showMessage('First shipment loaded — fly the Me-163 to Deakon Seafood and drop it in the yellow cone!', 3.4);
         }
       }
 
@@ -3626,19 +3626,19 @@
       nwo.prevSpace = spaceNow;
       nwo.prevPadX = padX;
 
-      rt.nav = { x: dz.x, z: dz.z, label: 'BEAKON SEAFOOD DROP ZONE' };
+      rt.nav = { x: dz.x, z: dz.z, label: 'DEAKON SEAFOOD DROP ZONE' };
       rt.blips = [{ x: dz.x, z: dz.z, color: '#ffd500', size: 9.5 }];
-      rt.objectiveText = 'Fly the Me-163 to Beakon Seafood and press SPACE / X inside the yellow drop cone to release the first shipment.';
+      rt.objectiveText = 'Fly the Me-163 to Deakon Seafood and press SPACE / X inside the yellow drop cone to release the first shipment.';
       if (dd <= dz.radius) {
-        rt.sub = 'OVER BEAKON SEAFOOD — PRESS SPACE / X TO RELEASE THE SHIPMENT';
+        rt.sub = 'OVER DEAKON SEAFOOD — PRESS SPACE / X TO RELEASE THE SHIPMENT';
         rt.hint = 'PRESS SPACE / X TO DROP THE FIRST SHIPMENT';
         if (pressed) {
           this.releaseShipment(rt, plane, dz);
         }
       } else {
-        rt.sub = 'BEAKON SEAFOOD DROP ZONE · ' + Math.round(dd) + 'm';
-        rt.hint = 'FLY TO THE YELLOW BEACON AT BEAKON SEAFOOD · ' + Math.round(dd) + 'm';
-        if (pressed && G.showMessage) G.showMessage('Not over the Beakon Seafood drop zone yet', 1.5);
+        rt.sub = 'DEAKON SEAFOOD DROP ZONE · ' + Math.round(dd) + 'm';
+        rt.hint = 'FLY TO THE YELLOW BEACON AT DEAKON SEAFOOD · ' + Math.round(dd) + 'm';
+        if (pressed && G.showMessage) G.showMessage('Not over the Deakon Seafood drop zone yet', 1.5);
       }
     },
 
@@ -5003,7 +5003,7 @@
     }
   };
 
-  // 9. Beakon Seafood Supply Run --------------------------------------
+  // 9. Deakon Seafood Supply Run --------------------------------------
   Handlers['drug-supply'] = {
     setup(rt, cfg) {
       const rec = spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
@@ -5012,7 +5012,7 @@
       rt.dropMarker = M.createMarker({
         x: cfg.drop.x, z: cfg.drop.z, yMode: 'ground', ringOuter: 2.4, beamHeight: 20, name: 'DrugSupplyDropCone'
       }, rt);
-      rt.objectiveText = 'Drive the concealed shipment from Beakon Seafood to the Pine Market Dispensary loading curb.';
+      rt.objectiveText = 'Drive the concealed shipment from Deakon Seafood to the Pine Market Dispensary loading curb.';
       rt.nav = { x: cfg.drop.x, z: cfg.drop.z, label: 'PINE MARKET DISPENSARY' };
       rt.blips = [{ x: cfg.drop.x, z: cfg.drop.z, color: '#ffd500', size: 9.5 }];
       rt.hint = 'E / R3 • DRIVE THE LOADED PICKUP TO PINE MARKET';
@@ -5025,7 +5025,7 @@
       const d = dist2D(car.pos, cfg.drop);
       rt.nav = { x: cfg.drop.x, z: cfg.drop.z, label: 'PINE MARKET DISPENSARY' };
       rt.blips = [{ x: cfg.drop.x, z: cfg.drop.z, color: '#ffd500', size: 9.5 }];
-      rt.objectiveText = 'Deliver the Beakon Seafood contraband shipment to Pine Market Dispensary.';
+      rt.objectiveText = 'Deliver the Deakon Seafood contraband shipment to Pine Market Dispensary.';
       if (!inCar) {
         rt.hint = 'GET BACK IN THE PICKUP TRUCK';
         rt.sub = '';
@@ -5120,7 +5120,7 @@
     }
   };
 
-  // 11. Beakon Food Front Delivery -------------------------------------
+  // 11. Deakon Food Front Delivery -------------------------------------
   Handlers['drug-food-front'] = {
     setup(rt, cfg) {
       spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { color: cfg.vehicleColor, keepActive: true });
@@ -5131,10 +5131,10 @@
       rt.currentFrontMarker = M.createMarker({
         x: cfg.pickup.x, z: cfg.pickup.z, yMode: 'ground', ringOuter: 2.2, beamHeight: 18, name: 'FoodFrontPickupCone'
       }, rt);
-      rt.objectiveText = 'Pick up the catering seafood order at Beakon Seafood.';
+      rt.objectiveText = 'Pick up the catering seafood order at Deakon Seafood.';
       rt.nav = { x: cfg.pickup.x, z: cfg.pickup.z, label: cfg.pickup.label };
       rt.blips = [{ x: cfg.pickup.x, z: cfg.pickup.z, color: '#ffd500', size: 9 }];
-      rt.hint = 'DRIVE TO THE BEAKON SEAFOOD PICKUP CONE';
+      rt.hint = 'DRIVE TO THE DEAKON SEAFOOD PICKUP CONE';
     },
     spawnDropMarker(rt) {
       const cfg = rt.cfg, drop = cfg.drops[rt.frontDropIndex];
@@ -5153,12 +5153,12 @@
         const d = dist2D(car.pos, cfg.pickup);
         rt.nav = { x: cfg.pickup.x, z: cfg.pickup.z, label: cfg.pickup.label };
         rt.blips = [{ x: cfg.pickup.x, z: cfg.pickup.z, color: '#ffd500', size: 9 }];
-        rt.objectiveText = 'Pick up the catering seafood order at Beakon Seafood.';
+        rt.objectiveText = 'Pick up the catering seafood order at Deakon Seafood.';
         if (!inCar) { rt.hint = 'GET BACK IN THE DELIVERY CAR'; rt.sub = ''; return; }
         if (d < cfg.pickup.radius) {
           if (spd <= cfg.maxDropSpeed) {
             rt.frontDwell += dt;
-            rt.hint = 'STOP IN THE BEAKON PICKUP CONE';
+            rt.hint = 'STOP IN THE DEAKON PICKUP CONE';
             rt.sub = 'LOADING ORDERS — ' + rt.frontDwell.toFixed(1) + 's';
             if (rt.frontDwell >= 0.5) {
               rt.frontPickupDone = true;
@@ -5169,12 +5169,12 @@
             }
           } else {
             rt.frontDwell = 0;
-            rt.hint = 'SLOW DOWN IN THE BEAKON PICKUP CONE';
+            rt.hint = 'SLOW DOWN IN THE DEAKON PICKUP CONE';
             rt.sub = '';
           }
         } else {
           rt.frontDwell = 0;
-          rt.hint = 'FOLLOW THE YELLOW CONE TO BEAKON SEAFOOD · ' + Math.round(d) + 'm';
+          rt.hint = 'FOLLOW THE YELLOW CONE TO DEAKON SEAFOOD · ' + Math.round(d) + 'm';
           rt.sub = '';
         }
         return;
@@ -8470,11 +8470,11 @@
     }
   };
 
-  function createBeakonMissionTrawler(spec, hasCargo) {
+  function createDeakonMissionTrawler(spec, hasCargo) {
     const root = createSmallBoatMesh(spec && spec.color != null ? spec.color : 0x7a4038);
-    root.name = 'MissionBeakonTrawler';
+    root.name = 'MissionDeakonTrawler';
     const crate = createCrateMesh();
-    crate.name = 'BeakonTrawlerContraband';
+    crate.name = 'DeakonTrawlerContraband';
     crate.scale.setScalar(0.48);
     crate.position.set(0, 0.78, -0.7);
     crate.visible = !!hasCargo;
@@ -8482,7 +8482,7 @@
     return { root: root, crate: crate };
   }
 
-  // Smuggling submarine rendezvous with Beakon Seafood fishing trawlers.
+  // Smuggling submarine rendezvous with Deakon Seafood fishing trawlers.
   Handlers['submarine-smuggle'] = {
     setup(rt, cfg) {
       spawnMissionVehicle(rt, cfg.vehicleKey, cfg.vehiclePose, { keepActive: true });
@@ -8492,7 +8492,7 @@
         index: 0, dwell: 0, marker: null, boats: [], cargo: 0
       };
       (cfg.boats || []).forEach((b, i) => {
-        const built = createBeakonMissionTrawler(b, st.phase === 'pickup');
+        const built = createDeakonMissionTrawler(b, st.phase === 'pickup');
         const root = built.root;
         root.position.set(b.x, waterY(b.x, b.z) + 0.02, b.z);
         root.rotation.y = b.heading || 0;
@@ -8506,14 +8506,14 @@
       });
       this.spawnMarker(rt);
       rt.objectiveText = st.phase === 'pickup'
-        ? 'Meet the Beakon Seafood trawler offshore and hold position to pick up the tainted product.'
-        : 'Meet the Beakon Seafood trawler offshore and hold position to offload the contraband.';
+        ? 'Meet the Deakon Seafood trawler offshore and hold position to pick up the tainted product.'
+        : 'Meet the Deakon Seafood trawler offshore and hold position to offload the contraband.';
       rt.hint = st.phase === 'pickup'
-        ? 'FOLLOW THE YELLOW CONE TO THE BEAKON TRAWLER'
-        : 'OFFLOAD CONTRABAND TO THE BEAKON TRAWLER';
+        ? 'FOLLOW THE YELLOW CONE TO THE DEAKON TRAWLER'
+        : 'OFFLOAD CONTRABAND TO THE DEAKON TRAWLER';
       rt.sub = st.phase === 'pickup'
-        ? 'SMUGGLING SUBMARINE · BEAKON SEAFOOD PICKUP'
-        : 'SMUGGLING SUBMARINE · BEAKON SEAFOOD OFFLOAD';
+        ? 'SMUGGLING SUBMARINE · DEAKON SEAFOOD PICKUP'
+        : 'SMUGGLING SUBMARINE · DEAKON SEAFOOD OFFLOAD';
     },
     spawnMarker(rt) {
       const st = rt.subSmuggle;
@@ -8562,19 +8562,19 @@
       const maxSpd = cfg.maxMeetSpeed || 6.5;
       if (depth > 2.2) {
         st.dwell = 0;
-        rt.hint = 'SURFACE TO MEET THE BEAKON SEAFOOD TRAWLER';
+        rt.hint = 'SURFACE TO MEET THE DEAKON SEAFOOD TRAWLER';
         rt.sub = 'SUBMARINE SUBMERGED · SURFACE WITH SHIFT / B';
         return;
       }
       if (d > cfg.meetRadius) {
         st.dwell = 0;
         rt.hint = (p ? 'RENDEZVOUS WITH ' : 'OFFLOAD TO ') + boat.cfg.label + ' · ' + Math.round(d) + 'm';
-        rt.sub = p ? 'EMPTY HOLD · AWAITING BEAKON TRAWLER' : 'CONTRABAND ON BOARD · BEAKON TRAWLER AHEAD';
+        rt.sub = p ? 'EMPTY HOLD · AWAITING DEAKON TRAWLER' : 'CONTRABAND ON BOARD · DEAKON TRAWLER AHEAD';
         return;
       }
       if (spd > maxSpd) {
         st.dwell = 0;
-        rt.hint = 'SLOW DOWN BESIDE THE BEAKON SEAFOOD TRAWLER';
+        rt.hint = 'SLOW DOWN BESIDE THE DEAKON SEAFOOD TRAWLER';
         rt.sub = 'HOLD POSITION BESIDE THE TRAWLER TO ' + (p ? 'LOAD' : 'OFFLOAD');
         return;
       }
@@ -8592,12 +8592,12 @@
         st.index++;
         if (st.index >= st.boats.length) {
           M.complete(cfg.payout, p
-            ? st.boats.length + '/' + st.boats.length + ' BEAKON TRAWLER PICKUPS COMPLETE'
-            : st.boats.length + '/' + st.boats.length + ' BEAKON TRAWLER OFFLOADS COMPLETE');
+            ? st.boats.length + '/' + st.boats.length + ' DEAKON TRAWLER PICKUPS COMPLETE'
+            : st.boats.length + '/' + st.boats.length + ' DEAKON TRAWLER OFFLOADS COMPLETE');
           return;
         }
         this.spawnMarker(rt);
-        if (G && G.showMessage) G.showMessage('Next Beakon Seafood trawler marked — ' + done + '/' + st.boats.length + ' complete', 2.6);
+        if (G && G.showMessage) G.showMessage('Next Deakon Seafood trawler marked — ' + done + '/' + st.boats.length + ' complete', 2.6);
       }
     }
   };

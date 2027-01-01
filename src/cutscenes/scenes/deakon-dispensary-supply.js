@@ -1,11 +1,11 @@
-/* Beakon Seafood Supply Run - dock handoff, truck loading and Pine Market drop. */
+/* Deakon Seafood Supply Run - dock handoff, truck loading and Pine Market drop. */
 (function () {
   'use strict';
   const CC = window.CC = window.CC || {};
   const THREE = window.THREE;
   if (!THREE || !CC.CutsceneManager || !CC.CutsceneKit || !CC.MissionSceneKit) return;
   const K = CC.CutsceneKit, M = CC.MissionSceneKit;
-  const ID = 'beakon-dispensary-supply';
+  const ID = 'deakon-dispensary-supply';
   const DURATION = 22.5;
 
   function makeProductBundle(parent, x, y, z, name) {
@@ -26,11 +26,11 @@
     },
     init: function (api) {
       const ctx = api.ctx, c = ctx.cfg = M.mission(ID);
-      const stage = ctx.stage = M.stage(api, 'BeakonSupplyBriefing');
-      ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'BeakonSupplyPickup');
+      const stage = ctx.stage = M.stage(api, 'DeakonSupplyBriefing');
+      ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'DeakonSupplyPickup');
       M.place(ctx.hero, c.vehiclePose, 0);
 
-      ctx.boat = M.model(stage, 'createSmallBoatMesh', [0x7a4038], 'BeakonSupplyTrawler');
+      ctx.boat = M.model(stage, 'createSmallBoatMesh', [0x7a4038], 'DeakonSupplyTrawler');
       M.placeWater(ctx.boat, { x: -313.5, z: 250.5, h: Math.PI / 2 }, 0, 0.12);
 
       const isNight = CC.Weather ? (CC.Weather.night || 0) > 0.35 : false;
@@ -73,8 +73,8 @@
       if (CC.createHandTruck) {
         ctx.handTruck = M.adopt(stage, CC.createHandTruck({
           loaded: true, tiltAngle: 0.42, crateScale: 0.62,
-          name: 'BeakonLoadedHandTruck'
-        }), 'BeakonLoadedHandTruck');
+          name: 'DeakonLoadedHandTruck'
+        }), 'DeakonLoadedHandTruck');
         ctx.handTruck.visible = false;
       } else {
         ctx.handTruck = null;
@@ -83,7 +83,7 @@
     },
     shots: [
       {
-        id: 'beakonDusk', start: 0, end: 4.3,
+        id: 'deakonDusk', start: 0, end: 4.3,
         enter: function (ctx) {
           K.hidePed(ctx);
           ctx.hero.group.visible = false;
@@ -251,11 +251,11 @@
       }
     ],
     titleCards: [
-      { start: 0.7, end: 4.0, kicker: 'BEAKON SEAFOOD · AFTER HOURS', title: 'THE SUPPLY RUN', sub: 'DOCK TO PINE MARKET DISPENSARY' },
+      { start: 0.7, end: 4.0, kicker: 'DEAKON SEAFOOD · AFTER HOURS', title: 'THE SUPPLY RUN', sub: 'DOCK TO PINE MARKET DISPENSARY' },
       { start: 17.9, end: 21.8, kicker: 'PINE MARKET IS WAITING', title: 'MOVE THE PRODUCT', sub: 'FOLLOW THE YELLOW DROP CONE' }
     ],
     captions: [
-      { start: 0.8, end: 4.1, speaker: 'Beakon Deck Boss', text: 'Fresh catch on the dock, and a second crate that never hits the manifest.' },
+      { start: 0.8, end: 4.1, speaker: 'Deakon Deck Boss', text: 'Fresh catch on the dock, and a second crate that never hits the manifest.' },
       { start: 4.8, end: 8.6, speaker: 'Deck Boss', text: 'Hand the product packet across to the dock runner. Quietly.' },
       { start: 9.5, end: 13.4, speaker: 'Pine Market Dispatch', text: 'Load it in the pickup bed. The dispensary counter is already waiting.' },
       { start: 14.4, end: 17.4, speaker: 'Pine Market Dispatch', text: 'Pine Market Dispensary. Front curb, products moving before closing.' },

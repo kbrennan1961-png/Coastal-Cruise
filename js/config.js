@@ -1119,7 +1119,7 @@
       { name: 'Hospital', x: z.hospital.x, z: z.hospital.z },
       { name: 'Dog Park', x: z.dogpark.x, z: z.dogpark.z },
       { name: 'Wallmart', x: z.walmart.x, z: z.walmart.z },
-      { name: 'Beakon Seafood', x: z.beaconSeafood.x, z: z.beaconSeafood.z },
+      { name: 'Deakon Seafood', x: z.beaconSeafood.x, z: z.beaconSeafood.z },
       { name: 'Boatyard', x: z.boatyard.x, z: z.boatyard.z },
       { name: 'Power Station', x: z.powerStation.x, z: z.powerStation.z },
       { name: 'Air Defense', x: z.airDefense.x, z: z.airDefense.z },
@@ -1769,7 +1769,7 @@
   CC.marinaSpawn = { x: -318, z: 103, heading: -Math.PI / 2 };
   CC.submarineSpawn = { x: 490, z: -1890, heading: Math.PI / 2 };
   CC.launchSpawn = { x: -286, z: 95, heading: Math.PI / 2 };
-  // Mid-river boarding point used when the Beakon Seafood dock is nearest.
+  // Mid-river boarding point used when the Deakon Seafood dock is nearest.
   CC.riverBoatSpawn = { x: -275, z: 278, heading: Math.PI / 2 };
   // Set by CC.Details when the airport is built. Each parked craft doubles as a
   // boarding point for pedestrians and as that vehicle's reset position.

@@ -9285,7 +9285,7 @@
     serviceDone(site);
   }
 
-  // Pixel-art materials shared by the PSX-style Beakon Seafood rebuild. The
+  // Pixel-art materials shared by the PSX-style Deakon Seafood rebuild. The
   // textures themselves come from the harbor-wide cache above so every dock in
   // the game uses the same cutscene wood, tin and warm window palette.
   function beaconTexture(key, w, h, paint) {
@@ -9311,7 +9311,7 @@
     const waterY = C.SEA_LEVEL - groundY;
     const deckY = waterY + 1.05;
     const deckTopLocal = deckY + 0.2;   // top face of the 0.4 m-thick dock planks
-    g.name = 'Beakon Seafood PSX fish house';
+    g.name = 'Deakon Seafood PSX fish house';
 
     /* ---------- cutscene pixel textures ---------- */
     const woodTex = harborWoodTexture();
@@ -9323,7 +9323,7 @@
       g2.fillStyle = '#f4d38a';
       g2.font = 'bold 27px "Courier New", monospace';
       g2.textAlign = 'center'; g2.textBaseline = 'middle';
-      g2.fillText('BEAKON SEAFOOD', w / 2, h / 2 + 2);
+      g2.fillText('DEAKON SEAFOOD', w / 2, h / 2 + 2);
       const r = beaconRand(41);
       for (let i = 0; i < 40; i++) {
         g2.fillStyle = 'rgba(74,58,38,0.8)';
@@ -9358,7 +9358,7 @@
 
     /* ---------- fish house, mirrored so the water is on +Z ---------- */
     const house = new THREE.Group();
-    house.name = 'Beakon Seafood fish house';
+    house.name = 'Deakon Seafood fish house';
     g.add(house);
     const houseZ = -7, houseW = 30, houseD = 13;
     // The fish house's lowest wall course used to sit at water level; lift the
@@ -9391,11 +9391,11 @@
     });
 
     const frontSign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.8), signMat);
-    frontSign.name = 'Beakon Seafood sign';
+    frontSign.name = 'Deakon Seafood sign';
     frontSign.position.set(0, 7.4, houseZ + houseD / 2 + 0.12);
     house.add(frontSign);
     const backSign = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.8), signMat);
-    backSign.name = 'Beakon Seafood sign';
+    backSign.name = 'Deakon Seafood sign';
     backSign.position.set(0, 7.4, houseZ - houseD / 2 - 0.12);
     backSign.rotation.y = Math.PI;
     house.add(backSign);
@@ -9427,7 +9427,7 @@
 
     /* ---------- U-shaped commercial dock wrapped around the water side ---------- */
     const dock = new THREE.Group();
-    dock.name = 'Beakon Seafood U-shaped dock';
+    dock.name = 'Deakon Seafood U-shaped dock';
     g.add(dock);
     // Broad plank platform under the whole fish house and wrapping around
     // both sides and the land-facing back wall, flush with the wharf.
@@ -9533,7 +9533,7 @@
       if (CC.StaticBatcher && typeof CC.StaticBatcher.mergeRigid === 'function') {
         CC.StaticBatcher.mergeRigid(boat);
       }
-      boat.name = 'Beakon Seafood ' + spec.label;
+      boat.name = 'Deakon Seafood ' + spec.label;
       // The trawler mesh uses its keel as origin. Seat the hull ~0.35 m deep
       // so it floats in the water rather than hovering above the surface.
       boat.position.set(spec.x, waterY - 0.35, spec.z);
@@ -9553,7 +9553,7 @@
 
     /* ---------- game-style parking lot with parked cars ---------- */
     const lot = new THREE.Group();
-    lot.name = 'Beakon Seafood parking lot';
+    lot.name = 'Deakon Seafood parking lot';
     g.add(lot);
     // Keep the lot on the open grass immediately north of the fish-house pad.
     // The old roadside lot straddled Dune Road A/B and reached across the
@@ -9633,7 +9633,7 @@
     if (CC.createSeafoodCrateCluster && serviceScene) {
       const cl = CC.createSeafoodCrateCluster({
         count: 2, stacked: true, x: bx - 14, y: dockTopWorld, z: bz + 28,
-        rotationY: 0.28, seed: 6157, name: 'BeakonDockSeafoodCrateStack'
+        rotationY: 0.28, seed: 6157, name: 'DeakonDockSeafoodCrateStack'
       });
       serviceScene.add(cl);
       Details.beaconCrateCluster = cl;
@@ -9641,7 +9641,7 @@
     if (CC.createHandTruck && serviceScene) {
       const truck = CC.createHandTruck({
         loaded: true, tiltAngle: 0.42, crateScale: 0.55,
-        name: 'BeakonLoadedHandTruck'
+        name: 'DeakonLoadedHandTruck'
       });
       truck.position.set(bx - 11.1, dockTopWorld, bz + 28.4);
       truck.rotation.y = 1.08;
@@ -9652,9 +9652,9 @@
     // Keep NPC boats clear of the new moorings.
     CC.World = CC.World || {};
     CC.World.noBoatZones = (CC.World.noBoatZones || []).filter(function (z) {
-      return z.label !== 'Beakon Seafood Docks';
+      return z.label !== 'Deakon Seafood Docks';
     });
-    CC.World.noBoatZones.push({ x: bx, z: bz + 22, hw: 42, hz: 44, label: 'Beakon Seafood Docks' });
+    CC.World.noBoatZones.push({ x: bx, z: bz + 22, hw: 42, hz: 44, label: 'Deakon Seafood Docks' });
 
     /* ---------- worker spots on the new deck ---------- */
     Details.beaconDockSpots = Details.beaconDockSpots || [];
@@ -9676,10 +9676,10 @@
       });
     });
     Details.businessCrowdSpots = (Details.businessCrowdSpots || []).filter(function (s) {
-      return s.name !== 'BEAKON SEAFOOD DOCK';
+      return s.name !== 'DEAKON SEAFOOD DOCK';
     });
     Details.businessCrowdSpots.push({
-      name: 'BEAKON SEAFOOD DOCK', x: bx, z: bz - 16, spread: 16
+      name: 'DEAKON SEAFOOD DOCK', x: bx, z: bz - 16, spread: 16
     });
 
     const openSpot = parkSpots[2];
@@ -10772,7 +10772,7 @@
       if (isRoad(x, z)) continue;
       if (CC.isSceneryBlocked && CC.isSceneryBlocked(x, z, 1.5)) continue;
       // Keep the whole west-side beach free of sand dunes: the working
-      // waterfront between the boatyard and Beakon Seafood plus the beach
+      // waterfront between the boatyard and Deakon Seafood plus the beach
       // north of the boatyard.
       if (x < -225 && z < 248) continue;
       // No sand dunes on inland pond rims (e.g. the Heron Pond field near

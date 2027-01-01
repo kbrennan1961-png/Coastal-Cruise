@@ -407,7 +407,7 @@
         { start: 9.1, end: 13.3, speaker: 'Major Nechaev', text: 'The airbase is mine. From here, we move product across the whole coast.' },
         { start: 14.65, end: 18.7, speaker: 'Major Nechaev', text: 'The cargo moves by air. My guards answer to me.' },
         { start: 20.15, end: 24.9, speaker: 'Major Nechaev', text: 'Load the Apaches. The island airstrip is waiting.' },
-        { start: 26.1, end: 30.5, speaker: 'Major Nechaev', text: 'Beakon Seafood pays upfront. No names, no questions.' },
+        { start: 26.1, end: 30.5, speaker: 'Major Nechaev', text: 'Deakon Seafood pays upfront. No names, no questions.' },
         { start: 31.7, end: 35.7, speaker: 'Major Nechaev', text: 'Every shipment funds the operation. Every mission starts here.' }
       ],
       titleCardAt: true
