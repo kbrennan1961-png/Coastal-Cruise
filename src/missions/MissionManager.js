@@ -957,16 +957,16 @@
       title: 'MAQ-25: Port City Precursor Run',
       category: 'Cartel Del Sol · MAQ-25',
       tag: 'PORT IMPORT',
-      startLocation: 'Port City container berth',
+      startLocation: 'Port City container berth — River Port Road',
       requires: 'maq25-coral-club-rollout',
       skipSequential: true,
-      objective: 'Collect the suitcase of Chinese MAQ-25 precursor for Cartel del Sol from the Port City berth — one suitcase carries enough doses for the entire East Coast — then drive it to the current Harbor Realty for-sale lab house. The lab never stays in the same house twice.',
+      objective: 'Collect the suitcase of Chinese MAQ-25 precursor for Cartel del Sol from the Port City berth at the end of River Port Road — one suitcase carries enough doses for the entire East Coast — then drive back down River Port Road to the current Harbor Realty for-sale lab house. The lab never stays in the same house twice.',
       payout: 7500,
       timeLimit: 165,
       type: 'maq-lab-run',
       vehicleKey: 'truck',
       vehicleColor: 0x2f3d4c,
-      vehiclePose: { x: 97.4, z: -173.4, h: Math.PI },
+      vehiclePose: { x: 86.8, z: -156.0, h: Math.PI },
       pickup: { x: 120, z: -196, radius: 10, label: 'PORT CITY PRECURSOR SUITCASE' },
       drop: { type: 'lab', label: 'NEW LAB HOUSE · FOR SALE' },
       carryCase: true,
@@ -975,7 +975,7 @@
       vehicleName: 'PORT COURIER PICKUP',
       productName: 'CHINESE MAQ-25 PRECURSOR SUITCASE',
       completeDetail: 'PRECURSOR DELIVERED TO THE LAB',
-      menuNote: 'Cartel del Sol’s Port City MAQ-25 import run. The destination is a random empty Harbor Realty for-sale house; the lab house never repeats.'
+      menuNote: 'Cartel del Sol’s Port City MAQ-25 import run uses River Port Road to the secured river port. The destination is a random empty Harbor Realty for-sale house; the lab house never repeats.'
     },
     {
       id: 'maq25-lab-shuffle',
@@ -1037,7 +1037,7 @@
       startLocation: 'The Coral Club',
       requires: 'maq25-coral-club-vip',
       skipSequential: true,
-      objective: 'You took the second dose of Cartel del Sol’s MAQ-25. It has installed a quantum-grade mind: you are invincible, the government has declared you an enemy of the state, and a 4-star police response is closing in. Drive the master suitcase from the Coral Club through the crackdown to the Port City berth. You cannot be stopped.',
+      objective: 'You took the second dose of Cartel del Sol’s MAQ-25. It has installed a quantum-grade mind: you are invincible, the government has declared you an enemy of the state, and a 4-star police response is closing in. Drive the master suitcase from the Coral Club through the crackdown and down River Port Road to the Port City berth. You cannot be stopped.',
       payout: 25000,
       timeLimit: 180,
       type: 'maq-final',
@@ -1045,7 +1045,7 @@
       vehicleColor: 0x0b0f14,
       vehiclePose: { x: -234.5, z: 69.5, h: -Math.PI / 2 },
       target: { x: 116, z: -196, radius: 11, label: 'PORT CITY BERTH' },
-      menuNote: 'Final Cartel del Sol MAQ-25 job. Continued use makes you invincible — and an enemy of the state. 4★ wanted; the courier car cannot be destroyed.'
+      menuNote: 'Final Cartel del Sol MAQ-25 job. Continued use makes you invincible — and an enemy of the state. 4★ wanted; escape down River Port Road to the river port; the courier car cannot be destroyed.'
     },
     {
       id: 'racket-weekly-round',
@@ -1504,7 +1504,7 @@
     },
 
     /* ------------------------------------------------------------------ */
-    /* Cartel Del Sol arms pipeline (Second Amendment / Deakon dock / Neon)  */
+    /* Cartel Del Sol arms pipeline (Second Amendment / River Port / Neon)  */
     /* ------------------------------------------------------------------ */
     {
       id: 'arms-neon-ghost',
@@ -1531,21 +1531,21 @@
       title: 'Second Amendment: Paper Front',
       category: 'Cartel Del Sol Arms',
       tag: 'PORT IMPORT',
-      startLocation: 'Deakon Seafood — loading lot',
+      startLocation: 'Port City — River Port Road',
       requires: 'arms-neon-ghost',
       skipSequential: true,
-      objective: 'Pick up the Chinese arms consignment smuggled into Deakon Seafood\'s dock and haul it along the coast roads to the Second Amendment parking lot. The storefront launders the Cartel del Sol weapons pipeline — keep the cargo intact; every crash damages the shipment.',
+      objective: 'Pick up the Chinese arms consignment at Port City Berth 4 where River Port Road ends at the river port gate, then haul it down River Port Road and through town to the Second Amendment parking lot. The storefront launders the Cartel del Sol weapons pipeline — keep the cargo intact; every crash damages the shipment.',
       payout: 5600,
       timeLimit: 190,
       type: 'arms-port-delivery',
       vehicleKey: 'truck',
       vehicleColor: 0x2b3630,
-      vehiclePose: { x: -279, z: 188.2, h: Math.PI },
-      pickup: { x: -283, z: 179.8, radius: 8.5, label: 'DEAKON SEAFOOD DOCK — CHINESE ARMS CONTAINER' },
+      vehiclePose: { x: 87.4, z: -148.0, h: Math.PI },
+      pickup: { x: 86.5, z: -168.0, radius: 8.5, label: 'PORT CITY BERTH 4 — CHINESE ARMS CONTAINER' },
       drop: { x: -22, z: -120.8, radius: 9.0, label: 'SECOND AMENDMENT LOADING LOT' },
       maxLoadSpeed: 10,
       maxDropSpeed: 10,
-      menuNote: 'Pick up the Chinese consignment at Deakon Seafood dock and follow the roads to the Second Amendment loading lot. Crashes damage the cargo.'
+      menuNote: 'Pick up the Chinese consignment at the end of River Port Road and follow the roads to the Second Amendment loading lot. Crashes damage the cargo.'
     },
     {
       id: 'arms-enforcer-run',
@@ -1580,7 +1580,7 @@
       startLocation: 'Second Amendment — Parking Lot',
       requires: 'arms-enforcer-run',
       skipSequential: true,
-      objective: 'Federal agents are seizing the Cartel del Sol arms ledger at Second Amendment. Take out the three agents guarding the evidence case, grab the ledger with E, reach the cartel muscle car, and escape along the roads to Deakon Seafood while police cruisers hunt you.',
+      objective: 'Federal agents are seizing the Cartel del Sol arms ledger at Second Amendment. Take out the three agents guarding the evidence case, grab the ledger with E, reach the cartel muscle car, and escape along the roads and down River Port Road to Port City while police cruisers hunt you.',
       payout: 12500,
       timeLimit: 330,
       type: 'arms-ledger-raid',
@@ -1595,8 +1595,8 @@
         { x: -22.6, z: -125.0, h: 1.8 },
         { x: -19.4, z: -119.6, h: 3.0 }
       ],
-      portDrop: { x: -283, z: 179.8, radius: 9.5, label: 'DEAKON SEAFOOD DOCK INCINERATOR' },
-      menuNote: 'On-foot raid at the Second Amendment storefront, then a road escape to Deakon Seafood dock. The ledger links the Cartel del Sol arms pipeline, the storefront front and the MAQ-25 cash.'
+      portDrop: { x: 86.5, z: -168.0, radius: 9.5, label: 'PORT CITY INCINERATOR BERTH' },
+      menuNote: 'On-foot raid at the Second Amendment storefront, then a road escape down River Port Road to Port City. The ledger links the Cartel del Sol arms pipeline, the storefront front and the MAQ-25 cash.'
     }
   ];
 
@@ -5332,7 +5332,7 @@
       rt.hint = 'DRIVE TO THE PICKUP CONE';
       rt.sub = cfg.id === 'maq25-lab-shuffle'
         ? 'HARBOR REALTY FOR-SALE HOUSE · NEVER THE SAME HOUSE TWICE'
-        : 'PORT CITY IMPORT · ONE SUITCASE = EAST COAST SUPPLY';
+        : 'PORT CITY IMPORT · RIVER PORT ROAD · ONE SUITCASE = EAST COAST SUPPLY';
     },
     spawnDropMarker(rt) {
       const cfg = rt.cfg, st = rt.maqLab;
@@ -5409,7 +5409,7 @@
         rt.sub = pickup
           ? (cfg.id === 'maq25-lab-shuffle'
             ? 'HARBOR REALTY FOR-SALE HOUSE · NEVER THE SAME HOUSE TWICE'
-            : 'PORT CITY IMPORT · ONE SUITCASE = EAST COAST SUPPLY')
+            : 'PORT CITY IMPORT · RIVER PORT ROAD · ONE SUITCASE = EAST COAST SUPPLY')
           : 'HARBOR REALTY LAB HOUSE · NEVER THE SAME HOUSE TWICE';
       }
     }
@@ -5431,7 +5431,7 @@
       rt.maqFinal.marker = M.createMarker({
         x: cfg.target.x, z: cfg.target.z, yMode: 'ground', ringOuter: 2.8, beamHeight: 24, name: 'MAQPortExtractionCone'
       }, rt);
-      rt.objectiveText = 'MAQ-25 OVERDRIVE — reach the Port City berth with the master suitcase.';
+      rt.objectiveText = 'MAQ-25 OVERDRIVE — take River Port Road to the Port City berth with the master suitcase.';
       rt.hint = 'YOU ARE INVINCIBLE — 4★ ENEMY OF THE STATE';
       rt.sub = 'MAQ-25 OVERDRIVE · THE STATE CANNOT STOP YOU';
       rt.nav = { x: cfg.target.x, z: cfg.target.z, label: cfg.target.label };
@@ -5449,7 +5449,7 @@
       const d = dist2D(car.pos, cfg.target);
       rt.nav = { x: cfg.target.x, z: cfg.target.z, label: cfg.target.label };
       rt.blips = [{ x: cfg.target.x, z: cfg.target.z, color: '#00e5ff', size: 10 }];
-      rt.objectiveText = 'MAQ-25 OVERDRIVE — reach the Port City berth · ' + Math.round(d) + 'm';
+      rt.objectiveText = 'MAQ-25 OVERDRIVE — reach the Port City berth via River Port Road · ' + Math.round(d) + 'm';
       rt.sub = 'INVINCIBLE · ENEMY OF THE STATE · 4★ WANTED';
       if (!inCar) {
         rt.hint = 'GET BACK IN THE MAQ-25 COURIER CAR';
@@ -5469,7 +5469,7 @@
         }
       } else {
         rt.maqFinal.dwell = 0;
-        rt.hint = 'FOLLOW THE CYAN CONE TO PORT CITY · ' + Math.round(d) + 'm';
+        rt.hint = 'FOLLOW THE CYAN CONE DOWN RIVER PORT ROAD TO PORT CITY · ' + Math.round(d) + 'm';
       }
     }
   };
@@ -8103,8 +8103,8 @@
         beamHeight: 22, color: 0xffb347, name: 'PortArmsPickupCone'
       }, rt);
       rt.meter = { label: 'ARMS CARGO INTEGRITY: 100%', value: 1, color: '#52c462' };
-      rt.objectiveText = 'Drive to Deakon Seafood dock and load the Chinese arms consignment.';
-      rt.hint = 'FOLLOW THE ORANGE CONE TO DEAKON SEAFOOD DOCK';
+      rt.objectiveText = 'Drive down River Port Road to Port City Berth 4 and load the Chinese arms consignment.';
+      rt.hint = 'FOLLOW RIVER PORT ROAD TO PORT CITY BERTH 4';
       rt.sub = 'SECOND AMENDMENT PAPER FRONT · CARTEL DEL SOL IMPORT';
     },
     update(rt, dt, v) {
@@ -8124,12 +8124,12 @@
         const p = cfg.pickup, d = dist2D(car.pos, p);
         rt.nav = { x: p.x, z: p.z, label: p.label };
         rt.blips = [{ x: p.x, z: p.z, color: '#ffb347', size: 9.5 }];
-        rt.objectiveText = 'Load the Chinese arms consignment at Deakon Seafood dock.';
-        if (!inCar) { rt.hint = 'GET BACK IN THE DEAKON COURIER TRUCK'; rt.sub = ''; return; }
+        rt.objectiveText = 'Load the Chinese arms consignment at Port City Berth 4.';
+        if (!inCar) { rt.hint = 'GET BACK IN THE PORT COURIER TRUCK'; rt.sub = ''; return; }
         if (d < p.radius) {
           if (spd <= cfg.maxLoadSpeed) {
             st.dwell += dt;
-            rt.hint = 'STOP AT DEAKON SEAFOOD — LOADING THE CHINESE ARMS CONSIGNMENT';
+            rt.hint = 'STOP AT PORT CITY BERTH 4 — LOADING THE CHINESE ARMS CONSIGNMENT';
             rt.sub = 'LOADING CHINESE ARMS CONSIGNMENT — ' + st.dwell.toFixed(1) + 's';
             if (st.dwell >= 0.9) {
               st.phase = 'deliver'; st.dwell = 0;
@@ -8145,10 +8145,10 @@
               car.group.add(st.cargoMesh);
               missionMsg('Chinese arms consignment loaded — keep the cargo intact to Second Amendment', 3.2);
             }
-          } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT DEAKON SEAFOOD DOCK'; rt.sub = ''; }
+          } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT PORT CITY BERTH 4'; rt.sub = ''; }
         } else {
           st.dwell = 0;
-          rt.hint = 'FOLLOW THE ORANGE CONE TO DEAKON SEAFOOD DOCK · ' + Math.round(d) + 'm';
+          rt.hint = 'FOLLOW THE ORANGE CONE TO PORT CITY BERTH 4 · ' + Math.round(d) + 'm';
           rt.sub = 'CARTEL DEL SOL ARMS IMPORT · CHINESE FREIGHT';
         }
         return;
@@ -8157,7 +8157,7 @@
       rt.nav = { x: drop.x, z: drop.z, label: drop.label };
       rt.blips = [{ x: drop.x, z: drop.z, color: '#ffd500', size: 9.5 }];
       rt.objectiveText = 'Deliver the Chinese arms consignment to the Second Amendment loading lot.';
-      if (!inCar) { rt.hint = 'GET BACK IN THE DEAKON COURIER TRUCK'; rt.sub = ''; return; }
+      if (!inCar) { rt.hint = 'GET BACK IN THE PORT COURIER TRUCK'; rt.sub = ''; return; }
       if (d < drop.radius) {
         if (spd <= cfg.maxDropSpeed) {
           st.dwell += dt;
@@ -8366,7 +8366,7 @@
       st.phase = 'toCar';
       if (st.evidence) st.evidence.visible = false;
       if (st.marker) st.marker.setPosition(cfg.vehiclePose.x, cfg.vehiclePose.z);
-      missionMsg('Arms ledger secured — reach the cartel muscle car and drive to Deakon Seafood!', 3.2);
+      missionMsg('Arms ledger secured — reach the cartel muscle car and drive to Port City!', 3.2);
       return true;
     },
     spawnPursuers(rt) {
@@ -8437,13 +8437,13 @@
         rt.objectiveText = 'Reach the cartel muscle car in the Second Amendment parking lot.';
         const dCar = distPts(ppos.x, ppos.z, car.pos.x, car.pos.z);
         rt.hint = dCar <= (cfg.boardRange || 11) ? 'E / R3 • GET IN THE CARTEL MUSCLE CAR' : 'REACH THE CARTEL MUSCLE CAR · ' + Math.round(dCar) + 'm';
-        rt.sub = 'LEDGER SECURED · ESCAPE TO DEAKON SEAFOOD';
+        rt.sub = 'LEDGER SECURED · ESCAPE DOWN RIVER PORT ROAD TO PORT CITY';
         return;
       }
       if (!st.escapeStarted) {
         st.escapeStarted = true;
         this.spawnPursuers(rt);
-        missionMsg('ATF pursuit! Drive the ledger to Deakon Seafood and burn it!', 3.2);
+        missionMsg('ATF pursuit! Drive the ledger down River Port Road to Port City and burn it!', 3.2);
       }
       const spd = Math.abs(car.speed || 0);
       const d = distPts(car.pos.x, car.pos.z, cfg.portDrop.x, cfg.portDrop.z);
@@ -8452,19 +8452,19 @@
       st.pursuers.forEach(function (p) {
         if (p && !p.dead) rt.blips.push({ x: p.x, z: p.z, color: '#ff3b2f', size: 8, primary: false });
       });
-      rt.objectiveText = 'Escape to Deakon Seafood dock and burn the Cartel del Sol arms ledger.';
+      rt.objectiveText = 'Escape down River Port Road to Port City and burn the Cartel del Sol arms ledger.';
       if (d < cfg.portDrop.radius) {
         if (spd <= 11) {
           st.dwell += dt;
-          rt.hint = 'STOP AT THE DEAKON SEAFOOD DOCK INCINERATOR';
+          rt.hint = 'STOP AT THE PORT CITY INCINERATOR BERTH';
           rt.sub = 'BURNING THE ARMS LEDGER — ' + st.dwell.toFixed(1) + '/0.9s';
           if (st.dwell >= 0.9) {
             M.complete(cfg.payout, 'CARTEL DEL SOL ARMS LEDGER BURNED · MAQ-25 MONEY TRAIL EXPOSED');
           }
-        } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT DEAKON SEAFOOD DOCK'; rt.sub = ''; }
+        } else { st.dwell = 0; rt.hint = 'SLOW DOWN AT PORT CITY BERTH 4'; rt.sub = ''; }
       } else {
         st.dwell = 0;
-        rt.hint = 'DRIVE TO DEAKON SEAFOOD · ' + Math.round(d) + 'm';
+        rt.hint = 'DRIVE TO PORT CITY · ' + Math.round(d) + 'm';
         rt.sub = 'POLICE PURSUIT · BURN THE ARMS LEDGER';
       }
     }

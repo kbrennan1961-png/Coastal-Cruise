@@ -1177,7 +1177,8 @@
     waterEnd: 95.636,
     fixed: true,
     pylons: true,
-    pylonTs: [0.12, 0.26, 0.40, 0.74, 0.86]
+    // Pylon pair at 0.26 removed to keep the River Port Road underpass clear.
+    pylonTs: [0.12, 0.40, 0.74, 0.86]
   }];
 
   // Smooth level paved road over the graded profile samples ({x,z,y}):

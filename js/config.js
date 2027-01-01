@@ -250,6 +250,7 @@
     inMarsh,
     onBridge,
     isWater(x, z) {
+      if (CC.inRiverPortPad && CC.inRiverPortPad(x, z)) return false;
       if (x < westLine(z) || z > southLine(x) || riverDepth(x, z) < 0) return true;
       // The extra north + east map extension (and anything beyond the baked
       // town) is open sea, not an empty gridded land strip.
@@ -288,6 +289,13 @@
     berthX: berth.x, berthZ: berth.z,
     berthIndex: berthIndex,
     dwellSeconds: 14
+  };
+  // Paved river-port yard: a single large rectangle north of the River Port
+  // Road terminus at (86.5, -169), north of the pond at (55,-140,r24).
+  CC.riverPortPad = { x0: 70, x1: 136, z0: -238, z1: -169.0 };
+  CC.inRiverPortPad = function (x, z) {
+    const p = CC.riverPortPad;
+    return !!p && x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1;
   };
   CC.shipRoute = shipLane;
   CC.shipBerthIndex = berthIndex;
@@ -1604,6 +1612,7 @@
   CC.surfaceAt = function (x, z) {
     const nr = CC.nearestRoadInto(x, z, null, _groundRoadScratch);
     if (nr && nr.dist <= nr.width * 0.5) return nr.type;
+    if (CC.inRiverPortPad && CC.inRiverPortPad(x, z)) return 'paved';
     if (CC.coast.onBridge && CC.coast.onBridge(x, z, 0)) return 'paved';
     if (CC.coast.isWater(x, z)) return 'water';
     if (CC.coast.inMarsh && CC.coast.inMarsh(x, z)) return 'marsh';

@@ -61,7 +61,8 @@
         [c.vehiclePose.x, c.vehiclePose.z],
         [-220.2, 90.7],
         [-87.3, -42.9],
-        [108.3, -39.9],
+        [93.52, 21.25],
+        [87.8, -32.01],
         [c.target.x, c.target.z]
       ]);
       ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'MAQ25EnemyCourier');
@@ -176,10 +177,10 @@
           ctx.hero.group.visible = true;
           ctx.cops.forEach(function (c) { c.group.visible = true; });
           ctx.beacon.visible = false;
-          // Start the courier well into the route so both police cars can sit
-          // behind it with safe spacing instead of clamping on top of it.
-          ctx.driver.reset(82);
-          ctx.copGap = [42, 64];
+          // Cut to the River Port Road run-in near the port gate so the
+          // chase visibly includes the new underpass road and guardrails.
+          ctx.driver.reset(Math.max(0, M.routeLength(ctx.route) - 145));
+          ctx.copGap = [34, 52];
         },
         update: function (t, dt, ctx) {
           const p = K.clamp(t / 4.4, 0, 1);
@@ -249,14 +250,14 @@
     ],
     titleCards: [
       { start: 0.6, end: 4.1, kicker: 'MAQ-25 · CORAL CLUB', title: 'ENEMY OF THE STATE', sub: 'CARTEL DEL SOL · ONE DOSE AWAKENS · TWO MAKES YOU INVINCIBLE' },
-      { start: 18.1, end: 21.6, kicker: 'MAQ-25 OVERDRIVE', title: 'ENEMY OF THE STATE', sub: '4★ WANTED · INVINCIBLE · REACH PORT CITY' }
+      { start: 18.1, end: 21.6, kicker: 'MAQ-25 OVERDRIVE', title: 'ENEMY OF THE STATE', sub: '4★ WANTED · INVINCIBLE · RIVER PORT ROAD' }
     ],
     captions: [
       { start: 0.8, end: 4.1, speaker: 'Coral Club', text: 'One dose of Cartel del Sol’s MAQ-25 rewires the brain into a quantum engine.' },
       { start: 5.0, end: 8.4, speaker: 'MAQ-25 Overdrive', text: 'A second dose makes you invincible — and an enemy of the state.' },
       { start: 9.3, end: 12.8, speaker: 'Government Dispatch', text: 'All units: the subject can no longer be steered by the narrative. 4-star response authorized.' },
       { start: 13.8, end: 17.4, speaker: 'MAQ-25 Overdrive', text: 'No fear. No doubt. They cannot stop you.' },
-      { start: 18.2, end: 21.6, speaker: 'Dispatch', text: 'You are invincible in the courier car. Run the master suitcase to Port City.' }
+      { start: 18.2, end: 21.6, speaker: 'Dispatch', text: 'You are invincible in the courier car. Run the master suitcase down River Port Road to Port City.' }
     ]
   };
   CC.CutsceneManager.register(ID, def);

@@ -1151,6 +1151,114 @@
     World.guardrailPosts = posts.length;
   }
 
+  // Continuous twin-beam guardrails along both sides of the northern River
+  // Port Road, from just beyond the Park Loop B crosswalks north to the port
+  // security gate / guardhouse. The rail height follows the pavement contour
+  // (including the ground-level pass under Main Street Bridge).
+  function buildRiverPortGuardrails(scene) {
+    const road = (CC.roadDefs || []).find(function (r) { return r && r.name === 'River Port Road'; });
+    if (!road || !road.points || road.points.length < 2) return;
+    const path = roadFilletPath(road);
+    if (!path || path.length < 2) return;
+    const gpts = [];
+    const step = 2.4;
+    for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], b = path[i + 1];
+      const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const n = Math.max(1, Math.round(segLen / step));
+      for (let k = 0; k < n; k++) {
+        const t = k / n;
+        gpts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+    gpts.push(path[path.length - 1]);
+    const grad = gpts.map(function (pt, i) {
+      const a = gpts[Math.max(0, i - 1)], b = gpts[Math.min(gpts.length - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1;
+      return [dx / l, dz / l];
+    });
+    const edgeY = function (x, z) {
+      const analytic = CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(x, z, road)
+        : (CC.groundHeightAt ? CC.groundHeightAt(x, z) : CC.heightAt(x, z));
+      if (CC.meshGroundHeightAt && !(CC.inUnderpassZone && CC.inUnderpassZone(x, z))) {
+        const mg = CC.meshGroundHeightAt(x, z);
+        if (mg != null) return mg + (CC.bridgeLiftAt ? CC.bridgeLiftAt(x, z, mg) : 0);
+      }
+      return analytic;
+    };
+    const railEdge = road.width * 0.5 + 0.38;
+    const posts = [], rails = [];
+    for (const side of [-1, 1]) {
+      let prev = null;
+      for (let i = 0; i < gpts.length; i++) {
+        const p = gpts[i];
+        if (p[1] > 9.5 || p[1] < -169.05) { prev = null; continue; }
+        const tg = grad[i];
+        const nx = tg[1] * side, nz = -tg[0] * side;
+        const ex = p[0] + nx * railEdge, ez = p[1] + nz * railEdge;
+        const post = { x: ex, y: edgeY(ex, ez), z: ez };
+        posts.push(post);
+        if (prev) rails.push({ a: prev, b: post });
+        prev = post;
+      }
+    }
+    if (!posts.length) return;
+    const postGeo = new THREE.CylinderGeometry(0.09, 0.115, 1.18, 6);
+    postGeo.translate(0, 0.59, 0);
+    const postMesh = new THREE.InstancedMesh(postGeo, getMat('guardrailPost', 0x6d757c), posts.length);
+    const dummy = new THREE.Object3D();
+    posts.forEach(function (p, i) {
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      postMesh.setMatrixAt(i, dummy.matrix);
+    });
+    postMesh.instanceMatrix.needsUpdate = true;
+    postMesh.castShadow = false;
+    postMesh.receiveShadow = true;
+    postMesh.frustumCulled = false;
+    scene.add(postMesh);
+
+    const railGeo = new THREE.BoxGeometry(1, 0.15, 0.075);
+    const railLevels = [0.62, 1.04];
+    const railMesh = new THREE.InstancedMesh(railGeo, getMat('guardrailSteel', 0xa7b0b6), rails.length * railLevels.length);
+    const xAxis = new THREE.Vector3(1, 0, 0);
+    const dirV = new THREE.Vector3();
+    let instIdx = 0;
+    rails.forEach(function (r) {
+      railLevels.forEach(function (level) {
+        const ax = r.a.x, ay = r.a.y + level, az = r.a.z;
+        const bx = r.b.x, by = r.b.y + level, bz = r.b.z;
+        dirV.set(bx - ax, by - ay, bz - az);
+        const len = dirV.length() || 1;
+        dummy.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+        dummy.quaternion.setFromUnitVectors(xAxis, dirV.normalize());
+        dummy.scale.set(len, 1, 1);
+        dummy.updateMatrix();
+        railMesh.setMatrixAt(instIdx++, dummy.matrix);
+      });
+      const dxr = r.b.x - r.a.x, dzr = r.b.z - r.a.z;
+      const segLen = Math.hypot(dxr, dzr) || 1;
+      const n = Math.max(1, Math.ceil(segLen / 1.35));
+      for (let k = 0; k <= n; k++) {
+        const t = k / n;
+        CC.World.obstacles.push({
+          x: r.a.x + dxr * t, z: r.a.z + dzr * t,
+          y: r.a.y + (r.b.y - r.a.y) * t,
+          r: 0.5, type: 'guardrail'
+        });
+      }
+    });
+    railMesh.instanceMatrix.needsUpdate = true;
+    railMesh.castShadow = false;
+    railMesh.receiveShadow = true;
+    railMesh.frustumCulled = false;
+    scene.add(railMesh);
+    World.riverPortGuardrailPosts = posts.length;
+    World.riverPortGuardrailRuns = rails.length;
+  }
+
   function buildRoads(scene) {
     // The picture map has black asphalt roads with dark shoulders.
     const roadMat = World.imageMode ? asphaltMaterial() : getMat('road', C.COLORS.road);
@@ -1530,6 +1638,7 @@
       scene.add(stripe);
     })();
     buildGuardrails(scene);
+    buildRiverPortGuardrails(scene);
 
     // Dashed center lines for paved roads, batched into one InstancedMesh.
     // The picture map already draws its own road markings, so skip these.
@@ -3719,6 +3828,12 @@
     // Procedural PSX/PS2 grass & coastal foliage (replaces all legacy grass).
     // Built last so its blocked mask / biome queries see every road, trail,
     // building, prop and beach dune in the final scene.
+    if (CC.clearRiverPortRoadObstacles) {
+      add('riverPortRoadClearance', function () {
+        try { CC.clearRiverPortRoadObstacles(); }
+        catch (err) { if (window.console) console.warn('[RiverPortRoad] clearance failed:', err); }
+      });
+    }
     if (CC.buildPSXGrass) add('grass', function () { CC.buildPSXGrass(scene); });
     // Register pads/docks/boardwalk/pier surfaces, then snap every static
     // scenery car flush to its exact surface before StaticBatcher bakes it.

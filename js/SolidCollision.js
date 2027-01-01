@@ -81,6 +81,7 @@
     airport_fence: 2.6, police_fence: 2.2, dogpark_fence: 2.0,
     power_station_fence: 2.2, satellite_fence: 2.2, air_defense_fence: 2.2,
     dewk_fence: 2.2, lighthouse_fence: 2.1, 'refinery fence': 2.4,
+    port_fence: 3.2, port_guardhouse: 4.0,
     sign: 4.2, sign_post: 3.2, harbor_sign: 4.2, 'harbor sign': 4.2,
     marina_sign_post: 3.2, motel_sign_post: 3.2, billboard_post: 7.0,
     busstop: 3.0, psxBusShelter: 3.0, gate: 3.0,

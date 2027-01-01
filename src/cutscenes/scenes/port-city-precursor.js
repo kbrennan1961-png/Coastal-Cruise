@@ -1,4 +1,4 @@
-/* MAQ-25: Port City Precursor Run - container berth, suitcase handoff and Harbor Realty lab house. */
+/* MAQ-25: Port City Precursor Run - River Port Road, container berth, suitcase handoff and Harbor Realty lab house. */
 (function () {
   'use strict';
   const CC = window.CC = window.CC || {};
@@ -36,10 +36,10 @@
       M.suppressTraffic(api);
       const stage = ctx.stage = M.stage(api, 'PortCityPrecursorBriefing');
       ctx.route = M.roadRoute([
-        [c.vehiclePose.x, c.vehiclePose.z],
-        [120, -196],
-        [108.3, -39.9],
-        [-87.3, -42.9]
+        [86.5, -168.0],
+        [87.8, -32.01],
+        [93.52, 21.25],
+        [-45.6, -166.0]
       ]);
       ctx.hero = M.vehicle(stage, c.vehicleKey, c.vehicleColor, 'PortCityCourierTruck');
       M.place(ctx.hero, c.vehiclePose, 0);
@@ -60,7 +60,7 @@
       ctx.house = { x: -45.6, z: -158.1 };
       ctx.houseSpot = { x: -45.6, z: -166.0 };
       ctx.dropBeacon = M.beacon(stage, ctx.houseSpot.x, ctx.houseSpot.z, 0x3ff0ff, 2.8, false);
-      ctx.driver = M.routeDriver(ctx.route, { lane: 'auto' });
+      ctx.driver = M.routeDriver(ctx.route, { lane: 'auto', accel: 18 });
       ctx.driver.reset(0);
       M.finish(stage);
     },
@@ -126,12 +126,12 @@
           K.hidePed(ctx);
           ctx.suitcase.visible = false; ctx.redneck.group.visible = false;
           ctx.hero.group.visible = true;
-          ctx.driver.reset(0);
+          ctx.driver.reset(24);
         },
         update: function (t, dt, ctx) {
-          const pose = ctx.driver.update(dt, 16.5);
+          const pose = ctx.driver.update(dt, 23);
           M.place(ctx.hero, pose, ctx.time, { tiltRoll: Math.sin(t * 2.3) * 0.03 });
-          M.animateVehicle(ctx.hero, ctx.time, 16);
+          M.animateVehicle(ctx.hero, ctx.time, 23);
         },
         camera: function (t, shot, ctx) {
           const p = M.smooth(t / 4.4);
@@ -190,15 +190,15 @@
       }
     ],
     titleCards: [
-      { start: 0.6, end: 4.1, kicker: 'PORT CITY · RIVER BERTH', title: 'PRECURSOR SUITCASE', sub: 'CARTEL DEL SOL · CHINESE IMPORT · EAST COAST SUPPLY' },
+      { start: 0.6, end: 4.1, kicker: 'PORT CITY · RIVER PORT ROAD', title: 'PRECURSOR SUITCASE', sub: 'CARTEL DEL SOL · CHINESE IMPORT · EAST COAST SUPPLY' },
       { start: 17.7, end: 20.6, kicker: 'COURIER MODE', title: 'PORT CITY PRECURSOR RUN', sub: 'LOAD AT THE BERTH · DELIVER TO THE LAB' }
     ],
     captions: [
       { start: 0.8, end: 4.1, speaker: 'Port Manifest', text: 'One suitcase of Cartel del Sol’s MAQ-25 precursor just cleared the container berth.' },
       { start: 5.0, end: 8.3, speaker: 'Dock Worker', text: 'Careful with that case. One trip is all it takes to wake up the whole East Coast.' },
-      { start: 9.2, end: 12.7, speaker: 'Dispatch', text: 'Take it straight to Harbor Realty’s current empty for-sale house.' },
+      { start: 9.2, end: 12.7, speaker: 'Dispatch', text: 'Take River Port Road back under Main Street Bridge and straight to Harbor Realty’s current empty for-sale house.' },
       { start: 13.8, end: 17.0, speaker: 'Lab Chemist', text: 'The lab never stays in the same house twice. Drive it to the marked cone.' },
-      { start: 17.7, end: 20.8, speaker: 'Dispatch', text: 'You are in the pickup. Load the Chinese precursor at Port City and find the lab house.' }
+      { start: 17.7, end: 20.8, speaker: 'Dispatch', text: 'You are in the pickup. Pass the port gate, load the Chinese precursor at Port City and take River Port Road to the lab house.' }
     ]
   };
   CC.CutsceneManager.register(ID, def);

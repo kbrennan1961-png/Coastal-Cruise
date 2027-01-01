@@ -412,19 +412,26 @@
     if (CC.coast.inMarsh && CC.coast.inMarsh(x, z)) return false;
     return !CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) > 1.5;
   }
+  // Like dry(), but marsh grass counts as buildable roadside ground (used for
+  // the river-port T junction, which sits inside the river's marsh band).
+  function dryRoadside(x, z) {
+    if (CC.coast.onBridge && CC.coast.onBridge(x, z, 0)) return false;
+    return !CC.coast.isWater(x, z) && CC.coast.distanceToWater(x, z) > 1.5;
+  }
   // A prop sampled beside one road can still land on a crossing street. Nudge
   // it outward to the first dry spot that clears every road surface, so poles
   // never stick up through the asphalt at intersections.
-  function clearRoadside(x, z, minClear) {
+  function clearRoadside(x, z, minClear, allowMarsh) {
     minClear = minClear == null ? 1.2 : minClear;
     if (!CC.roadClearance) return { x: x, z: z };
     if (CC.roadClearance(x, z, 0.3) >= minClear) return { x: x, z: z };
+    const dryFn = allowMarsh ? dryRoadside : dry;
     for (let ring = 1; ring <= 14; ring++) {
       const radius = ring * 0.8;
       for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
         const nx = x + Math.cos(a) * radius, nz = z + Math.sin(a) * radius;
-        if (!dry(nx, nz)) continue;
+        if (!dryFn(nx, nz)) continue;
         if (CC.roadClearance(nx, nz, 0.3) >= minClear) return { x: nx, z: nz };
       }
     }
@@ -434,17 +441,18 @@
   // (not just outside the 1.8 m painted shoulder). Nudges outward in a small
   // spiral so signs never end up standing in the middle of a road or another
   // road's pavement where two streets converge.
-  function placeRoadsideSpot(x, z, outside) {
+  function placeRoadsideSpot(x, z, outside, allowMarsh) {
     const want = outside == null ? 1.0 : outside;
     const minClear = want - 1.8;
-    if (!CC.roadClearance) return dry(x, z) ? { x: x, z: z } : null;
-    if (dry(x, z) && CC.roadClearance(x, z, 0) >= minClear) return { x: x, z: z };
+    const dryFn = allowMarsh ? dryRoadside : dry;
+    if (!CC.roadClearance) return dryFn(x, z) ? { x: x, z: z } : null;
+    if (dryFn(x, z) && CC.roadClearance(x, z, 0) >= minClear) return { x: x, z: z };
     for (let ring = 1; ring <= 28; ring++) {
       const radius = ring * 0.45;
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2;
         const nx = x + Math.cos(a) * radius, nz = z + Math.sin(a) * radius;
-        if (!dry(nx, nz)) continue;
+        if (!dryFn(nx, nz)) continue;
         if (CC.roadClearance(nx, nz, 0) >= minClear) return { x: nx, z: nz };
       }
     }
@@ -547,11 +555,14 @@
     const bx = p0.x + n0x * (offset + halfWidth), bz = p0.z + n0z * (offset + halfWidth);
     const cx = p1.x + n1x * (offset + halfWidth), cz = p1.z + n1z * (offset + halfWidth);
     const dx = p1.x + n1x * (offset - halfWidth), dz = p1.z + n1z * (offset - halfWidth);
+    const h = function (x, z) {
+      return CC.roadSurfaceHeightAt ? CC.roadSurfaceHeightAt(x, z, road) : CC.heightAt(x, z);
+    };
     quad(buf,
-      [ax, CC.heightAt(ax, az) + lift, az],
-      [bx, CC.heightAt(bx, bz) + lift, bz],
-      [cx, CC.heightAt(cx, cz) + lift, cz],
-      [dx, CC.heightAt(dx, dz) + lift, dz]);
+      [ax, h(ax, az) + lift, az],
+      [bx, h(bx, bz) + lift, bz],
+      [cx, h(cx, cz) + lift, cz],
+      [dx, h(dx, dz) + lift, dz]);
   }
 
   function commitBuffer(scene, buf, color) {
@@ -705,6 +716,10 @@
         const hit = segmentCross(segs[i], segs[j]);
         if (!hit) continue;
         if (isRoadContinuation(segs[i], hit.t, segs[j], hit.u)) continue;
+        // A road passing under an elevated bridge shares plan coordinates but
+        // is not a grade junction: keep crosswalks/signals/centre gaps off it.
+        if (CC.UNDERPASS && CC.UNDERPASS.roadIndex >= 0 && CC.inUnderpassZone && CC.inUnderpassZone(hit.x, hit.z) &&
+            (segs[i].roadIndex === CC.UNDERPASS.roadIndex || segs[j].roadIndex === CC.UNDERPASS.roadIndex)) continue;
         raw.push({
           x: hit.x, z: hit.z,
           arms: [armFor(segs[i], hit.t), armFor(segs[j], hit.u)]
@@ -1488,7 +1503,7 @@
     depthWrite: false
   });
 
-  function addTrafficLight(scene, x, z, yaw, axis, signal) {
+  function addTrafficLight(scene, x, z, yaw, axis, signal, allowMarsh) {
     if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return;
     // Keep the signal logic even if no safe roadside spot exists for a mesh.
     if (signal) {
@@ -1496,7 +1511,7 @@
       Details.signals.push(signal);
       Details.trafficSignals++;
     }
-    const spot = clearRoadside(x, z, 1.2);
+    const spot = clearRoadside(x, z, 1.2, allowMarsh);
     if (!spot) return;
     x = spot.x; z = spot.z;
     const bulbs = bulbMats[axis];
@@ -1831,11 +1846,21 @@
     Details.sharpJunctions = sharp;
     junctions.forEach(function (junction) {
       const major = isMajor(junction);
+      const riverPortT = Math.hypot(junction.x - 93.52, junction.z - 21.25) < 14;
+      const riverPortLink = junction.arms.some(function (a) {
+        return a.road && (/^River Port (Road|Loop)$/.test(a.road.name) || a.road.name === 'Golden Dragon Access');
+      });
+      // Only the Park Loop B T-junction gets furniture on the new port roads;
+      // the split, turnaround and lot connector remain clean pavement.
+      if (riverPortLink && !riverPortT) return;
       const triRoads = { 'Palm Boulevard': 1, 'Palm Connector': 1, 'South Cul-de-sac': 1, 'NC 12': 1 };
       const isTriangleJunction = junction.arms.length >= 2 &&
         junction.arms.every(function (a) { return a.road && triRoads[a.road.name]; }) &&
         junction.x > 225 && junction.x < 305 && junction.z > 205 && junction.z < 295;
-      const stopControlled = !major || isTriangleJunction;
+      const forceSignal = riverPortT || junction.arms.some(function (a) {
+        return a.road && a.road.name === 'Duke Lot Exit';
+      });
+      const stopControlled = (!major || isTriangleJunction) && !forceSignal;
       // The sharp wooded hairpin gets neither zebra stripes nor stop signs.
       const noFurniture = sharp.indexOf(junction) !== -1;
       // No zebra crossings / white transverse lines around NC 12
@@ -1852,7 +1877,7 @@
           // Signalised junctions use lights instead of STOP signs. Other
           // approaches get a STOP on the right-hand corner only.
           const corner = approachPoint(arm, sign, 4.4);
-          if (corner && dry(corner.x, corner.z)) {
+          if (corner && (riverPortT ? dryRoadside(corner.x, corner.z) : dry(corner.x, corner.z))) {
             const lateral = arm.width * 0.5 + 1.7;
             const sx = corner.x + corner.rightX * lateral;
             const sz = corner.z + corner.rightZ * lateral;
@@ -1873,7 +1898,7 @@
             // One two-blade name pole per junction, independent of signage.
             if (!nameSignPlaced) {
               const bx = sx + corner.rightX * 1.4, bz = sz + corner.rightZ * 1.4;
-              const nameSpot = placeRoadsideSpot(bx, bz, 1.5);
+              const nameSpot = placeRoadsideSpot(bx, bz, 1.5, riverPortT);
               if (nameSpot) {
                 const other = junction.arms.filter(function (a) {
                   return a.roadIndex !== arm.roadIndex;
@@ -1888,12 +1913,9 @@
             }
           }
 
-          const forceSignal = junction.arms.some(function (a) {
-            return a.road && a.road.name === 'Duke Lot Exit';
-          });
           if (major || forceSignal) {
             const light = approachPoint(arm, sign, 4.5);
-            if (light && dry(light.x, light.z)) {
+            if (light && (riverPortT ? dryRoadside(light.x, light.z) : dry(light.x, light.z))) {
               const lateral = arm.width * 0.5 + 2.6;
               const lx = light.x + light.rightX * lateral;
               const lz = light.z + light.rightZ * lateral;
@@ -1901,7 +1923,8 @@
                 x: lx, z: lz, fx: light.toX, fz: light.toZ,
                 axis: signalAxis(arm), state: 'red'
               };
-              addTrafficLight(scene, lx, lz, Math.atan2(-light.toX, -light.toZ), signal.axis, signal);
+              addTrafficLight(scene, lx, lz, Math.atan2(-light.toX, -light.toZ),
+                signal.axis, signal, riverPortT);
             }
           }
         });
@@ -2550,6 +2573,8 @@
         sides.forEach(function (side) {
           const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
           if (onIsland(x, z)) return;
+          if (CC.UNDERPASS && road._index === CC.UNDERPASS.roadIndex &&
+              CC.inUnderpassZone && CC.inUnderpassZone(x, z)) return;
           const onBridgeDeck = !!(CC.coast.onBridge && CC.coast.onBridge(p.x, p.z, 0));
           const isDry = dry(x, z);
           if (!isDry && !onBridgeDeck) return;
@@ -2636,6 +2661,8 @@
         const off = road.width * 0.5 + 2.2;
         let x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
         if (!dry(x, z) || onIsland(x, z)) continue;
+        if (CC.UNDERPASS && road._index === CC.UNDERPASS.roadIndex &&
+            CC.inUnderpassZone && CC.inUnderpassZone(x, z)) continue;
         const yaw = Math.atan2(-p.dx, -p.dz);
         const roll = (ri * 7 + Math.floor(s / 52)) % 5;
         if (roll === 0 || roll === 1) {
@@ -2814,6 +2841,8 @@
         const side = ((Math.floor(s / spacing) + ri) % 2) ? 1 : -1;
         const off = road.width * 0.5 + 7.5;
         const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
+        if (CC.UNDERPASS && road._index === CC.UNDERPASS.roadIndex &&
+            CC.inUnderpassZone && CC.inUnderpassZone(x, z)) continue;
         if (CC.coast.isWater(x, z) || CC.surfaceAt(x, z) === 'water') continue;
         if (onIsland(x, z)) { Details.telephonePolesSkipped++; continue; }
         if (nearCauseway(x, z, 18)) { Details.telephonePolesSkipped++; continue; }
@@ -5651,13 +5680,15 @@
     const coilMat = new THREE.MeshLambertMaterial({ color: 0xb8c2c4, flatShading: true });
     coilMat.name = 'airportRazorWire';
 
-    function groundLocal(lx, lz) {
-      const wp = worldXZ(lx, lz), wx = wp.x, wz = wp.z;
-      const y = CC.getSurfaceHeight
-        ? CC.getSurfaceHeight(wx, wz, { surface: 'paved' })
-        : CC.heightAt(wx, wz);
-      return (isFinite(y) ? y : baseY) - baseY;
-    }
+    const groundLocal = typeof opts.localGroundY === 'number'
+      ? function () { return opts.localGroundY; }
+      : function (lx, lz) {
+        const wp = worldXZ(lx, lz), wx = wp.x, wz = wp.z;
+        const y = CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(wx, wz, { surface: 'paved' })
+          : CC.heightAt(wx, wz);
+        return (isFinite(y) ? y : baseY) - baseY;
+      };
     function roadBlocked(lx, lz) {
       if (!CC.roadClearance) return false;
       const wp = worldXZ(lx, lz);
@@ -5817,7 +5848,8 @@
         const lx = ax + (bx - ax) * t, lz = az + (bz - az) * t;
         const wp = worldXZ(lx, lz), gy = baseY + groundLocal(lx, lz);
         CC.World.obstacles.push({
-          x: wp.x, z: wp.z, r: 0.55, type: obstacleType, y: gy
+          x: wp.x, z: wp.z, r: 0.55, type: obstacleType, y: gy,
+          solidHeight: colliderHeight
         });
       }
     });
@@ -9749,6 +9781,7 @@
   function buildPort(scene) {
     const site = serviceSite('port');
     if (!site) return;
+    const g = site.g, q = site.q;
     const concrete = getMat('portConcrete', 0x8b9190,
       { map: CC.TextureGenerator ? CC.TextureGenerator.concrete() : null });
     const apronMat = getMat('portApron', 0x6f7678);
@@ -9757,6 +9790,238 @@
     const dark = getMat('portDark', 0x30383c);
     const wall = facadeMat(0xd8d8cf, 'concrete');
     const containerColors = [0xb75043, 0x3f7f9c, 0xd0a94e, 0x6e8e63];
+    const portY = g.position.y;
+    const padLift = 0.07;
+    const padTopY = portY + padLift;
+    const PAD = { x0: 70, x1: 136, z0: -238, z1: -169.0 };
+    const padW = PAD.x1 - PAD.x0;
+    const padD = PAD.z1 - PAD.z0;
+    const padCX = (PAD.x0 + PAD.x1) * 0.5;
+    const padCZ = (PAD.z0 + PAD.z1) * 0.5;
+    Details.riverPortPad = { x0: PAD.x0, x1: PAD.x1, z0: PAD.z0, z1: PAD.z1, y: padTopY };
+    Details.portPadY = padTopY;
+
+    // Big rectangular paved yard from the River Port Road terminus north,
+    // covering the cargo shed, container stacks, apron and gatehouse.
+    {
+      const padGeo = new THREE.PlaneGeometry(padW, padD,
+        Math.max(1, Math.round(padW / 4)), Math.max(1, Math.round(padD / 4)));
+      padGeo.rotateX(-Math.PI / 2);
+      const ppos = padGeo.attributes.position, puv = padGeo.attributes.uv;
+      for (let vi = 0; vi < ppos.count; vi++) {
+        const wx = padCX + ppos.getX(vi), wz = padCZ + ppos.getZ(vi);
+        puv.setXY(vi, wx / 8, wz / 8);
+      }
+      puv.needsUpdate = true;
+      const padMesh = new THREE.Mesh(padGeo, asphaltLotMaterial());
+      padMesh.name = 'RiverPortPavedYard';
+      padMesh.position.set(padCX - q.x, padLift, padCZ - q.z);
+      padMesh.receiveShadow = true;
+      padMesh.userData.paved = true;
+      g.add(padMesh);
+      (CC._pavedRects = CC._pavedRects || []).push({
+        x0: PAD.x0, z0: PAD.z0, x1: PAD.x1, z1: PAD.z1
+      });
+    }
+
+    // 10 ft galvanized chain-link security fence with razor wire, wrapped
+    // around the paved yard with a 14 m gate aligned to River Port Road.
+    const portFenceCX = 103, portFenceCZ = -203.5;
+    const portGateX = 86.5;
+    const portGateHalf = 7.0;
+    const fenceGroup = new THREE.Group();
+    fenceGroup.name = 'RiverPortSecurityFence';
+    fenceGroup.position.set(portFenceCX, padTopY, portFenceCZ);
+    scene.add(fenceGroup);
+    const portFenceColliders = buildAirportChainLinkFence(
+      fenceGroup,
+      { q: { x: portFenceCX, z: portFenceCZ, w: 66, h: 69 }, g: fenceGroup },
+      {
+        height: 3.05, topRailY: 2.98, coilY: 3.55, postHeight: 3.35,
+        colliderHeight: 3.9, obstacleType: 'port_fence',
+        colliderKey: 'portFenceColliders', skipStats: true,
+        localGroundY: 0,
+        gates: [{ x: portGateX - portFenceCX, half: portGateHalf }]
+      }
+    );
+    Details.portFenceColliders = portFenceColliders;
+
+    // Gate posts, striped boom barrier and the armed guardhouse beside it.
+    const gatePostMat = getMat('portGatePost', 0x596266);
+    const gateBaseMat = getMat('portGateBase', 0x8f9694);
+    function portLocalX(wx) { return wx - q.x; }
+    function portLocalZ(wz) { return wz - q.z; }
+    const gateZ = -171.0;
+    [portGateX - portGateHalf, portGateX + portGateHalf].forEach(function (gx) {
+      g.add(box(0.85, 0.5, 0.85, gateBaseMat, portLocalX(gx), padLift + 0.25, portLocalZ(gateZ)));
+      g.add(box(0.28, 4.0, 0.28, gatePostMat, portLocalX(gx), padLift + 2.25, portLocalZ(gateZ)));
+      g.add(box(0.5, 0.18, 0.5, gatePostMat, portLocalX(gx), padLift + 4.28, portLocalZ(gateZ)));
+      CC.World.obstacles.push({
+        x: gx, z: gateZ, r: 0.55, y: padTopY, type: 'port_gate_post', solidHeight: 4.4
+      });
+    });
+    // Two lane barrier arms (one across each direction) pivot from the gate
+    // posts and lower across the road to stop vehicles for inspection.
+    const armMat = getMat('portGateArm', 0xe8e4d6);
+    const armStripe = getMat('portGateStripe', 0xc33b2e);
+    const gateArmLen = portGateHalf - 0.15;
+    function makeGateArm(side) {
+      const arm = new THREE.Group();
+      arm.name = side < 0 ? 'RiverPortBoomGateWest' : 'RiverPortBoomGateEast';
+      const px = side < 0 ? portGateX - portGateHalf - 0.1 : portGateX + portGateHalf + 0.1;
+      arm.position.set(portLocalX(px), padLift, portLocalZ(gateZ - 0.32));
+      const dirSign = side < 0 ? 1 : -1;
+      arm.add(box(gateArmLen, 0.2, 0.22, armMat, dirSign * gateArmLen * 0.5, 1.32, 0));
+      for (let si = 0; si < 4; si++) {
+        arm.add(box(0.95, 0.23, 0.25, armStripe,
+          dirSign * (0.55 + si * 1.65), 1.32, 0));
+      }
+      // small counterweight stub on the far side of the pivot
+      arm.add(box(0.8, 0.4, 0.5, gatePostMat, -dirSign * 0.35, 1.05, 0));
+      g.add(arm);
+      return arm;
+    }
+    Details.portGateArms = [makeGateArm(-1), makeGateArm(1)];
+    Details.portGateArm = Details.portGateArms[0];
+    Details.portGateObstacle = {
+      x: portGateX, z: gateZ - 0.32, r: 5.8, y: padTopY,
+      type: 'port_gate', disabled: false, solidHeight: 2.4
+    };
+    Details.portGateState = { open: false, openTimer: 0, inspectTimer: 0, guardT: 0 };
+    CC.World.obstacles.push(Details.portGateObstacle);
+    function makePortWehrmachtGuard(x, z, heading) {
+      const grp = new THREE.Group();
+      grp.name = 'RiverPortWehrmachtGuard';
+      (serviceScene || scene).add(grp);
+      const gd = {
+        group: grp, rig: null, rigClip: 'Idle', rigKey: 'wehrmacht',
+        rigHeight: 1.82, padY: padTopY, baseHeading: heading,
+        restX: x, restZ: z, heading: heading
+      };
+      if (CC.SoldierRigs && CC.SoldierRigs.available && CC.SoldierRigs.available('wehrmacht')) {
+        gd.onSoldierRigReady = function () {
+          if (CC.SoldierRigs.addSlungRifle) CC.SoldierRigs.addSlungRifle(gd, 'kar98k', 1.82);
+        };
+        CC.SoldierRigs.load(gd, 'wehrmacht', { height: 1.82, scale: 1, clip: 'Idle' });
+      } else {
+        // simple olive-uniform fallback so the gatehouse is still visibly armed
+        const uni = getMat('portGuardUniform', 0x4c5640);
+        grp.add(box(0.46, 0.72, 0.28, uni, 0, 1.08, 0));
+        grp.add(box(0.2, 0.7, 0.22, uni, -0.13, 0.38, 0));
+        grp.add(box(0.2, 0.7, 0.22, uni, 0.13, 0.38, 0));
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 6, 5), mat(0xc9a07a));
+        head.position.set(0, 1.6, 0); grp.add(head);
+        grp.add(box(0.28, 0.12, 0.28, getMat('portGuardHelmet', 0x343c30), 0, 1.79, 0));
+        grp.add(box(0.08, 0.1, 1.1, getMat('portGuardRifle', 0x5b4630), 0.28, 1.12, 0.25));
+        gd.fallback = true;
+      }
+      grp.position.set(x, padTopY, z);
+      grp.rotation.y = heading;
+      Details.portGateGuards.push(gd);
+      return gd;
+    }
+    Details.portGateGuards = [];
+    makePortWehrmachtGuard(92.3, -172.6, -0.75);
+    makePortWehrmachtGuard(98.2, -173.2, -0.55);
+
+    const ghX = 99.2, ghZ = -175.5;
+    const gh = new THREE.Group();
+    gh.name = 'RiverPortGuardhouse';
+    gh.position.set(portLocalX(ghX), padLift, portLocalZ(ghZ));
+    const ghWall = getMat('portGuardWall', 0xc9cbc4);
+    const ghRoof = getMat('portGuardRoof', 0x4a555a);
+    const ghGlass = getMat('portGuardGlass', 0x6f97a8, { emissive: 0x17313d });
+    gh.add(box(5.2, 0.18, 4.4, gateBaseMat, 0, 0.09, 0));
+    gh.add(box(4.4, 2.65, 3.6, ghWall, 0, 1.42, 0));
+    gh.add(box(5.0, 0.26, 4.2, ghRoof, 0, 2.9, 0));
+    [-1.3, 1.3].forEach(function (wz) {
+      gh.add(box(0.08, 1.15, 1.45, ghGlass, -2.24, 1.85, wz));
+      gh.add(box(0.08, 1.15, 1.45, ghGlass, 2.24, 1.85, wz));
+    });
+    gh.add(box(1.55, 1.15, 0.08, ghGlass, 0.85, 1.85, 1.84));
+    gh.add(box(1.15, 2.15, 0.09, getMat('portGuardDoor', 0x3b494e), -0.85, 1.16, 1.82));
+    addShopSign(gh, 'PORT SECURITY', 3.4, 0.62, 0x243844, 0xffe9b0, 0, 3.28, 1.92, 0);
+    const ghLamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5),
+      new THREE.MeshBasicMaterial({ color: 0xffe2a2 }));
+    ghLamp.position.set(-2.18, 3.12, 0);
+    gh.add(ghLamp);
+    g.add(gh);
+    CC.World.obstacles.push({
+      x: ghX, z: ghZ, box: true, hx: 2.65, hz: 2.25, r: 3.2,
+      y: padTopY, type: 'port_guardhouse', solidHeight: 4.2
+    });
+
+    // Plenty of tall yard floodlights around the perimeter and interior.
+    const portLampDefs = [
+      [74, -176, Math.PI / 2], [74, -194, Math.PI / 2], [74, -214, Math.PI / 2], [74, -230, Math.PI / 2],
+      [131, -180, -Math.PI / 2], [131, -204, -Math.PI / 2], [130, -228, -Math.PI / 2],
+      [88, -232, 0], [106, -232, 0], [104, -174, Math.PI], [108, -200, 0]
+    ];
+    portLampDefs.forEach(function (ld, li) {
+      addParkingLotLamp(scene, ld[0], ld[1], ld[2], {
+        name: 'River Port ' + (li + 1),
+        baseY: padTopY, height: 10.6, armLength: 3.2,
+        lightDistance: 58, poolWidth: 21, poolLength: 26,
+        cameras: li === 9 ? [
+          { x: portGateX, z: -168.8, yOffset: 1.3 },
+          { x: 100, z: -184, yOffset: 1.4 }
+        ] : null
+      });
+    });
+
+    // Robo-soldier security patrols inside the fence plus armed gate sentries.
+    Details.portGuards = [];
+    function makePortPatrolRoute(points) {
+      const cum = [0];
+      for (let ri = 1; ri < points.length; ri++) {
+        cum.push(cum[ri - 1] + Math.hypot(points[ri][0] - points[ri - 1][0],
+          points[ri][1] - points[ri - 1][1]));
+      }
+      return { points: points, cum: cum, length: cum[cum.length - 1], pingPong: true };
+    }
+    function samplePortRoute(route, dist) {
+      const L = route.length || 0.001;
+      let forward = true, d = dist;
+      if (route.pingPong) {
+        const per = L * 2;
+        let m = ((dist % per) + per) % per;
+        if (m > L) { d = L - (m - L); forward = false; } else d = m;
+      }
+      d = Math.max(0, Math.min(L, d));
+      let i = 0;
+      while (i < route.cum.length - 2 && route.cum[i + 1] < d) i++;
+      const a = route.points[i], b = route.points[i + 1];
+      const segLen = Math.max(0.0001, route.cum[i + 1] - route.cum[i]);
+      const t = Math.max(0, Math.min(1, (d - route.cum[i]) / segLen));
+      const x = a[0] + (b[0] - a[0]) * t;
+      const z = a[1] + (b[1] - a[1]) * t;
+      let dx = b[0] - a[0], dz = b[1] - a[1];
+      if (!forward) { dx = -dx; dz = -dz; }
+      return { x: x, z: z, h: Math.atan2(dx, dz) };
+    }
+    function addPortPatrolGuard(route, startS, speed) {
+      const p0 = samplePortRoute(route, startS);
+      const gd = makeEnergyRobotGuard(p0.x, p0.z, { speed: speed });
+      gd.group.name = 'RiverPortRoboSoldier';
+      gd.padY = padTopY;
+      gd.route = route;
+      gd.s = startS;
+      gd.speed = speed;
+      gd.group.position.set(p0.x, padTopY, p0.z);
+      gd.group.rotation.y = p0.h;
+      if (CC.SoldierRigs && CC.SoldierRigs.update) CC.SoldierRigs.update(gd, 0.016, 'Walk');
+      Details.portGuards.push(gd);
+      return gd;
+    }
+    const centralPatrol = makePortPatrolRoute([[102, -179], [102, -230]]);
+    addPortPatrolGuard(centralPatrol, 0, 1.45);
+    addPortPatrolGuard(centralPatrol, centralPatrol.length, 1.55);
+    const southPatrol = makePortPatrolRoute([[78, -181], [104, -181]]);
+    addPortPatrolGuard(southPatrol, 0, 1.25);
+    addPortPatrolGuard(southPatrol, southPatrol.length, 1.4);
+    const northPatrol = makePortPatrolRoute([[78, -231], [128, -231]]);
+    addPortPatrolGuard(northPatrol, 0, 1.35);
+    addPortPatrolGuard(northPatrol, northPatrol.length, 1.5);
 
     // The quay follows the west bank; its rotation keeps the wall and cranes
     // parallel to the shipping lane instead of pointing across the river.
@@ -9809,7 +10074,7 @@
     });
 
     // Stacked containers stay off the access lane at the apron centre.
-    [-26, -16, 20, 28].forEach(function (z, i) {
+    [-26, -16, 14, 20].forEach(function (z, i) {
       [-7, -2].forEach(function (x, row) {
         const levels = 2 + ((i + row) % 2);
         for (let level = 0; level < levels; level++) {
@@ -12708,6 +12973,108 @@
     return stages.length;
   };
 
+  function updatePortGuards(dt, time) {
+    const padY = Details.portPadY != null ? Details.portPadY : 1.27;
+    const player = CC.Game && CC.Game.vehicles ? CC.Game.vehicles[CC.Game.activeKey] : null;
+    const px = player && player.pos ? player.pos.x : 0;
+    const pz = player && player.pos ? player.pos.z : 0;
+    const pSpeed = player && player.speed != null ? Math.abs(player.speed) : 0;
+    const gateX = 86.5, gateZ = -171.0;
+    const st = Details.portGateState || (Details.portGateState = {
+      open: false, openTimer: 0, inspectTimer: 0, guardT: 0
+    });
+    const gdx = px - gateX, gdz = pz - gateZ;
+    const gdist = Math.hypot(gdx, gdz);
+    if (st.open) {
+      st.openTimer -= dt;
+      st.inspectTimer = 0;
+      if (st.openTimer <= 0 && gdist > 8.5) {
+        st.open = false;
+        st.openTimer = 0;
+        if (Details.portGateObstacle) Details.portGateObstacle.disabled = false;
+      } else if (st.openTimer <= 0) {
+        st.openTimer = 0.5; // keep open until the vehicle clears the gate
+      }
+    } else {
+      const nearStop = gdist < 15 && gdist > 4.2 && Math.abs(gdx) < 8.5 && pSpeed < 2.4;
+      if (nearStop) {
+        st.inspectTimer += dt;
+        if (st.inspectTimer >= 1.5) {
+          st.open = true;
+          st.openTimer = 3.4;
+          st.inspectTimer = 1;
+          if (Details.portGateObstacle) Details.portGateObstacle.disabled = true;
+        }
+      } else {
+        st.inspectTimer = Math.max(0, st.inspectTimer - dt * 2.5);
+      }
+    }
+    const targetAngle = st.open ? 1.14 : 0;
+    const arms = Details.portGateArms || (Details.portGateArm ? [Details.portGateArm] : []);
+    arms.forEach(function (arm, i) {
+      const sign = arms.length > 1 ? (i === 0 ? 1 : -1) : 1;
+      arm.rotation.z = U.damp(arm.rotation.z, sign * targetAngle, 4.5, dt);
+    });
+    // Wehrmacht gate guards: one steps out of the gatehouse to inspect the
+    // stopped vehicle, then returns to his post after the arms lift.
+    const gGuards = Details.portGateGuards || [];
+    if (gGuards.length) {
+      const nearGate = gdist < 90;
+      st.guardT = U.damp(st.guardT, st.inspectTimer > 0.02 ? 1 : 0, 3.2, dt);
+      const insp = gGuards[0];
+      if (insp) {
+        const ix = 91.4, iz = -165.2;
+        const t = U.smoothstep(0, 1, st.guardT);
+        const gx = U.lerp(insp.restX, ix, t), gz = U.lerp(insp.restZ, iz, t);
+        insp.group.position.set(gx, padY, gz);
+        insp.group.rotation.y = t > 0.15
+          ? Math.atan2(px - gx, pz - gz)
+          : insp.baseHeading;
+        if (nearGate && CC.SoldierRigs && CC.SoldierRigs.update) {
+          CC.SoldierRigs.update(insp, dt, t > 0.05 && t < 0.95 ? 'Walk' : 'Idle');
+        }
+      }
+      for (let i = 1; i < gGuards.length; i++) {
+        const gd = gGuards[i];
+        gd.group.position.set(gd.restX, padY, gd.restZ);
+        gd.group.rotation.y = nearGate && gdist < 28 && !st.open
+          ? Math.atan2(px - gd.restX, pz - gd.restZ) : gd.baseHeading;
+        if (nearGate && CC.SoldierRigs && CC.SoldierRigs.update) {
+          CC.SoldierRigs.update(gd, dt, 'Idle');
+        }
+      }
+    }
+    const guards = Details.portGuards || [];
+    if (!guards.length) return;
+    if (Math.hypot(px - 103, pz + 203) > 260) return;
+    guards.forEach(function (gd) {
+      if (gd.gate || !gd.route) {
+        if (CC.SoldierRigs && CC.SoldierRigs.update) CC.SoldierRigs.update(gd, dt, 'Idle');
+        return;
+      }
+      gd.s = (gd.s || 0) + gd.speed * dt;
+      const route = gd.route;
+      const L = route.length || 0.001;
+      const per = L * 2;
+      const m = ((gd.s % per) + per) % per;
+      let forward = true, dist = m;
+      if (m > L) { dist = L - (m - L); forward = false; }
+      dist = Math.max(0, Math.min(L, dist));
+      let i = 0;
+      while (i < route.cum.length - 2 && route.cum[i + 1] < dist) i++;
+      const a = route.points[i], b = route.points[i + 1];
+      const segLen = Math.max(0.0001, route.cum[i + 1] - route.cum[i]);
+      const tt = Math.max(0, Math.min(1, (dist - route.cum[i]) / segLen));
+      const x = a[0] + (b[0] - a[0]) * tt;
+      const z = a[1] + (b[1] - a[1]) * tt;
+      let ddx = b[0] - a[0], ddz = b[1] - a[1];
+      if (!forward) { ddx = -ddx; ddz = -ddz; }
+      gd.group.position.set(x, gd.padY || 0, z);
+      gd.group.rotation.y = Math.atan2(ddx, ddz);
+      if (CC.SoldierRigs && CC.SoldierRigs.update) CC.SoldierRigs.update(gd, dt, 'Walk');
+    });
+  }
+
   Details.update = function (dt, time) {
     // The two approaches alternate green every 12 seconds, with a yellow change.
     const cycle = 12;
@@ -13147,6 +13514,7 @@
       }
     }
     updateEnergyGuards(dt, time);
+    updatePortGuards(dt, time);
   };
 
   // Used by NPC traffic so red lights actually make cars stop. Only signals

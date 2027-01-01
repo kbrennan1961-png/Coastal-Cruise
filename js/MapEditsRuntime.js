@@ -170,13 +170,108 @@
     road.noParkedCars = true;
   }
 
+  // Paved river-port network added at runtime: a two-lane River Port Road
+  // from the Park Loop B T-junction north under Main Street Bridge to the
+  // secured river-port gate; a single-lane turnaround loop south of the
+  // junction that runs parallel to the Golden Dragon parking lot; and a
+  // perpendicular lot connector.
+  function ensureRiverPortRoads(edits) {
+    if (!edits || !Array.isArray(edits.roads)) return;
+    const park = edits.roads.find(function (r) { return r && r.name === 'Park Loop B'; });
+    if (park && Array.isArray(park.points) && park.points.length) {
+      park.points[0] = [93.52, 21.25];
+    }
+    function upsert(name, props) {
+      let road = edits.roads.find(function (r) { return r && r.name === name; });
+      if (!road) {
+        road = { name: name, type: 'paved', width: 10, closed: false, points: [] };
+        edits.roads.push(road);
+      }
+      Object.keys(props).forEach(function (k) { road[k] = props[k]; });
+      return road;
+    }
+    upsert('River Port Road', {
+      type: 'paved', width: 10, closed: false,
+      noNpcCars: true, noParkedCars: true,
+      points: [
+        [86.50, -169.0],
+        [86.70, -160.0],
+        [87.30, -149.0],
+        [88.30, -130.0],
+        [89.20, -110.0],
+        [88.80, -88.0],
+        [88.00, -66.0],
+        [87.65, -52.0],
+        [87.65, -40.5],
+        [87.80, -32.01],
+        [88.40, -24.0],
+        [89.30, -14.0],
+        [90.60, -3.0],
+        [92.20, 9.0],
+        [93.52, 21.25],
+        [94.80, 33.0],
+        [95.80, 48.0],
+        [96.10, 64.0],
+        [96.20, 77.0],
+        [95.80, 84.0],
+        [93.40, 90.4],
+        [87.28, 92.74]
+      ]
+    });
+    upsert('River Port Loop', {
+      type: 'paved', width: 6, closed: false, oneWay: 1,
+      noNpcCars: true, noParkedCars: true,
+      points: [
+        [87.28, 92.74],
+        [83.2, 93.6],
+        [77.0, 94.0],
+        [70.0, 94.0],
+        [60.0, 94.0],
+        [50.0, 93.8],
+        [43.0, 93.2],
+        [39.5, 94.2],
+        [36.8, 97.0],
+        [35.5, 101.5],
+        [35.5, 106.5],
+        [36.5, 110.2],
+        [39.5, 113.0],
+        [45.0, 114.0],
+        [55.0, 114.0],
+        [65.0, 114.0],
+        [75.0, 114.0],
+        [81.5, 113.4],
+        [85.4, 111.3],
+        [87.0, 107.5],
+        [87.28, 102.0],
+        [87.28, 97.0],
+        [87.28, 92.74]
+      ]
+    });
+    upsert('Golden Dragon Access', {
+      type: 'paved', width: 7, closed: false,
+      noNpcCars: true, noParkedCars: true,
+      points: [[70.0, 94.0], [70.0, 86.3]]
+    });
+  }
+
   // Called from ImageMap.loadBaked() after simplifyBurgerBayRoads(), so the
   // exported view wins over the older baked/runtime road overrides.
   CC.applyMapEdits = function (IM) {
     const edits = CC.mapEdits;
     if (!edits || !edits.active) return false;
     ensureAmusementConnectorRoad(edits);
+    ensureRiverPortRoads(edits);
     if (Array.isArray(edits.roads)) IM.roads = mergeContinuingRoads(edits.roads.map(cloneRoad));
+    // Configure the ground-level Main Street Bridge underpass for the new
+    // River Port Road once final road indices exist.
+    const riverPortIndex = (IM.roads || []).findIndex(function (r) { return r && r.name === 'River Port Road'; });
+    if (riverPortIndex >= 0 && CC.UNDERPASS) {
+      CC.UNDERPASS.roadIndex = riverPortIndex;
+      CC.UNDERPASS.x = 87.70;
+      CC.UNDERPASS.z = -40.5;
+      CC.UNDERPASS.halfWidth = 9.0;
+      CC.UNDERPASS.halfLength = 10.6;
+    }
     if (Array.isArray(edits.buildings)) IM.buildings = edits.buildings.map(cloneAsset);
     if (Array.isArray(edits.landmarks)) IM.landmarks = edits.landmarks.map(cloneAsset);
     if (Array.isArray(edits.challenges)) {
@@ -193,6 +288,76 @@
     CC.trailerShots = Array.isArray(edits.trailerShots) ? edits.trailerShots : [];
     CC.missions = Array.isArray(edits.missions) ? edits.missions : [];
     return true;
+  };
+
+  // Remove any scenery/prop obstacle left inside the new river-port road
+  // corridor. Runs late in the world build, after every prop/vehicle stage
+  // has populated CC.World.obstacles, while preserving our own road guard
+  // rails and the port's security fence/gate/guardhouse/lamp colliders.
+  CC.clearRiverPortRoadObstacles = function () {
+    // ImageMap.apply() installs its own legacy coast/surface overrides after
+    // MapEditsRuntime load, so re-assert the paved river-port pad here once
+    // the final wrapper chain exists.
+    if (!CC._riverPortPadSurfacePatched && CC.inRiverPortPad) {
+      CC._riverPortPadSurfacePatched = true;
+      const prevSurfaceAt = CC.surfaceAt;
+      CC.surfaceAt = function (x, z) {
+        if (CC.inRiverPortPad(x, z)) return 'paved';
+        return prevSurfaceAt ? prevSurfaceAt.call(CC, x, z) : 'grass';
+      };
+      if (CC.coast && typeof CC.coast.isWater === 'function') {
+        const prevIsWater = CC.coast.isWater;
+        CC.coast.isWater = function (x, z) {
+          if (CC.inRiverPortPad(x, z)) return false;
+          return prevIsWater.call(CC, x, z);
+        };
+      }
+      if (CC.coast && typeof CC.coast.distanceToWater === 'function') {
+        const prevDist = CC.coast.distanceToWater;
+        CC.coast.distanceToWater = function (x, z) {
+          const d = prevDist.call(CC, x, z);
+          return CC.inRiverPortPad(x, z) ? Math.max(d, 2) : d;
+        };
+      }
+    }
+    if (!CC.World || !Array.isArray(CC.World.obstacles)) return 0;
+    const names = { 'River Port Road': 1, 'River Port Loop': 1, 'Golden Dragon Access': 1 };
+    const segs = (CC.roadSegments || []).filter(function (sg) {
+      const r = CC.roadDefs && CC.roadDefs[sg.roadIndex];
+      return !!(r && names[r.name]);
+    });
+    if (!segs.length) return 0;
+    const keep = {
+      guardrail: 1, port_fence: 1, port_gate_post: 1, port_guardhouse: 1,
+      parking_lot_lamp: 1, port_gate: 1
+    };
+    let removed = 0;
+    const list = CC.World.obstacles;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const o = list[i];
+      if (!o || keep[o.type]) continue;
+      const ox = o.x, oz = o.z;
+      if (!isFinite(ox) || !isFinite(oz)) continue;
+      let inWay = false;
+      for (let si = 0; si < segs.length && !inWay; si++) {
+        const sg = segs[si];
+        const dx = sg.bx - sg.ax, dz = sg.bz - sg.az;
+        const l2 = dx * dx + dz * dz || 1e-6;
+        let t = ((ox - sg.ax) * dx + (oz - sg.az) * dz) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = sg.ax + dx * t, pz = sg.az + dz * t;
+        const dist = Math.hypot(ox - px, oz - pz);
+        const or = o.box && o.hx > 0 && o.hz > 0 ? Math.max(o.hx, o.hz) : (o.r || 0.5);
+        if (dist <= sg.width * 0.5 + 1.8 + or) inWay = true;
+      }
+      if (!inWay && CC.inRiverPortPad && CC.inRiverPortPad(ox, oz) &&
+          /^(tree|rock|palm|bush|shrub|wildflower|flower|grass|dune)$/.test(o.type || '')) {
+        inWay = true;
+      }
+      if (inWay) { list.splice(i, 1); removed++; }
+    }
+    if (removed && CC.Details) CC.Details.riverPortRoadObstaclesRemoved = removed;
+    return removed;
   };
 
   function pointInPoly(x, z, pts) {
