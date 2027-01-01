@@ -624,13 +624,17 @@
     if (!MODEL_SWAP_VEHICLE_KEYS[key]) return false;
     const kind = variant === 'police' ? 'police' : key;
     try {
+      // Boats use their own waterline rather than the land-vehicle ground
+      // offset: the procedural hull's groundOffset is measured against grass,
+      // which pushed the normalized boat model more than a metre underwater.
+      const bottomY = key === 'boat' ? -0.28 : -(visual.groundOffset || 0);
       const options = {
         key: key,
         kind: kind,
         color: color,
         variant: variant || null,
         spec: visual.spec,
-        bottomY: -(visual.groundOffset || 0)
+        bottomY: bottomY
       };
       const override = MODEL_VEHICLE_OVERRIDES[key];
       if (override) {
@@ -1686,7 +1690,7 @@
         ? CC.getSurfaceHeight(x, z, { surface: surface, mode: 'vehicle' })
         : CC.heightAt(x, z);
       const y = this.spec.water
-        ? (CC.RetroWater ? CC.RetroWater.waterYFor(x, z, 0, 0.25) : C.SEA_LEVEL + 0.25)
+        ? (CC.RetroWater ? CC.RetroWater.waterYFor(x, z, 0, -0.08) : C.SEA_LEVEL - 0.08)
         : surfaceY + this.groundOffset;
       this.pos.set(x, y, z);
       this.heading = heading || 0;
@@ -2148,7 +2152,10 @@
         : Math.max(1.6, (spec.radius || 1) * 1.6);
       st.halfWidth = boat ? Math.max(1.0, (spec.radius || 2.1) * 0.58)
         : Math.max(0.8, (spec.radius || 1) * 0.8);
-      st.centerOffsetY = boat ? 0.32 : (spec.wheelRadius || 0.45);
+      // The boat's visual origin sits at its waterline; letting the pontoon
+      // solver pivot around that origin keeps the hull skimming the surface
+      // instead of settling ~0.4 m low and burying the model.
+      st.centerOffsetY = boat ? 0.0 : (spec.wheelRadius || 0.45);
       st.buoyancyFactor = boat ? 2.6 : 0.62;
       st.stiffness = boat ? 40 : 12;
       st.gravity = C.GRAVITY;

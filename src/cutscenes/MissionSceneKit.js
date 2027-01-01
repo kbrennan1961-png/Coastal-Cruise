@@ -194,7 +194,7 @@
     const spec = obj.spec || {};
     let y;
     if (opts.y != null) y = opts.y;
-    else if (spec.water) y = waterAt(pose.x, pose.z, time || 0, 0.25) + (opts.bob || 0);
+    else if (spec.water) y = waterAt(pose.x, pose.z, time || 0, -0.05) + (opts.bob || 0);
     else if (spec.flying) {
       const alt = pose.altitude == null ? (spec.defaultAltitude || 3) : pose.altitude;
       y = surfaceAt(pose.x, pose.z) + alt + (opts.bob || 0);
