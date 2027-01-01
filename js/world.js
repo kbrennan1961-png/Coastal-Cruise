@@ -2348,17 +2348,40 @@
         // landmark coordinates (Details.buildMarina uses them) but leave the
         // water completely clear underneath the docks.
       } else if (l.type === 'pavilion') {
+        // Seat the picnic shelter on the terrain instead of burying its slab
+        // and posts below grade; the low roof used to read like a loose roof
+        // resting on the ground beside Burger Bay.
+        const pavY = CC.meshAwareGround
+          ? CC.meshAwareGround(l.x, l.z, CC.heightAt(l.x, l.z))
+          : CC.heightAt(l.x, l.z);
+        group.position.set(l.x, pavY, l.z);
         group.add(box(l.w, 0.35, l.l, getMat('pavSlab', 0xb8b6a7), 0, 0.2, 0));
         const postMat = getMat('pavPost', 0xe9e5d4);
-        for (const px of [-l.w * 0.42, l.w * 0.42]) {
-          for (const pz of [-l.l * 0.42, l.l * 0.42]) {
+        const beamMat = getMat('pavBeam', 0xd8d2bd);
+        const px0 = l.w * 0.42, pz0 = l.l * 0.42;
+        for (const px of [-px0, 0, px0]) {
+          for (const pz of [-pz0, pz0]) {
             group.add(box(0.28, 4.2, 0.28, postMat, px, 2.3, pz));
           }
         }
-        const roof = new THREE.Mesh(new THREE.ConeGeometry(l.w * 0.82, 2.8, 4), getMat('pavRoof', 0x4e7f88));
-        roof.position.y = 5.3; roof.rotation.y = Math.PI / 4; roof.castShadow = true;
+        for (const px of [-px0, px0]) {
+          group.add(box(0.28, 4.2, 0.28, postMat, px, 2.3, 0));
+        }
+        // Perimeter tie beams under the eave make the supported shelter read
+        // clearly from the road and parking lot.
+        group.add(box(px0 * 2 + 0.3, 0.24, 0.24, beamMat, 0, 4.28, pz0));
+        group.add(box(px0 * 2 + 0.3, 0.24, 0.24, beamMat, 0, 4.28, -pz0));
+        group.add(box(0.24, 0.24, pz0 * 2 + 0.3, beamMat, px0, 4.28, 0));
+        group.add(box(0.24, 0.24, pz0 * 2 + 0.3, beamMat, -px0, 4.28, 0));
+        // Square pyramid sized to the 18 x 16 m slab with a clean 0.9 m
+        // overhang (the old cone radius was nearly twice the slab footprint).
+        const roofGeo = new THREE.ConeGeometry(Math.SQRT2, 2.4, 4);
+        roofGeo.rotateY(Math.PI / 4);
+        const roof = new THREE.Mesh(roofGeo, getMat('pavRoof', 0x4e7f88));
+        roof.scale.set(l.w * 0.5 + 0.9, 1, l.l * 0.5 + 0.9);
+        roof.position.y = 5.55; roof.castShadow = true;
         group.add(roof);
-        addLandmarkObstacle(l.x, l.z, 4.5);
+        addLandmarkObstacle(l.x, l.z, 4.5, pavY);
         for (let k = 0; k < 3; k++) {
           const a = (k / 3) * Math.PI * 2;
           scene.add(makePicnicTable(l.x + Math.cos(a) * 16, l.z + Math.sin(a) * 16, a));
