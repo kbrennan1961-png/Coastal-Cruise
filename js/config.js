@@ -1955,6 +1955,21 @@
     if (hit(CC._pavedRects)) return true;
     return hit(CC._pavedMeshRects);
   };
+  // Sightline corridor between the Community Chapel billboard and the road
+  // it faces (South Cul-de-sac, nearest point ~212,259). Keep this wedge clear
+  // of trees, shrubs and rocks so the sign is readable from the roadway.
+  CC.inChapelSignViewClear = function (x, z, extent) {
+    const e = extent || 0;
+    const sx = 205, sz = 280;
+    const ux = 0.3162, uz = -0.9487; // sign forward toward the road
+    const dx = x - sx, dz = z - sz;
+    const along = dx * ux + dz * uz;
+    const lat = Math.abs(dx * uz - dz * ux);
+    if (along < -2.0 - e || along > 31.0 + e) return false;
+    const half = 17.0 + Math.max(0, Math.min(along, 24)) * 0.12 + e;
+    return lat < half;
+  };
+
   // True when a tree/rock/bush centred at (x,z) with the given footprint
   // radius would sit on a roadway/shoulder, a paved lot, or inside the oil
   // refinery service corridor.
@@ -1964,6 +1979,7 @@
     if (CC.roadClearance && CC.roadClearance(x, z, e) < m) return true;
     if (CC.pointInPaved(x, z, e + 0.35)) return true;
     if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, e + 0.35)) return true;
+    if (CC.inChapelSignViewClear && CC.inChapelSignViewClear(x, z, e)) return true;
     return false;
   };
 
