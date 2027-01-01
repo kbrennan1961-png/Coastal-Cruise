@@ -44,6 +44,8 @@
     rise: 5,
     lowY: GROUND_Y + 1.8288   // deck raised 6 ft above the road surface
   };
+  var airstripSurfaceWrapped = false;
+  var baseGetSurfaceHeight = null;
 
   // Data center layout, shared by the 3D builder and the map-editor export.
   // Offsets are relative to the island centre; every footprint stays inside
@@ -295,8 +297,7 @@
 
   function onLaunchPad(x, z) {
     return Math.hypot(x - SHAHED_ORIGIN.x, z - SHAHED_ORIGIN.z) <= 18 ||
-      Math.hypot(x - UFO_ORIGIN.x, z - UFO_ORIGIN.z) <= 18 ||
-      Math.hypot(x - PORTAL.x, z - PORTAL.z) <= PORTAL.radius;
+      Math.hypot(x - UFO_ORIGIN.x, z - UFO_ORIGIN.z) <= 18;
   }
 
   function baseIslandHeight(x, z) {
@@ -516,9 +517,9 @@
     // North-south access, connected to both ends of the ring road.
     ISLAND_ROADS.push(islandRoadDef('NORTH-SOUTH ACCESS', 14, false,
       [[cx, cz - rz * RING_R], [cx, cz + rz * RING_R]]));
-    // Paved runway parallel pavement (the runway itself) full length.
-    ISLAND_ROADS.push(islandRoadDef('SHAHED-136 RUNWAY ACCESS', 22, false,
-      [[cx - RUNWAY.length / 2, cz], [cx + RUNWAY.length / 2, cz]]));
+    // The old ground-level runway access duplicated AIRBASE MAIN STREET
+    // through the middle of the island; the elevated east-west runway now
+    // spans that same corridor, so leave only the main street underneath it.
     // Service road from the aerodrome apron to the south missile-city portal
     // under the elevated island rim.
     var serviceRoad = AERODROME.serviceRoad;
@@ -655,7 +656,7 @@
     CC.surfaceAt = function (x, z) {
       var roadHit = islandRoadAt(x, z, 0);
       if (roadHit) return roadHit.type === 'gravel' ? 'gravel' : 'road';
-      if (onRunway(x, z) || onLaunchPad(x, z)) return 'road';
+      if (onLaunchPad(x, z)) return 'road';
       if (onIsland(x, z)) return 'grass';
       if (inOilTerminalYard(x, z)) return 'gravel';
       var bi = beachInfoAt(x, z);
@@ -663,6 +664,26 @@
       if (CC.lighthouseTrailKindAt && CC.lighthouseTrailKindAt(x, z)) return 'gravel';
       return originalSurfaceAt ? originalSurfaceAt(x, z) : 'grass';
     };
+
+    // Elevated drone runway: solid walk/drive surface across its entire top,
+    // while ground traffic underneath stays on AIRBASE MAIN STREET. The y
+    // context picks the deck only when an entity is already on/above it (or
+    // flying onto it); callers without y remain on the ground underneath.
+    if (!airstripSurfaceWrapped && CC.getSurfaceHeight) {
+      airstripSurfaceWrapped = true;
+      baseGetSurfaceHeight = CC.getSurfaceHeight;
+      CC.getSurfaceHeight = function (x, z, opts) {
+        var base = baseGetSurfaceHeight(x, z, opts);
+        var top = airstripTopAt(x, z);
+        if (top == null || !(top > base)) return base;
+        opts = opts || {};
+        if (opts.mode === 'aircraft' || opts.aircraft) {
+          return (opts.y != null && opts.y >= top - 1.1) ? top : base;
+        }
+        if (opts.y != null && opts.y >= top - 0.45) return top;
+        return base;
+      };
+    }
 
     CC.roadDefs = (CC.roadDefs || []).concat(ISLAND_ROADS);
     if (CC.buildRoadSegments) CC.buildRoadSegments();
@@ -1327,6 +1348,9 @@
     group.add(deck);
 
     // Solid side walls, segment by segment, from the deck down to the ground.
+    // Keep a grounding-height obstacle alongside every visible wall so walkers
+    // and ground vehicles cannot pass through the raised runway's sides.
+    var WALL_COLLIDER_Y = GROUND_Y - 1.55;
     var SEG = 16;
     var segL = L / SEG;
     for (var s = 0; s < SEG; s++) {
@@ -1338,10 +1362,19 @@
         var wall = new THREE.Mesh(new THREE.BoxGeometry(segL + 0.15, h, 0.9), wallMat);
         wall.position.set(u, ground + h / 2, side * (W / 2 - 0.45));
         // Leave the ring road open so vehicles can drive underneath.
-        if (nearRingRoad(midX + cosY * u + sinY * (side * (W / 2 - 0.45)),
-                         midZ - sinY * u + cosY * (side * (W / 2 - 0.45)))) continue;
+        var wx = midX + cosY * u + sinY * (side * (W / 2 - 0.45));
+        var wz = midZ - sinY * u + cosY * (side * (W / 2 - 0.45));
+        if (nearRingRoad(wx, wz)) continue;
         wall.receiveShadow = true;
         group.add(wall);
+        if (CC.World && CC.World.obstacles) {
+          CC.World.obstacles.push({
+            x: wx, z: wz, box: true, rot: yaw,
+            hx: segL * 0.5 + 0.1, hz: 0.45 + 0.05,
+            r: Math.hypot(segL * 0.5 + 0.1, 0.5),
+            y: WALL_COLLIDER_Y, solidHeight: h + 2.4, type: 'airstrip wall'
+          });
+        }
       }
     }
     // Solid end walls, open where the ring road passes under.
@@ -1354,6 +1387,14 @@
       var cap = new THREE.Mesh(new THREE.BoxGeometry(0.95, hE, W), wallMat);
       cap.position.set(ue, groundE + hE / 2, 0);
       group.add(cap);
+      if (CC.World && CC.World.obstacles) {
+        CC.World.obstacles.push({
+          x: xze[0], z: xze[1], box: true, rot: yaw,
+          hx: 0.475 + 0.05, hz: W * 0.5 + 0.05,
+          r: Math.hypot(0.525, W * 0.5 + 0.05),
+          y: WALL_COLLIDER_Y, solidHeight: hE + 2.4, type: 'airstrip wall'
+        });
+      }
     });
 
     // White edge stripes and centre dashes, full length to the portal.
@@ -4762,7 +4803,7 @@
     if (Math.abs(x - RUNWAY.x) <= RUNWAY.length * 0.5 + 3.0 + p &&
         Math.abs(z - RUNWAY.z) <= RUNWAY.width * 0.5 + 3.0 + p) return true;
     if (upperSegDist(x, z, AIRSTRIP.x0, AIRSTRIP.z0, AIRSTRIP.x1, AIRSTRIP.z1) <=
-        AIRSTRIP.width * 0.5 + 5.5 + p) return true;
+        AIRSTRIP.width * 0.5 + 14.0 + p) return true;
     if (Math.hypot(x - PORTAL.x, z - PORTAL.z) <= PORTAL.radius + 3.0 + p) return true;
     if (upperRectBlocked(x, z, SHAHED_ORIGIN.x, SHAHED_ORIGIN.z, 30, 24, 3.0 + p)) return true;
     if (upperRectBlocked(x, z, UFO_ORIGIN.x, UFO_ORIGIN.z, 32, 24, 3.0 + p)) return true;
@@ -4985,18 +5026,12 @@
     shore.scale.set(ISLAND.rx, ISLAND.rz, 1);
     scene.add(shore);
 
-    // Runway and launch pads. The main runway wears the same tiled roadway
-    // asphalt surface as the paved roads.
-    var shahedRunwayGeo = new THREE.BoxGeometry(RUNWAY.length, 0.14, RUNWAY.width);
-    tileRunwayAsphaltUV(shahedRunwayGeo);
-    var shahedRunway = new THREE.Mesh(shahedRunwayGeo, runwayAsphaltMaterial());
-    shahedRunway.name = 'SHAHED_136_RUNWAY';
-    shahedRunway.position.set(cx, groundY + 0.08, cz);
-    shahedRunway.receiveShadow = true;
-    scene.add(shahedRunway);
+    // Launch pads remain, but the old ground-level runway slab and the wide
+    // portal apron have been removed: the elevated east-west runway is the
+    // only runway here, with just AIRBASE MAIN STREET passing underneath it
+    // and plain island ground on either side.
     addBox(scene, 'SHAHED_136_LAUNCH_AREA', SHAHED_ORIGIN.x, baseIslandHeight(SHAHED_ORIGIN.x, SHAHED_ORIGIN.z) + 0.1, SHAHED_ORIGIN.z, 30, 0.14, 24, mat(0x34393c), false);
     addBox(scene, 'TRIANGLE_UFO_LAUNCH_AREA', UFO_ORIGIN.x, baseIslandHeight(UFO_ORIGIN.x, UFO_ORIGIN.z) + 0.1, UFO_ORIGIN.z, 32, 0.14, 24, mat(0x171b24, { emissive: 0x4f8bff, emissiveIntensity: 0.22 }), false);
-    addBox(scene, 'NEON_CITY_PORTAL_AIRBASE_PAD', PORTAL.x, baseIslandHeight(PORTAL.x, PORTAL.z) + 0.05, PORTAL.z, PORTAL.radius * 2, 0.12, PORTAL.radius * 2, mat(0x090014, { emissive: 0x9a5cff, emissiveIntensity: 0.18 }), false);
     addBox(scene, 'UFO_ABDUCTION_ZONE', ABDUCTION_ZONE.x, baseIslandHeight(ABDUCTION_ZONE.x, ABDUCTION_ZONE.z) + 0.06, ABDUCTION_ZONE.z, ABDUCTION_ZONE.radius * 2, 0.12, ABDUCTION_ZONE.radius * 2, mat(0x120d22, { emissive: 0xb46cff, emissiveIntensity: 0.22 }), false);
 
     // Sloped drone landing strip over the east-west street.
@@ -5176,9 +5211,11 @@
       };
     });
     
-    // Barracks
+    // Barracks. These runtime exports are for the map/editor only: mark them
+    // so the generic mainland home/image-building passes do not grow duplicate
+    // houses, lawns, gazebos, pools or driveways on top of Neon City Island.
     islandBuildings.push({
-      x: cx - 75, z: cz + 45, w: 32, l: 18, h: 6, color: 0x6f765b
+      x: cx - 75, z: cz + 45, w: 32, l: 18, h: 6, color: 0x6f765b, islandExport: true
     });
     islandLandmarks.push({ name: 'BARRACKS', label: 'BARRACKS', x: cx - 75, z: cz + 45, kind: 'barracks' });
     
@@ -5187,7 +5224,8 @@
       var dx = cx + spot.dx;
       var dz = cz + spot.dz;
       islandBuildings.push({
-        x: dx, z: dz, w: spot.w, l: spot.d, h: spot.h, color: 0x101820
+        x: dx, z: dz, w: spot.w, l: spot.d, h: spot.h, color: 0x101820,
+        islandExport: true
       });
       islandLandmarks.push({ name: 'MASSIVE DATA CENTER ' + (idx + 1), label: 'DATA CENTER', x: dx, z: dz, kind: 'dataCenter' });
     });
@@ -5195,7 +5233,8 @@
     // Shahed-136 runway (as building for visibility)
     // (Unchanged editor landmark export.)
     islandBuildings.push({
-      x: cx, z: cz, w: 150, l: 28, h: 0.14, color: 0x252a2d
+      x: cx, z: cz, w: 150, l: 28, h: 0.14, color: 0x252a2d,
+      islandExport: true
     });
     
     // Add to bakedMap (map editor reads from here)

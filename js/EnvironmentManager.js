@@ -156,6 +156,7 @@
   }
 
   function dryGround(x, z) {
+    if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return false;
     return CC.coast && !CC.coast.isWater(x, z) &&
       CC.coast.distanceToWater(x, z) > 2.5;
   }

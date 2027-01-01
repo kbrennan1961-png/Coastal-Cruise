@@ -2039,6 +2039,10 @@
     // Rooftop/base detail transforms, batched into three InstancedMeshes.
     const detailSkirt = [], detailParapet = [], detailHvac = [];
     (World.imageBuildings || []).forEach(function (b, i) {
+      // Neon City Island exports its own procedural landmarks through
+      // ImageMap for the map/editor. Never grow a generic house/trailer asset
+      // or lawn on top of the island's runways, data centers and roads.
+      if (b && b.islandExport) return;
       const y = Math.max(0, CC.heightAt(b.x, b.z));
       const key = b.w + 'x' + b.l;
       if (!lawnGeo[key]) lawnGeo[key] = new THREE.PlaneGeometry(b.w + margin * 2, b.l + margin * 2);

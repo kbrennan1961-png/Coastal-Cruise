@@ -1950,7 +1950,7 @@
     const rand = mulberry(0xdecaf000 + from * 37);
     for (let i = from; i < end; i++) {
       const b = buildings[i];
-      if (!b) continue;
+      if (!b || b.islandExport) continue;
       const rot = b.rot || 0, w = b.w || 8, l = b.l || 4;
       const coastDist = CC.coast ? CC.coast.distanceToWater(b.x, b.z) : 100;
       const cellBase = coastDist < 55 ? 1 : 0;

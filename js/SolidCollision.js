@@ -241,7 +241,7 @@
     }
     for (i = 0; i < buildings.length; i++) {
       var b = buildings[i];
-      if (!b) continue;
+      if (!b || b.islandExport) continue;
       var by = CC.heightAt ? CC.heightAt(b.x, b.z) : 0;
       if (!isFinite(by)) by = 0;
       var bh = b.h || 5;

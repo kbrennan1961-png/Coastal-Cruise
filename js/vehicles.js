@@ -23,9 +23,11 @@
 
   // Ground height on the rendered terrain: road surfaces follow the mesh
   // exactly, off-road surfaces use the mesh when it agrees with analytic.
-  function groundedY(x, z, surfaceType) {
+  function groundedY(x, z, surfaceType, currentY) {
     if (CC.getSurfaceHeight) {
-      return CC.getSurfaceHeight(x, z, { surface: surfaceType, mode: 'pedestrian' });
+      var opts = { surface: surfaceType, mode: 'pedestrian' };
+      if (currentY != null) opts.y = currentY;
+      return CC.getSurfaceHeight(x, z, opts);
     }
     const analytic = CC.heightAt(x, z);
     if (CC.roadMeshGround) {
@@ -1684,10 +1686,10 @@
      * @param {number} [heading=0] - Vehicle heading in radians (0 = positive Z direction).
      * @param {number} [speed=0] - Initial speed value.
      */
-    setPose(x, z, heading, speed) {
+    setPose(x, z, heading, speed, baseY) {
       const surface = CC.surfaceAt ? CC.surfaceAt(x, z) : 'paved';
       const surfaceY = CC.getSurfaceHeight
-        ? CC.getSurfaceHeight(x, z, { surface: surface, mode: 'vehicle' })
+        ? CC.getSurfaceHeight(x, z, { surface: surface, mode: 'vehicle', y: baseY })
         : CC.heightAt(x, z);
       const y = this.spec.water
         ? (CC.RetroWater ? CC.RetroWater.waterYFor(x, z, 0, -0.08) : C.SEA_LEVEL - 0.08)
@@ -3208,9 +3210,9 @@
      * @param {number} heading - Heading angle in radians.
      * @param {number} speed - Initial speed.
      */
-    setPose(x, z, heading, speed) {
+    setPose(x, z, heading, speed, baseY) {
       const surface = CC.surfaceAt ? CC.surfaceAt(x, z) : 'grass';
-      this.pos.set(x, groundedY(x, z, surface) + this.footOffset, z);
+      this.pos.set(x, groundedY(x, z, surface, baseY) + this.footOffset, z);
       this.heading = heading || 0;
       this.speed = speed || 0;
       this.lastSafe.copy(this.pos);
@@ -3347,13 +3349,13 @@
           this.swimDepth = 0;
           const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
           const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
-          this.pos.y = (lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower) + this.footOffset;
+          this.pos.y = (lower == null ? groundedY(this.pos.x, this.pos.z, surface, this.pos.y) : lower) + this.footOffset;
         }
       } else {
         this.swimDepth = U.damp(this.swimDepth, 0, 6, dt);
         const tun = CC.tunnelGroundAt && CC.tunnelGroundAt(this.pos.x, this.pos.z, this.pos.y);
         const lower = tun != null ? tun : (CC.underpassGroundAt && CC.underpassGroundAt(this.pos.x, this.pos.z));
-        const floorY = (lower == null ? groundedY(this.pos.x, this.pos.z, surface) : lower) + this.footOffset;
+        const floorY = (lower == null ? groundedY(this.pos.x, this.pos.z, surface, this.pos.y) : lower) + this.footOffset;
         if (this.airborne) {
           this.vy -= C.GRAVITY * dt;
           this.pos.y += this.vy * dt;

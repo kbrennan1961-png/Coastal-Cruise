@@ -3012,7 +3012,12 @@
     } else if (old.isAircraft && key === 'pedestrian') {
       // Stepping out of an aircraft in flight returns you to its airport spot;
       // otherwise step to one side of the landed craft, not through its mesh.
-      const airborne = old.pos.y - CC.heightAt(old.pos.x, old.pos.z) > 5;
+      // Use the deck-aware surface height so landing on the raised runway
+      // counts as landed rather than airborne at the high west end.
+      const exitGround = CC.getSurfaceHeight
+        ? CC.getSurfaceHeight(old.pos.x, old.pos.z, { mode: 'pedestrian', y: old.pos.y })
+        : CC.heightAt(old.pos.x, old.pos.z);
+      const airborne = old.pos.y - exitGround > 5;
       const spawn = airborne
         ? (Game.activeAircraftSpawn || CC.aircraftSpawn(old.key, old.spawnIndex || 0))
         : null;
@@ -3099,7 +3104,8 @@
     if (next.isAircraft && pose.altitude != null) {
       next.setPose(pose.x, pose.z, pose.h, pose.s, pose.altitude);
     } else {
-      next.setPose(pose.x, pose.z, pose.h, pose.s);
+      next.setPose(pose.x, pose.z, pose.h, pose.s,
+        old && old.pos && isFinite(old.pos.y) ? old.pos.y : undefined);
     }
     if (key === 'pedestrian' && old.spec.submarine && previousSubSpawn && previousSubSpawn.pedY != null) {
       next.pos.y = previousSubSpawn.pedY;

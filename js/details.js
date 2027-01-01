@@ -2511,10 +2511,20 @@
   function buildStreetLamps(scene) {
     // Every road gets street lamps now (paved, gravel, dirt, boardwalk roads),
     // spaced closely enough that the additive roadway pools overlap into one
-    // continuous lit carriageway at night.
+    // continuous lit carriageway at night. Neon City Island keeps its own
+    // airport lighting instead of generic mainland street lamps.
+    const onIsland = function (x, z) {
+      return !!(CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z));
+    };
     const pools = Details.streetLampPoolRecords || (Details.streetLampPoolRecords = []);
     CC.roadDefs.filter(function (r) { return (r._length || 0) > 8; }).forEach(function (road, ri) {
       if (road._streetLampsDone && (road._streetLampCount || 0) > 0) return;
+      const mid = CC.sampleRoad(road, (road._length || 0) * 0.5);
+      if (mid && onIsland(mid.x, mid.z)) {
+        road._streetLampsDone = true;
+        road._streetLampCount = 1;
+        return;
+      }
       road._streetLampsDone = true;
       let roadLampCount = 0;
       const isService = /service road/i.test(road.name || '');
@@ -2539,6 +2549,7 @@
           : [((Math.floor(s / spacing) + ri) % 2) ? 1 : -1];
         sides.forEach(function (side) {
           const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
+          if (onIsland(x, z)) return;
           const onBridgeDeck = !!(CC.coast.onBridge && CC.coast.onBridge(p.x, p.z, 0));
           const isDry = dry(x, z);
           if (!isDry && !onBridgeDeck) return;
@@ -2670,7 +2681,7 @@
         } else if (roll === 2 || roll === 3) {
           // Jersey barrier, offset a bit further out.
           const bx = p.x + p.dz * side * (off + 1.6), bz = p.z - p.dx * side * (off + 1.6);
-          if (!dry(bx, bz) || insideServiceLot(bx, bz)) continue;
+          if (!dry(bx, bz) || onIsland(bx, bz) || insideServiceLot(bx, bz)) continue;
           const bar = box(3.0, 0.45, 0.7, concreteMat, 0, 0.22, 0);
           const barTop = box(2.4, 0.55, 0.42, concreteMat, 0, 0.7, 0);
           const grp = new THREE.Group();
@@ -2682,7 +2693,7 @@
           // Storm drain grate at the road edge.
           const dxp = p.x + p.dz * side * (road.width * 0.5 + 0.4);
           const dzp = p.z - p.dx * side * (road.width * 0.5 + 0.4);
-          if (!dry(dxp, dzp)) continue;
+          if (!dry(dxp, dzp) || onIsland(dxp, dzp)) continue;
           const grate = box(1.4, 0.06, 0.7, drainMat, 0, 0.03, 0);
           grate.position.set(dxp, CC.heightAt(dxp, dzp), dzp);
           grate.rotation.y = yaw;
@@ -2783,6 +2794,9 @@
   }
 
   function buildTelephonePoles(scene) {
+    const onIsland = function (x, z) {
+      return !!(CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z));
+    };
     const paved = CC.roadDefs.filter(function (r) { return r.type === 'paved'; });
     const homes = CC.World.obstacles.filter(function (o) { return o.type === 'home'; });
     const stops = Details.busStops || [];
@@ -2801,6 +2815,7 @@
         const off = road.width * 0.5 + 7.5;
         const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
         if (CC.coast.isWater(x, z) || CC.surfaceAt(x, z) === 'water') continue;
+        if (onIsland(x, z)) { Details.telephonePolesSkipped++; continue; }
         if (nearCauseway(x, z, 18)) { Details.telephonePolesSkipped++; continue; }
         // Keep poles out of the refinery service-road / compound corridor.
         if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, 1.0)) {
@@ -10945,7 +10960,9 @@
   let homePorchGlowMat = null;
 
   function buildHomeDetails(scene) {
-    const homes = CC.World.imageBuildings || [];
+    const homes = (CC.World.imageBuildings || []).filter(function (b) {
+      return b && !b.islandExport;
+    });
     if (!homes.length) return;
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
@@ -12268,7 +12285,7 @@
   function buildParkedVehicles(scene) {
     if (!CC.VehicleFactory) return;
     const buildings = (CC.World.imageBuildings && CC.World.imageBuildings.length) ?
-      CC.World.imageBuildings :
+      CC.World.imageBuildings.filter(function (b) { return b && !b.islandExport; }) :
       CC.World.obstacles.filter(function (o) { return o.type === 'home'; }).map(function (o) {
         return { x: o.x, z: o.z, w: o.r * 2.1, l: o.r * 2.1 };
       });
