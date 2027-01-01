@@ -575,9 +575,9 @@ export function createHappyEndingsNeonSign(options = {}) {
     glowLight: glowLight
   };
 
+  group.userData.batchableRoot = true;
   group.traverse(function (o) {
     o.userData = o.userData || {};
-    o.userData.dynamic = true;
     o.userData.happyEndingsNeonSign = true;
   });
   return group;

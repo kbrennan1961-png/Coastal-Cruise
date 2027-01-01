@@ -374,6 +374,82 @@
    *   armL: THREE.Group, armR: THREE.Group, blob: THREE.Group|null}} Character object with
    *   all parts, including head reference for aiming and limb groups for walking animation.
    */
+  // One shared vertex-colored Lambert material for procedural character
+  // body parts. Merging parts of different colors into a single geometry
+  // removes several per-pedestrian draw calls without changing silhouette or
+  // shading (all parts previously used flat-shaded MeshLambertMaterials).
+  const characterVertexMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  function mergeColoredGroup(group) {
+    if (!group || !group.children || !group.children.length) return;
+    group.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+    const meshes = [];
+    for (let i = 0; i < group.children.length; i++) {
+      const m = group.children[i];
+      if (!m.isMesh || m.isSkinnedMesh || Array.isArray(m.material)) continue;
+      const g = m.geometry;
+      if (!g || !g.attributes.position || !g.attributes.normal || !g.attributes.uv) continue;
+      meshes.push(m);
+    }
+    if (meshes.length < 2) return;
+    let total = 0;
+    const parts = [];
+    for (let i = 0; i < meshes.length; i++) {
+      const m = meshes[i];
+      const src = m.geometry;
+      const geo = src.index ? src.toNonIndexed() : src;
+      const count = geo.attributes.position.count;
+      total += count;
+      parts.push({
+        mesh: m, src: src, geo: geo, count: count,
+        matrix: new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)
+      });
+    }
+    const position = new Float32Array(total * 3);
+    const normal = new Float32Array(total * 3);
+    const uv = new Float32Array(total * 2);
+    const color = new Float32Array(total * 3);
+    const normalMatrix = new THREE.Matrix3();
+    const v = new THREE.Vector3();
+    let offset = 0;
+    for (let p = 0; p < parts.length; p++) {
+      const part = parts[p];
+      const pa = part.geo.attributes.position.array;
+      const na = part.geo.attributes.normal.array;
+      const ua = part.geo.attributes.uv.array;
+      const count = part.count;
+      const col = part.mesh.material && part.mesh.material.color ? part.mesh.material.color : null;
+      const cr = col ? col.r : 1, cg = col ? col.g : 1, cb = col ? col.b : 1;
+      normalMatrix.getNormalMatrix(part.matrix);
+      for (let i = 0; i < count; i++) {
+        const s3 = i * 3, d3 = (offset + i) * 3, d2 = (offset + i) * 2;
+        v.set(pa[s3], pa[s3 + 1], pa[s3 + 2]).applyMatrix4(part.matrix);
+        position[d3] = v.x; position[d3 + 1] = v.y; position[d3 + 2] = v.z;
+        v.set(na[s3], na[s3 + 1], na[s3 + 2]).applyMatrix3(normalMatrix);
+        if (v.lengthSq() > 1e-12) v.normalize(); else v.set(0, 1, 0);
+        normal[d3] = v.x; normal[d3 + 1] = v.y; normal[d3 + 2] = v.z;
+        uv[d2] = ua[i * 2]; uv[d2 + 1] = ua[i * 2 + 1];
+        color[d3] = cr; color[d3 + 1] = cg; color[d3 + 2] = cb;
+      }
+      offset += count;
+    }
+    const mergedGeo = new THREE.BufferGeometry();
+    mergedGeo.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    mergedGeo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    mergedGeo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    mergedGeo.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    mergedGeo.computeBoundingSphere();
+    const out = new THREE.Mesh(mergedGeo, characterVertexMat);
+    out.castShadow = meshes.some(function (m) { return m.castShadow; });
+    out.receiveShadow = meshes.some(function (m) { return m.receiveShadow; });
+    group.add(out);
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (part.mesh.parent) part.mesh.parent.remove(part.mesh);
+      if (part.geo !== part.src) part.geo.dispose();
+    }
+  }
+
   let characterFootOffsetCache = null;
   CC.CharacterFactory = {
     build(opts) {
@@ -425,6 +501,9 @@
         elbow.position.set(0, -0.4, 0);
         elbow.add(box(0.14, 0.32, 0.16, skin, 0, -0.15, 0));
         elbow.add(box(0.16, 0.16, 0.18, skin, 0, -0.38, 0.02));
+        // Both forearm boxes share one material; merge them into a single
+        // draw (same silhouette, still pivots at the elbow).
+        mergeStaticCharacter(elbow);
         g.add(elbow);
         g.userData.elbow = elbow;
         return g;
@@ -437,6 +516,7 @@
         knee.position.set(0, -0.4, 0);
         knee.add(box(0.18, 0.32, 0.2, pants, 0, -0.15, 0));
         knee.add(box(0.21, 0.13, 0.36, shoes, 0, -0.37, 0.07));
+        mergeColoredGroup(knee);
         g.add(knee);
         g.userData.knee = knee;
         return g;
@@ -453,7 +533,7 @@
       }
       if (o.bag) staticGroup.add(box(0.45, 0.6, 0.26, lam(o.bag), 0, 1.19, -0.36));
 
-      mergeStaticCharacter(staticGroup);
+      mergeColoredGroup(staticGroup);
 
       // Wrap the procedural body in a child visual group and normalize it to
       // the shared 1.75 m pedestrian height with feet resting on y = 0. The

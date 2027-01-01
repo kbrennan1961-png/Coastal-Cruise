@@ -94,10 +94,7 @@
     });
     group.position.set(wx, ground + 0.02, wz);
     group.rotation.y = yaw;
-    group.traverse(function (o) {
-      o.userData = o.userData || {};
-      o.userData.dynamic = true;
-    });
+    group.userData.batchableRoot = true;
     scene.add(group);
     group.updateMatrixWorld(true);
     // Two leg colliders at the painted concrete bases.

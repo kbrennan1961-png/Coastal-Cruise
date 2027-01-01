@@ -330,7 +330,7 @@
   // World-wide InstancedMeshes are never frustum-culled because their bounds
   // cover the whole map. Bake them into 160 m tiles so the renderer only
   // submits the tiles actually in view.
-  const SCATTER_TILE = 160;
+  const SCATTER_TILE = 100000; // single InstancedMesh per material; Batcher.cullInstances culls per instance
   function tiledInstances(scene, geo, material, spots, place, colors, shadows) {
     if (!spots.length) return null;
     const scratch = new THREE.Object3D();
@@ -4457,6 +4457,8 @@
     });
     g.add(tail);
     g.userData.tail = tail;
+    mergeSeaLifeRigid(tail);
+    mergeSeaLifeRigid(g, [tail]);
     return g;
   }
 
@@ -5166,6 +5168,7 @@
       if (!ok) return;
       const y = CC.heightAt(x, z);
       const g = new THREE.Group();
+      g.userData.batchableRoot = true;
       const isCoastalFuel = b.name === 'COASTAL FUEL';
       const isSeasideDiner = b.name === 'SEASIDE DINER';
       let roofSlab = null;
@@ -9527,6 +9530,9 @@
       { x: 19, z: 16, yaw: Math.PI - 0.03, color: 0xc0a45c, label: 'starboard workboat' }
     ].forEach(function (spec) {
       const boat = makeTrawler(spec.color);
+      if (CC.StaticBatcher && typeof CC.StaticBatcher.mergeRigid === 'function') {
+        CC.StaticBatcher.mergeRigid(boat);
+      }
       boat.name = 'Beakon Seafood ' + spec.label;
       // The trawler mesh uses its keel as origin. Seat the hull ~0.35 m deep
       // so it floats in the water rather than hovering above the surface.
@@ -10264,6 +10270,7 @@
         CC.World.obstacles.push({ x: o.x, z: o.z, r: o.r, type: 'marina_bulkhead' });
       });
     }
+    bulk.userData.batchableRoot = true;
     Details.marinaBulkhead = bulk;
     return bulk;
   }
@@ -10624,6 +10631,11 @@
   }
 
   /* ---------- sea life on the bay floor ---------- */
+  function mergeSeaLifeRigid(g, preserve) {
+    if (CC.StaticBatcher && typeof CC.StaticBatcher.mergeRigid === 'function') {
+      CC.StaticBatcher.mergeRigid(g, preserve || null);
+    }
+  }
   function makeFish(color) {
     const g = new THREE.Group();
     const skin = getMat('fish' + color, color);
@@ -10638,6 +10650,7 @@
       eye.position.set(ex, 0.08, 0.62); g.add(eye);
     });
     g.userData.tail = tail;
+    mergeSeaLifeRigid(g, [tail]);
     return g;
   }
   function makeCrab(color) {
@@ -10653,6 +10666,7 @@
         leg.rotation.y = ex * 0.5; g.add(leg);
       }
     });
+    mergeSeaLifeRigid(g);
     return g;
   }
   function makeLobster() {
@@ -10666,6 +10680,7 @@
       beamBetween(g, ex, 0.3, 0.5, ex, 0.35, 0.9, 0.07, shell);
       beamBetween(g, ex * 0.7, 0.4, 0.7, ex * 1.6, 0.25, 2.0, 0.025, shell);
     });
+    mergeSeaLifeRigid(g);
     return g;
   }
   function makeClam() {
@@ -10689,6 +10704,7 @@
       arm.rotation.y = -a;
       g.add(arm);
     }
+    mergeSeaLifeRigid(g);
     return g;
   }
   function buildSeaLife(scene) {

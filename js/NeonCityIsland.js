@@ -2316,6 +2316,7 @@
     var A = missileAssets();
     var group = new THREE.Group();
     group.name = 'UNDERGROUND_MISSILE_CITY';
+    group.userData.batchableRoot = true;
     var cx = ISLAND.x, cz = ISLAND.z;
     var ringA = ISLAND.rx * 0.84, ringB = ISLAND.rz * 0.84;
     var FY = MISSILE_FLOOR;
@@ -2580,6 +2581,9 @@
     rail.rotation.x = 0.6;
     group.add(rail);
 
+    platform.userData.dynamic = true;
+    liftDrone.traverse(function (o) { o.userData = o.userData || {}; o.userData.dynamic = true; });
+    flame.userData.dynamic = true;
     MISSILE_ELEVATOR = {
       platform: platform, drone: liftDrone, flame: flame,
       bottom: FY + 0.6, top: PAD_Y + 0.8, ex: ex, ez: ez, padY: PAD_Y
@@ -3053,6 +3057,7 @@
     (function buildOilTerminalGate() {
       var gateG = new THREE.Group();
       gateG.name = 'OIL_TERMINAL_GATE';
+      gateG.userData.batchableRoot = true;
       var gx = 274, gz = -1868, base = gy;
       var gateSteel = mat(0x555d61, { metalness: 0.55, roughness: 0.5 });
       var gateDark = mat(0x242a2d, { metalness: 0.45, roughness: 0.6 });
@@ -3567,6 +3572,7 @@
     var capMat = new THREE.MeshLambertMaterial({ map: A.concrete, color: 0xd2d4d0 });
     var g = new THREE.Group();
     g.name = 'OIL_TERMINAL_BULKHEAD';
+    g.userData.batchableRoot = true;
     var R = OUTER_SHELF.radius;
     var topY = BULKHEAD_ARC.topY, bottomY = BULKHEAD_ARC.bottomY;
     var wallH = topY - bottomY;

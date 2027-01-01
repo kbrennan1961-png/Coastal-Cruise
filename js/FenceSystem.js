@@ -20,6 +20,7 @@
   const _s = new THREE.Vector3();
   const _m = new THREE.Matrix4();
   const X_AXIS = new THREE.Vector3(1, 0, 0);
+  const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
   const geoCache = Object.create(null);
   function boxGeo(w, h, d) {
@@ -39,6 +40,86 @@
     m.userData = m.userData || {};
     m.userData.dynamic = true;
     return m;
+  }
+
+  // Merge the handful of boxes/planes that make up one fence panel into a
+  // single BufferGeometry, so each breakable panel costs one draw call
+  // (previously 3-4 draws per panel across every roadside/business fence).
+  const panelGeoCache = Object.create(null);
+  function mergeParts(parts) {
+    let total = 0;
+    const geos = [];
+    for (let i = 0; i < parts.length; i++) {
+      const src = parts[i];
+      const g = src.index ? src.toNonIndexed() : src;
+      geos.push(g);
+      total += g.attributes.position.count;
+    }
+    const pos = new Float32Array(total * 3);
+    const nor = new Float32Array(total * 3);
+    const uv = new Float32Array(total * 2);
+    let off = 0;
+    for (let i = 0; i < geos.length; i++) {
+      const g = geos[i];
+      const pa = g.attributes.position.array;
+      const na = g.attributes.normal ? g.attributes.normal.array : null;
+      const ua = g.attributes.uv ? g.attributes.uv.array : null;
+      const c = g.attributes.position.count;
+      pos.set(pa, off * 3);
+      if (na) nor.set(na, off * 3);
+      if (ua) uv.set(ua, off * 2);
+      off += c;
+      if (g !== parts[i]) g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    out.computeBoundingSphere();
+    return out;
+  }
+  function placedBox(w, h, d, x, y, z) {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (x || y || z) g.translate(x || 0, y || 0, z || 0);
+    return g;
+  }
+  function placedPlane(w, h, y) {
+    const g = new THREE.PlaneGeometry(w, h);
+    if (y) g.translate(0, y || 0, 0);
+    return g;
+  }
+  function woodPanelGeo(pitch, H, includeRight) {
+    const key = 'w|' + pitch.toFixed(3) + '|' + H.toFixed(3) + '|' + (includeRight ? 1 : 0);
+    if (panelGeoCache[key]) return panelGeoCache[key];
+    const parts = [
+      placedBox(0.16, H, 0.16, -pitch * 0.5, H * 0.5, 0),
+      placedBox(pitch, 0.12, 0.1, 0, H * 0.42, 0),
+      placedBox(pitch, 0.12, 0.1, 0, H * 0.82, 0)
+    ];
+    if (includeRight) parts.push(placedBox(0.16, H, 0.16, pitch * 0.5, H * 0.5, 0));
+    const geo = mergeParts(parts);
+    for (let i = 0; i < parts.length; i++) parts[i].dispose();
+    panelGeoCache[key] = geo;
+    return geo;
+  }
+  function chainPostGeo(pitch, H, includeRight) {
+    const key = 'c|' + pitch.toFixed(3) + '|' + H.toFixed(3) + '|' + (includeRight ? 1 : 0);
+    if (panelGeoCache[key]) return panelGeoCache[key];
+    const parts = [placedBox(0.12, H, 0.12, -pitch * 0.5, H * 0.5, 0)];
+    if (includeRight) parts.push(placedBox(0.12, H, 0.12, pitch * 0.5, H * 0.5, 0));
+    const geo = mergeParts(parts);
+    for (let i = 0; i < parts.length; i++) parts[i].dispose();
+    panelGeoCache[key] = geo;
+    return geo;
+  }
+  function chainWireGeo(pitch, H) {
+    const key = 'cw|' + pitch.toFixed(3) + '|' + H.toFixed(3);
+    if (panelGeoCache[key]) return panelGeoCache[key];
+    const wireH = Math.max(1.0, H - 0.15);
+    const geo = placedPlane(pitch, wireH, wireH * 0.5 + 0.1);
+    geo.computeBoundingSphere();
+    panelGeoCache[key] = geo;
+    return geo;
   }
 
   const FenceSystem = CC.FenceSystem = {
@@ -118,6 +199,36 @@
       return { panel: panel, cx: cx, cz: cz, localYaw: localYaw, wc: wc, wa: wa, wb: wb, pitch: pitch, dx: dx, dz: dz };
     },
 
+    _makePanelBatch(parent, geo, material, entries, includeLast) {
+      if (!entries.length) return null;
+      const mesh = new THREE.InstancedMesh(geo, material, entries.length);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData.dynamic = true;
+      mesh.userData.hasFencePanels = true;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.matrixAutoUpdate = false;
+      mesh.updateMatrix();
+      const pos = new THREE.Vector3(), quat = new THREE.Quaternion();
+      const scale = new THREE.Vector3(1, 1, 1);
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        pos.set(e.cx, e.baseY, e.cz);
+        quat.setFromAxisAngle(Y_AXIS, e.localYaw);
+        _m.compose(pos, quat, scale);
+        mesh.setMatrixAt(i, _m);
+        e.panel.instances.push({
+          mesh: mesh, index: i,
+          pos: pos.clone(), quat: quat.clone(), scale: new THREE.Vector3(1, 1, 1),
+          partMatrix: new THREE.Matrix4()
+        });
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      parent.add(mesh);
+      return mesh;
+    },
+
     buildWoodRun(parent, ax, az, bx, bz, baseY, material, height, spacing, modelId) {
       if (!parent || !isFinite(ax) || !isFinite(az) || !isFinite(bx) || !isFinite(bz)) return [];
       const len = Math.hypot(bx - ax, bz - az);
@@ -142,6 +253,7 @@
         }
       }
       const panels = [];
+      const plain = [];
       for (let i = 0; i < count; i++) {
         const info = this._makePanel(parent, i, count, ax, az, bx, bz, baseY, pitch, H, 'wood');
         const p = info.panel;
@@ -157,30 +269,27 @@
           });
         }
         if (!placedModel) {
-          const g = new THREE.Group();
-          g.position.set(info.cx, baseY, info.cz);
-          g.rotation.order = 'YXZ';
-          g.rotation.y = info.localYaw;
-          const post = panelMesh(boxGeo(0.16, H, 0.16), material);
-          post.position.set(-pitch * 0.5, H * 0.5, 0);
-          g.add(post);
           if (i === count - 1) {
-            const post2 = panelMesh(boxGeo(0.16, H, 0.16), material);
-            post2.position.set(pitch * 0.5, H * 0.5, 0);
-            g.add(post2);
+            // The final panel carries the extra right-hand post; keep it as
+            // its own mesh while all shared panels share one instanced batch.
+            const g = new THREE.Group();
+            g.position.set(info.cx, baseY, info.cz);
+            g.rotation.order = 'YXZ';
+            g.rotation.y = info.localYaw;
+            g.add(panelMesh(woodPanelGeo(pitch, H, true), material));
+            parent.add(g);
+            p.group = g;
+          } else {
+            plain.push({ panel: p, cx: info.cx, baseY: baseY, cz: info.cz, localYaw: info.localYaw });
           }
-          [H * 0.42, H * 0.82].forEach(function (ry) {
-            const rail = panelMesh(boxGeo(pitch, 0.12, 0.1), material);
-            rail.position.set(0, ry, 0);
-            g.add(rail);
-          });
-          parent.add(g);
-          p.group = g;
         } else {
           p.kind = 'instance';
           p.modelId = modelId;
         }
         panels.push(p);
+      }
+      if (plain.length) {
+        this._makePanelBatch(parent, woodPanelGeo(pitch, H, false), material, plain, false);
       }
       return panels;
     },
@@ -194,30 +303,32 @@
       const count = Math.max(1, Math.round(len / pitchTarget));
       const pitch = len / count;
       const panels = [];
+      const postPlain = [];
+      const wireEntries = [];
       for (let i = 0; i < count; i++) {
         const info = this._makePanel(parent, i, count, ax, az, bx, bz, baseY, pitch, H, 'chain');
         const p = info.panel;
-        const g = new THREE.Group();
-        g.position.set(info.cx, baseY, info.cz);
-        g.rotation.order = 'YXZ';
-        g.rotation.y = info.localYaw;
-        const post = panelMesh(boxGeo(0.12, H, 0.12), postMaterial);
-        post.position.set(-pitch * 0.5, H * 0.5, 0);
-        g.add(post);
         if (i === count - 1) {
-          const post2 = panelMesh(boxGeo(0.12, H, 0.12), postMaterial);
-          post2.position.set(pitch * 0.5, H * 0.5, 0);
-          g.add(post2);
+          const g = new THREE.Group();
+          g.position.set(info.cx, baseY, info.cz);
+          g.rotation.order = 'YXZ';
+          g.rotation.y = info.localYaw;
+          g.add(panelMesh(chainPostGeo(pitch, H, true), postMaterial));
+          parent.add(g);
+          p.group = g;
+        } else {
+          postPlain.push({ panel: p, cx: info.cx, baseY: baseY, cz: info.cz, localYaw: info.localYaw });
         }
         if (wireMaterial) {
-          const wireH = Math.max(1.0, H - 0.15);
-          const wire = panelMesh(planeGeo(pitch, wireH), wireMaterial);
-          wire.position.set(0, wireH * 0.5 + 0.1, 0);
-          g.add(wire);
+          wireEntries.push({ panel: p, cx: info.cx, baseY: baseY, cz: info.cz, localYaw: info.localYaw });
         }
-        parent.add(g);
-        p.group = g;
         panels.push(p);
+      }
+      if (postPlain.length) {
+        this._makePanelBatch(parent, chainPostGeo(pitch, H, false), postMaterial, postPlain, false);
+      }
+      if (wireMaterial && wireEntries.length) {
+        this._makePanelBatch(parent, chainWireGeo(pitch, H), wireMaterial, wireEntries, false);
       }
       return panels;
     },

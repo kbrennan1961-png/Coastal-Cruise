@@ -683,6 +683,16 @@ class PSXWater {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     this.mesh.name = 'PSXWater';
+    // Split the full-world water sheet into frustum-cullable spatial chunks so
+    // only the visible portion of the 180x264 grid is drawn. Vertices, UVs,
+    // shader and material are unchanged; seams use the exact same grid points.
+    if (this.segmentsX * this.segmentsZ > 24 * 24 * 2) {
+      const chunks = this._splitWaterChunks(this.mesh, geo, 24);
+      if (chunks) {
+        this.mesh.frustumCulled = true;
+        this.waterChunks = chunks;
+      }
+    }
 
     // ---- horizon skirt (unlit deep water far beyond the detailed sheet) ----
     this.skirt = null;
@@ -1137,8 +1147,87 @@ class PSXWater {
     return { x: nx / len, y: 1 / len, z: nz / len };
   }
 
+  _splitWaterChunks(rootMesh, fullGeo, tileCells) {
+    const pos = fullGeo.attributes.position;
+    const nor = fullGeo.attributes.normal;
+    const uv = fullGeo.attributes.uv;
+    if (!pos || !fullGeo.index) return null;
+    const idx = fullGeo.index.array;
+    const triCount = idx.length / 3;
+    const tileW = (this.width / this.segmentsX) * tileCells;
+    const tileH = (this.height / this.segmentsZ) * tileCells;
+    const buckets = new Map();
+    for (let t = 0; t < triCount; t++) {
+      const a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2];
+      const wx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+      const wz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+      const tx = Math.floor((wx + this.width * 0.5) / tileW);
+      const tz = Math.floor((wz + this.height * 0.5) / tileH);
+      const key = tx + '|' + tz;
+      let bucket = buckets.get(key);
+      if (!bucket) { bucket = []; buckets.set(key, bucket); }
+      bucket.push(a, b, c);
+    }
+    if (buckets.size <= 1) return null;
+    const chunks = [];
+    let first = true;
+    const self = this;
+    buckets.forEach(function (tris) {
+      const remap = new Map();
+      const order = [];
+      for (let i = 0; i < tris.length; i++) {
+        const oi = tris[i];
+        if (!remap.has(oi)) { remap.set(oi, order.length); order.push(oi); }
+      }
+      const vc = order.length;
+      const cp = new Float32Array(vc * 3);
+      const cn = nor ? new Float32Array(vc * 3) : null;
+      const cu = uv ? new Float32Array(vc * 2) : null;
+      for (let i = 0; i < vc; i++) {
+        const oi = order[i];
+        cp[i * 3] = pos.getX(oi); cp[i * 3 + 1] = pos.getY(oi); cp[i * 3 + 2] = pos.getZ(oi);
+        if (cn) { cn[i * 3] = nor.getX(oi); cn[i * 3 + 1] = nor.getY(oi); cn[i * 3 + 2] = nor.getZ(oi); }
+        if (cu) { cu[i * 2] = uv.getX(oi); cu[i * 2 + 1] = uv.getY(oi); }
+      }
+      const IndexArr = vc > 65535 ? Uint32Array : Uint16Array;
+      const ci = new IndexArr(tris.length);
+      for (let i = 0; i < tris.length; i++) ci[i] = remap.get(tris[i]);
+      const cg = new THREE.BufferGeometry();
+      cg.setAttribute('position', new THREE.BufferAttribute(cp, 3));
+      if (cn) cg.setAttribute('normal', new THREE.BufferAttribute(cn, 3));
+      if (cu) cg.setAttribute('uv', new THREE.BufferAttribute(cu, 2));
+      cg.setIndex(new THREE.BufferAttribute(ci, 1));
+      cg.computeBoundingBox();
+      cg.computeBoundingSphere();
+      if (first) {
+        rootMesh.geometry = cg;
+        first = false;
+        chunks.push(rootMesh);
+        return;
+      }
+      const m = new THREE.Mesh(cg, self.material);
+      m.position.set(0, 0, 0);
+      m.frustumCulled = true;
+      m.renderOrder = 1;
+      m.name = 'PSXWaterChunk';
+      m.matrixAutoUpdate = false;
+      m.updateMatrix();
+      rootMesh.add(m);
+      chunks.push(m);
+    });
+    if (fullGeo !== rootMesh.geometry) fullGeo.dispose();
+    return chunks;
+  }
+
   dispose() {
     if (this.mesh) {
+      if (this.waterChunks) {
+        for (let i = 0; i < this.waterChunks.length; i++) {
+          const c = this.waterChunks[i];
+          if (c !== this.mesh && c.geometry) c.geometry.dispose();
+        }
+        this.waterChunks = null;
+      }
       if (this.mesh.parent) this.mesh.parent.remove(this.mesh);
       if (this.mesh.geometry) this.mesh.geometry.dispose();
     }

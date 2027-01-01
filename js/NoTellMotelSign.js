@@ -1012,9 +1012,9 @@ export function createNoTellMotelSign(options = {}) {
   group.update = update;
   group.setNightMode = setNightMode;
   group.dispose = dispose;
+  group.userData.batchableRoot = true;
   group.traverse(function (o) {
     o.userData = o.userData || {};
-    o.userData.dynamic = true;
     o.userData.noTellMotelSign = true;
   });
 

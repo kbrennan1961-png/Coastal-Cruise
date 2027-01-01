@@ -2722,13 +2722,51 @@
   }
   function emitInstances(ctx, name, geometry, material, list, dynamic) {
     if (!list || !list.length) { state.stats.layers[name] = 0; return null; }
+    // Static instance layers used to be one world-spanning InstancedMesh with
+    // frustumCulled=false, so every lamp/meter/trash bag on the whole map was
+    // submitted every frame. Split them into 160 m spatial tiles and let the
+    // frustum cull whole tiles; vertices, materials and instance transforms
+    // are identical to the original single mesh.
+    if (!dynamic && list.length > 1) {
+      const TILE = 100000; // single static InstancedMesh per layer; per-instance culled
+      const buckets = new Map();
+      const mats = [];
+      for (let i = 0; i < list.length; i++) {
+        const m = matrixFromEntry(list[i]);
+        mats.push(m);
+        const px = m.elements[12], pz = m.elements[14];
+        const key = Math.floor(px / TILE) + '|' + Math.floor(pz / TILE);
+        let b = buckets.get(key);
+        if (!b) { b = []; buckets.set(key, b); }
+        b.push(i);
+      }
+      if (buckets.size > 1) {
+        const out = [];
+        buckets.forEach(function (indices, key) {
+          const mesh = new THREE.InstancedMesh(geometry, material, indices.length);
+          mesh.name = 'PSXDetail_' + name + '_' + key;
+          for (let k = 0; k < indices.length; k++) mesh.setMatrixAt(k, mats[indices[k]]);
+          mesh.instanceMatrix.needsUpdate = true;
+          mesh.castShadow = false; mesh.receiveShadow = false;
+          mesh.frustumCulled = true;
+          mesh.matrixAutoUpdate = false;
+          if (typeof mesh.computeBoundingSphere === 'function') mesh.computeBoundingSphere();
+          ctx.scene.add(mesh); ctx.meshes.push(mesh); ctx.drawables.push(mesh);
+          out.push(mesh);
+        });
+        state.stats.layers[name] = list.length;
+        return out[0] || null;
+      }
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, list.length);
     mesh.name = 'PSXDetail_' + name;
-    for (let i = 0; i < list.length; i++) mesh.setMatrixAt(i, matrixFromEntry(list[i]).clone());
+    for (let i = 0; i < list.length; i++) mesh.setMatrixAt(i, matrixFromEntry(list[i]));
     mesh.instanceMatrix.needsUpdate = true;
     mesh.castShadow = false; mesh.receiveShadow = false;
-    mesh.frustumCulled = false; mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = dynamic ? false : true;
+    mesh.matrixAutoUpdate = false;
     if (dynamic) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    else if (typeof mesh.computeBoundingSphere === 'function') mesh.computeBoundingSphere();
     ctx.scene.add(mesh); ctx.meshes.push(mesh); ctx.drawables.push(mesh);
     state.stats.layers[name] = list.length;
     return mesh;

@@ -454,6 +454,9 @@ export function createPolizeiPatrolBoat(options = {}) {
   group.traverse(function (o) {
     if (o.isMesh) o.castShadow = true;
   });
+  if (window.CC && CC.StaticBatcher && typeof CC.StaticBatcher.mergeRigid === 'function') {
+    CC.StaticBatcher.mergeRigid(body, [radarBar, leftProp, rightProp, searchlightGimbal]);
+  }
   group.userData.collider = bodyCollider(group, 'PolizeiBoatSearchlightCone');
   group.userData.castShadow = true;
 

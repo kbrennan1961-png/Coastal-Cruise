@@ -236,6 +236,7 @@
     var rand = mulberry(90250);
     var group = new THREE.Group();
     group.name = 'THE_HARBOR_SIGN';
+    group.userData.batchableRoot = true;
     scene.add(group);
 
     var steelTex = steelTexture();

@@ -293,6 +293,10 @@ export function createMarinaBoat(options = {}) {
     stripeColor: options.stripeColor
   };
   boat.userData.setNightMode(!!options.isNight);
+  if (CC.StaticBatcher && typeof CC.StaticBatcher.mergeRigid === 'function') {
+    const radar = boat.getObjectByName('CruiserRadarBar');
+    CC.StaticBatcher.mergeRigid(boat, radar ? [radar] : null);
+  }
   return boat;
 }
 

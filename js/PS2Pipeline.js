@@ -198,6 +198,22 @@
       this._seenTex = new Set();
       this._cloudOverride = {};
 
+      // Track new scene additions so the periodic material/texture sweep only
+      // visits dirty subtrees. Before this, the 1 Hz sweep walked all ~80k
+      // scene nodes and caused a visible multi-hundred-ms hitch every second.
+      if (THREE && THREE.Object3D && !Pipeline._addHookInstalled) {
+        Pipeline._addHookInstalled = true;
+        const origAdd = THREE.Object3D.prototype.add;
+        THREE.Object3D.prototype.add = function () {
+          const res = origAdd.apply(this, arguments);
+          let p = this;
+          while (p && !p.__ps2Dirty) {
+            p.__ps2Dirty = true;
+            p = p.parent;
+          }
+          return res;
+        };
+      }
       this.ready = true;
       this.applyMode();
       return this;
@@ -463,28 +479,37 @@
         if (!arr) { arr = []; uses.set(tex, arr); }
         arr.push(host);
       };
-      scene.traverse(function (o) {
+      function visit(o) {
+        // Skip already-processed, unmodified subtrees. New nodes are marked
+        // dirty (with their ancestors) by the Object3D.add hook in init().
+        if (o.__ps2Swept && !o.__ps2Dirty) return;
         const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : null;
-        if (!mats) return;
-        for (let i = 0; i < mats.length; i++) {
-          const m = mats[i];
-          if (!m) continue;
-          if (!seenMat.has(m)) {
-            seenMat.add(m);
-            Pipeline._chainJitter(m);
-          }
-          for (const k in m) {
-            const v = m[k];
-            if (v && v.isTexture) add(v, { mesh: o, mat: m, slot: k });
-          }
-          if (m.uniforms) {
-            for (const k in m.uniforms) {
-              const u = m.uniforms[k];
-              if (u && u.value && u.value.isTexture) add(u.value, { mesh: o, mat: m, slot: k });
+        if (mats) {
+          for (let i = 0; i < mats.length; i++) {
+            const m = mats[i];
+            if (!m) continue;
+            if (!seenMat.has(m)) {
+              seenMat.add(m);
+              Pipeline._chainJitter(m);
+            }
+            for (const k in m) {
+              const v = m[k];
+              if (v && v.isTexture) add(v, { mesh: o, mat: m, slot: k });
+            }
+            if (m.uniforms) {
+              for (const k in m.uniforms) {
+                const u = m.uniforms[k];
+                if (u && u.value && u.value.isTexture) add(u.value, { mesh: o, mat: m, slot: k });
+              }
             }
           }
         }
-      });
+        o.__ps2Dirty = false;
+        o.__ps2Swept = true;
+        const ch = o.children;
+        for (let i = 0; i < ch.length; i++) visit(ch[i]);
+      }
+      visit(scene);
       const self = this;
       uses.forEach(function (hosts, tex) {
         seenTex.add(tex);

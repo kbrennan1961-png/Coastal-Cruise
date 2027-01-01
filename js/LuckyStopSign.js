@@ -379,10 +379,7 @@
     faceBack.name = 'LuckyStopFaceBack';
     group.add(faceBack);
 
-    group.traverse(function (o) {
-      o.userData = o.userData || {};
-      o.userData.dynamic = true;
-    });
+    group.userData.batchableRoot = true;
     var info = {
       faceMat: faceMat,
       cabinetY: cabY,

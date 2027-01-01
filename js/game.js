@@ -5815,6 +5815,9 @@
   function renderGameFrame(dt) {
     if (Game.lowEnd && Game._renderCull) hideFarRootsForLowEnd(lowEndRestore);
     try {
+      if (CC.StaticBatcher && CC.StaticBatcher.cullInstances && Game.camera) {
+        CC.StaticBatcher.cullInstances(Game.camera);
+      }
       if (CC.PS2Pipeline && CC.PS2Pipeline.ready) {
         CC.PS2Pipeline.update(dt || 0, Game);
         CC.PS2Pipeline.render();

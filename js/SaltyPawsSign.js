@@ -432,10 +432,7 @@
       }
     });
 
-    group.traverse(function (o) {
-      o.userData = o.userData || {};
-      o.userData.dynamic = true;
-    });
+    group.userData.batchableRoot = true;
 
     var info = {
       group: group,
@@ -506,10 +503,7 @@
     back.position.z = -depth * 0.5 - 0.004;
     back.rotation.y = Math.PI;
     group.add(back);
-    group.traverse(function (o) {
-      o.userData = o.userData || {};
-      o.userData.dynamic = true;
-    });
+    group.userData.batchableRoot = true;
     group.userData.width = boardW;
     group.userData.height = boardH;
     return group;

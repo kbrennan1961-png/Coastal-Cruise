@@ -922,9 +922,9 @@ export function createSeasideDinerSign(options = {}) {
     seamLight: seamLight
   };
 
+  group.userData.batchableRoot = true;
   group.traverse(function (o) {
     if (!o.userData) o.userData = {};
-    o.userData.dynamic = true;
     o.userData.seasideDinerSign = true;
   });
 

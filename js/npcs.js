@@ -1879,6 +1879,18 @@
     };
   }
 
+  // Show/hide a dynamic entity group while keeping hidden subtrees detached
+  // from the scene graph so their bones/meshes are not matrix-updated.
+  function setGroupRendered(group, show, scene) {
+    if (!group) return;
+    if (group.visible !== show) group.visible = show;
+    if (!show) {
+      if (group.parent) group.parent.remove(group);
+    } else if (!group.parent && scene) {
+      scene.add(group);
+    }
+  }
+
   class Pedestrian {
     constructor(scene, x, z, role, owner) {
       this.role = role || 'walk';
@@ -3881,17 +3893,26 @@
     }
 
     update(dt, x, z, yaw, moving, time) {
-      if (CC.resolveObstacleSlide && isFinite(this.x) && isFinite(this.z)) {
-        const p = { x: x, y: CC.heightAt ? CC.heightAt(x, z) : 0, z: z };
+      const movedPos = Math.abs(x - this.x) + Math.abs(z - this.z) > 1e-4;
+      if (CC.resolveObstacleSlide && isFinite(this.x) && isFinite(this.z) &&
+          (movedPos || !this._resolvedOnce)) {
+        this._resolvedOnce = true;
+        const p = { x: x, y: this._lastGroundY != null ? this._lastGroundY : (CC.heightAt ? CC.heightAt(x, z) : 0), z: z };
         CC.resolveObstacleSlide(p, this.x, this.z, 0.56,
           { allowWoods: false, padding: 0.1 });
         x = p.x; z = p.z;
       }
       this.x = x; this.z = z;
       const bob = moving && !this.rig ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
-      const soldierGround = CC.getSurfaceHeight
-        ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
-        : (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : CC.heightAt(x, z));
+      let soldierGround;
+      if (!movedPos && this._groundCacheX === x && this._groundCacheZ === z && this._lastGroundY != null) {
+        soldierGround = this._lastGroundY;
+      } else {
+        soldierGround = CC.getSurfaceHeight
+          ? CC.getSurfaceHeight(x, z, { mode: 'pedestrian' })
+          : (CC.meshAwareGround ? CC.meshAwareGround(x, z, CC.heightAt(x, z)) : CC.heightAt(x, z));
+        this._groundCacheX = x; this._groundCacheZ = z; this._lastGroundY = soldierGround;
+      }
       this.group.position.set(x, soldierGround + this.footOffset + bob, z);
       this.heading = U.angleLerp(this.heading, yaw, dt > 0 ? 1 - Math.exp(-7 * dt) : 1);
       this.group.rotation.y = this.heading;
@@ -4525,14 +4546,23 @@
         heading = U.angleLerp(this.heading, want, dt > 0 ? 1 - Math.exp(-8 * dt) : 1);
         if (dt > 0) moving = true;
       }
-      if (CC.resolveObstacleSlide && isFinite(this.x) && isFinite(this.z)) {
+      const movedPos = Math.abs(x - this.x) + Math.abs(z - this.z) > 1e-4;
+      if (CC.resolveObstacleSlide && isFinite(this.x) && isFinite(this.z) &&
+          (movedPos || !this._resolvedOnce)) {
+        this._resolvedOnce = true;
         const p = { x: x, y: this.y || (CC.heightAt ? CC.heightAt(x, z) : 0), z: z };
         CC.resolveObstacleSlide(p, this.x, this.z, 0.56,
           { allowWoods: false, padding: 0.1 });
         x = p.x; z = p.z;
       }
       this.x = x; this.z = z; this.heading = heading;
-      const ground = this.groundAt(x, z);
+      let ground;
+      if (!movedPos && this._groundCacheX === x && this._groundCacheZ === z && this._groundCached) {
+        ground = this.y;
+      } else {
+        ground = this.groundAt(x, z);
+        this._groundCacheX = x; this._groundCacheZ = z; this._groundCached = true;
+      }
       this.y = ground;
       const bob = moving && !this.rig ? Math.abs(Math.sin(this.walkPhase)) * 0.035 : 0;
       this.group.position.set(x, ground + this.footOffset + bob, z);
@@ -9878,11 +9908,11 @@
         const pedR = 170 * q;
         const missionPed = !!ped._missionEnemy;
         if (missionPed && ped._missionHidden) {
-          ped.group.visible = false;
+          setGroupRendered(ped.group, false, this.scene || scene);
           continue;
         }
         const vis = missionPed ? true : d2 < pedR * pedR;
-        ped.group.visible = vis;
+        setGroupRendered(ped.group, vis, this.scene || scene);
         if (!vis) continue;
         if (missionPed || d2 < 65*65 || this._doAnim || ped.isGang || ped.alerted || ped.fleeing) ped.update(dt, player, world);
       }
@@ -9897,7 +9927,7 @@
         const dx = a.position.x - px, dz = a.position.z - pz;
         const dogR = 180 * q;
         const far = dx*dx + dz*dz > dogR * dogR;
-        a.group.visible = !far;
+        setGroupRendered(a.group, !far, this.scene || scene);
         if (far) continue;
         const ox = a.position.x, oz = a.position.z;
         a.update(dt, player);
@@ -9917,7 +9947,7 @@
         const dx = a.position.x - px, dz = a.position.z - pz;
         const critterR = 190 * q;
         const far = dx*dx + dz*dz > critterR * critterR;
-        a.group.visible = !far;
+        setGroupRendered(a.group, !far, this.scene || scene);
         if (far) continue;
         const ox = a.position.x, oz = a.position.z;
         a.update(dt, player);
@@ -9953,7 +9983,7 @@
         const dx = b.group.position.x - px, dz = b.group.position.z - pz;
         const birdR = 260 * q;
         const vis = dx*dx + dz*dz < birdR * birdR;
-        b.group.visible = vis;
+        setGroupRendered(b.group, vis, this.scene || scene);
         if (vis) {
           solidPrev.x = b.group.position.x;
           solidPrev.y = b.group.position.y;
@@ -9974,14 +10004,14 @@
         const dx = d.group.position.x - px, dz = d.group.position.z - pz;
         const duckR = 220 * q;
         const vis = dx*dx + dz*dz < duckR * duckR;
-        d.group.visible = vis; if (vis) d.update(dt, player);
+        setGroupRendered(d.group, vis, this.scene || scene); if (vis) d.update(dt, player);
       }
       for (let i = 0; i < this.alligators.length; i++) {
         const g = this.alligators[i];
         const dx = g.group.position.x - px, dz = g.group.position.z - pz;
         const gatorR = 220 * q;
         const vis = dx*dx + dz*dz < gatorR * gatorR;
-        g.group.visible = vis; if (vis) g.update(dt, player);
+        setGroupRendered(g.group, vis, this.scene || scene); if (vis) g.update(dt, player);
       }
       for (let i = 0; i < this.aircraft.length; i++) {
         const a = this.aircraft[i];

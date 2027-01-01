@@ -249,10 +249,7 @@ export function createPostOfficeBuildingSign(options = {}) {
   });
 
   group.scale.setScalar(scale);
-  group.traverse(function (o) {
-    o.userData = o.userData || {};
-    o.userData.dynamic = true;
-  });
+  group.userData.batchableRoot = true;
 
   const state = {
     nightFactor: 0,

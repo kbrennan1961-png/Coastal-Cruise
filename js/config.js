@@ -905,7 +905,20 @@
       // swept-step margin) still finds large boxes without scanning a huge
       // 100 m+ neighbourhood on every walker every frame.
       const stepDist = Math.hypot(pos.x - oldX, pos.z - oldZ);
-      CC.forEachNearbyObstacle(pos.x, pos.z, radius + padding + Math.max(3, stepDist + 1), function (o) {
+      const reach = radius + padding;
+      // Cap the swept-step margin: a teleport/reset can produce a huge
+      // stepDist, and querying the entire world's obstacle grid for a single
+      // collision check is both useless and catastrophically expensive.
+      const sweepStep = Math.min(stepDist, 4);
+      const sweepLim = sweepStep + reach + 0.001;
+      CC.forEachNearbyObstacle(pos.x, pos.z, reach + Math.max(3, sweepStep + 1), function (o) {
+        // Cheap bounding-circle rejection: buckets cover full 18 m cells, so
+        // most candidates are well outside the actual collision reach.
+        const obR = o._obR != null ? o._obR :
+          (o._obR = (o.box && o.hx > 0 && o.hz > 0) ? Math.hypot(o.hx, o.hz) : (o.r || 0.5));
+        const odx = pos.x - o.x, odz = pos.z - o.z;
+        const lim = obR + sweepLim;
+        if (odx * odx + odz * odz > lim * lim) return;
         // Height-aware colliders: underground tunnel walls (o.y = floor
         // height) must not block surface traffic projected above them, and
         // surface structures must not block entities already underground.

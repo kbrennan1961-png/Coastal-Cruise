@@ -128,7 +128,6 @@
     var curve = new THREE.CatmullRomCurve3(points, !!closed, 'centripetal', 0.5);
     var geo = new THREE.TubeGeometry(curve, segments || 20, radius, 4, !!closed);
     var mesh = new THREE.Mesh(geo, mat);
-    mesh.userData.dynamic = true;
     return mesh;
   }
 
@@ -318,10 +317,7 @@
     openMesh.renderOrder = 3;
     group.add(openMesh);
 
-    group.traverse(function (o) {
-      o.userData = o.userData || {};
-      o.userData.dynamic = true;
-    });
+    group.userData.batchableRoot = true;
 
     function update(elapsedTime) {
       var t = Number(elapsedTime) || 0;

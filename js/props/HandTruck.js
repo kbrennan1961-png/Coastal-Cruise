@@ -293,9 +293,7 @@ export function createHandTruck(options = {}) {
     group.userData.crateHeight = ch;
   }
 
-  group.traverse(function (o) {
-    if (o.isMesh) o.userData.dynamic = true;
-  });
+  // Dock hand trucks are static props; allow their meshes to be merged.
   group.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(group);
   group.userData.collider = box.clone();
@@ -306,6 +304,7 @@ export function createHandTruck(options = {}) {
   group.userData.tiltAngle = tiltAngle;
   group.userData.loaded = loaded;
   group.userData.dynamicProp = true;
+  group.userData.batchableRoot = true;
   return group;
 }
 

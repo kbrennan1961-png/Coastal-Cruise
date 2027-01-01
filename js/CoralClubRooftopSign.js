@@ -251,6 +251,7 @@ export function createCoralClubRooftopSign(textureLoader, options = {}) {
     group.add(pointLight);
   }
 
+  group.userData.batchableRoot = true;
   group.traverse(function (o) {
     o.userData = o.userData || {};
   });

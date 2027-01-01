@@ -17,7 +17,7 @@
   CC.StaticBatcher = Batcher;
 
   const TILE = 200;       // world units per spatial bucket (keeps culling useful)
-  const MIN_GROUP = 5;    // don't bother merging tiny groups
+  const MIN_GROUP = 2;    // even a pair saves one draw call/state switch
 
   const HOLDER_KEYS = [
     'group', 'mesh', 'object', 'line', 'ring', 'inner', 'beam', 'light',
@@ -252,6 +252,237 @@
       stats.savedDraws += Math.max(0, keptCount - 1);
     });
     return stats;
+  };
+
+  // Merge the rigid opaque mesh children of an animated root group (a boat,
+  // a vehicle body, a sign) by material, in the root's local space. Subtrees
+  // listed in preserveList (rotating radar, propellers, gimbals...) are left
+  // untouched. This keeps the root's own transform animation intact while
+  // collapsing dozens of tiny body parts into a handful of draw calls.
+  Batcher.mergeRigid = function (root, preserveList) {
+    if (!root || !root.updateMatrixWorld) return 0;
+    root.updateMatrixWorld(true);
+    const keep = new Set();
+    if (preserveList) {
+      for (let i = 0; i < preserveList.length; i++) {
+        const p = preserveList[i];
+        if (!p) continue;
+        if (p.traverse) p.traverse(function (o) { keep.add(o); });
+        else keep.add(p);
+      }
+    }
+    const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+    const groups = new Map();
+    const toRemove = [];
+    root.traverse(function (m) {
+      if (!m.isMesh || m.isInstancedMesh || m.isSkinnedMesh) return;
+      if (keep.has(m)) return;
+      if (m.userData && m.userData.dynamic) return;
+      const mat = m.material;
+      if (!mat || Array.isArray(mat) || mat.transparent || mat.isShaderMaterial) return;
+      const geo = m.geometry;
+      if (!geo || !geo.attributes || !geo.attributes.position ||
+          !geo.attributes.normal || !geo.attributes.uv) return;
+      for (const name in geo.attributes) {
+        if (name !== 'position' && name !== 'normal' && name !== 'uv') return;
+      }
+      if (m.morphTargetInfluences) return;
+      const local = new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld);
+      const key = mat.uuid + '|' + (m.castShadow ? 1 : 0) + '|' + (m.receiveShadow ? 1 : 0) + '|' + m.renderOrder;
+      let g = groups.get(key);
+      if (!g) {
+        g = { material: mat, items: [], mesh: [], castShadow: m.castShadow,
+          receiveShadow: m.receiveShadow, renderOrder: m.renderOrder };
+        groups.set(key, g);
+      }
+      g.items.push({ geometry: geo, matrixWorld: local });
+      g.mesh.push(m);
+    });
+    let mergedCount = 0;
+    groups.forEach(function (g) {
+      if (g.items.length < 2) return;
+      let result;
+      try { result = mergeGroup(g.items, g.material); } catch (e) { return; }
+      if (!result || !result.geometry) return;
+      const out = new THREE.Mesh(result.geometry, g.material);
+      out.name = (root.name || 'Rigid') + '_Merged_' + mergedCount;
+      out.castShadow = g.castShadow;
+      out.receiveShadow = g.receiveShadow;
+      out.renderOrder = g.renderOrder;
+      out.matrixAutoUpdate = false;
+      root.add(out);
+      mergedCount++;
+      for (let i = 0; i < g.mesh.length; i++) toRemove.push(g.mesh[i]);
+    });
+    for (let i = 0; i < toRemove.length; i++) {
+      const m = toRemove[i];
+      if (m.parent) m.parent.remove(m);
+    }
+    if (root.userData) root.userData.rigidMerged = mergedCount;
+    return mergedCount;
+  };
+
+  // Per-instance camera frustum culling for static InstancedMesh batches.
+  // Spatial tiles still reduce draw calls, while instances inside each tile
+  // that sit behind the camera are compacted out of the instance buffer so
+  // they are never vertex/fragment processed. Nothing visible changes.
+  const _instanceEntries = [];
+  const _frustumMat = new THREE.Matrix4();
+  const _frustum = new THREE.Frustum();
+  const _frustumPlanes = [];
+  let _frustumInit = false;
+  let _instScanTimer = 0;
+  Batcher.registerInstanced = function (mesh) {
+    if (!mesh || !mesh.isInstancedMesh || !mesh.instanceMatrix) return mesh;
+    if (mesh.userData && (mesh.userData._instRegistered || mesh.userData._instSkipped)) return mesh;
+    mesh.userData = mesh.userData || {};
+    if (mesh.userData.dynamic || mesh.userData.hasFencePanels ||
+        mesh.instanceMatrix.usage === THREE.DynamicDrawUsage ||
+        mesh.skeleton || mesh.isSkinnedMesh) {
+      mesh.userData._instSkipped = true;
+      return mesh;
+    }
+    const count = mesh.count;
+    if (!(count > 1)) { mesh.userData._instSkipped = true; return mesh; }
+    const arr = mesh.instanceMatrix.array;
+    if (arr.length < count * 16) { mesh.userData._instSkipped = true; return mesh; }
+    let center = { x: 0, y: 0, z: 0 };
+    let geoRadius = 1;
+    const g = mesh.geometry;
+    if (g && g.boundingSphere) {
+      center = g.boundingSphere.center;
+      geoRadius = g.boundingSphere.radius;
+    } else if (g && g.computeBoundingSphere) {
+      g.computeBoundingSphere();
+      if (g.boundingSphere) { center = g.boundingSphere.center; geoRadius = g.boundingSphere.radius; }
+    }
+    if (!Number.isFinite(geoRadius) || geoRadius <= 0) { mesh.userData._instSkipped = true; return mesh; }
+    const base = new Float32Array(count * 16);
+    base.set(arr.subarray(0, count * 16));
+    const centers = new Float32Array(count * 3);
+    const radii = new Float32Array(count);
+    const mask = new Uint8Array(count);
+    for (let i = 0; i < count; i++) {
+      const o = i * 16;
+      const m00 = base[o], m01 = base[o + 1], m02 = base[o + 2];
+      const m10 = base[o + 4], m11 = base[o + 5], m12 = base[o + 6];
+      const m20 = base[o + 8], m21 = base[o + 9], m22 = base[o + 10];
+      const tx = base[o + 12], ty = base[o + 13], tz = base[o + 14];
+      centers[i * 3] = m00 * center.x + m10 * center.y + m20 * center.z + tx;
+      centers[i * 3 + 1] = m01 * center.x + m11 * center.y + m21 * center.z + ty;
+      centers[i * 3 + 2] = m02 * center.x + m12 * center.y + m22 * center.z + tz;
+      const s1 = Math.hypot(m00, m01, m02);
+      const s2 = Math.hypot(m10, m11, m12);
+      const s3 = Math.hypot(m20, m21, m22);
+      radii[i] = geoRadius * Math.max(s1, s2, s3);
+    }
+    let colorBase = null;
+    if (mesh.instanceColor && mesh.instanceColor.array && mesh.instanceColor.array.length >= count * 3) {
+      colorBase = new Float32Array(count * 3);
+      colorBase.set(mesh.instanceColor.array.subarray(0, count * 3));
+    }
+    mesh.userData._instRegistered = true;
+    _instanceEntries.push({
+      mesh: mesh, base: base, colorBase: colorBase,
+      centers: centers, radii: radii, mask: mask,
+      count: count, lastCount: -1, wasHidden: true,
+      distanceCull: !!(mesh.userData && mesh.userData.distanceCull)
+    });
+    return mesh;
+  };
+  Batcher.cullInstances = function (camera) {
+    if (!camera || !Batcher.done) return;
+    // Register direct Scene-level static InstancedMeshes. Tiles built by
+    // AssetLoader / ModelAdapter / PSXDetailPass / details are all added at
+    // the top level, while animated instanced batches live under groups.
+    const scene = camera.scene || (CC.Game && CC.Game.scene);
+    if (scene && scene.children) {
+      for (let i = 0; i < scene.children.length; i++) {
+        const o = scene.children[i];
+        if (o && o.isInstancedMesh && !(o.userData && (o.userData._instRegistered || o.userData._instSkipped))) {
+          if (o.userData && o.userData.dynamic) { o.userData._instSkipped = true; continue; }
+          // Animated per-instance transforms use DynamicDrawUsage.
+          if (o.instanceMatrix && o.instanceMatrix.usage === THREE.DynamicDrawUsage) { o.userData = o.userData || {}; o.userData._instSkipped = true; continue; }
+          Batcher.registerInstanced(o);
+        }
+      }
+    }
+    if (!_instanceEntries.length) return;
+    if (!_frustumInit) {
+      _frustumInit = true;
+      for (let i = 0; i < 6; i++) _frustumPlanes.push(new THREE.Plane());
+    }
+    if (camera.updateMatrixWorld) camera.updateMatrixWorld();
+    if (camera.matrixWorldInverse && camera.updateMatrixWorld) camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    _frustumMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    _frustum.setFromProjectionMatrix(_frustumMat);
+    const planes = _frustum.planes;
+    for (let pi = 0; pi < 6; pi++) {
+      const src = planes[pi], dst = _frustumPlanes[pi];
+      dst.normal.copy(src.normal);
+      dst.constant = src.constant;
+    }
+    // Distance cutoff matching the fog band / original tile culling radius
+    // for distant foliage and rock instances. Aircraft and cutscenes keep a
+    // wide view so nothing pops out of an aerial or scripted camera.
+    const camPos = camera.position || { x: 0, y: 0, z: 0 };
+    let farCut = Infinity;
+    const cutscene = !!(CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying());
+    if (cutscene) farCut = 900;
+    else if (camPos.y <= 14) farCut = 620;
+    const camX = camPos.x, camZ = camPos.z;
+    const farCut2 = farCut * farCut;
+    for (let ei = 0; ei < _instanceEntries.length; ei++) {
+      const e = _instanceEntries[ei];
+      const mesh = e.mesh;
+      if (!mesh || !mesh.parent) continue;
+      if (mesh.visible === false) { e.wasHidden = true; continue; }
+      const force = e.wasHidden || e.lastCount < 0;
+      e.wasHidden = false;
+      const count = e.count, centers = e.centers, radii = e.radii, mask = e.mask;
+      const useDist = e.distanceCull && farCut < 1e8;
+      let changed = force, n = 0;
+      for (let i = 0; i < count; i++) {
+        const cx = centers[i * 3], cy = centers[i * 3 + 1], cz = centers[i * 3 + 2];
+        const r = radii[i];
+        let inside = true;
+        if (useDist) {
+          const ddx = cx - camX, ddz = cz - camZ;
+          const lim = farCut + r;
+          if (ddx * ddx + ddz * ddz > lim * lim) inside = false;
+        }
+        if (inside) for (let pi = 0; pi < 6; pi++) {
+          const pl = _frustumPlanes[pi];
+          const nx = pl.normal.x, ny = pl.normal.y, nz = pl.normal.z;
+          if (nx * cx + ny * cy + nz * cz + pl.constant < -r) { inside = false; break; }
+        }
+        const bit = inside ? 1 : 0;
+        if (mask[i] !== bit) { mask[i] = bit; changed = true; }
+        if (inside) n++;
+      }
+      if (changed || e.lastCount !== n) {
+        const out = mesh.instanceMatrix.array;
+        let outI = 0;
+        const colorBase = e.colorBase;
+        const colorOut = colorBase && mesh.instanceColor ? mesh.instanceColor.array : null;
+        for (let i = 0; i < count; i++) {
+          if (mask[i] !== 1) continue;
+          const so = i * 16, to = outI * 16;
+          for (let k = 0; k < 16; k++) out[to + k] = e.base[so + k];
+          if (colorOut) {
+            const co = i * 3, cd = outI * 3;
+            colorOut[cd] = colorBase[co];
+            colorOut[cd + 1] = colorBase[co + 1];
+            colorOut[cd + 2] = colorBase[co + 2];
+          }
+          outI++;
+        }
+        mesh.count = n;
+        e.lastCount = n;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (colorOut) mesh.instanceColor.needsUpdate = true;
+      }
+    }
   };
 
   // Distance-cull merged static chunks to current + surrounding grid area.

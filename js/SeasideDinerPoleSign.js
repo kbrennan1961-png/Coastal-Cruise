@@ -893,9 +893,9 @@ export function createSeasideDinerPoleSign(options = {}) {
     colliderBox: colliderBox
   };
 
+  group.userData.batchableRoot = true;
   group.traverse(function (o) {
     if (!o.userData) o.userData = {};
-    o.userData.dynamic = true;
     o.userData.seasideDinerPoleSign = true;
   });
 

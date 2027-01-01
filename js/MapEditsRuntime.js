@@ -254,6 +254,15 @@
     return _terrainAreaBoxes;
   }
   function terrainAreaAt(x, z) {
+    // Fast raster lookup once applyTerrainAreas() has baked the same polygon
+    // stack into IM.editorTerrainType (identical draw order / last-wins).
+    if (CC.editorTerrainTypeAt) {
+      const code = CC.editorTerrainTypeAt(x, z);
+      if (code === 1) return 'land';
+      if (code === 2) return 'beach';
+      if (code === 3) return 'water';
+      return null;
+    }
     // Exact polygon test accelerated with cached boxes and z-binned edges.
     const boxes = terrainAreaBoxes();
     for (let i = boxes.length - 1; i >= 0; i--) {

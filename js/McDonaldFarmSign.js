@@ -656,6 +656,10 @@ export function createMcDonaldFarmSign(options = {}) {
     updateColliders: updateColliders,
     dispose: dispose
   };
+  group.userData.batchableRoot = true;
+  if (signPivot && signPivot.traverse) {
+    signPivot.traverse(function (o) { o.userData = o.userData || {}; o.userData.dynamic = true; });
+  }
   group.userData.colliders = colliders;
   group.userData.update = update;
   group.userData.setNightMode = setNightMode;

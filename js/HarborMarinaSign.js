@@ -416,6 +416,7 @@ export function createHarborMarinaSign(options = {}) {
     post.castShadow = true;
     post.receiveShadow = true;
     post.name = idx === 0 ? 'HarborMarinaPilingLeft' : 'HarborMarinaPilingRight';
+    post.userData.dynamic = true;
     group.add(post);
     postMeshes.push(post);
 
@@ -688,6 +689,7 @@ export function createHarborMarinaSign(options = {}) {
     if (group.parent) group.parent.remove(group);
   }
 
+  group.userData.batchableRoot = true;
   group.userData.updateLighting = updateLighting;
   group.userData.setNightMode = setNightMode;
   group.userData.updateColliders = updateColliders;

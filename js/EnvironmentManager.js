@@ -766,7 +766,8 @@
       proxy.position.y = localY || 0.03;
       proxy.scale.set(width || 2, 1, length || width || 2);
       blobs.push({ mesh: proxy, parent: parent, localY: proxy.position.y,
-        width: proxy.scale.x, length: proxy.scale.z });
+        width: proxy.scale.x, length: proxy.scale.z,
+        staticParent: !!(parent.userData && parent.userData.staticBlobShadow) });
       return proxy;
     },
 
@@ -829,18 +830,54 @@
       if (!blobs.length || !blobInstances) return;
       let n = 0;
       const max = Math.min(blobs.length, BLOB_CAPACITY);
+      const pp = player && player.pos ? player.pos : null;
+      const pcx = pp ? pp.x : 0, pcz = pp ? pp.z : 0;
+      const stepDt = Math.min(0.1, Number(dt) || 0);
       for (let i = 0; i < max; i++) {
         const b = blobs[i];
         if (!b.parent) continue;
-        b.parent.getWorldPosition(tmp);
-        // Buildings never move, so their ground height only needs sampling
-        // once. Vehicles/pedestrians re-sample when they actually change cell.
-        if (b.ground == null || b.lastX !== tmp.x || b.lastZ !== tmp.z) {
+        if (b.staticParent) {
+          // Static building groups never move: bake their shadow matrix and
+          // ground clearance once, then only do a cheap distance/visibility
+          // test each frame.
+          if (!b._staticInit) {
+            b.parent.getWorldPosition(tmp);
+            b.staticX = tmp.x; b.staticY = tmp.y; b.staticZ = tmp.z;
+            b.ground = CC.heightAt ? CC.heightAt(tmp.x, tmp.z) : 0;
+            b._staticHeight = tmp.y + b.localY - b.ground;
+            dummy.position.set(tmp.x, tmp.y + b.localY, tmp.z);
+            dummy.quaternion.identity();
+            dummy.scale.set(b.width, 1, b.length);
+            dummy.updateMatrix();
+            b._staticMatrix = dummy.matrix.clone();
+            b._staticInit = true;
+          }
+          if (b._staticHeight >= 9 || b.mesh.userData.forceHidden) continue;
+          if (pp) {
+            const sdx = b.staticX - pcx, sdz = b.staticZ - pcz;
+            if (sdx * sdx + sdz * sdz > 300 * 300) continue;
+          }
+          if (!visibleInScene(b.parent)) continue;
+          blobInstances.setMatrixAt(n++, b._staticMatrix);
+          continue;
+        }
+        const par = b.parent;
+        if (!par.parent || par.parent.isScene) tmp.copy(par.position);
+        else par.getWorldPosition(tmp);
+        // Ground only affects the airborne cutoff, so re-sampling every frame
+        // for hundreds of moving pedestrians is wasted work. Refresh after
+        // ~0.4 m of travel or a short interval instead.
+        const age = (b.groundAge || 0) + stepDt;
+        const mdx = tmp.x - (b.lastX || 0), mdz = tmp.z - (b.lastZ || 0);
+        if (b.ground == null || mdx * mdx + mdz * mdz > 0.16 || age >= 0.35) {
           b.ground = CC.heightAt ? CC.heightAt(tmp.x, tmp.z) : 0;
           b.lastX = tmp.x; b.lastZ = tmp.z;
+          b.groundAge = 0;
+        } else {
+          b.groundAge = age;
         }
         const height = tmp.y + b.localY - b.ground;
-        if (height >= 9 || !visibleInScene(b.parent) || b.mesh.userData.forceHidden) continue;
+        if (height >= 9 || !visibleInScene(par) || b.mesh.userData.forceHidden) continue;
         // Keep the gradient flat even when a pedestrian leans or a car tilts.
         dummy.position.set(tmp.x, tmp.y + b.localY, tmp.z);
         dummy.quaternion.identity();

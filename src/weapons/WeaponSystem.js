@@ -261,7 +261,9 @@
       const visible = !!(ped && G.activeKey === 'pedestrian' && ped.group.visible && !ped.isSwimming && this.punchTime <= 0);
       this._socket.visible = visible;
       if (this._socketBone) {
-        ped.group.updateWorldMatrix(true, true);
+        // Only the bone's ancestor chain is needed. Updating the whole player
+        // rig subtree every frame forced every skeleton bone through a full
+        // matrix update (one of the largest per-frame CPU costs).
         ped.group.getWorldQuaternion(this._qRoot);
         this._socketBone.getWorldQuaternion(this._qBone);
         this._qBone.invert();

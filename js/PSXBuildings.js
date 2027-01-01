@@ -628,7 +628,17 @@
   }
 
   /* ---------- low-level builders ---------- */
+
+  function markStaticBatchable(group) {
+    if (!group) return;
+    let top = group;
+    while (top.parent && !(top.parent.isScene)) top = top.parent;
+    if (!top.userData) top.userData = {};
+    top.userData.batchableRoot = true;
+  }
+
   function addBox(group, material, w, h, d, x, y, z, ry, rx, rz) {
+    markStaticBatchable(group);
     const m = new THREE.Mesh(unitBox, material);
     m.scale.set(w, h, d);
     m.position.set(x || 0, y || 0, z || 0);
@@ -638,6 +648,7 @@
     return m;
   }
   function addPlane(group, material, w, h, x, y, z, ry, rx) {
+    markStaticBatchable(group);
     const m = new THREE.Mesh(unitPlane, material);
     m.scale.set(w, h, 1);
     m.position.set(x || 0, y || 0, z || 0);
@@ -647,6 +658,7 @@
     return m;
   }
   function addSign(group, text, w, h, x, y, z, ry, opts) {
+    markStaticBatchable(group);
     opts = opts || {};
     const sg = new THREE.Group();
     sg.position.set(x, y, z);
@@ -1170,6 +1182,7 @@
     return geo;
   }
   function addGableRoof(group, w, d, rise, material, x, y, z, ry) {
+    markStaticBatchable(group);
     const geo = gableRoofGeometry(w, d, rise, 0.38);
     const m = new THREE.Mesh(geo, material);
     m.position.set(x || 0, y || 0, z || 0);
@@ -1180,6 +1193,7 @@
   }
 
   function addWallShutters(group, x, y, z, ry, width, height, color) {
+    markStaticBatchable(group);
     const mat = shutterMaterial(color == null ? 0x4e7770 : color);
     const sg = new THREE.Group();
     sg.position.set(x, y, z);

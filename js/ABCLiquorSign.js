@@ -237,10 +237,7 @@
       CC.World.obstacles.push(collider);
     }
 
-    group.traverse(function (o) {
-      o.userData = o.userData || {};
-      o.userData.dynamic = true;
-    });
+    group.userData.batchableRoot = true;
     var info = {
       faceMat: faceMat,
       collider: collider,

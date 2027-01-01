@@ -580,6 +580,13 @@ export function createHappyEndingsSign(options = {}) {
   group.userData.bracketMaterial = bracketMat;
   group.userData.mountingBrackets = brackets;
   group.userData.glowLight = glowLight;
+  group.userData.batchableRoot = true;
+  wallGlow.userData = wallGlow.userData || {};
+  wallGlow.userData.dynamic = true;
+  if (typeof flickerPlane !== 'undefined' && flickerPlane) {
+    flickerPlane.userData = flickerPlane.userData || {};
+    flickerPlane.userData.dynamic = true;
+  }
   group.userData.wallGlow = wallGlow;
   group.userData.wallGlowMaterial = wallGlowMat;
   group.userData.flickerOverlay = flickerPlane;

@@ -201,10 +201,7 @@
     wash.position.set(0, 1.0, 1.45);
     group.add(wash);
 
-    group.traverse(function (o) {
-      o.userData = o.userData || {};
-      o.userData.dynamic = true;
-    });
+    group.userData.batchableRoot = true;
 
     scene.add(group);
     group.updateMatrixWorld(true);

@@ -232,7 +232,8 @@ export function createSeafoodCrate(options = {}) {
     strap.castShadow = true;
   });
 
-  group.traverse(function (o) { o.userData.dynamic = true; });
+  // Crates are static dock dressing; leave their meshes batchable by the
+  // StaticBatcher instead of forcing one draw call per plank/strap.
   group.userData.width = w;
   group.userData.height = h;
   group.userData.depth = d;
@@ -245,6 +246,7 @@ export function createSeafoodCrate(options = {}) {
     return new THREE.Box3().setFromObject(group);
   };
   group.userData.dynamicProp = true;
+  group.userData.batchableRoot = true;
   return group;
 }
 
@@ -328,6 +330,7 @@ export function createSeafoodCrateCluster(options = {}) {
     });
   }
   group.userData.dynamicProp = true;
+  group.userData.batchableRoot = true;
   return group;
 }
 

@@ -229,6 +229,77 @@
         }
         return y;
       }
+      function splitGroundChunks(geo, material, cx, cz, rect, segX, segZ, tileCells) {
+        const pos = geo.attributes.position;
+        const nor = geo.attributes.normal;
+        const uv = geo.attributes.uv;
+        const col = geo.attributes.color;
+        const idx = geo.index ? geo.index.array : null;
+        const triCount = idx ? (idx.length / 3) : Math.floor(pos.count / 3);
+        const cellW = (rect.maxX - rect.minX) / segX;
+        const cellH = (rect.maxZ - rect.minZ) / segZ;
+        const tileW = cellW * tileCells;
+        const tileH = cellH * tileCells;
+        const buckets = new Map();
+        for (let t = 0; t < triCount; t++) {
+          const a = idx ? idx[t * 3] : t * 3;
+          const b = idx ? idx[t * 3 + 1] : t * 3 + 1;
+          const c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+          const wx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3 + cx;
+          const wz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 + cz;
+          const tx = Math.floor((wx - rect.minX) / tileW);
+          const tz = Math.floor((wz - rect.minZ) / tileH);
+          const key = tx + '|' + tz;
+          let bucket = buckets.get(key);
+          if (!bucket) { bucket = []; buckets.set(key, bucket); }
+          bucket.push(a, b, c);
+        }
+        const group = new THREE.Group();
+        group.name = 'WorldTerrainChunks';
+        const hasColor = !!col;
+        let chunkIndex = 0;
+        buckets.forEach(function (tris, key) {
+          const remap = new Map();
+          const order = [];
+          for (let i = 0; i < tris.length; i++) {
+            const oi = tris[i];
+            if (!remap.has(oi)) { remap.set(oi, order.length); order.push(oi); }
+          }
+          const vc = order.length;
+          const cp = new Float32Array(vc * 3);
+          const cn = new Float32Array(vc * 3);
+          const cu = new Float32Array(vc * 2);
+          const cc = hasColor ? new Float32Array(vc * 3) : null;
+          for (let i = 0; i < vc; i++) {
+            const oi = order[i];
+            cp[i * 3] = pos.getX(oi); cp[i * 3 + 1] = pos.getY(oi); cp[i * 3 + 2] = pos.getZ(oi);
+            cn[i * 3] = nor.getX(oi); cn[i * 3 + 1] = nor.getY(oi); cn[i * 3 + 2] = nor.getZ(oi);
+            cu[i * 2] = uv.getX(oi); cu[i * 2 + 1] = uv.getY(oi);
+            if (hasColor) {
+              cc[i * 3] = col.getX(oi); cc[i * 3 + 1] = col.getY(oi); cc[i * 3 + 2] = col.getZ(oi);
+            }
+          }
+          const IndexArr = vc > 65535 ? Uint32Array : Uint16Array;
+          const ci = new IndexArr(tris.length);
+          for (let i = 0; i < tris.length; i++) ci[i] = remap.get(tris[i]);
+          const cg = new THREE.BufferGeometry();
+          cg.setAttribute('position', new THREE.BufferAttribute(cp, 3));
+          cg.setAttribute('normal', new THREE.BufferAttribute(cn, 3));
+          cg.setAttribute('uv', new THREE.BufferAttribute(cu, 2));
+          if (hasColor) cg.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+          cg.setIndex(new THREE.BufferAttribute(ci, 1));
+          cg.computeBoundingBox();
+          cg.computeBoundingSphere();
+          const mesh = new THREE.Mesh(cg, material);
+          mesh.name = 'WorldTerrain_' + (chunkIndex++) + '_' + key;
+          mesh.position.set(cx, 0, cz);
+          mesh.receiveShadow = true;
+          mesh.matrixAutoUpdate = false;
+          mesh.updateMatrix();
+          group.add(mesh);
+        });
+        return group;
+      }
       function groundStrip(rect, segX, segZ) {
         const cx = (rect.minX + rect.maxX) * 0.5;
         const cz = (rect.minZ + rect.maxZ) * 0.5;
@@ -280,6 +351,12 @@
           };
         }
         remapUV(geo, rect);
+        if (segX * segZ >= 32 * 32 * 4) {
+          const group = splitGroundChunks(geo, groundMat, cx, cz, rect, segX, segZ, 32);
+          geo.dispose();
+          scene.add(group);
+          return group;
+        }
         const mesh = new THREE.Mesh(geo, groundMat);
         mesh.position.set(cx, 0, cz);
         mesh.receiveShadow = true;
@@ -1966,6 +2043,7 @@
       const key = b.w + 'x' + b.l;
       if (!lawnGeo[key]) lawnGeo[key] = new THREE.PlaneGeometry(b.w + margin * 2, b.l + margin * 2);
       const group = new THREE.Group();
+      group.userData.batchableRoot = true;
       group.position.set(b.x, 0, b.z);
       group.rotation.y = b.rot || 0;
 
@@ -2039,6 +2117,7 @@
         w: (swap ? b.l : b.w) + 0.5, h: 0.5, l: (swap ? b.w : b.l) + 0.5
       });
       if (CC.EnvironmentManager) {
+        group.userData.staticBlobShadow = true;
         CC.EnvironmentManager.attachBlobShadow(group, b.w * 1.55, y + 0.075, b.l * 1.35);
       }
       scene.add(group);
@@ -2106,6 +2185,7 @@
     World.harborGrillColliders = [];
     (CC.World.imageLandmarks || []).forEach(function (l, i) {
       const group = new THREE.Group();
+      group.userData.batchableRoot = true;
       group.position.set(l.x, 0, l.z);
       group.rotation.y = l.rot || 0;
       const front = l.l * 0.5;
@@ -3710,7 +3790,15 @@
     if (CC.RetroWater) CC.RetroWater.updateRetroWater(dt, time);
     if (CC.updateDispensaryNeon) CC.updateDispensaryNeon(time);
     if (CC.Details && CC.Details.updatePowerArcs) CC.Details.updatePowerArcs(dt, time);
-    if (CC.Details && CC.Details.updateChannelBuoys) CC.Details.updateChannelBuoys(time);
+    if (CC.Details && CC.Details.updateChannelBuoys) {
+      // Channel buoy instancing is low-frequency ocean bobbing; 15 Hz looks
+      // identical and avoids re-uploading the matrices every frame.
+      World._buoyInstTimer = (World._buoyInstTimer || 0) - dt;
+      if (World._buoyInstTimer <= 0) {
+        World._buoyInstTimer = 0.066;
+        CC.Details.updateChannelBuoys(time);
+      }
+    }
     if (CC.OilRefinery && CC.OilRefinery.update) CC.OilRefinery.update(time);
     if (CC.PSXGrass && CC.PSXGrass.ready) {
       const cam = CC.Game && CC.Game.camera;
@@ -3719,24 +3807,25 @@
         ents.length = 0;
         const px = cam.position.x, pz = cam.position.z, R2 = 72 * 72;
         const active = (CC.Game.vehicles && CC.Game.vehicles[CC.Game.activeKey]) || null;
-        const addEnt = function (obj) {
+        const addEnt = function (obj, checkAir) {
           const op = obj && (obj.pos || obj.position);
           if (!op || !isFinite(op.x) || !isFinite(op.z)) return;
           const dx = op.x - px, dz = op.z - pz;
           if (dx * dx + dz * dz > R2) return;
-          // Ignore aircraft / boats passing high above the ground.
-          if (op.y != null && isFinite(op.y)) {
+          // Ground-bound pedestrians/traffic are already on the surface; only
+          // sample terrain height for objects that can fly (the player).
+          if (checkAir && op.y != null && isFinite(op.y)) {
             const gy = CC.heightAt(op.x, op.z);
             if (op.y - gy > 4.5 || op.y - gy < -3.5) return;
           }
           ents.push(obj);
         };
-        if (active) addEnt(active);
+        if (active) addEnt(active, true);
         const N = CC.NPCSystem;
         if (N) {
-          if (N.traffic) for (let i = 0; i < N.traffic.length; i++) addEnt(N.traffic[i]);
-          if (N.policeCars) for (let i = 0; i < N.policeCars.length; i++) addEnt(N.policeCars[i]);
-          if (N.pedestrians) for (let i = 0; i < N.pedestrians.length; i++) addEnt(N.pedestrians[i]);
+          if (N.traffic) for (let i = 0; i < N.traffic.length; i++) addEnt(N.traffic[i], false);
+          if (N.policeCars) for (let i = 0; i < N.policeCars.length; i++) addEnt(N.policeCars[i], false);
+          if (N.pedestrians) for (let i = 0; i < N.pedestrians.length; i++) addEnt(N.pedestrians[i], false);
         }
         const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
         const gust = storm
@@ -3748,23 +3837,29 @@
       }
     }
     if (World.channelBuoysAnim) {
-      const v = CC.Game && CC.Game.vehicles ? CC.Game.vehicles[CC.Game.activeKey] : null;
-      const px = v && v.pos ? v.pos.x : 0, pz = v && v.pos ? v.pos.z : 0;
-      for (let i = 0; i < World.channelBuoysAnim.length; i++) {
-        const b = World.channelBuoysAnim[i];
-        const dx = b.position.x - px, dz = b.position.z - pz;
-        if (dx*dx + dz*dz > 260*260) { b.visible = false; continue; }
-        b.visible = true;
-        const ph = b.userData.phase || 0;
-        b.position.y = CC.RetroWater
-          ? CC.RetroWater.waterYFor(b.position.x, b.position.z, time, 0.15)
-          : (b.userData.baseY || 0) + Math.sin(time * 1.8 + ph) * 0.12;
-        b.rotation.z = CC.RetroWater
-          ? Math.sin(time * 1.3 + ph) * 0.05 +
-            (CC.RetroWater.getWaterHeight(b.position.x + 1, b.position.z, time) -
-             CC.RetroWater.getWaterHeight(b.position.x - 1, b.position.z, time)) * 0.08
-          : Math.sin(time * 1.3 + ph) * 0.08;
-        b.rotation.x = Math.cos(time * 1.1 + ph) * 0.06;
+      // Buoy bobbing is low-frequency; 15 Hz sampling is visually identical
+      // and avoids evaluating the water-height solver for every buoy per frame.
+      World._buoyAnimTimer = (World._buoyAnimTimer || 0) - dt;
+      if (World._buoyAnimTimer <= 0) {
+        World._buoyAnimTimer = 0.066;
+        const v = CC.Game && CC.Game.vehicles ? CC.Game.vehicles[CC.Game.activeKey] : null;
+        const px = v && v.pos ? v.pos.x : 0, pz = v && v.pos ? v.pos.z : 0;
+        for (let i = 0; i < World.channelBuoysAnim.length; i++) {
+          const b = World.channelBuoysAnim[i];
+          const dx = b.position.x - px, dz = b.position.z - pz;
+          if (dx*dx + dz*dz > 260*260) { b.visible = false; continue; }
+          b.visible = true;
+          const ph = b.userData.phase || 0;
+          b.position.y = CC.RetroWater
+            ? CC.RetroWater.waterYFor(b.position.x, b.position.z, time, 0.15)
+            : (b.userData.baseY || 0) + Math.sin(time * 1.8 + ph) * 0.12;
+          b.rotation.z = CC.RetroWater
+            ? Math.sin(time * 1.3 + ph) * 0.05 +
+              (CC.RetroWater.getWaterHeight(b.position.x + 1, b.position.z, time) -
+               CC.RetroWater.getWaterHeight(b.position.x - 1, b.position.z, time)) * 0.08
+            : Math.sin(time * 1.3 + ph) * 0.08;
+          b.rotation.x = Math.cos(time * 1.1 + ph) * 0.06;
+        }
       }
     }
     for (let i = 0; i < World.challengeGates.length; i++) {

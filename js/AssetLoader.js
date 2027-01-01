@@ -574,7 +574,7 @@
   // with instances on both sides of the map has a bounding sphere that always
   // intersects the camera, so none of it is ever culled. Tiles give the renderer
   // real culling granularity while keeping one draw call per model per tile.
-  const INSTANCE_TILE = 160;
+  const INSTANCE_TILE = 100000; // single InstancedMesh per model; Batcher.cullInstances culls per instance
   const _tileDummy = new THREE.Object3D();
   const _tileTint = new THREE.Color();
   function flushTiled(scene, geo, mat, items, makeMatrix, colorFor, castShadow, tag) {
@@ -602,6 +602,7 @@
       mesh.castShadow = !!castShadow;
       mesh.receiveShadow = true;
       mesh.frustumCulled = true;
+      mesh.userData.distanceCull = 'asset';
       mesh.computeBoundingSphere();
       if (tag) {
         mesh.name = tag;

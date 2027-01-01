@@ -564,10 +564,7 @@ export function createJointAirBaseSign(options = {}) {
   }
 
   group.scale.setScalar(scale);
-  group.traverse(function (o) {
-    o.userData = o.userData || {};
-    o.userData.dynamic = true;
-  });
+  group.userData.batchableRoot = true;
 
   /* ---------- day/night + beacon + dispose API ---------- */
   const state = {

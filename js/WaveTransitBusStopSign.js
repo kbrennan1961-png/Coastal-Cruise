@@ -299,6 +299,7 @@
     var routes = Array.isArray(options.routes) ? options.routes : DEFAULT_ROUTES;
 
     var group = new THREE.Group();
+    group.userData.batchableRoot = true;
     group.name = options.name || ('WaveTransitBusStop_' + stopId);
     group.position.set(x, y, z);
     group.rotation.y = yaw;

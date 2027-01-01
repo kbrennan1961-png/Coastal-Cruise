@@ -36,6 +36,8 @@
     lampMaterials: [],
     night: 0,
     instanceQueues: Object.create(null),
+    instancedMeshes: [],
+    cullTimer: 0,
     instanceStats: Object.create(null),
     instanceTotal: 0
   };
@@ -1335,7 +1337,7 @@
     if (!ids.length) return 0;
     if (!scene) return 0;
     let total = 0;
-    const TILE = 160;
+    const TILE = 100000; // single InstancedMesh per model part; per-instance culling below
     for (let qi = 0; qi < ids.length; qi++) {
       const modelId = ids[qi];
       const items = queues[modelId] || [];
@@ -1362,7 +1364,10 @@
         }
         const px = _instPlace.elements[12];
         const pz = _instPlace.elements[14];
-        const key = Math.floor(px / TILE) + '|' + Math.floor(pz / TILE);
+        const isPanel = !!(item && item.fencePanel);
+        const key = isPanel
+          ? 'f' + Math.floor(px / 160) + '|' + Math.floor(pz / 160)
+          : 's';
         let bucket = tiles.get(key);
         if (!bucket) { bucket = []; tiles.set(key, bucket); }
         bucket.push({
@@ -1396,7 +1401,10 @@
           mesh.name = 'SketchfabInstances:' + modelId + ':' + part.name + ':' + tileKey;
           mesh.userData.assetTag = 'sketchfab:' + modelId;
           mesh.userData.modelAdapterId = modelId;
+          mesh.userData.distanceCull = 'model';
+          if (tileKey && String(tileKey).charAt(0) === 'f') mesh.userData.hasFencePanels = true;
           scene.add(mesh);
+          if (state.instancedMeshes) state.instancedMeshes.push(mesh);
         }
       });
       total += items.length;
@@ -1817,6 +1825,33 @@
     const cx = cam ? cam.x : 0;
     const cz = cam ? cam.z : 0;
     const hasCam = !!cam;
+    // The Sketchfab/tree/street-prop instance tiles are frustum-culled by
+    // Three, but they still accumulated distance draws beyond the fog band.
+    // Cull them on the same radius schedule as the static batcher.
+    const instList = state.instancedMeshes;
+    if (instList && instList.length) {
+      state.cullTimer = (state.cullTimer || 0) - step;
+      if (state.cullTimer <= 0) {
+        state.cullTimer = 0.25;
+        const G = CC.Game;
+        const av = G && G.vehicles ? G.vehicles[G.activeKey] : null;
+        const vp = (av && av.pos) || (G && G.camera && G.camera.position) || null;
+        if (vp) {
+          const q = CC.perfQuality || 1;
+          const airK = CC.airViewFactor ? CC.airViewFactor(av) : 0;
+          const radius = (q >= 1 ? 560 : q >= 0.75 ? 400 : 280) + Math.round(airK * 520);
+          for (let ci = 0; ci < instList.length; ci++) {
+            const m = instList[ci];
+            const bs = m.boundingSphere || (m.geometry && m.geometry.boundingSphere);
+            if (!bs) continue;
+            const dx = bs.center.x - vp.x, dz = bs.center.z - vp.z;
+            const rr = radius + bs.radius;
+            const show = dx * dx + dz * dz < rr * rr;
+            if (m.visible !== show) m.visible = show;
+          }
+        }
+      }
+    }
     for (let i = state.instances.length - 1; i >= 0; i--) {
       const h = state.instances[i];
       if (!h || !h.attached || h.type === 'prop' || typeof h.update !== 'function') continue;

@@ -778,9 +778,9 @@
       setNightMode: setNightMode
     };
 
+    group.userData.batchableRoot = true;
     group.traverse(function (o) {
       o.userData = o.userData || {};
-      o.userData.dynamic = true;
       o.userData.secondAmendmentSign = true;
     });
     return group;
