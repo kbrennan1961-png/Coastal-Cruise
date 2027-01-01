@@ -1319,10 +1319,10 @@
     stopIntroMusic();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     Audio.init();
-    // Start on Playback FM.
+    // Start on Neon Pulse.
     Audio.stopMusic();
-    const playbackIdx = (CC.radioStationDefs || []).findIndex(function (s) { return /playback fm/i.test(s.name); });
-    if (playbackIdx >= 0) Audio.radio.index = playbackIdx;
+    const neonIdx = (CC.radioStationDefs || []).findIndex(function (s) { return /neon pulse/i.test(s.name); });
+    if (neonIdx >= 0) Audio.radio.index = neonIdx;
     if (Audio.radioAllowed()) Audio.startMusic();
     updateAudioUI();
     updateWorldUI();
