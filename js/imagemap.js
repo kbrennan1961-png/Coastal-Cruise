@@ -653,8 +653,11 @@
           } else if (c === CLS.WATER) {
             // The boardwalk beach keeps a solid sand shelf right out to the
             // waterline (the terrain mesh vertices in this band are held above
-            // sea level too), so paint its shallow edge like dry sand.
-            const shelf = wz > -356 && wz < -186 && wx >= (zones && zones.shore ? shore - 7 : 1e9);
+            // sea level too), so paint its shallow edge like dry sand. Keep it
+            // on the ocean side of the west shoreline; inland rivers in the
+            // same z band (e.g. the reach north of the river port) must stay
+            // blue instead of being painted as sand.
+            const shelf = wz > -356 && wz < -186 && wx >= shore - 7 && wx <= shore;
             if (shelf) {
               rgba[p] = 214 + Math.round(jitter * 0.25);
               rgba[p + 1] = 194 + Math.round(jitter * 0.25);

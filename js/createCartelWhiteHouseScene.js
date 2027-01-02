@@ -579,7 +579,11 @@
       wehrmachtGuards: [],
       extrasInit: false,
       limoCount: 0,
-      sportsCarCount: 0
+      sportsCarCount: 0,
+      whiteHouseFlagRow: null,
+      whiteHouseFlagRowNight: null,
+      wildflowers: 0,
+      wildflowerTufts: 0
     };
 
     function addObstacleCircle(lx, lz, r, type, extra) {
@@ -2231,6 +2235,196 @@
       state.compoundPalms = count;
     })();
 
+    /* ---------- Dense wildflowers across the grassy compound lawns ---------- */
+    (function buildCompoundWildflowers() {
+      let seed = 0x9e3779b9;
+      function rnd() {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      // Mixed meadow palette: daisies/buttercups dominate with purple, pink,
+      // orange, blue and red accents.
+      const HEAD_COLORS = [
+        0xfff7e6, 0xfff7e6, 0xfff7e6,
+        0xffe356, 0xffe356, 0xffe356, 0xfff29b,
+        0xff8fc7, 0xff8fc7, 0xf06fd0,
+        0xb88cff, 0xb88cff, 0x9668ff,
+        0xff9a4d, 0xff7a5c,
+        0x8fd7ff, 0x72c4ff,
+        0xff5d6c, 0xf04a62
+      ];
+      const STEM_COLORS = [0x4e8b3d, 0x5a9c45, 0x427d36, 0x69ae50];
+      const TUFT_COLORS = [0x4f8f3c, 0x63a84a, 0x3d7c35, 0x73b653];
+
+      const flowers = [];
+      const tufts = [];
+
+      function isGrass(lx, lz) {
+        if (Math.abs(lx) > 53.2 || Math.abs(lz) > 53.2) return false;
+        if (Math.abs(lx) > 49.5 && Math.abs(lz) > 49.5) return false; // corner towers
+        // Main mansion + steps/portico
+        if (lx > -20 && lx < 20 && lz > -43 && lz < -13.2) return false;
+        // Ballroom + annex steps/colonnade
+        if (lx > 17.5 && lx < 46.5 && lz > -33 && lz < -10.8) return false;
+        // Mansion forecourt and ballroom forecourt paving
+        if (lx > -26 && lx < 22 && lz > -17 && lz < -3.2) return false;
+        if (lx > 17 && lx < 47 && lz > -15 && lz < -3.2) return false;
+        // Central driveway from the gate to the mansion steps
+        if (Math.abs(lx) < 7.4 && lz > -10) return false;
+        // Terraced soil beds / poppy garden (leave those to the existing crops)
+        if (lz > -5.4 && lz < 12.2 && Math.abs(lx) > 6.2 && Math.abs(lx) < 49.5) return false;
+        // Gatehouse and gate approach pad
+        if (lx > -14.5 && lx < -5.5 && lz > 45.0) return false;
+        return true;
+      }
+      function clearOfObstacles(wx, wz, margin) {
+        for (let i = 0; i < obstacles.length; i++) {
+          const o = obstacles[i];
+          if (!o || !isFinite(o.x) || !isFinite(o.z)) continue;
+          const r = (o.r != null ? o.r : 0.5) + margin;
+          const dx = wx - o.x, dz = wz - o.z;
+          if (dx * dx + dz * dz < r * r) return false;
+        }
+        return true;
+      }
+
+      const step = 1.55;
+      for (let gx = -52.4; gx <= 52.4; gx += step) {
+        for (let gz = -52.4; gz <= 52.4; gz += step) {
+          const lx = gx + (rnd() - 0.5) * step * 0.9;
+          const lz = gz + (rnd() - 0.5) * step * 0.9;
+          if (!isGrass(lx, lz)) continue;
+          if (rnd() > 0.66) continue;
+          const w = toWorld2(lx, lz);
+          if (!clearOfObstacles(w.x, w.z, 0.42)) continue;
+
+          // A clump is usually one flower, sometimes a little cluster of 2-3.
+          const extraRoll = rnd();
+          const count = extraRoll < 0.25 ? 2 : (extraRoll > 0.92 ? 3 : 1);
+          for (let k = 0; k < count; k++) {
+            const ox = k === 0 ? 0 : (rnd() - 0.5) * 0.62;
+            const oz = k === 0 ? 0 : (rnd() - 0.5) * 0.62;
+            const flx = lx + ox, flz = lz + oz;
+            if (!isGrass(flx, flz)) continue;
+            const fw = toWorld2(flx, flz);
+            if (!clearOfObstacles(fw.x, fw.z, 0.30)) continue;
+            const h = 0.24 + rnd() * 0.26;
+            const s = 0.78 + rnd() * 0.58;
+            flowers.push({
+              lx: flx, lz: flz,
+              h: h,
+              s: s,
+              color: HEAD_COLORS[Math.floor(rnd() * HEAD_COLORS.length)],
+              stemColor: STEM_COLORS[Math.floor(rnd() * STEM_COLORS.length)],
+              yaw: rnd() * Math.PI * 2,
+              tiltX: (rnd() - 0.5) * 0.5,
+              tiltZ: (rnd() - 0.5) * 0.5
+            });
+          }
+          if (tufts.length < 2600 && rnd() < 0.72) {
+            tufts.push({
+              lx: lx + (rnd() - 0.5) * 0.28,
+              lz: lz + (rnd() - 0.5) * 0.28,
+              s: 0.8 + rnd() * 0.85,
+              color: TUFT_COLORS[Math.floor(rnd() * TUFT_COLORS.length)],
+              yaw: rnd() * Math.PI * 2
+            });
+          }
+        }
+      }
+
+      if (!flowers.length) return;
+
+      // Thin stem, base at local y = 0.
+      const stemGeo = new THREE.CylinderGeometry(0.018, 0.030, 1, 4);
+      stemGeo.translate(0, 0.5, 0);
+
+      // Low-poly 5-petal flower face lying in the XZ plane.
+      const headGeo = new THREE.BufferGeometry();
+      const hp = [0, 0, 0];
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2;
+        const rr = (i & 1) === 0 ? 0.155 : 0.055;
+        hp.push(Math.cos(a) * rr, 0, Math.sin(a) * rr);
+      }
+      const hi = [];
+      for (let i = 0; i < 10; i++) hi.push(0, 1 + i, 1 + ((i + 1) % 10));
+      headGeo.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
+      headGeo.setIndex(hi);
+      headGeo.computeVertexNormals();
+
+      // Small three-blade grass tuft.
+      const tuftGeo = new THREE.BufferGeometry();
+      const tp = [];
+      for (let b = 0; b < 3; b++) {
+        const a = b / 3 * Math.PI * 2;
+        const dx = Math.cos(a), dz = Math.sin(a);
+        const px = -dz * 0.045, pz = dx * 0.045;
+        tp.push(px, 0, pz, -px, 0, -pz, dx * 0.11, 0.24, dz * 0.11);
+      }
+      tuftGeo.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
+      tuftGeo.computeVertexNormals();
+
+      const stemMat = lam(0xffffff);
+      const headMat = lam(0xffffff, { side: THREE.DoubleSide });
+      const tuftMat = lam(0xffffff, { side: THREE.DoubleSide });
+      const stemInst = new THREE.InstancedMesh(stemGeo, stemMat, flowers.length);
+      const headInst = new THREE.InstancedMesh(headGeo, headMat, flowers.length);
+      const tuftInst = new THREE.InstancedMesh(tuftGeo, tuftMat, tufts.length);
+      stemInst.name = 'CartelWildflowerStems';
+      headInst.name = 'CartelWildflowerHeads';
+      tuftInst.name = 'CartelWildflowerTufts';
+      stemInst.frustumCulled = false;
+      headInst.frustumCulled = false;
+      tuftInst.frustumCulled = false;
+
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      const baseY = 0.025;
+
+      for (let i = 0; i < flowers.length; i++) {
+        const f = flowers[i];
+        dummy.position.set(f.lx, baseY, f.lz);
+        dummy.rotation.set(0, f.yaw, 0);
+        dummy.scale.set(f.s * 0.9, f.h, f.s * 0.9);
+        dummy.updateMatrix();
+        stemInst.setMatrixAt(i, dummy.matrix);
+        col.setHex(f.stemColor);
+        stemInst.setColorAt(i, col);
+
+        dummy.position.set(f.lx, baseY + f.h, f.lz);
+        dummy.rotation.order = 'YXZ';
+        dummy.rotation.set(f.tiltX, f.yaw, f.tiltZ);
+        dummy.scale.set(f.s, f.s, f.s);
+        dummy.updateMatrix();
+        headInst.setMatrixAt(i, dummy.matrix);
+        col.setHex(f.color);
+        headInst.setColorAt(i, col);
+      }
+      dummy.rotation.order = 'XYZ';
+      for (let i = 0; i < tufts.length; i++) {
+        const t = tufts[i];
+        dummy.position.set(t.lx, baseY, t.lz);
+        dummy.rotation.set(0, t.yaw, 0);
+        dummy.scale.set(t.s, t.s, t.s);
+        dummy.updateMatrix();
+        tuftInst.setMatrixAt(i, dummy.matrix);
+        col.setHex(t.color);
+        tuftInst.setColorAt(i, col);
+      }
+      stemInst.instanceMatrix.needsUpdate = true;
+      headInst.instanceMatrix.needsUpdate = true;
+      tuftInst.instanceMatrix.needsUpdate = true;
+      if (stemInst.instanceColor) stemInst.instanceColor.needsUpdate = true;
+      if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
+      if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
+      frame.add(stemInst);
+      frame.add(headInst);
+      if (tufts.length) frame.add(tuftInst);
+      state.wildflowers = flowers.length;
+      state.wildflowerTufts = tufts.length;
+    })();
+
     /* ---------- Alert state & helpers ---------- */
     function applyAlertVisuals() {
       const hostile = state.alert === 'HOSTILE';
@@ -2690,6 +2884,35 @@
     function update(dt, player) {
       dt = Math.min(0.05, Math.max(0, Number(dt) || 0));
       state.time += dt;
+
+      // Weather-driven flag cloth + pastel White House night floods.
+      if (state.whiteHouseFlagRow) {
+        const W = CC.Weather;
+        const storm = CC.StormSystem;
+        const stormReady = !!(storm && storm.ready);
+        const windNorm = stormReady && typeof storm.windNorm === 'number'
+          ? storm.windNorm
+          : (W && typeof W.wind === 'number' ? W.wind : 0.05);
+        const gust = stormReady && typeof storm.gust === 'number' ? storm.gust : undefined;
+        const windSpeed = 0.65 + Math.max(0, Math.min(1, windNorm)) * 2.4 +
+          (gust != null ? (gust - 0.5) * 0.22 : 0);
+        const wx = W && isFinite(W.windX) ? W.windX : 0;
+        const wz = W && isFinite(W.windZ) ? W.windZ : 0;
+        const windAngleRad = (Math.abs(wx) + Math.abs(wz) > 1e-4) ? Math.atan2(wz, wx) : 0.35;
+        const wetness = W && isFinite(W.rain) ? Math.max(0, Math.min(1, W.rain)) : 0;
+        state.whiteHouseFlagRow.update(dt, {
+          windAngleRad: windAngleRad,
+          windSpeed: windSpeed,
+          wetness: wetness,
+          gust: gust
+        });
+        const flagNight = !!(W && W.night > 0.45);
+        if (state.whiteHouseFlagRowNight !== flagNight) {
+          state.whiteHouseFlagRowNight = flagNight;
+          state.whiteHouseFlagRow.setNightMode(flagNight);
+        }
+      }
+
       const G = CC.Game, N = CC.NPCSystem;
       const active = player || (G && G.vehicles && G.vehicles[G.activeKey]);
       const ppos = active && active.pos ? active.pos : null;
@@ -3271,8 +3494,48 @@
       if (state.extrasInit) return;
       state.extrasInit = true;
       const sc = targetScene || (CC.Game && CC.Game.scene) || scene;
+      if (!sc) return;
+
+      // Five ceremonial flagpoles in front of the White House, at the
+      // requested forecourt spot and aligned with the mansion's facade.
+      if (CC.createWhiteHouseFlagRow && !state.whiteHouseFlagRow) {
+        const fx = 551.22, fz = -71.34;
+        let fy = baseY + 0.055;
+        try {
+          if (CC.getSurfaceHeight) {
+            const sh = CC.getSurfaceHeight(fx, fz, {
+              surface: CC.surfaceAt ? CC.surfaceAt(fx, fz) : 'paved'
+            });
+            if (isFinite(sh)) fy = sh;
+          }
+        } catch (err) {}
+        const flagRow = CC.createWhiteHouseFlagRow({
+          name: 'CartelWhiteHouseFlagRow',
+          x: fx, y: fy, z: fz,
+          rotationY: yaw,
+          isNight: !!(CC.Weather && CC.Weather.night > 0.45)
+        });
+        sc.add(flagRow.group);
+        state.whiteHouseFlagRow = flagRow;
+        state.whiteHouseFlagRowNight = !!(CC.Weather && CC.Weather.night > 0.45);
+        if (Array.isArray(obstacles)) {
+          flagRow.colliders.forEach(function (b) {
+            const c = b.getCenter(new THREE.Vector3());
+            const sx = b.max.x - b.min.x, sz = b.max.z - b.min.z;
+            const obs = {
+              x: c.x, z: c.z, box: true,
+              hx: sx * 0.5, hz: sz * 0.5,
+              y: b.min.y, solidHeight: b.max.y - b.min.y,
+              type: 'flagpole'
+            };
+            obstacles.push(obs);
+            if (Array.isArray(state.ownObstacles)) state.ownObstacles.push(obs);
+          });
+        }
+      }
+
       const N = CC.NPCSystem;
-      if (!sc || !N) return;
+      if (!N) return;
 
       // Four limousines and three sports coupes parked on the driveway,
       // leaving the central lane open. They are normal stealable ParkedCars.
