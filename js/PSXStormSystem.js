@@ -382,6 +382,14 @@
       this._applyStormToWater(dt);
 
       const focus = this._focus(player, camera);
+      // Missile City is an enclosed underground facility: no rain, wind or
+      // lightning flashes while the player / camera is inside it.
+      const shel = CC.MissileComplex && CC.MissileComplex.isSheltered;
+      this.sheltered = !!(shel && (
+        shel(focus) ||
+        (player && player.pos && shel(player.pos)) ||
+        (camera && camera.position && shel(camera.position))
+      ));
       this._updateRain(dt, focus, camera);
       this._updateSurf(dt, time, focus);
       this._updateLightning(dt, focus);
@@ -561,7 +569,7 @@
 
     _updateRain(dt, focus, camera) {
       if (!this.rainField) return;
-      const visible = this.rain > 0.012;
+      const visible = !this.sheltered && this.rain > 0.012;
       this.rainField.visible = visible;
       if (!visible) {
         this.rainActive = 0;
@@ -810,30 +818,34 @@
 
     _updateLightning(dt, focus) {
       this._lightningTimer -= dt;
-      if (this.intensity > 0.5 && this._lightningTimer <= 0) {
+      if (!this.sheltered && this.intensity > 0.5 && this._lightningTimer <= 0) {
         this._strike(focus);
         const rate = lerp(13, 3.6, clamp((this.intensity - 0.5) / 0.5, 0, 1));
         this._lightningTimer = rate * randRange(Math.random, 0.65, 1.45);
       }
 
       let flash = 0;
-      for (let i = this._pulses.length - 1; i >= 0; i--) {
-        const p = this._pulses[i];
-        if (p.delay > 0) {
-          p.delay -= dt;
-          continue;
+      if (this.sheltered) {
+        this._pulses.length = 0;
+      } else {
+        for (let i = this._pulses.length - 1; i >= 0; i--) {
+          const p = this._pulses[i];
+          if (p.delay > 0) {
+            p.delay -= dt;
+            continue;
+          }
+          if (p.life > 0) {
+            p.life -= dt;
+            const k = Math.max(0, p.life / p.maxLife);
+            flash = Math.max(flash, p.amp * k * k);
+          }
+          if (p.life <= 0) this._pulses.splice(i, 1);
         }
-        if (p.life > 0) {
-          p.life -= dt;
-          const k = Math.max(0, p.life / p.maxLife);
-          flash = Math.max(flash, p.amp * k * k);
-        }
-        if (p.life <= 0) this._pulses.splice(i, 1);
       }
       this.flash = flash;
 
       if (this.flashLight) {
-        this.flashLight.intensity = flash * 3.4;
+        this.flashLight.intensity = this.sheltered ? 0 : flash * 3.4;
         const fx = focus.x, fy = focus.y, fz = focus.z;
         this.flashLight.position.set(fx + 40, fy + 120, fz + 30);
         this.flashLight.target.position.set(fx, fy, fz);

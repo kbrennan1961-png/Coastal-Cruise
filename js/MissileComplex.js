@@ -719,6 +719,8 @@
 
     cityWorld = makeCityWorld();
     cityWorld.connectors = connectors;
+    cityWorld.connectorGroup = connectorGroup;
+    if (CC.World) CC.World.missileConnectors = connectorGroup;
 
     // World floor hook for pedestrians, regular vehicles and the TEL.
     var prevTunnel = CC.tunnelGroundAt;
@@ -895,6 +897,12 @@
     return false;
   }
 
+  function isSheltered(posOrX, y, z) {
+    if (!cityWorld) return false;
+    if (posOrX && typeof posOrX === 'object') return !!cityWorld.isUnderground(posOrX);
+    return !!cityWorld.isUnderground(posOrX, y, z);
+  }
+
   /* ---------- public reset / debug hooks ---------- */
   function reset() {
     if (driving) {
@@ -917,6 +925,8 @@
     enterTruck: enterTruck,
     exitTruck: exitTruck,
     isDriving: function () { return driving; },
+    isSheltered: isSheltered,
+    isInside: isSheltered,
     reset: reset,
     get city() { return city; },
     get cityWorld() { return cityWorld; },

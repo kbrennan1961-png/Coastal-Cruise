@@ -675,6 +675,18 @@ export function createMissileCityStackedPSX(options = {}) {
       addOrientedBoxCollider(wx, TUNNEL_H * 0.5, wz, 0.6, TUNNEL_H, len, ry);
     });
     addBox(TUNNEL_W + 1.0, 0.45, len, MAT.ceiling, mx, TUNNEL_H + 0.22, mz, ry);
+    // Ceiling collar bridging the rectangular entrance tunnel over the curved
+    // ring arch mouth, closing the sky gaps on both sides of the opening.
+    addBox(21.0, 0.72, 22.0, MAT.concreteDark,
+      basis.dx * (OUTER_R - 3.8), TUNNEL_H + 0.34, basis.dz * (OUTER_R - 3.8), ry);
+    // Vertical spandrel wings on either side seat the collar onto the ring
+    // arch shoulders so no slivers of sky show beside the entrance.
+    [-1, 1].forEach(side => {
+      const wu = OUTER_R - 2.2;
+      addBox(0.7, 4.4, 8.4, MAT.concreteDark,
+        basis.dx * wu + basis.lx * side * 8.35, 6.5,
+        basis.dz * wu + basis.lz * side * 8.35, ry);
+    });
     addBox(19.5, 1.35, 1.5, MAT.concreteDark, basis.dx * 102.2, 8.85, basis.dz * 102.2, ry);
     // Hourglass-ish steel portal frame / retracted blast door leaves.
     addBox(0.35, 8.0, 0.9, MAT.steelDark, basis.dx * 102.2 + basis.lx * 6.9, 4.0, basis.dz * 102.2 + basis.lz * 6.9, ry);

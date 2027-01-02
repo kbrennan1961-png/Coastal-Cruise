@@ -977,8 +977,12 @@ export function createMissileTruckPSX(options = {}) {
 
   /* ---------- update effects ---------- */
   function updateSmoke(dt) {
-    const driftX = (opts.windX == null ? 0.55 : Number(opts.windX));
-    const driftZ = (opts.windZ == null ? 0.25 : Number(opts.windZ));
+    let indoor = false;
+    if (state.lastEnv && typeof state.lastEnv.isUnderground === 'function') {
+      try { indoor = !!state.lastEnv.isUnderground(position); } catch (err) { indoor = false; }
+    }
+    const driftX = indoor ? 0 : (opts.windX == null ? 0.55 : Number(opts.windX));
+    const driftZ = indoor ? 0 : (opts.windZ == null ? 0.25 : Number(opts.windZ));
     for (let i = 0; i < smokePool.length; i++) {
       const p = smokePool[i];
       if (!p.active) continue;

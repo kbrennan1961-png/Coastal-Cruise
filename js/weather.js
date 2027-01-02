@@ -220,6 +220,11 @@
 
       const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
       const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
+      // No wind, rain or lightning flash while the player is inside the
+      // enclosed Missile City facility / connector tunnels.
+      const shel = CC.MissileComplex && CC.MissileComplex.isSheltered;
+      const sheltered = !!(shel && (shel(player.pos) || (CC.Game && CC.Game.camera && shel(CC.Game.camera.position))));
+      this.sheltered = sheltered;
 
       // Weather changes on its own every minute or so. When PSXStormSystem is
       // loaded it owns the intensity clock and this legacy timer stands down.
@@ -232,7 +237,7 @@
           this.setWeather(next);
         }
         this.rain = U.damp(this.rain, this.rainTarget, 0.5, dt);
-        if (this.rain > 0.25 && Math.random() < dt * 0.11) {
+        if (!sheltered && this.rain > 0.25 && Math.random() < dt * 0.11) {
           this.flash = 1;
           this.strikeBolt(px, pz);
           if (CC.Audio && CC.Audio.thunder) CC.Audio.thunder();
@@ -259,7 +264,9 @@
         this.windX = Math.cos(windAngle) * this.wind;
         this.windZ = Math.sin(windAngle) * this.wind;
       }
-      if (CC.Audio && CC.Audio.setWind) CC.Audio.setWind(this.wind);
+      const localWind = sheltered ? 0 : this.wind;
+      const localFlash = sheltered ? 0 : this.flash;
+      if (CC.Audio && CC.Audio.setWind) CC.Audio.setWind(localWind);
 
       const tod = this.timeOfDay;
       let k = 0;
@@ -269,7 +276,7 @@
       const sky = lerpColor(a.sky, b.sky, f);
       const fogCol = lerpColor(a.fog, b.fog, f);
       const stormAmt = storm ? U.clamp(storm.intensity, 0, 1) : 0;
-      const dim = 1 - this.rain * 0.32 - stormAmt * 0.16 + this.flash * 0.5;
+      const dim = 1 - this.rain * 0.32 - stormAmt * 0.16 + localFlash * 0.5;
       // Bruised slate/navy push as the nor'easter builds.
       const stormSky = [0.055, 0.08, 0.12], stormFog = [0.13, 0.16, 0.20];
       const stormMix = stormAmt * 0.72;
@@ -279,7 +286,7 @@
       }
       this.sky.setRGB(sky[0] * dim, sky[1] * dim, sky[2] * dim);
       this.fog.color.setRGB(fogCol[0] * dim, fogCol[1] * dim, fogCol[2] * dim);
-      this.hemi.intensity = U.lerp(a.hemi, b.hemi, f) * (1 - this.rain * 0.25 - stormAmt * 0.18) + this.flash * 0.5;
+      this.hemi.intensity = U.lerp(a.hemi, b.hemi, f) * (1 - this.rain * 0.25 - stormAmt * 0.18) + localFlash * 0.5;
 
       // Sun and moon travel in opposite arcs around the town.
       const angle = (tod - 0.25) * Math.PI * 2;
@@ -317,14 +324,14 @@
         if (this.sky) this.sky.copy(cs.zenithColor);
       }
 
-      this.lightning.visible = this.flash > 0.02;
+      this.lightning.visible = localFlash > 0.02;
       if (this.lightning.visible) {
-        this.boltCoreMat.opacity = U.clamp(this.flash * 1.5, 0, 1);
-        this.boltGlowMat.opacity = U.clamp(this.flash * 0.5, 0, 1);
+        this.boltCoreMat.opacity = U.clamp(localFlash * 1.5, 0, 1);
+        this.boltGlowMat.opacity = U.clamp(localFlash * 0.5, 0, 1);
       }
 
       // PSXStormSystem draws its own denser, camera-local wind-driven rain.
-      this.rainField.visible = !storm && this.rain > 0.02;
+      this.rainField.visible = !storm && !sheltered && this.rain > 0.02;
       if (this.rainField.visible) {
         this.rainField.position.set(px, py, pz);
         this.rainMat.opacity = this.rain * 0.72;
@@ -344,7 +351,7 @@
         }
         this.rainField.geometry.attributes.position.needsUpdate = true;
       }
-      if (CC.Audio && CC.Audio.setRain) CC.Audio.setRain(this.rain);
+      if (CC.Audio && CC.Audio.setRain) CC.Audio.setRain(sheltered ? 0 : this.rain);
     }
   });
 })();
