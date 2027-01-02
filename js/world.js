@@ -1193,6 +1193,14 @@
       for (let i = 0; i < gpts.length; i++) {
         const p = gpts[i];
         if (p[1] > 9.5 || p[1] < -169.05) { prev = null; continue; }
+        // Leave a pedestrian opening through both guardrails under the Main
+        // Street Bridge so walkers can pass beneath the span along the bank
+        // path and cross between the road shoulder and river side.
+        if (CC.UNDERPASS && CC.UNDERPASS.halfLength > 0 &&
+            Math.abs(p[1] - CC.UNDERPASS.z) <= CC.UNDERPASS.halfLength + 0.8) {
+          prev = null;
+          continue;
+        }
         const tg = grad[i];
         const nx = tg[1] * side, nz = -tg[0] * side;
         const ex = p[0] + nx * railEdge, ez = p[1] + nz * railEdge;
@@ -2297,6 +2305,10 @@
   function buildLandmarks(scene) {
     World.harborGrillColliders = [];
     (CC.World.imageLandmarks || []).forEach(function (l, i) {
+      // The oversized picnic pavilion beside Burger Bay read as an out-of-place
+      // civic-center building; keep the landmark data but remove its structure,
+      // obstacle and scattered tables.
+      if (l && l.type === 'pavilion') return;
       const group = new THREE.Group();
       group.userData.batchableRoot = true;
       group.position.set(l.x, 0, l.z);

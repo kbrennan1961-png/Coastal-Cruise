@@ -203,6 +203,7 @@
     pawnShopSigns: null,
     northCarolinaPortsSign: null,
     jointAirBaseSign: null,
+    chinesePortSign: null,
     postOfficeSign: null,
     marina: null,
     junctions: [],
@@ -1962,6 +1963,38 @@
             Details.portTrafficOnlySigns = (Details.portTrafficOnlySigns || 0) + 1;
           });
         }
+        // Chinese ocean-shipping port entrance sign on the east side of the
+        // north-south River Port Road, centred on the Park Loop B east-west
+        // alignment and facing west toward approaching traffic.
+        if (CC.createChinesePortSignPSX && !Details.chinesePortSign) {
+          const csx = 102.5, csz = 21.25;
+          const csy = CC.heightAt ? CC.heightAt(csx, csz) : 1.2;
+          const chineseSign = CC.createChinesePortSignPSX({
+            name: 'ChinesePortSignRiverPortT',
+            x: csx, y: csy, z: csz,
+            rotationY: -Math.PI / 2,
+            isNight: !!(CC.Weather && CC.Weather.night > 0.45)
+          });
+          scene.add(chineseSign.group);
+          Details.chinesePortSign = chineseSign;
+          Details._chinesePortSignNight = !!(CC.Weather && CC.Weather.night > 0.45);
+          chineseSign.updateColliders();
+          if (CC.World && CC.World.obstacles) {
+            Details.chinesePortSignObstacles = [];
+            chineseSign.colliders.forEach(function (box) {
+              const c = box.getCenter(new THREE.Vector3());
+              const szx = box.max.x - box.min.x, szz = box.max.z - box.min.z;
+              const obs = {
+                x: c.x, z: c.z, box: true,
+                hx: szx * 0.5, hz: szz * 0.5,
+                y: csy, solidHeight: 9.4,
+                type: 'sign', signCollider: true
+              };
+              CC.World.obstacles.push(obs);
+              Details.chinesePortSignObstacles.push(obs);
+            });
+          }
+        }
       }
     });
     commitBuffer(scene, white, 0xf2f2e8);
@@ -2966,14 +2999,22 @@
     for (let j = 0; j <= nz; j++) zs.push(U.lerp(minZ, maxZ, j / nz));
     const b = buffer();
     if (material) { b.material = material; b.uv = []; }
+    // Ground lots follow the terrain base, never an elevated bridge deck that
+    // happens to overlap the lot edge (Burger Bay's front lot touches the
+    // Main Street Bridge approach; using heightAt lifted the entire lot and
+    // its surface patch to bridge height, floating cars and pedestrians).
+    const baseY = function (x, z) {
+      if (CC.groundHeightAt) return CC.groundHeightAt(x, z);
+      return CC.heightAt(x, z);
+    };
     for (let j = 0; j < nz; j++) {
       for (let i = 0; i < nx; i++) {
         const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
         quad(b,
-          [xa, CC.heightAt(xa, za) + yLift, za],
-          [xb, CC.heightAt(xb, za) + yLift, za],
-          [xb, CC.heightAt(xb, zb) + yLift, zb],
-          [xa, CC.heightAt(xa, zb) + yLift, zb]);
+          [xa, baseY(xa, za) + yLift, za],
+          [xb, baseY(xb, za) + yLift, za],
+          [xb, baseY(xb, zb) + yLift, zb],
+          [xa, baseY(xa, zb) + yLift, zb]);
       }
     }
     const mesh = commitBuffer(scene, b, color);
@@ -13324,6 +13365,14 @@
       const portsTod = CC.Weather && typeof CC.Weather.timeOfDay === 'number'
         ? CC.Weather.timeOfDay : (night > 0.5 ? 0.85 : 0.45);
       ncPortsSign.userData.update(dt, { timeOfDay: portsTod });
+    }
+    const chinesePortSign = Details.chinesePortSign;
+    if (chinesePortSign && typeof chinesePortSign.setNightMode === 'function') {
+      const signNight = night > 0.45;
+      if (Details._chinesePortSignNight !== signNight) {
+        Details._chinesePortSignNight = signNight;
+        chinesePortSign.setNightMode(signNight);
+      }
     }
     const jointSign = Details.jointAirBaseSign;
     if (jointSign && jointSign.userData && jointSign.userData.update) {
