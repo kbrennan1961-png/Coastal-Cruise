@@ -1293,6 +1293,7 @@
   }
   function clearForProp(x, z, r, opt) {
     opt = opt || {};
+    if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, (r || 0.4) * 0.8 + 0.15)) return false;
     if (!dryLand(x, z, opt.waterMargin)) return false;
     if (CC.roadClearance && CC.roadClearance(x, z, r + (opt.roadPad == null ? 0.2 : opt.roadPad)) <
         (opt.minClearance == null ? 0.12 : opt.minClearance)) return false;
@@ -1305,6 +1306,7 @@
     return true;
   }
   function addProp(ctx, type, x, z, yaw, radius, scale) {
+    if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, (radius || 0.4) + 0.1)) return;
     const y = groundHeightAt(x, z);
     const sc = scale == null ? 1 : scale;
     ctx.lists[type].push({ x: x, y: y, z: z, ry: yaw || 0, sx: sc, sy: sc, sz: sc });
@@ -2317,7 +2319,8 @@
     });
     if (!roads.length) return;
     const rand = mulberry(0xb111b0a2);
-    const cells = [uvCell(2, 2, 0), uvCell(2, 2, 1), uvCell(2, 2, 2), uvCell(2, 2, 3)];
+    // Harbor Bait & Tackle billboard cell (1) removed from circulation.
+    const cells = [uvCell(2, 2, 0), uvCell(2, 2, 2), uvCell(2, 2, 3)];
     let placed = 0;
     for (let tries = 0; tries < 160 && placed < 7; tries++) {
       const road = roads[(tries + placed) % roads.length];
@@ -2325,6 +2328,7 @@
       const p = roadSample(road, s);
       const side = (tries % 2) ? 1 : -1;
       const pt = roadPoint(p, side, road.width * 0.5 + 7.3);
+      if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(pt.x, pt.z, 2.5)) continue;
       if (!clearForProp(pt.x, pt.z, 2.0, { roadPad: 0.2, minClearance: 0.55, waterMargin: 3.0, obstacleCap: 2.2 })) continue;
       if (CC.ImageMap && CC.ImageMap.inZone && CC.ImageMap.inZone(pt.x, pt.z, 'airport')) continue;
       const y = groundHeightAt(pt.x, pt.z);
@@ -2366,6 +2370,7 @@
       const side = ((placed + ri) % 2) ? 1 : -1;
       const p = roadSample(road, s + (rand() - 0.5) * 10);
       const pt = roadPoint(p, side, road.width * 0.5 + 3.15);
+      if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(pt.x, pt.z, 0.4)) continue;
       if (!clearForProp(pt.x, pt.z, 0.42, { roadPad: 0.1, minClearance: 0.22, waterMargin: 1.8 })) continue;
       let cell, w = 1.45, h = 0.72;
       if (Math.abs(turn) > 0.15) { cell = turn > 0 ? cells.curveR : cells.curveL; w = 1.1; h = 1.1; }

@@ -754,10 +754,9 @@
               if (bridge && classes[i] === CLS.WATER) bridges[i] = 1;
               mask[i] = 1;
               if (!bridge) classes[i] = CLS.ROAD;
-              if (road.causewayTex) {
-                // Expanded roads wear the causeway surface: keep a gravel
-                // underlay so no black asphalt of the old road shows past
-                // the ribbon edges.
+              if (road.causewayTex || road.gravelTex || road.type === 'gravel') {
+                // Gravel roads keep a matching gravel underlay so no black
+                // asphalt of the old road shows past the ribbon edges.
                 rgba[p] = 152; rgba[p + 1] = 138; rgba[p + 2] = 112;
               } else {
                 // Worn grey asphalt underlay (was near-black), with subtle

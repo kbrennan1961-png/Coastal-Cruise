@@ -416,7 +416,7 @@
     let best = null;
     const segs = CC.roadSegments || [];
     CC.roadDefs.forEach(function (other) {
-      if (other === road || other.type !== 'paved' || !other._cum) return;
+      if (other === road || (other.type !== 'paved' && !other.allowNpcTraffic) || !other._cum) return;
       if (other.noNpcCars || other.noTraffic || other.militaryOnly) return;
       for (let i = 0; i < segs.length; i++) {
         const seg = segs[i];
@@ -8676,8 +8676,8 @@
       scene.add(this.effects);
       // Keep traffic on the paved streets; gravel launch/parking roads stay quiet.
       const npcTrafficRoads = CC.roadDefs.filter(function (r) {
-        return r.type === 'paved' && r.name !== 'Harbor Avenue' && !r.noTraffic && !r.noNpcCars &&
-          !r.militaryOnly; // military-only roads (e.g. airbase island) carry no civilian traffic
+        return (r.type === 'paved' || r.allowNpcTraffic) && r.name !== 'Harbor Avenue' &&
+          !r.noTraffic && !r.noNpcCars && !r.militaryOnly; // military-only roads (e.g. airbase island) carry no civilian traffic
       });
       // Denser civilian traffic: every active paved road gets a minimum of
       // five cars (two on the tiny service spurs), scaled up to nine on the

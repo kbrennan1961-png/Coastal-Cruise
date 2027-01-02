@@ -217,7 +217,7 @@
     // South of the T-junction: ordinary traffic may turn right here, circle
     // the loop by Golden Dragon and come back to turn left onto Park Loop B.
     upsert('River Port Road South', {
-      type: 'paved', width: 10, closed: false,
+      type: 'gravel', gravelTex: true, allowNpcTraffic: true, width: 10, closed: false,
       noNpcCars: false, noParkedCars: true, noTraffic: false,
       points: [
         [93.52, 21.25],
@@ -231,7 +231,7 @@
       ]
     });
     upsert('River Port Loop', {
-      type: 'paved', width: 6, closed: false, oneWay: 1,
+      type: 'gravel', gravelTex: true, allowNpcTraffic: true, width: 6, closed: false, oneWay: 1,
       noNpcCars: false, noParkedCars: true, noTraffic: false,
       points: [
         [87.28, 92.74],
@@ -260,7 +260,7 @@
       ]
     });
     upsert('Golden Dragon Access', {
-      type: 'paved', width: 7, closed: false,
+      type: 'gravel', gravelTex: true, allowNpcTraffic: true, width: 7, closed: false,
       noNpcCars: false, noParkedCars: true, noTraffic: false,
       points: [[70.0, 94.0], [70.0, 86.3]]
     });
@@ -300,6 +300,101 @@
     CC.trailerShots = Array.isArray(edits.trailerShots) ? edits.trailerShots : [];
     CC.missions = Array.isArray(edits.missions) ? edits.missions : [];
     return true;
+  };
+
+  /* ---------- Golden Dragon turnaround-loop helpers ---------- */
+  let _gdLoopCache = null;
+  let _gdRoadsRef = null;
+  function gdLoopData() {
+    const roads = CC.roadDefs || [];
+    if (_gdLoopCache && _gdRoadsRef === roads) return _gdLoopCache;
+    const loop = roads.find(function (r) { return r && r.name === 'River Port Loop'; });
+    _gdRoadsRef = roads;
+    if (!loop || !Array.isArray(loop.points) || loop.points.length < 4) { _gdLoopCache = null; return null; }
+    let pts = loop.points.map(function (p) { return [Number(p[0]), Number(p[1])]; });
+    if (pts.length > 2) {
+      const a = pts[0], b = pts[pts.length - 1];
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05) pts = pts.slice(0, -1);
+    }
+    const halfW = Math.max(2, (Number(loop.width) || 6) * 0.5);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, sumZ = 0;
+    for (let i = 0; i < pts.length; i++) {
+      minX = Math.min(minX, pts[i][0]); maxX = Math.max(maxX, pts[i][0]);
+      minZ = Math.min(minZ, pts[i][1]); maxZ = Math.max(maxZ, pts[i][1]);
+      sumZ += pts[i][1];
+    }
+    const midZ = (minZ + maxZ) * 0.5;
+    // Straight top/bottom road edges: use the road centreline extents on the
+    // straight sides so the fitted oval never protrudes onto asphalt.
+    let topStraight = -Infinity, bottomStraight = -Infinity;
+    const insetX = (maxX - minX) * 0.16;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p[0] <= minX + insetX || p[0] >= maxX - insetX) continue;
+      if (p[1] < midZ) topStraight = Math.max(topStraight, p[1]);
+      else bottomStraight = Math.max(bottomStraight, p[1]);
+    }
+    if (!isFinite(topStraight)) topStraight = minZ + 1.26;
+    if (!isFinite(bottomStraight)) bottomStraight = maxZ - 1.26;
+    const inner = {
+      minX: minX + halfW,
+      maxX: maxX - halfW,
+      minZ: topStraight + halfW,
+      maxZ: bottomStraight - halfW
+    };
+    _gdLoopCache = {
+      road: loop, ptsRef: loop.points, pts: pts, halfW: halfW, inner: inner,
+      minX: minX - 0.5, maxX: maxX + 0.5, minZ: minZ - 0.5, maxZ: maxZ + 0.5
+    };
+    return _gdLoopCache;
+  }
+  function pointInLoopPoly(x, z, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], zi = pts[i][1], xj = pts[j][0], zj = pts[j][1];
+      if (((zi > z) !== (zj > z)) &&
+          (x < (xj - xi) * (z - zi) / ((zj - zi) || 1e-9) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function distToPoly(x, z, pts) {
+    let best = Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const l2 = dx * dx + dz * dz || 1e-9;
+      let t = ((x - a[0]) * dx + (z - a[1]) * dz) / l2;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const px = a[0] + dx * t, pz = a[1] + dz * t;
+      const d = Math.hypot(x - px, z - pz);
+      if (d < best) best = d;
+    }
+    return best;
+  }
+  CC.goldenDragonLoopInnerBounds = function () {
+    const d = gdLoopData();
+    if (!d) return null;
+    return {
+      minX: d.inner.minX, maxX: d.inner.maxX,
+      minZ: d.inner.minZ, maxZ: d.inner.maxZ
+    };
+  };
+  CC.inGoldenDragonLoopInterior = function (x, z, margin) {
+    const d = gdLoopData();
+    if (!d || !isFinite(x) || !isFinite(z)) return false;
+    if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) return false;
+    const m = margin == null ? 0 : Number(margin) || 0;
+    if (!pointInLoopPoly(x, z, d.pts)) return false;
+    return distToPoly(x, z, d.pts) > d.halfW + m;
+  };
+  CC.goldenDragonLoopInfo = function () {
+    const d = gdLoopData();
+    if (!d) return null;
+    return {
+      pts: d.pts.map(function (p) { return p.slice(); }),
+      halfWidth: d.halfW,
+      innerBounds: CC.goldenDragonLoopInnerBounds()
+    };
   };
 
   // Remove any scenery/prop obstacle left inside the new river-port road
@@ -371,8 +466,167 @@
       }
       if (inWay) { list.splice(i, 1); removed++; }
     }
+    // The Golden Dragon turnaround loop interior is reserved for the
+    // ornate Chinese garden median: strip every old obstacle/prop/sign there.
+    if (CC.inGoldenDragonLoopInterior) {
+      for (let j = list.length - 1; j >= 0; j--) {
+        const o = list[j];
+        if (!o || !isFinite(o.x) || !isFinite(o.z)) continue;
+        if (CC.inGoldenDragonLoopInterior(o.x, o.z, 0.05)) {
+          list.splice(j, 1);
+          removed++;
+        }
+      }
+    }
     if (removed && CC.Details) CC.Details.riverPortRoadObstaclesRemoved = removed;
     return removed;
+  };
+
+  // Remove any remaining visual props/signs inside the Golden Dragon loop
+  // interior before StaticBatcher bakes static scenery and before the garden
+  // median is installed.
+  CC.clearGoldenDragonLoopInterior = function (scene) {
+    if (!scene || !CC.inGoldenDragonLoopInterior) return 0;
+    let removed = 0;
+    const list = (CC.World && CC.World.obstacles) || [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const o = list[i];
+      if (o && isFinite(o.x) && isFinite(o.z) && CC.inGoldenDragonLoopInterior(o.x, o.z, 0.05)) {
+        list.splice(i, 1); removed++;
+      }
+    }
+    const keepName = /terrain|road-surface|road-shoulder|water|sky|ocean|river|lake|grass|garden|island|ground/i;
+    const children = scene.children.slice();
+    const tmp = new THREE.Vector3();
+    for (let i = children.length - 1; i >= 0; i--) {
+      const ch = children[i];
+      if (!ch || ch.isScene || ch.isLight || ch === scene) continue;
+      if (ch.name && keepName.test(ch.name)) continue;
+      if (ch.isInstancedMesh) continue; // map-wide instanced layers, handled at placement time
+      ch.getWorldPosition(tmp);
+      if (!isFinite(tmp.x) || !isFinite(tmp.z)) continue;
+      if (!CC.inGoldenDragonLoopInterior(tmp.x, tmp.z, 0.05)) continue;
+      // Don't remove the ground/road/terrain shells: only discrete scene props.
+      if (ch.isMesh) {
+        if (!ch.geometry) continue;
+        if (!ch.geometry.boundingSphere) ch.geometry.computeBoundingSphere();
+        const bs = ch.geometry.boundingSphere;
+        if (!bs || bs.radius > 14) continue;
+      }
+      if (ch.parent === scene) {
+        scene.remove(ch);
+        removed++;
+      }
+    }
+    if (CC.Details) CC.Details.goldenDragonLoopInteriorCleared = removed;
+    return removed;
+  };
+
+  // Install and drive the standalone OrnateChineseGardenPSX median in the
+  // middle of the Golden Dragon turnaround loop (statue facing the river).
+  CC.installGoldenDragonGarden = function (scene, Game) {
+    if (!scene || CC.GoldenDragonGarden) return CC.GoldenDragonGarden || null;
+    const ctor = CC.createOrnateChineseGardenPSX || window.createOrnateChineseGardenPSX;
+    if (typeof ctor !== 'function') {
+      if (window.console) console.warn('[GoldenDragonGarden] OrnateChineseGardenPSX module not loaded');
+      return null;
+    }
+    const bounds = CC.goldenDragonLoopInnerBounds();
+    if (!bounds) return null;
+    const cx = (bounds.minX + bounds.maxX) * 0.5;
+    const cz = (bounds.minZ + bounds.maxZ) * 0.5; const gy = CC.heightAt ? CC.heightAt(cx, cz) : 0;
+    // Statue faces the river: nearest point on the river centreline.
+    let riverDirX = 1, riverDirZ = 0;
+    const riverPts = (CC.river && CC.river.points) || [];
+    if (riverPts.length) {
+      let bestD = Infinity, bx = cx + 100, bz = cz;
+      for (let i = 0; i < riverPts.length - 1; i++) {
+        const a = riverPts[i], b = riverPts[i + 1];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const l2 = dx * dx + dz * dz || 1;
+        let t = ((cx - a.x) * dx + (cz - a.z) * dz) / l2;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const px = a.x + dx * t, pz = a.z + dz * t;
+        const d = Math.hypot(px - cx, pz - cz);
+        if (d < bestD) { bestD = d; bx = px; bz = pz; }
+      }
+      const len = Math.hypot(bx - cx, bz - cz) || 1;
+      riverDirX = (bx - cx) / len; riverDirZ = (bz - cz) / len;
+    }
+    // Root yaw π: local +Z (entry gap side) points north toward the Golden
+    // Dragon Restaurant; local -X points east toward the river.
+    const rootYaw = Math.PI;
+    // Desired local facing vector = inverse(rootYaw) * world river direction.
+    const localDirX = -riverDirX, localDirZ = -riverDirZ;
+    const statueYaw = Math.atan2(localDirX, localDirZ);
+    const garden = ctor({
+      parent: scene,
+      x: cx, y: gy, z: cz,
+      rotationY: rootYaw,
+      loopInnerBounds: bounds,
+      curbInset: 0.15,
+      length: bounds.maxX - bounds.minX - 0.3,
+      width: bounds.maxZ - bounds.minZ - 0.3,
+      enableAudio: true,
+      statueYaw: statueYaw,
+      isNight: !!(CC.Weather && CC.Weather.night > 0.45)
+    });
+    garden.group.name = 'GoldenDragonOrnateChineseGarden'; garden.updateColliders();
+    // Register world obstacles for player/vehicle collision.
+    const obstacles = CC.World && CC.World.obstacles;
+    if (obstacles) {
+      for (let i = 0; i < garden.colliders.length; i++) {
+        const b = garden.colliders[i];
+        const hx = Math.max(0.05, (b.max.x - b.min.x) * 0.5);
+        const hz = Math.max(0.05, (b.max.z - b.min.z) * 0.5);
+        obstacles.push({
+          x: (b.min.x + b.max.x) * 0.5,
+          z: (b.min.z + b.max.z) * 0.5,
+          y: gy,
+          box: true, hx: hx, hz: hz,
+          r: Math.hypot(hx, hz),
+          type: 'garden_median'
+        });
+      }
+    }
+    // Walkable garden ballast / flagstone surface inside the oval.
+    if (CC._surfaceProviders) {
+      const halfL = garden.length * 0.5;
+      const halfW = garden.width * 0.5;
+      CC._surfaceProviders.push(function (x, z) {
+        if (!isFinite(x) || !isFinite(z)) return null;
+        const lx = x - cx, lz = z - cz;
+        if (Math.abs(lx) >= halfL || Math.abs(lz) >= halfW) return null;
+        const v = Math.pow(Math.abs(lx) / halfL, 2.5) + Math.pow(Math.abs(lz) / halfW, 2.5);
+        if (v > 1) return null;
+        return gy + 0.25;
+      });
+    }
+    let lastNight = !!(CC.Weather && CC.Weather.night > 0.45);
+    let windSmooth = 0.2;
+    CC.GoldenDragonGarden = {
+      garden: garden,
+      group: garden.group,
+      bounds: bounds,
+      center: { x: cx, y: gy, z: cz },
+      riverDir: { x: riverDirX, z: riverDirZ },
+      statueYaw: statueYaw,
+      update: function (dt, playerPos) {
+        if (!CC.GoldenDragonGarden) return;
+        const storm = CC.StormSystem && CC.StormSystem.ready ? CC.StormSystem : null;
+        const rawWind = storm ? storm.windNorm : (CC.Weather ? (CC.Weather.wind || 0) : 0);
+        windSmooth += (rawWind - windSmooth) * Math.min(1, dt * 1.5);
+        garden.update(dt, playerPos, windSmooth);
+        const night = !!(CC.Weather && CC.Weather.night > 0.45);
+        if (night !== lastNight) {
+          lastNight = night;
+          garden.setNightMode(night);
+        }
+      },
+      setNightMode: function (n) { lastNight = !!n; garden.setNightMode(!!n); },
+      unlockAudio: function () { garden.unlockAudio(); }
+    };
+    return CC.GoldenDragonGarden;
   };
 
   function pointInPoly(x, z, pts) {

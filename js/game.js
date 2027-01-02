@@ -2364,6 +2364,7 @@
     // A gamepad button counts as a user gesture on browsers that allow it.
     if (pad.camera || pad.reset || pad.prevVehicle || pad.nextVehicle || pad.help || pad.spawn || pad.map || pad.music || pad.radio || pad.horn || pad.exit || pad.menuOpen || pad.pause) {
       if (Audio && Audio.unlock) Audio.unlock(); else Audio.init();
+      if (CC.GoldenDragonGarden && CC.GoldenDragonGarden.unlockAudio) CC.GoldenDragonGarden.unlockAudio();
     }
     // While a hooker waits at the passenger door, D-pad Right lets her in for
     // the date without stealing the press from the next-vehicle binding or
@@ -2453,6 +2454,7 @@
     window.addEventListener('keydown', function (e) {
       const k = e.key.toLowerCase();
       if (!e.repeat && Audio && Audio.unlock) Audio.unlock();
+      if (!e.repeat && CC.GoldenDragonGarden && CC.GoldenDragonGarden.unlockAudio) CC.GoldenDragonGarden.unlockAudio();
       // In-engine cutscenes are modal: skip on Space/Enter/Esc/E/X, swallow
       // every other control so the player cannot wander or open menus mid-shot.
       if (CC.CutsceneManager && CC.CutsceneManager.isPlaying && CC.CutsceneManager.isPlaying()) {
@@ -3671,11 +3673,19 @@
     mark('scene/batching');
     // Flush queued Sketchfab foliage / street-furniture / building-detail
     // instances now that every world, environment and detail stage has run.
+    if (CC.clearGoldenDragonLoopInterior) {
+      try { CC.clearGoldenDragonLoopInterior(scene); }
+      catch (err) { if (window.console) console.warn('[GoldenDragonGarden] interior cleanup failed:', err); }
+    }
     if (CC.ModelAdapter && CC.ModelAdapter.flushInstances) {
       try { CC.ModelAdapter.flushInstances(scene); }
       catch (err) { if (CC.ModelAdapter.recordError) CC.ModelAdapter.recordError(err); }
     }
     CC.StaticBatcher.run(scene);
+    if (CC.installGoldenDragonGarden) {
+      try { CC.installGoldenDragonGarden(scene, Game); }
+      catch (err) { if (window.console) console.warn('[GoldenDragonGarden] install failed:', err); }
+    }
     if (CC.initShellBeachBillboards) {
       Game.shellBeachBillboards = CC.initShellBeachBillboards(scene, {
         terrain: CC.World.terrain,
@@ -6090,6 +6100,7 @@
       }
       CC.World.update(dt, Game.time);
       if (CC.MissileComplex && CC.MissileComplex.update) CC.MissileComplex.update(dt, Game.time, Game);
+      if (CC.GoldenDragonGarden && CC.GoldenDragonGarden.update) CC.GoldenDragonGarden.update(dt, v.pos);
       if (CC.updateMapEditAnimations) CC.updateMapEditAnimations(dt);
       CC.NPCSystem.update(dt, v, CC.World, Audio);
       if (CC.CartelWhiteHouse && CC.CartelWhiteHouse.update) CC.CartelWhiteHouse.update(dt, v);

@@ -402,6 +402,7 @@
     return CC.surfaceAt(x, z) === 'grass';
   }
   function isRoad(x, z) {
+    if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, 0.1)) return true;
     if (CC.World.imageMode && CC.ImageMap && CC.ImageMap.classify) {
       if (CC.ImageMap.classify(x, z) === CLS.ROAD) return true;
     }
@@ -1433,8 +1434,9 @@
   }
 
   function addRoadSign(scene, x, z, yaw, text, kind, scale) {
-    // No street furniture on the portal airbase island.
+    // No street furniture on the portal airbase island or the garden median.
     if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return null;
+    if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, 0.05)) return null;
     if (kind === 'street' && CC.createStreetSign) {
       return CC.createStreetSign({
         x: x, z: z, y: CC.heightAt(x, z), rotationY: yaw,
@@ -1464,6 +1466,7 @@
   // Two perpendicular name blades on one post at a street corner.
   function addCornerNameSign(scene, x, z, yaw, nameA, nameB) {
     if (CC.PortalIsland && CC.PortalIsland.onIsland && CC.PortalIsland.onIsland(x, z)) return;
+    if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, 0.05)) return;
     if (CC.createStreetSign) {
       return CC.createStreetSign({
         x: x, z: z, y: CC.heightAt(x, z), rotationY: yaw,
@@ -2257,6 +2260,7 @@
         const off = road.width * 0.5 + 6.5;
         const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
         if (!dry(x, z) || isRoad(x, z)) continue;
+        if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, 1.5)) continue;
         let nearJunction = false;
         for (let j = 0; j < CC.World.obstacles.length; j++) {
           const o = CC.World.obstacles[j];
@@ -2640,6 +2644,7 @@
         sides.forEach(function (side) {
           const x = p.x + p.dz * side * off, z = p.z - p.dx * side * off;
           if (onIsland(x, z)) return;
+          if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, 0.15)) return;
           if (CC.UNDERPASS && road._index === CC.UNDERPASS.roadIndex &&
               CC.inUnderpassZone && CC.inUnderpassZone(x, z)) return;
           const onBridgeDeck = !!(CC.coast.onBridge && CC.coast.onBridge(p.x, p.z, 0));
@@ -2912,6 +2917,7 @@
             CC.inUnderpassZone && CC.inUnderpassZone(x, z)) continue;
         if (CC.coast.isWater(x, z) || CC.surfaceAt(x, z) === 'water') continue;
         if (onIsland(x, z)) { Details.telephonePolesSkipped++; continue; }
+        if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, 0.15)) { Details.telephonePolesSkipped++; continue; }
         if (nearCauseway(x, z, 18)) { Details.telephonePolesSkipped++; continue; }
         // Keep poles out of the refinery service-road / compound corridor.
         if (CC.isOilRefineryClearZone && CC.isOilRefineryClearZone(x, z, 1.0)) {
@@ -12924,6 +12930,7 @@
       };
       const isBlocked = function (x, z) {
         if (grassMasked(x, z)) return true;
+        if (CC.inGoldenDragonLoopInterior && CC.inGoldenDragonLoopInterior(x, z, 0.15)) return true;
         const bev = beachAt(x, z, 0);
         if (bev === -Infinity && CC.coast.isWater(x, z)) return true;
         if (IM && IM.classify) {
