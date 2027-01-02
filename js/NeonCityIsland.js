@@ -38,7 +38,9 @@
   // Sloped drone landing strip. Low end at the start point, high end at the
   // end point, width matched to the airbase main street (16 m).
   var AIRSTRIP = {
-    x0: 75, z0: -1861,    // low end (at the portal)
+    // Low end moved west of the central launch pad so the armed TEL truck's
+    // 36 x 36 m launch apron and hatch have a clear floor at the portal rings.
+    x0: 53, z0: -1860.5,  // low end (west of the missile launch pad)
     x1: -64, z1: -1856,   // high end spans the ring road (underpass)
     width: 16,
     rise: 5,
@@ -1447,8 +1449,9 @@
     var ringMats = [];
     function makeRing(radius, count) {
       var rg = new THREE.Group();
-      // Above the runway deck at the portal end: 2 ft + 3 ft.
-      rg.position.set(PORTAL.x, S.lowY + 0.25 + 1.524, PORTAL.z);
+      // Coloured halo above the central launch pad / hatch.  Raised above
+      // the TEL roof and blast deflectors so the truck can drive underneath.
+      rg.position.set(PORTAL.x, GROUND_Y + 6.3, PORTAL.z);
       for (var q = 0; q < count; q++) {
         var ang = q / count * Math.PI * 2;
         var rm = new THREE.MeshBasicMaterial({ color: palette[q % palette.length] });
@@ -2269,7 +2272,7 @@
   }
 
   /* ---------- underground missile city ---------- */
-  var MISSILE_FLOOR = 2.0;
+  var MISSILE_FLOOR = 2.6;
   var missileAssetsCache = null;
   var MISSILE_SOLDIERS = [];
   var MISSILE_ELEVATOR = null;
@@ -2353,107 +2356,46 @@
     return g;
   }
 
+  function makeMissilePortalSignTexture() {
+    var c = document.createElement('canvas');
+    c.width = 512; c.height = 96;
+    var g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = '#11161a'; g.fillRect(0, 0, 512, 96);
+    g.strokeStyle = '#d8b62e'; g.lineWidth = 6; g.strokeRect(4, 4, 504, 88);
+    g.fillStyle = '#ffd45a';
+    g.font = 'bold 44px "Courier New",monospace';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('MISSILE CITY', 256, 40);
+    g.fillStyle = '#d7ffcf';
+    g.font = 'bold 18px "Courier New",monospace';
+    g.fillText('LAUNCH COMPLEX  //  SECTOR 7', 256, 72);
+    var t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    return t;
+  }
+
   function buildMissileCity(scene) {
     var A = missileAssets();
+    // Unlit portal concrete so the four mouths stay readable against the
+    // dark island cliff face in both day and night lighting.
+    var conc = new THREE.MeshBasicMaterial({ map: A.concrete, color: 0xffffff });
+    var concDark = new THREE.MeshBasicMaterial({ map: A.concrete, color: 0x9aa0a3 });
+    var hazardMat = new THREE.MeshBasicMaterial({ color: 0xe0bd2c });
+    var trimMat = new THREE.MeshBasicMaterial({ color: 0xe9e5d6 });
+    var lampMat = new THREE.MeshBasicMaterial({ color: 0xffe7b0 });
+    var redMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a });
+    var signMat = new THREE.MeshBasicMaterial({ map: makeMissilePortalSignTexture() });
     var group = new THREE.Group();
-    group.name = 'UNDERGROUND_MISSILE_CITY';
-    group.userData.batchableRoot = true;
-    var cx = ISLAND.x, cz = ISLAND.z;
-    var ringA = ISLAND.rx * 0.84, ringB = ISLAND.rz * 0.84;
-    var FY = MISSILE_FLOOR;
-    var conc = new THREE.MeshLambertMaterial({ map: A.concrete });
-    var asph = new THREE.MeshLambertMaterial({ map: A.asphalt });
-    var ductM = new THREE.MeshLambertMaterial({ map: A.duct });
-    var rMean = (ringA + ringB) / 2;
+    group.name = 'MISSILE_CITY_GROUND_PORTALS';
 
-    // Circular tunnel floor and ceiling (elliptical annulus, 16 m wide).
-    var floorMesh = new THREE.Mesh(new THREE.RingGeometry(rMean - 8, rMean + 8, 96, 1), asph);
-    floorMesh.rotation.x = -Math.PI / 2;
-    floorMesh.position.set(cx, FY + 0.05, cz);
-    floorMesh.scale.set(ringA / rMean, ringB / rMean, 1);
-    group.add(floorMesh);
-    var ceilMesh = new THREE.Mesh(new THREE.RingGeometry(rMean - 8, rMean + 8, 96, 1), conc);
-    ceilMesh.rotation.x = Math.PI / 2;
-    ceilMesh.position.set(cx, FY + 7.5, cz);
-    ceilMesh.scale.set(ringA / rMean, ringB / rMean, 1);
-    group.add(ceilMesh);
-
-    // Walls, ribs, ceiling lights and ducts.
-    var segs = 72;
-    var lightMat = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
-    for (var i = 0; i < segs; i++) {
-      var th = (i + 0.5) / segs * Math.PI * 2;
-      var px = cx + Math.cos(th) * ringA, pz = cz + Math.sin(th) * ringB;
-      var nx = cx + Math.cos(th + 0.02) * ringA, nz = cz + Math.sin(th + 0.02) * ringB;
-      var tanX = nx - px, tanZ = nz - pz;
-      var tlen = Math.hypot(tanX, tanZ) || 1;
-      tanX /= tlen; tanZ /= tlen;
-      var yaw = Math.atan2(-tanZ, tanX);
-      var segLen = 2 * Math.PI * rMean / segs + 0.4;
-      var cut = Math.abs(px - cx) < 10 || Math.abs(pz - cz) < 10;
-      if (!cut) {
-        [-1, 1].forEach(function (side) {
-          var wall = new THREE.Mesh(new THREE.BoxGeometry(segLen, 4.4, 0.6), conc);
-          wall.position.set(px + Math.cos(th) * side * 8, FY + 2.2, pz + Math.sin(th) * side * 8);
-          wall.rotation.y = yaw;
-          group.add(wall);
-          // Tunnel walls are solid registered colliders (gaps only at the
-          // cardinal cut openings where cross tunnels connect).
-          if (CC.World && CC.World.obstacles) {
-            CC.World.obstacles.push({
-              x: px + Math.cos(th) * side * 8, z: pz + Math.sin(th) * side * 8,
-              r: segLen * 0.58, y: FY, type: 'tunnelwall'
-            });
-          }
-        });
-      }
-      if (i % 6 === 0) {
-        var rib = new THREE.Mesh(new THREE.BoxGeometry(16, 0.35, 0.6), conc);
-        rib.position.set(px, FY + 7.2, pz);
-        rib.rotation.y = yaw;
-        group.add(rib);
-      }
-      if (i % 3 === 0) {
-        var lamp = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.15, 0.5), lightMat);
-        lamp.position.set(px, FY + 7.1, pz);
-        lamp.rotation.y = yaw;
-        group.add(lamp);
-      }
-      if (i % 2 === 0) {
-        var duct = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.7, 1.0), ductM);
-        duct.position.set(px + Math.cos(th) * 4, FY + 6.5, pz + Math.sin(th) * 4);
-        duct.rotation.y = yaw;
-        group.add(duct);
-      }
-    }
-
-    // Straight cross tunnels along both axes.
-    ['x', 'z'].forEach(function (axis) {
-      var ext = axis === 'x' ? ISLAND.rx + 8 : ISLAND.rz + 8;
-      var len = ext * 2, w = 14, hgt = 7.2;
-      var fl = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? len : w, 0.15, axis === 'x' ? w : len), asph);
-      fl.position.set(cx, FY + 0.05, cz);
-      group.add(fl);
-      var cl = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? len : w, 0.3, axis === 'x' ? w : len), conc);
-      cl.position.set(cx, FY + hgt, cz);
-      group.add(cl);
-      [-1, 1].forEach(function (side) {
-        var wl = new THREE.Mesh(new THREE.BoxGeometry(axis === 'x' ? len : 0.6, 4.4, axis === 'x' ? 0.6 : len), conc);
-        wl.position.set(cx + (axis === 'x' ? 0 : side * w / 2), FY + 2.2, cz + (axis === 'x' ? side * w / 2 : 0));
-        group.add(wl);
-        if (CC.World && CC.World.obstacles) {
-          for (var wd = -ext + 4; wd < ext - 2; wd += 8) {
-            CC.World.obstacles.push({
-              x: axis === 'x' ? cx + wd : cx + side * w / 2,
-              z: axis === 'x' ? cz + side * w / 2 : cz + wd,
-              r: 4.4, y: FY, type: 'tunnelwall'
-            });
-          }
-        }
-      });
-    });
-
-    // Four coastal exits with portal frame, booth, sandbags, gate arm, guard.
+    // Four ground-level coastal tunnel portals on the lower shelf. The new
+    // stacked Missile City module extends connector tunnels from its Level 1
+    // cardinal exits straight into these portal openings.
     [
       { x: ISLAND.x - ISLAND.rx - 6, z: ISLAND.z, dx: -1, dz: 0 },
       { x: ISLAND.x + ISLAND.rx + 6, z: ISLAND.z, dx: 1, dz: 0 },
@@ -2464,31 +2406,60 @@
       var gy = onIsland(p.x, p.z) ? baseIslandHeight(p.x, p.z) : (CC.heightAt ? CC.heightAt(p.x, p.z) : 0);
       g.position.set(p.x, gy, p.z);
       g.rotation.y = Math.atan2(p.dx, p.dz);
+      function addPortalBox(w, h, d, m, x, y, z) {
+        var mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+        mesh.position.set(x || 0, y || 0, z || 0);
+        g.add(mesh);
+        return mesh;
+      }
+      // Concrete headwall framing the 16 x 8.5 m tunnel mouth.
       [-1, 1].forEach(function (side) {
-        var py = new THREE.Mesh(new THREE.BoxGeometry(1.4, 6.5, 1.4), conc);
-        py.position.set(side * 6.5, 3.25, 0);
-        g.add(py);
+        addPortalBox(4.2, 11.6, 2.2, conc, side * 10.1, 5.8, 0);
       });
-      var lin = new THREE.Mesh(new THREE.BoxGeometry(15, 1.2, 1.6), conc);
-      lin.position.set(0, 6.9, 0);
-      g.add(lin);
+      addPortalBox(24.4, 3.1, 2.2, conc, 0, 10.05, 0);
+      // Cantilevered canopy over the approach so the mouth reads as a real
+      // ground-level entrance protruding from the cliff.
+      addPortalBox(24.4, 0.65, 5.4, concDark, 0, 8.825, 3.8);
+      // Hazard stripes around the opening on the outward face.
+      addPortalBox(16.4, 0.5, 0.12, hazardMat, 0, 8.76, 1.16);
+      [-1, 1].forEach(function (side) {
+        addPortalBox(0.5, 8.1, 0.12, hazardMat, side * 8.32, 4.22, 1.16);
+      });
+      // Clean cream trim line just inside the hazard frame.
+      addPortalBox(15.2, 0.16, 0.14, trimMat, 0, 8.46, 1.17);
+      [-1, 1].forEach(function (side) {
+        addPortalBox(0.16, 7.9, 0.14, trimMat, side * 8.06, 4.0, 1.17);
+      });
+      // Sign panel above the mouth.
+      addPortalBox(13.4, 1.72, 0.16, new THREE.MeshBasicMaterial({ color: 0x0d1216 }), 0, 10.28, 1.16);
+      var sign = new THREE.Mesh(new THREE.PlaneGeometry(12.6, 1.45), signMat);
+      sign.position.set(0, 10.28, 1.26);
+      g.add(sign);
+      // Canopy underside lamps + mouth reveal strip lights.
+      [-5.4, 0, 5.4].forEach(function (lx) {
+        addPortalBox(2.9, 0.12, 0.55, lampMat, lx, 8.42, 3.6);
+      });
+      [-1, 1].forEach(function (side) {
+        addPortalBox(0.16, 5.7, 0.16, lampMat, side * 7.9, 4.1, -0.85);
+        addPortalBox(0.45, 0.45, 0.18, redMat, side * 9.4, 11.35, 1.2);
+      });
+      addPortalBox(6.0, 0.16, 0.3, lampMat, 0, 8.34, -0.85);
+      // Guard booth, roof, sandbags and guard.
       var booth = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), mat(0xe8e4d8));
-      booth.position.set(-9, 1.5, 3);
+      booth.position.set(-12.2, 1.5, 3.4);
       g.add(booth);
       var roof = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.3, 3.6), mat(0xb03028));
-      roof.position.set(-9, 3.1, 3);
+      roof.position.set(-12.2, 3.1, 3.4);
       g.add(roof);
-      for (var s = 0; s < 6; s++) {
+      for (var sbIdx = 0; sbIdx < 6; sbIdx++) {
         var sb = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.6, 0.8), mat(0xb9a878));
-        sb.position.set(5 + (s % 3) * 1.3, 0.3 + Math.floor(s / 3) * 0.6, 2.5);
+        sb.position.set(6.4 + (sbIdx % 3) * 1.0, 0.3 + Math.floor(sbIdx / 3) * 0.6, 2.8);
         g.add(sb);
       }
-      var arm = new THREE.Mesh(new THREE.BoxGeometry(10, 0.35, 0.35), new THREE.MeshBasicMaterial({ color: 0xd23b30 }));
-      arm.position.set(0, 1.4, 3.2);
-      g.add(arm);
       var guard = makeParadeSoldier(false);
       if (guard) {
-        guard.group.position.set(-6.5, 0, 2.8);
+        var guardLocalX = -8.9, guardLocalZ = 4.6;
+        guard.group.position.set(guardLocalX, 0, guardLocalZ);
         guard.group.rotation.y = Math.PI;
         g.add(guard.group);
         var portalX = p.x, portalZ = p.z, portalY = gy;
@@ -2511,14 +2482,14 @@
         });
         MISSILE_SOLDIERS.push({
           soldier: guard, fixed: true, phase: 0,
-          walker: guardWalker, localX: -6.5, localZ: 2.8
+          walker: guardWalker, localX: guardLocalX, localZ: guardLocalZ
         });
       }
       group.add(g);
-      // Portal pylons and booth are solid.
+      // Headwall piers and the guard booth are solid.
       if (CC.World && CC.World.obstacles) {
         g.updateMatrixWorld(true);
-        [[-6.5, 0, 1.3], [6.5, 0, 1.3], [-9, 3, 2.2]].forEach(function (lp) {
+        [[-10.2, 0, 2.2], [10.2, 0, 2.2], [-12.2, 3.4, 2.3]].forEach(function (lp) {
           var v = new THREE.Vector3(lp[0], 0, lp[1]);
           g.localToWorld(v);
           CC.World.obstacles.push({ x: v.x, z: v.z, r: lp[2], type: 'landmark' });
@@ -2526,164 +2497,39 @@
       }
     });
 
-    // Storage bays: drones on sleds around the ring's outer wall.
-    for (var d = 0; d < 10; d++) {
-      var da = d / 10 * Math.PI * 2 + 0.3;
-      var dx = cx + Math.cos(da) * (ringA + 4.5), dz2 = cz + Math.sin(da) * (ringB + 4.5);
-      var sled = makeDroneSled();
-      sled.position.set(dx, FY + 0.1, dz2);
-      var tx = -Math.sin(da) * ringA, tz = Math.cos(da) * ringB;
-      sled.rotation.y = Math.atan2(tx, tz);
-      group.add(sled);
-      if (CC.World && CC.World.obstacles) {
-        CC.World.obstacles.push({ x: dx, z: dz2, r: 2.6, y: FY, type: 'landmark' });
-      }
-    }
-
-    // Missiles on cradles in the straight tunnels.
-    for (var mi = 0; mi < 8; mi++) {
-      var mAxis = mi % 2 === 0;
-      var side = mi % 4 < 2 ? -1 : 1;
-      var dist = 55 + (mi % 2) * 25;
-      var mm = makeBunkerMissile();
-      mm.position.set(
-        cx + (mAxis ? side * dist : side * 3.5),
-        FY + 0.1,
-        cz + (mAxis ? side * 3.5 : side * dist));
-      mm.rotation.y = mAxis ? Math.PI / 2 : 0;
-      group.add(mm);
-      if (CC.World && CC.World.obstacles) {
-        CC.World.obstacles.push({ x: mm.position.x, z: mm.position.z, r: 3.0, y: FY, type: 'landmark' });
-      }
-    }
-
-    // Wall banners (Iranian colours, Arabic, Ayatollah portrait).
-    var bannerMat = new THREE.MeshBasicMaterial({ map: makeAyatollahBannerTexture(), side: THREE.DoubleSide });
-    for (var bi = 0; bi < 12; bi++) {
-      var ba = bi / 12 * Math.PI * 2;
-      var bx = cx + Math.cos(ba) * (ringA + 7.5), bz = cz + Math.sin(ba) * (ringB + 7.5);
-      var banner = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.6), bannerMat);
-      banner.position.set(bx, FY + 3.0, bz);
-      banner.rotation.y = Math.atan2(-Math.sin(ba) * ringA, Math.cos(ba) * ringB) + Math.PI / 2;
-      group.add(banner);
-    }
-
-    // Patrolling soldiers along the inner wall.
-    for (var si = 0; si < 6; si++) {
-      var sol = makeParadeSoldier(false);
-      if (!sol) continue;
-      group.add(sol.group);
-      MISSILE_SOLDIERS.push({
-        soldier: sol, fixed: false, phase: si * Math.PI / 3,
-        walker: registerIslandWalker(sol.group, 0.45)
-      });
-    }
-
-    // West elevator shaft, surface launch pad and rail. The pad is kept just
-    // west of the outer ring road so the road passes underneath the raised
-    // drone airstrip/launch area instead of colliding with launch structures.
-    var ex = cx - ringA - 16, ez = cz;
-    var PAD_Y = GROUND_Y;
-    var shaftH = PAD_Y - FY;
-    [[-5.5, 0, 1, 12], [5.5, 0, 1, 12], [0, -5.5, 12, 1], [0, 5.5, 12, 1]].forEach(function (q) {
-      var wall = new THREE.Mesh(new THREE.BoxGeometry(q[2], shaftH, q[3]), conc);
-      wall.position.set(ex + q[0], FY + shaftH / 2, ez + q[1]);
-      group.add(wall);
-      if (CC.World && CC.World.obstacles) {
-        CC.World.obstacles.push({ x: ex + q[0], z: ez + q[1], r: 3.0, y: FY, type: 'tunnelwall' });
-      }
-    });
-    var platform = new THREE.Mesh(new THREE.BoxGeometry(9, 0.6, 9), mat(0x6b7075, { metalness: 0.5 }));
-    platform.position.set(ex, FY + 0.6, ez);
-    group.add(platform);
-    var liftDrone = makeParadeShahed();
-    liftDrone.position.set(ex, FY + 1.6, ez);
-    group.add(liftDrone);
-    var flame = new THREE.Mesh(new THREE.ConeGeometry(0.5, 3, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.9 }));
-    flame.position.set(ex, FY + 0.6, ez);
-    flame.visible = false;
-    group.add(flame);
-
-    // Surface launch pad above the shaft, clear of the ring road corridor.
-    var pad = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 16), conc);
-    pad.position.set(ex, PAD_Y, ez);
-    group.add(pad);
-    [[0, -8, 14, 1], [-7, 0, 1, 16], [7, 0, 1, 16]].forEach(function (q) {
-      var bw = new THREE.Mesh(new THREE.BoxGeometry(q[2], 3, q[3]), conc);
-      bw.position.set(ex + q[0], PAD_Y + 1.75, ez + q[1]);
-      group.add(bw);
-    });
-    var radar = makeSatelliteDish(3.2);
-    radar.position.set(ex + 2, PAD_Y + 2.5, ez - 5.5);
-    group.add(radar);
-    var rail = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.5, 14), mat(0x5a6065, { metalness: 0.6 }));
-    rail.position.set(ex, PAD_Y + 3.6, ez + 3);
-    rail.rotation.x = 0.6;
-    group.add(rail);
-
-    platform.userData.dynamic = true;
-    liftDrone.traverse(function (o) { o.userData = o.userData || {}; o.userData.dynamic = true; });
-    flame.userData.dynamic = true;
-    MISSILE_ELEVATOR = {
-      platform: platform, drone: liftDrone, flame: flame,
-      bottom: FY + 0.6, top: PAD_Y + 0.8, ex: ex, ez: ez, padY: PAD_Y
-    };
-
     scene.add(group);
-    CC.World.missileCity = {
-      group: group,
-      colliders: [],
-      interactables: [{ type: 'elevator', x: ex, z: ez, radius: 8 }],
-      elevatorPlatform: platform,
-      update: updateMissileCity
-    };
+    MISSILE_CITY_PORTAL_GROUP = group;
+    if (CC.World) CC.World.missilePortals = group;
+
+    // Build the standalone three-level stacked missile city at the center of
+    // the island, connect its bottom Level 1 exits to the four ground portals
+    // and its central elevator/hatch to the coloured portal-ring pad on top.
+    if (CC.MissileComplex && typeof CC.MissileComplex.build === 'function') {
+      CC.MissileComplex.build(scene, {
+        centerX: ISLAND.x,
+        centerZ: ISLAND.z,
+        floorY: MISSILE_FLOOR,
+        groundY: GROUND_Y,
+        portals: TUNNEL_PORTALS,
+        portalGroup: group
+      });
+      CC.World.missileCity = CC.MissileComplex.cityWorld || null;
+    }
   }
 
+  var MISSILE_CITY_PORTAL_GROUP = null;
+
   function updateMissileCity(time) {
-    // Patrol soldiers.
-    var ringA = ISLAND.rx * 0.84, ringB = ISLAND.rz * 0.84;
+    // Ground-level portal guards stay at their posts outside the four coastal
+    // entrances; the stacked city itself is animated by CC.MissileComplex.
     var rigDt = islandRigDt(time);
     for (var i = 0; i < MISSILE_SOLDIERS.length; i++) {
       var rec = MISSILE_SOLDIERS[i];
       var sd = rec.soldier;
-      if (!rec.fixed) {
-        var ang = time * 0.035 + rec.phase;
-        var px = ISLAND.x + Math.cos(ang) * (ringA - 4), pz = ISLAND.z + Math.sin(ang) * (ringB - 4);
-        if (rec.walker) applyIslandWalkerPose(rec.walker, px, pz, MISSILE_FLOOR, time);
-        else sd.group.position.set(px, MISSILE_FLOOR, pz);
-        sd.group.rotation.y = Math.atan2(-Math.sin(ang) * ringA, Math.cos(ang) * ringB);
-        if (sd.rig) updateIslandSoldierRig(sd, 'Walk', rigDt);
-      } else {
-        if (rec.walker) applyIslandWalkerPose(rec.walker, rec.localX, rec.localZ, 0, time);
-        if (sd.rig) updateIslandSoldierRig(sd, 'Idle', rigDt);
-      }
+      if (!rec.fixed) continue;
+      if (rec.walker) applyIslandWalkerPose(rec.walker, rec.localX, rec.localZ, 0, time);
+      if (sd.rig) updateIslandSoldierRig(sd, 'Idle', rigDt);
     }
-    // Elevator launch cycle (24 s).
-    var e = MISSILE_ELEVATOR;
-    if (!e) return;
-    var t = time % 24;
-    var y;
-    if (t < 4) y = e.bottom;
-    else if (t < 10) y = e.bottom + (e.top - e.bottom) * ((t - 4) / 6);
-    else if (t < 13) y = e.top;
-    else if (t < 20) y = e.top - (e.top - e.bottom) * ((t - 13) / 7);
-    else y = e.bottom;
-    e.platform.position.y = y;
-    var droneY, droneZ, showDrone = true, showFlame = false;
-    if (t < 4) { droneY = y + 1.0; droneZ = e.ez; }
-    else if (t < 10) { droneY = y + 1.0; droneZ = e.ez; }
-    else if (t < 13) { var f = (t - 10) / 3; droneY = e.top + 1.0; droneZ = e.ez + f * 4; }
-    else if (t < 17) {
-      var lf = (t - 13) / 4;
-      droneY = e.top + 1.0 + lf * 60;
-      droneZ = e.ez + 4 + lf * 40;
-      showFlame = true;
-      e.flame.position.set(e.ex, droneY - 1.5, droneZ);
-    } else { showDrone = false; }
-    e.drone.visible = showDrone;
-    e.flame.visible = showFlame;
-    if (showDrone) e.drone.position.set(e.ex, droneY, droneZ);
   }
 
   /* ---------- deep water port, power plant and launch complex ---------- */

@@ -110,7 +110,7 @@
     var y = typeof CC.heightAt === 'function' ? CC.heightAt(PORTAL.x, PORTAL.z) : 0;
     var g = new THREE.Group();
     // Raised three feet off the ground (2 ft + 1 ft).
-    g.position.set(PORTAL.x, y + 0.9144, PORTAL.z);
+    g.position.set(PORTAL.x, y + 0.02, PORTAL.z);
     g.name = 'PortalBridge';
 
     var dark = new THREE.MeshBasicMaterial({ color: 0x090014, fog: false });
@@ -121,37 +121,18 @@
       blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false
     });
 
-    var pad = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 0.6, 40), dark);
-    pad.position.y = 0.3;
-    g.add(pad);
-
+    // The old portal slab, gate posts, beam and spire have been cleared away
+    // for the central Missile City launch hatch; only the coloured portal
+    // rings remain around the round pad floor, lined up with the elevator.
     var ring = new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.42, 8, 56), cyan);
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.75;
+    ring.position.y = 0.42;
     g.add(ring);
 
     var ring2 = new THREE.Mesh(new THREE.TorusGeometry(9.2, 0.28, 8, 48), pink);
     ring2.rotation.x = Math.PI / 2;
-    ring2.position.y = 0.82;
+    ring2.position.y = 0.28;
     g.add(ring2);
-
-    var postGeo = new THREE.BoxGeometry(1.4, 18, 1.4);
-    var left = new THREE.Mesh(postGeo, cyan);
-    left.position.set(-8.5, 9, 0);
-    var right = new THREE.Mesh(postGeo, pink);
-    right.position.set(8.5, 9, 0);
-    var beam = new THREE.Mesh(new THREE.BoxGeometry(18.4, 1.5, 1.5), cyan);
-    beam.position.set(0, 18, 0);
-    g.add(left, right, beam);
-
-    var spire = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 3.4, 68, 10, 1, true), glow);
-    spire.position.y = 34;
-    g.add(spire);
-
-    var halo = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.35, 8, 40), pink);
-    halo.rotation.x = Math.PI / 2;
-    halo.position.y = 46;
-    g.add(halo);
 
     scene.add(g);
     group = g;
@@ -206,7 +187,8 @@
     var game = CC.Game;
     var p = playerPos();
     var near = false;
-    if (!open && game && game.started && !game.mapOpen && p) {
+    if (!open && game && game.started && !game.mapOpen && p &&
+        !(CC.MissileComplex && CC.MissileComplex.centerTeleportDisabled)) {
       near = Math.hypot(p.x - PORTAL.x, p.z - PORTAL.z) <= PORTAL.radius;
     }
     prompt.classList.toggle('hidden', !near);
@@ -592,6 +574,7 @@
       if (e.stopPropagation) e.stopPropagation();
       return;
     }
+    if (CC.MissileComplex && CC.MissileComplex.centerTeleportDisabled) return;
     var game = CC.Game;
     if (!game || !game.started || game.mapOpen) return;
     var p = playerPos();

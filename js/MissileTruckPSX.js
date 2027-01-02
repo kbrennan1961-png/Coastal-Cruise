@@ -840,6 +840,9 @@ export function createMissileTruckPSX(options = {}) {
       return { ready: false, reason: 'LAUNCH SEQUENCE ACTIVE' };
     }
     if (position.y < surf - 0.5) return { ready: false, reason: 'SURFACE LAUNCH PAD REQUIRED' };
+    if (city && typeof city.isOnLaunchPad === 'function') {
+      try { if (!city.isOnLaunchPad(position)) return { ready: false, reason: 'SURFACE LAUNCH PAD REQUIRED' }; } catch (err) {}
+    }
     if (city && typeof city.isUnderground === 'function') {
       try { if (city.isUnderground(position)) return { ready: false, reason: 'UNDERGROUND — CLEAR SKY REQUIRED' }; } catch (err) {}
     }

@@ -318,12 +318,14 @@ function buildMergedGeometry(parts) {
 export function createMissileCityStackedPSX(options = {}) {
   const opts = options || {};
   const surfaceY = isFinite(Number(opts.surfaceY)) ? Number(opts.surfaceY) : 44.0;
+  const rampEnabled = opts.rampEnabled !== false;
+  const rampSurfaceY = isFinite(Number(opts.rampSurfaceY)) ? Number(opts.rampSurfaceY) : surfaceY;
   const rampAngleRad = isFinite(Number(opts.rampAngleRad)) ? Number(opts.rampAngleRad) : Math.PI;
   const levelHeights = [0.0, 14.0, 28.0, surfaceY];
   const LEVELS = [0, 14, 28];
-  const rampRise = surfaceY - 28.0;
+  const rampRise = rampSurfaceY - 28.0;
   const rampGrade = Math.tan(RAMP_GRADE_DEG * DEG);
-  const runLength = Math.max(1, rampRise / rampGrade);
+  const runLength = rampEnabled ? Math.max(1, rampRise / rampGrade) : 0;
   const rampDirX = Math.cos(rampAngleRad);
   const rampDirZ = Math.sin(rampAngleRad);
   const rampYaw = Math.atan2(rampDirX, rampDirZ);
@@ -482,7 +484,7 @@ export function createMissileCityStackedPSX(options = {}) {
       }
       return false;
     }
-    if (levelIdx === 2 && angleDist(angle, rampAngleRad) < outerOpenHalf + 0.001) return true;
+    if (rampEnabled && levelIdx === 2 && angleDist(angle, rampAngleRad) < outerOpenHalf + 0.001) return true;
     return false;
   }
   function isInnerWallOpen(levelIdx, angle) {
@@ -821,6 +823,16 @@ export function createMissileCityStackedPSX(options = {}) {
   }
 
   /* ---------- Level 3 exit ramp + surface portal bunker ---------- */
+  const rampBatch = new Map();
+  const portalGroup = new THREE.Group();
+  const portalDoors = [];
+  let portalOpenTarget = 0;
+  let portalOpen = 0;
+  let setSurfacePortalOpen = function (isOpen) {
+    portalOpenTarget = isOpen ? 1 : 0;
+    group.userData.surfacePortalOpen = !!isOpen;
+  };
+  if (rampEnabled) {
   const rampGroup = new THREE.Group();
   rampGroup.name = 'MissileCityRampAndPortal';
   // All ramp geometry is baked into the global batch using rampRotationMatrix.
@@ -829,7 +841,6 @@ export function createMissileCityStackedPSX(options = {}) {
   }
   // Sloped asphalt roadbed (built in ramp-local space and baked below).
   const rampSegs = 20;
-  const rampBatch = new Map();
   for (let i = 0; i < rampSegs; i++) {
     const z0 = runLength * i / rampSegs;
     const z1 = runLength * (i + 1) / rampSegs;
@@ -938,7 +949,6 @@ export function createMissileCityStackedPSX(options = {}) {
   }
 
   /* ---------- surface portal dynamic sliding blast doors ---------- */
-  const portalGroup = new THREE.Group();
   portalGroup.name = 'MissileCitySurfacePortal';
   {
     const p = rampLocalToRoot(0, portalY, bunkerZ0 + bunkerDepth - 0.35);
@@ -946,7 +956,6 @@ export function createMissileCityStackedPSX(options = {}) {
     portalGroup.rotation.y = rampYaw;
   }
   group.add(portalGroup);
-  const portalDoors = [];
   const portalDoorMats = [];
   [-1, 1].forEach(side => {
     const dg = new THREE.Group();
@@ -981,11 +990,10 @@ export function createMissileCityStackedPSX(options = {}) {
     portalGroup.add(mesh);
     beacons.push({ mesh: mesh, mat: mat, phase: side > 0 ? 0.7 : 0, speed: 5.2 });
   });
-  let portalOpenTarget = 0;
-  let portalOpen = 0;
-  function setSurfacePortalOpen(isOpen) {
+  setSurfacePortalOpen = function (isOpen) {
     portalOpenTarget = isOpen ? 1 : 0;
     group.userData.surfacePortalOpen = !!isOpen;
+  };
   }
 
   /* ---------- top-shaft surface launch pad, hatch, apron & props ---------- */
@@ -1237,13 +1245,15 @@ export function createMissileCityStackedPSX(options = {}) {
     });
   }
   // Two fans inside the inclined exit ramp.
-  const rampFanPositions = [runLength * 0.33, runLength * 0.67];
-  const rampForwardRoot = new THREE.Vector3(0, rampGrade, 1).normalize().transformDirection(rampRotationMatrix);
-  rampFanPositions.forEach(z => {
-    const local = rampPoint(0, z, TUNNEL_H - FAN_DIAMETER * 0.5 - 0.1);
-    const p = new THREE.Vector3(local[0], local[1], local[2]).applyMatrix4(rampRotationMatrix);
-    addFan(p, rampForwardRoot);
-  });
+  if (rampEnabled) {
+    const rampFanPositions = [runLength * 0.33, runLength * 0.67];
+    const rampForwardRoot = new THREE.Vector3(0, rampGrade, 1).normalize().transformDirection(rampRotationMatrix);
+    rampFanPositions.forEach(z => {
+      const fy = z * rampGrade + (TUNNEL_H - FAN_DIAMETER * 0.5 - 0.1);
+      const p = new THREE.Vector3(0, fy, z).applyMatrix4(rampRotationMatrix);
+      addFan(p, rampForwardRoot);
+    });
+  }
 
   /* ---------- parked military hardware props ---------- */
   const missileLabels = [
@@ -1634,6 +1644,7 @@ export function createMissileCityStackedPSX(options = {}) {
     return null;
   }
   function rampCorridor(x, z) {
+    if (!rampEnabled) return null;
     const u = x * rampDirX + z * rampDirZ;
     const v = -x * rampDirZ + z * rampDirX;
     if (u >= OUTER_R - 4 && u <= OUTER_R + runLength + 27 && Math.abs(v) <= 9.5) {
@@ -1686,7 +1697,7 @@ export function createMissileCityStackedPSX(options = {}) {
       }
       // Surface portal bunker passage and apron.
       if (u >= OUTER_R + runLength && u <= OUTER_R + runLength + 26.5 &&
-          Math.abs(rc.v) <= 9.0 && y >= surfaceY - 0.8 && y <= surfaceY + 9.8) return true;
+          Math.abs(rc.v) <= 9.0 && y >= rampSurfaceY - 0.8 && y <= rampSurfaceY + 9.8) return true;
     }
     return false;
   }
@@ -1733,7 +1744,7 @@ export function createMissileCityStackedPSX(options = {}) {
         if (v <= TUNNEL_W * 0.5 + 0.35 && y >= fy - 2.5 && y <= fy + 10.0) return fy;
       }
       if (u > OUTER_R + runLength && u <= OUTER_R + runLength + 26.5 && v <= 8.35) {
-        if (y >= surfaceY - 2.5) return surfaceY;
+        if (y >= rampSurfaceY - 2.5) return rampSurfaceY;
       }
     }
     // Ring loop levels.
@@ -1835,7 +1846,7 @@ export function createMissileCityStackedPSX(options = {}) {
         for (let i = 0; i < CARDINALS.length; i++) {
           if (angleDist(ang, CARDINALS[i]) < outerOpenHalf + 0.025) { inOuterOpening = true; break; }
         }
-      } else if (lv === 2) {
+      } else if (lv === 2 && rampEnabled) {
         if (angleDist(ang, rampAngleRad) < outerOpenHalf + 0.025) inOuterOpening = true;
       }
       if (!inSideOpening && r < INNER_R + radius) {
@@ -1966,6 +1977,9 @@ export function createMissileCityStackedPSX(options = {}) {
   }
 
   group.userData.missileCity = true;
+  group.userData.rampEnabled = rampEnabled;
+  group.userData.surfaceY = surfaceY;
+  group.userData.rampSurfaceY = rampSurfaceY;
   group.userData.update = update;
   group.userData.callElevator = callElevator;
   group.userData.getFloorHeightAt = getFloorHeightAt;
@@ -1976,6 +1990,8 @@ export function createMissileCityStackedPSX(options = {}) {
     group: group,
     levelHeights: levelHeights,
     surfaceY: surfaceY,
+    rampSurfaceY: rampSurfaceY,
+    rampEnabled: rampEnabled,
     rampAngleRad: rampAngleRad,
     rampYaw: rampYaw,
     rampStartX: rampStartX,

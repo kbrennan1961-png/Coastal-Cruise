@@ -1664,6 +1664,10 @@
 
   function toggleOnFoot() {
     if (Game.entryAnim) return;
+    if (CC.MissileComplex && CC.MissileComplex.isDriving && CC.MissileComplex.isDriving()) {
+      CC.MissileComplex.exitTruck(Game);
+      return;
+    }
     if (Game.ride) { Game.showMessage('Enjoy the ride — you get off at the station', 1.8); return; }
     if (CC.MissionManager && CC.MissionManager.tryBoardVehicle && CC.MissionManager.tryBoardVehicle()) return;
     if (CC.MissionManager && CC.MissionManager.shouldBlockExit && CC.MissionManager.shouldBlockExit()) return;
@@ -2410,6 +2414,7 @@
     if (CC.WeaponSystem && CC.WeaponSystem.resetForTitle) CC.WeaponSystem.resetForTitle();
     if (CC.InteriorSystem && CC.InteriorSystem.current) CC.InteriorSystem.leave();
     if (Game.activeKey === 'fpv') exitFpv();
+    if (CC.MissileComplex && CC.MissileComplex.reset) CC.MissileComplex.reset();
     if (Game.mapOpen) toggleFullMap(false);
     if (Game.safeHouse) {
       Game.safeHouse = null;
@@ -2526,6 +2531,8 @@
       }
       Audio.init();
       Game.keys[k] = true;
+      // Missile City TEL / elevator / radar input hook (consumes handled keys).
+      if (CC.MissileComplex && CC.MissileComplex.onKeyDown && CC.MissileComplex.onKeyDown(e, Game)) return;
       // PS2 pipeline hotkeys: Shift+F2 render mode, Shift+F3 dither pass,
       // Shift+F4 atmosphere. macOS maps bare F2/F3/F4 to Mission Control /
       // media keys, so the working binding adds Shift; bare F-keys still work
@@ -2626,12 +2633,14 @@
         setHudDockFocus(false);
       }
       if (e.button === 0 && Game.renderer && e.target === Game.renderer.domElement &&
+          !(CC.MissileComplex && CC.MissileComplex.isDriving && CC.MissileComplex.isDriving()) &&
           CC.WeaponSystem && CC.WeaponSystem.canUseWeapons && CC.WeaponSystem.canUseWeapons() &&
           !(CC.WeaponWheel && CC.WeaponWheel.isOpen && CC.WeaponWheel.isOpen())) {
         CC.WeaponSystem.mouseHeld = true;
         CC.WeaponSystem.fire();
         e.preventDefault();
       } else if (e.button === 2 && Game.renderer && e.target === Game.renderer.domElement &&
+          !(CC.MissileComplex && CC.MissileComplex.isDriving && CC.MissileComplex.isDriving()) &&
           CC.WeaponSystem && CC.WeaponSystem.beginAim && CC.WeaponSystem.beginAim()) {
         e.preventDefault();
         try {
@@ -3738,6 +3747,9 @@
     });
     Game.vehicles[Game.activeKey].setVisible(true);
     Audio.setVehicle(Game.vehicles[Game.activeKey].spec);
+    if (CC.MissileComplex && CC.MissileComplex.initGameplay) {
+      CC.MissileComplex.initGameplay(scene, Game);
+    }
     // Cull far static batches before the one splash render. The gameplay loop
     // widens the radius again once START is pressed.
     if (CC.StaticBatcher && CC.StaticBatcher.update) {
@@ -6051,9 +6063,13 @@
       input.throttle = 0; input.steer = 0; input.handbrake = true; input.boost = false;
       Audio.update(0, 0, false, surface);
     } else {
+      const missileDriving = !!(CC.MissileComplex && CC.MissileComplex.isDriving && CC.MissileComplex.isDriving());
       if (Game.entryAnim) {
         updateVehicleEntry(dt);
         surface = 'paved';
+      } else if (missileDriving) {
+        surface = 'paved';
+        CC.MissileComplex.updateDriving(dt, input, Game, Game.time);
       } else {
         surface = v.update(dt, input, CC.World, Game.time);
       }
@@ -6073,6 +6089,7 @@
         });
       }
       CC.World.update(dt, Game.time);
+      if (CC.MissileComplex && CC.MissileComplex.update) CC.MissileComplex.update(dt, Game.time, Game);
       if (CC.updateMapEditAnimations) CC.updateMapEditAnimations(dt);
       CC.NPCSystem.update(dt, v, CC.World, Audio);
       if (CC.CartelWhiteHouse && CC.CartelWhiteHouse.update) CC.CartelWhiteHouse.update(dt, v);
@@ -6093,7 +6110,9 @@
       CC.CrimeSystem.update(dt);
       if (CC.DeliverySystem) CC.DeliverySystem.update(dt, v);
       updatePrivateMoment(dt, v);
-      updateCamera(dt, v, (Game.hudDockFocus || isPanelOpen('settings') || isPanelOpen('vehiclePanel')) ? null : pad);
+      if (!(CC.MissileComplex && CC.MissileComplex.isDriving && CC.MissileComplex.isDriving())) {
+        updateCamera(dt, v, (Game.hudDockFocus || isPanelOpen('settings') || isPanelOpen('vehiclePanel')) ? null : pad);
+      }
       if (CC.WeaponSystem && CC.WeaponSystem.update) CC.WeaponSystem.update(dt, pad);
       if (CC.RocketTelSite && CC.RocketTelSite.update) CC.RocketTelSite.update(dt, v);
       if (CC.MissionManager && CC.MissionManager.update) CC.MissionManager.update(dt, v);

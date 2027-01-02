@@ -35,6 +35,7 @@
     var expanded = false;
     var compact = opts.compact !== false;
     var hidden = opts.startHidden === true;
+    var enableKey = opts.enableKey !== false;
     var disposed = false;
     var elapsed = 0;
     var lastTarget = null;
@@ -210,7 +211,7 @@
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerUp);
     canvas.addEventListener('lostpointercapture', onPointerUp);
-    global.addEventListener('keydown', onKeyDown, true);
+    if (enableKey) global.addEventListener('keydown', onKeyDown, true);
 
     /* ---------- state helpers ---------- */
     function getLaunchState() {
@@ -509,6 +510,12 @@
       landmarks = Array.isArray(list) ? list.slice() : [];
       draw();
     }
+    function setVisible(show) {
+      hidden = !show;
+      if (!show) expanded = false;
+      refreshLayout();
+      draw();
+    }
     function dispose() {
       if (disposed) return;
       disposed = true;
@@ -517,7 +524,7 @@
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('lostpointercapture', onPointerUp);
-      global.removeEventListener('keydown', onKeyDown, true);
+      if (enableKey) global.removeEventListener('keydown', onKeyDown, true);
       if (root && root.parentNode) root.parentNode.removeChild(root);
       if (ownAudio && ownAudio.close) {
         try { ownAudio.close(); } catch (err) {}
@@ -537,6 +544,7 @@
       isOpen: isOpen,
       update: update,
       setLandmarks: setLandmarks,
+      setVisible: setVisible,
       dispose: dispose,
       setExpanded: function (v) { if (v) open(); else close(); }
     };
