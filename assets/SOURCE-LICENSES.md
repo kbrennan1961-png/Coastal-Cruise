@@ -221,3 +221,16 @@ The conversion helper vendors the open-source DragonFF Blender addon under
 `tools/vendor/DragonFF` (GPL-3.0). It is a build-time tool only and is not
 loaded by the game or editor at runtime. The Node helper uses `rw-parser`
 (GPL-3.0) and `pngjs` (MIT) the same way.
+
+## Shipping Containers Low Poly Assets (user-supplied pack)
+
+`shipping-containers-clean.zip` — 9 shipping containers by **Dark Ruin Games**
+(20 ft blue/green/grey/maroon/orange/yellow-open; 40 ft blue/red/teal).
+Converted with Blender to normalized GLB prop files in
+`assets/models/props/port_container_*.glb` and used for the river port yard
+stacks and the berthed cargo ship.
+
+License (from the pack's `LICENSE.txt`): free for personal and commercial
+games; credit appreciated; do not resell or redistribute the raw model files.
+The pack's readme/license text was retained in the local working extraction
+only; the converted GLBs are not offered as a standalone download.

@@ -3947,6 +3947,276 @@
         "wheel_FL",
         "wheel_FR"
       ]
+    },
+    {
+      "id": "sk_port_container_blue20",
+      "path": "assets/models/props/port_container_blue20.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Blue 20ft",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 5329,
+      "faceCount": 5329,
+      "target": {
+        "width": 2.6,
+        "height": 2.62,
+        "length": 6.42
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
+    },
+    {
+      "id": "sk_port_container_green20",
+      "path": "assets/models/props/port_container_green20.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Green 20ft",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 4821,
+      "faceCount": 4821,
+      "target": {
+        "width": 2.6,
+        "height": 2.62,
+        "length": 6.42
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
+    },
+    {
+      "id": "sk_port_container_grey20",
+      "path": "assets/models/props/port_container_grey20.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Grey 20ft",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 5741,
+      "faceCount": 5741,
+      "target": {
+        "width": 2.6,
+        "height": 2.62,
+        "length": 6.42
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
+    },
+    {
+      "id": "sk_port_container_maroon20",
+      "path": "assets/models/props/port_container_maroon20.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Maroon 20ft",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 5149,
+      "faceCount": 5149,
+      "target": {
+        "width": 2.6,
+        "height": 2.62,
+        "length": 6.42
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
+    },
+    {
+      "id": "sk_port_container_orange20",
+      "path": "assets/models/props/port_container_orange20.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Orange 20ft",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 5298,
+      "faceCount": 5298,
+      "target": {
+        "width": 2.6,
+        "height": 2.62,
+        "length": 6.42
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
+    },
+    {
+      "id": "sk_port_container_yellow20_open",
+      "path": "assets/models/props/port_container_yellow20_open.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Yellow 20ft Open",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 7876,
+      "faceCount": 7876,
+      "target": {
+        "width": 6.577,
+        "height": 2.62,
+        "length": 7.525
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
+    },
+    {
+      "id": "sk_port_container_blue40",
+      "path": "assets/models/props/port_container_blue40.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Blue 40ft",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 5419,
+      "faceCount": 5419,
+      "target": {
+        "width": 2.6,
+        "height": 2.62,
+        "length": 12.56
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
+    },
+    {
+      "id": "sk_port_container_red40",
+      "path": "assets/models/props/port_container_red40.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Red 40ft",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 5603,
+      "faceCount": 5603,
+      "target": {
+        "width": 2.6,
+        "height": 2.62,
+        "length": 12.56
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
+    },
+    {
+      "id": "sk_port_container_teal40",
+      "path": "assets/models/props/port_container_teal40.glb",
+      "type": "prop",
+      "category": "port_container",
+      "propKinds": [
+        "port_container",
+        "container",
+        "shipping_container"
+      ],
+      "name": "Container Teal 40ft",
+      "author": "Dark Ruin Games",
+      "license": {
+        "slug": "custom",
+        "label": "Shipping Containers Low Poly Assets free pack (personal & commercial use; no raw-file resale/redistribution)"
+      },
+      "source": "Local user-supplied pack: shipping-containers-clean.zip (Dark Ruin Games)",
+      "pack": "shipping-containers-clean.zip",
+      "triangles": 5520,
+      "faceCount": 5520,
+      "target": {
+        "width": 2.6,
+        "height": 2.62,
+        "length": 12.56
+      },
+      "fit": "stretch",
+      "centerXZ": true,
+      "yRotationOffset": 0,
+      "importedAt": "2027-01-01T19:40:00Z"
     }
   ]
 }

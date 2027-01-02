@@ -102,3 +102,11 @@ This work is based on "Weapons Pack Lowpoly Pro" (https://sketchfab.com/3d-model
 - **Selected meshes:** `ThirdPersonM9` (M9 Pistol), `ThirdPersonDesertEagle` (Desert Eagle), `ThirdPersonMiniUzi` (Mini Uzi), `ThirdPersonM1014` (M1014 Shotgun), `ThirdPersonAK47` (AK-47), `ThirdPersonM4A1` (M4A1), and `ThirdPersonAWP` (AWP Sniper Rifle). The source pack supplies no animation clips.
 - **Local changes:** `tools/prepare-weapon-assets.py` separates the seven meshes, removes their showcase-scene placement, centers their bounds, retains their metre scale and baseColor materials, and rotates them so the barrels point along local +X. `tools/import-weapon-assets.js` bakes indexed geometry and optimized embedded textures into `js/WeaponAssets.js`; no decimation or retexturing is applied. Normalized source-derived GLBs and provenance/dimension manifests are in `assets/models/weapons/`.
 - **Icons:** `tools/render-weapon-icons.py` renders the seven actual prepared models to transparent 320×160 PNGs in `assets/ui/weapons/` (`m9.png`, `desert_eagle.png`, `mini_uzi.png`, `m1014.png`, `ak47.png`, `m4a1.png`, and `awp.png`). `contact-sheet.png` is a local verification sheet. These renders and the baked/normalized meshes are adaptations of the same CC BY 4.0 work credited above.
+
+## River port shipping containers
+
+- **Shipping Containers Low Poly Assets** — **Dark Ruin Games**,
+  user-supplied `shipping-containers-clean.zip`. Nine 20 ft / 40 ft container
+  meshes converted to `assets/models/props/port_container_*.glb` for the river
+  port yard and cargo ship. License: free for personal and commercial use;
+  credit appreciated; raw model files may not be resold or redistributed.

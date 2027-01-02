@@ -404,6 +404,10 @@
   // instead of wrapping to the far end of its own road. This is what makes the
   // north Dune/Harbor hairpin a sharp on-road turn rather than a spawn point.
   function roadConnection(road, atEnd) {
+    // Business-only / reserved roads never accept through traffic. In
+    // particular Park Loop B's T-junction at River Port Road must make NPC
+    // cars turn back instead of queueing up at the security gate.
+    if (road.noNpcCars || road.noTraffic || road.militaryOnly) return null;
     const pt = atEnd ? road.points[road.points.length - 1] : road.points[0];
     const x = pt[0], z = pt[1];
     const tangent = CC.sampleRoad(road, atEnd ? Math.max(0, road._length - 0.5) : 0.5);
@@ -413,6 +417,7 @@
     const segs = CC.roadSegments || [];
     CC.roadDefs.forEach(function (other) {
       if (other === road || other.type !== 'paved' || !other._cum) return;
+      if (other.noNpcCars || other.noTraffic || other.militaryOnly) return;
       for (let i = 0; i < segs.length; i++) {
         const seg = segs[i];
         if (seg.roadIndex !== other._index) continue;
@@ -2295,6 +2300,9 @@
         const z = home.y + Math.sin(a) * d;
         if (onKartTrack(x, z, 1.8)) continue;
         if (CC.coast.isWater(x, z) || CC.coast.distanceToWater(x, z) < 2) continue;
+        // Storefront patrons/escorts should not choose standing spots in the
+        // roadway (Silver Dragon lot loop traffic would otherwise stall).
+        if (CC.roadClearance && CC.roadClearance(x, z, 0) < 0.9) continue;
         if (this.isPatron && kartPathBlocked(this.position.x, this.position.z, x, z, 1.4)) continue;
         this.target.set(x, z);
         return;

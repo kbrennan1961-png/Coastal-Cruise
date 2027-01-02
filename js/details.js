@@ -1405,6 +1405,12 @@
       g.fillStyle = '#176b45'; g.fillRect(2, 18, 124, 92);
       g.lineWidth = 5; g.strokeStyle = '#f4f1df'; g.strokeRect(5, 21, 118, 86);
       g.fillStyle = '#f4d35e'; fitText(g, 'bus stop', 64, 64, 110, 25, 'Arial', 'bold');
+    } else if (kind === 'portOnly') {
+      g.fillStyle = '#f2e6c8'; g.fillRect(2, 18, 124, 92);
+      g.lineWidth = 6; g.strokeStyle = '#b02a22'; g.strokeRect(5, 21, 118, 86);
+      g.fillStyle = '#1b1b1b';
+      fitText(g, 'PORT TRAFFIC', 64, 53, 112, 22, 'Arial', 'bold');
+      fitText(g, 'ONLY', 64, 85, 80, 25, 'Arial', 'bold');
     } else {
       g.fillStyle = '#1f6b8c'; g.fillRect(2, 28, 124, 72);
       g.lineWidth = 6; g.strokeStyle = '#e8f2f4'; g.strokeRect(7, 32, 114, 64);
@@ -1420,6 +1426,7 @@
     if (kind === 'street') return [size * 2.6, size * 0.62];
     if (kind === 'dirRight' || kind === 'dirLeft' || kind === 'info') return [size * 2.3, size * 0.8];
     if (kind === 'bus') return [size * 2.2, size * 1.0];
+    if (kind === 'portOnly') return [size * 2.5, size * 1.12];
     if (kind === 'billboard') return [size, size];
     return [size, size];
   }
@@ -1435,7 +1442,7 @@
     }
     const size = scale || 1.6;
     const wide = kind === 'street' || kind === 'dirRight' || kind === 'dirLeft' ||
-      kind === 'info' || kind === 'bus';
+      kind === 'info' || kind === 'bus' || kind === 'portOnly';
     const postH = kind === 'stop' ? 3.1 : wide ? 3.6 : 2.9;
     const g = new THREE.Group();
     g.add(cylinder(0.075, 0.095, postH, 6, getMat('signPost', 0x9aa2a5), 0, postH * 0.5, 0));
@@ -1848,7 +1855,7 @@
       const major = isMajor(junction);
       const riverPortT = Math.hypot(junction.x - 93.52, junction.z - 21.25) < 14;
       const riverPortLink = junction.arms.some(function (a) {
-        return a.road && (/^River Port (Road|Loop)$/.test(a.road.name) || a.road.name === 'Golden Dragon Access');
+        return a.road && (/^River Port (Road|Loop)/.test(a.road.name) || a.road.name === 'Golden Dragon Access');
       });
       // Only the Park Loop B T-junction gets furniture on the new port roads;
       // the split, turnaround and lot connector remain clean pavement.
@@ -1929,6 +1936,33 @@
           }
         });
       });
+      // Park Loop B traffic must not turn up River Port Road: it is a
+      // business-only road to the secured terminal. Post clearly readable
+      // PORT TRAFFIC ONLY boards on both sides of the Park Loop B approach,
+      // right at the intersection rather than along the port road itself.
+      if (riverPortT) {
+        const parkArm = junction.arms.filter(function (a) {
+          return a.road && a.road.name === 'Park Loop B';
+        })[0];
+        if (parkArm) {
+          [
+            { pad: 7.8, side: 1 },
+            { pad: 11.4, side: -1 }
+          ].forEach(function (def) {
+            const ap = approachPoint(parkArm, 1, def.pad);
+            if (!ap) return;
+            const lateral = parkArm.width * 0.5 + 2.3;
+            const sx = ap.x + ap.rightX * lateral * def.side;
+            const sz = ap.z + ap.rightZ * lateral * def.side;
+            const spot = placeRoadsideSpot(sx, sz, 1.2, true);
+            if (!spot) return;
+            addRoadSign(scene, spot.x, spot.z,
+              Math.atan2(-ap.toX, -ap.toZ),
+              'PORT TRAFFIC ONLY', 'portOnly', 1.6);
+            Details.portTrafficOnlySigns = (Details.portTrafficOnlySigns || 0) + 1;
+          });
+        }
+      }
     });
     commitBuffer(scene, white, 0xf2f2e8);
   }
@@ -8846,6 +8880,21 @@
     retailZones.forEach(function (name) {
       const q = zones[name];
       if (!q) return;
+      // Golden Dragon's lot ends at the River Port Loop. Keep its customers
+      // inside the parking lot, clear of the loop carriageway and the access
+      // driveway, so cars using the new traffic loop do not stop forever for
+      // patrons standing in the road.
+      if (name === 'chinese') {
+        [-9, 9].forEach(function (dx) {
+          Details.businessCrowdSpots.push({
+            name: 'GOLDEN DRAGON',
+            x: q.x + dx,
+            z: q.z + q.h * 0.5 - 6,
+            spread: 4
+          });
+        });
+        return;
+      }
       // The realty office faces south toward Main Street, unlike the +Z
       // storefronts, so its little crowd belongs on the road side of the lot.
       const frontZ = name === 'realty' ? q.z - q.h * 0.5 - 5 : q.z + q.h * 0.5 + 5;
@@ -10073,22 +10122,72 @@
       g.add(box(2.2, 0.6, 3.2, dark, 16, 4.2, 0));
     });
 
-    // Stacked containers stay off the access lane at the apron centre.
-    [-26, -16, 14, 20].forEach(function (z, i) {
-      [-7, -2].forEach(function (x, row) {
-        const levels = 2 + ((i + row) % 2);
-        for (let level = 0; level < levels; level++) {
-          const c = getMat('portContainer' + ((i + row + level) % 4),
-            containerColors[(i + row + level) % 4]);
-          apron.add(box(3.6, 2.2, 6, c, x, 1.1 + level * 2.2, z));
-        }
-        // Solid stacks: register in world space (apron is offset/rotated).
-        if (CC.World && CC.World.obstacles) {
-          const v = new THREE.Vector3(x, 0, z);
-          apron.localToWorld(v);
-          CC.World.obstacles.push({ x: v.x, z: v.z, r: 3.4, type: 'landmark' });
-        }
-      });
+    // Shipping containers use the supplied Dark Ruin Games low-poly pack.
+    // Stacks stay on the same apron bays as before; 40ft units fill the north
+    // pair of bays and 20ft units (plus the open yellow unit) fill the south.
+    const MA = CC.ModelAdapter || null;
+    const container20Models = [
+      'sk_port_container_blue20', 'sk_port_container_green20',
+      'sk_port_container_grey20', 'sk_port_container_maroon20',
+      'sk_port_container_orange20'
+    ];
+    const container40Models = [
+      'sk_port_container_blue40', 'sk_port_container_red40',
+      'sk_port_container_teal40'
+    ];
+    const apronYaw = -0.16;
+    const apronCos = Math.cos(apronYaw), apronSin = Math.sin(apronYaw);
+    function apronWorldXZ(lx, lz) {
+      return {
+        x: q.x + 10 + lx * apronCos + lz * apronSin,
+        z: q.z - lx * apronSin + lz * apronCos
+      };
+    }
+    function queuePortContainer(modelId, lx, ly, lz, fallbackColor) {
+      const wp = apronWorldXZ(lx, lz);
+      if (MA && typeof MA.canInstance === 'function' && MA.canInstance(modelId) &&
+          MA.queueInstance(modelId, {
+            x: wp.x, y: portY + ly, z: wp.z, rotation: apronYaw
+          })) {
+        Details.portContainers = (Details.portContainers || 0) + 1;
+        return true;
+      }
+      // Procedural fallback only if the container GLB pack failed to load.
+      const c = getMat('portContainerFallback' + (fallbackColor % 4),
+        containerColors[fallbackColor % 4]);
+      apron.add(box(2.6, 2.62, modelId.indexOf('40') >= 0 ? 12.56 : 6.42,
+        c, lx, ly + 1.31, lz));
+      return false;
+    }
+    const containerStacks = [
+      { x: -7, z: -21.0, levels: 3, size: 40, start: 0 },
+      { x: -2, z: -21.0, levels: 3, size: 40, start: 1 },
+      { x: -7, z: 13.2, levels: 3, size: 20, start: 2 },
+      { x: -2, z: 13.2, levels: 2, size: 20, start: 1 },
+      { x: -7, z: 20.4, levels: 2, size: 20, start: 4 },
+      { x: -2, z: 20.4, levels: 1, size: 20, start: 0, open: true }
+    ];
+    containerStacks.forEach(function (stack) {
+      const models = stack.size === 40 ? container40Models : container20Models;
+      for (let level = 0; level < stack.levels; level++) {
+        const isOpen = stack.open && level === 0;
+        const modelId = isOpen ? 'sk_port_container_yellow20_open'
+          : models[(stack.start + level) % models.length];
+        queuePortContainer(modelId, stack.x, level * 2.62, stack.z,
+          stack.start + level);
+      }
+      // Solid stack footprints (oriented boxes matching the apron rotation).
+      if (CC.World && CC.World.obstacles) {
+        const wp = apronWorldXZ(stack.x, stack.z);
+        const open = !!stack.open;
+        CC.World.obstacles.push({
+          x: wp.x, z: wp.z, box: true, rot: apronYaw,
+          hx: open ? 3.29 : 1.3,
+          hz: open ? 3.762 : (stack.size === 40 ? 6.28 : 3.21),
+          y: padTopY, solidHeight: stack.levels * 2.62,
+          type: 'port_container'
+        });
+      }
     });
 
     const shed = new THREE.Group();
@@ -10122,16 +10221,28 @@
       cargoSign.mountOnBuilding(shedRoof, { x: 0, z: 0 }, 0);
       Details.portCityCargoSign = cargoSign;
     }
+    // The North Carolina Ports sign stands outside the security fence on the
+    // east shoulder of River Port Road just before the gate approach. Facing
+    // south (default +Z face) it greets drivers heading north into the port.
+    const portSignX = 96.2, portSignZ = -165.5;
     if (CC.createNorthCarolinaPortsSign) {
       const portsSign = CC.createNorthCarolinaPortsSign({
         isNight: true, doubleSided: true, enablePointLight: false,
         psxJitter: false, scale: 1
       });
-      portsSign.position.set(-2, 0, 17);
+      portsSign.position.set(portLocalX(portSignX), 0, portLocalZ(portSignZ));
       site.g.add(portsSign);
       Details.northCarolinaPortsSign = portsSign;
     } else {
-      servicePylon(site.g, 'RIVER PORT', -2, 17, 0x2f5d70, 0xffe9b0, 12);
+      servicePylon(site.g, 'RIVER PORT', portLocalX(portSignX),
+        portLocalZ(portSignZ), 0x2f5d70, 0xffe9b0, 12);
+    }
+    if (CC.World && CC.World.obstacles) {
+      CC.World.obstacles.push({
+        x: portSignX, z: portSignZ, r: 0.65,
+        y: CC.heightAt ? CC.heightAt(portSignX, portSignZ) : portY,
+        type: 'sign', solidHeight: 8.9
+      });
     }
 
     // A berthed ship makes the terminal read as a working cargo port. The
@@ -10147,12 +10258,27 @@
     bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4;
     bow.position.set(0, 0.5, 19);
     ship.add(bow);
-    for (let i = 0; i < 8; i++) {
-      const c = getMat('portShipContainer' + (i % 4), containerColors[i % 4]);
-      const level = i < 4 ? 0 : 1;
-      ship.add(box(2.4, 1.7, 3.4, c, i % 2 ? 1.2 : -1.2,
-        2.1 + level * 1.7, -11 + Math.floor(i / 2) * 4));
-    }
+    const shipDeckY = 1.68;
+    const shipContainers = [
+      { id: 'sk_port_container_red40', x: -1.35, y: shipDeckY, z: -7.8 },
+      { id: 'sk_port_container_teal40', x: 1.35, y: shipDeckY, z: -7.8 },
+      { id: 'sk_port_container_blue20', x: -1.35, y: shipDeckY, z: 3.2 },
+      { id: 'sk_port_container_orange20', x: 1.35, y: shipDeckY, z: 3.2 },
+      { id: 'sk_port_container_blue20', x: -1.35, y: shipDeckY + 2.62, z: -7.8 },
+      { id: 'sk_port_container_grey20', x: 1.35, y: shipDeckY + 2.62, z: -7.8 }
+    ];
+    shipContainers.forEach(function (sc, si) {
+      const placed = addSketchfabDetail(ship, sc.id, 'port_container',
+        sc.x, sc.y, sc.z, 0, 1);
+      if (placed) {
+        Details.portContainers = (Details.portContainers || 0) + 1;
+      } else {
+        const c = getMat('portShipContainer' + (si % 4), containerColors[si % 4]);
+        const is40 = sc.id.indexOf('40') >= 0;
+        ship.add(box(2.6, 2.62, is40 ? 12.56 : 6.42, c,
+          sc.x, sc.y + 1.31, sc.z));
+      }
+    });
     ship.add(box(3, 2.4, 3, getMat('portShipCabin', 0xe6e2d6), 0, 3.2, 12));
     ship.traverse(function (o) { o.userData.dynamic = true; });
     if (CC.StormSystem && CC.StormSystem.ready && CC.StormSystem.registerFloatingBody) {

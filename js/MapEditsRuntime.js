@@ -170,11 +170,13 @@
     road.noParkedCars = true;
   }
 
-  // Paved river-port network added at runtime: a two-lane River Port Road
-  // from the Park Loop B T-junction north under Main Street Bridge to the
-  // secured river-port gate; a single-lane turnaround loop south of the
-  // junction that runs parallel to the Golden Dragon parking lot; and a
-  // perpendicular lot connector.
+  // Paved river-port network added at runtime: a two-lane business-only River
+  // Port Road from the Park Loop B T-junction north under Main Street Bridge to
+  // the secured river-port gate; a southern connector that lets ordinary
+  // traffic turn right off Park Loop B and circle the Golden Dragon lot before
+  // returning left onto Park Loop B; a single-lane turnaround loop south of
+  // the junction parallel to the Golden Dragon parking lot; and a perpendicular
+  // lot connector.
   function ensureRiverPortRoads(edits) {
     if (!edits || !Array.isArray(edits.roads)) return;
     const park = edits.roads.find(function (r) { return r && r.name === 'Park Loop B'; });
@@ -190,9 +192,10 @@
       Object.keys(props).forEach(function (k) { road[k] = props[k]; });
       return road;
     }
+    // North of the Park Loop B T-junction: port business only, no NPC cars.
     upsert('River Port Road', {
       type: 'paved', width: 10, closed: false,
-      noNpcCars: true, noParkedCars: true,
+      noNpcCars: true, noParkedCars: true, noTraffic: false,
       points: [
         [86.50, -169.0],
         [86.70, -160.0],
@@ -208,6 +211,15 @@
         [89.30, -14.0],
         [90.60, -3.0],
         [92.20, 9.0],
+        [93.52, 21.25]
+      ]
+    });
+    // South of the T-junction: ordinary traffic may turn right here, circle
+    // the loop by Golden Dragon and come back to turn left onto Park Loop B.
+    upsert('River Port Road South', {
+      type: 'paved', width: 10, closed: false,
+      noNpcCars: false, noParkedCars: true, noTraffic: false,
+      points: [
         [93.52, 21.25],
         [94.80, 33.0],
         [95.80, 48.0],
@@ -220,7 +232,7 @@
     });
     upsert('River Port Loop', {
       type: 'paved', width: 6, closed: false, oneWay: 1,
-      noNpcCars: true, noParkedCars: true,
+      noNpcCars: false, noParkedCars: true, noTraffic: false,
       points: [
         [87.28, 92.74],
         [83.2, 93.6],
@@ -249,7 +261,7 @@
     });
     upsert('Golden Dragon Access', {
       type: 'paved', width: 7, closed: false,
-      noNpcCars: true, noParkedCars: true,
+      noNpcCars: false, noParkedCars: true, noTraffic: false,
       points: [[70.0, 94.0], [70.0, 86.3]]
     });
   }
@@ -321,7 +333,10 @@
       }
     }
     if (!CC.World || !Array.isArray(CC.World.obstacles)) return 0;
-    const names = { 'River Port Road': 1, 'River Port Loop': 1, 'Golden Dragon Access': 1 };
+    const names = {
+      'River Port Road': 1, 'River Port Road South': 1,
+      'River Port Loop': 1, 'Golden Dragon Access': 1
+    };
     const segs = (CC.roadSegments || []).filter(function (sg) {
       const r = CC.roadDefs && CC.roadDefs[sg.roadIndex];
       return !!(r && names[r.name]);
